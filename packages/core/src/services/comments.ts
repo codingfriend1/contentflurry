@@ -87,6 +87,10 @@ export class CommentContent {
           return doc ? this.pages(this.broker.typeOf(doc), [doc], options) : [];
         }
         throw wrong(verb, "a comment has a `doc`, and `comments` that answer it");
+      case "authors": {
+        const name = this.which(ask.id)[0]?.name;
+        return name ? [{ name }] : [];
+      }
       case "create": {
         this.peopleOnly(verb);
         const { replyTo, text } = isRecord(ask.data) ? ask.data : {};

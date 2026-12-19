@@ -30,28 +30,40 @@ function NavEntry({ item, path }: { item: MenuItem; path: string }) {
   );
 }
 
-export function Shell({ ctx, title, description, children }: DocumentProps) {
-  const siteTitle = String(ctx.site.title ?? "My site");
-  const tagline = ctx.site.tagline ? String(ctx.site.tagline) : "";
-  const logo = ctx.site.logo ? ctx.media(ctx.site.logo) : null;
-  const items = mainMenu(ctx);
-  const oldest = ctx.query("posts", { orderBy: ["publishedAt", "asc"], limit: 1 })[0];
-  const since =
-    typeof oldest?.data.publishedAt === "string" ? oldest.data.publishedAt.slice(0, 4) : "";
-  const year = ctx.now.slice(0, 4);
+export async function Shell({
+  title,
+  children,
+  content,
+  settings,
+  options,
+  media,
+  user,
+  path,
+  locale,
+  now,
+  static: isStatic,
+}: DocumentProps) {
+  const siteTitle = settings.site.title ?? "My site";
+  const tagline = settings.site.tagline;
+  const logo = media.get(settings.site.logo);
+  const items = await mainMenu();
+  const [oldest] = await content.posts.find({
+    sort: { publishedAt: 1 },
+    limit: 1,
+    fields: { publishedAt: true },
+  });
+  const since = oldest?.publishedAt?.slice(0, 4);
+  const year = now.slice(0, 4);
   const footer = new Set(
-    Array.isArray(ctx.options.footerShows)
-      ? ctx.options.footerShows
-      : ["tagline", "menu", "copyright"],
+    Array.isArray(options.footerShows) ? options.footerShows : ["tagline", "menu", "copyright"],
   );
-  const note = typeof ctx.options.footerNote === "string" ? ctx.options.footerNote.trim() : "";
+  const note = typeof options.footerNote === "string" ? options.footerNote.trim() : "";
   return (
-    <html lang={ctx.locale}>
+    <html lang={locale}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
-        {description ? <meta name="description" content={description} /> : null}
         <link
           rel="preload"
           href="/_theme/fonts/source-serif-4-latin-wght-normal.woff2"
@@ -66,11 +78,11 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
       <body
         class={
           [
-            ctx.options.darkToo === true ? "opt-dark-too" : "",
-            ctx.options.header === "centered" ? "opt-header-centered" : "",
-            ctx.options.stickyHeader === false ? "opt-header-static" : "",
-            ctx.options.showReadingTime === false ? "opt-no-reading-time" : "",
-            ctx.options.articleWidth === "wide" ? "opt-article-wide" : "",
+            options.darkToo === true ? "opt-dark-too" : "",
+            options.header === "centered" ? "opt-header-centered" : "",
+            options.stickyHeader === false ? "opt-header-static" : "",
+            options.showReadingTime === false ? "opt-no-reading-time" : "",
+            options.articleWidth === "wide" ? "opt-article-wide" : "",
           ]
             .filter(Boolean)
             .join(" ") || undefined
@@ -88,22 +100,22 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
             <nav class="site-nav" aria-label="Main">
               <ul>
                 {items.map((i) => (
-                  <NavEntry key={`${i.label}${i.url}`} item={i} path={ctx.path} />
+                  <NavEntry key={`${i.label}${i.url}`} item={i} path={path} />
                 ))}
-                {ctx.member ? (
+                {user.isSignedIn !== null ? (
                   <li>
-                    <a href="/account">{ctx.member === "member" ? "Your account" : "Sign in"}</a>
+                    <a href="/account">{user.isSignedIn ? "Your account" : "Sign in"}</a>
                   </li>
                 ) : null}
                 {/* On phones, a link takes the place of the search box. */}
-                {ctx.static ? null : (
+                {isStatic ? null : (
                   <li class="search-link">
                     <a href="/search">Search</a>
                   </li>
                 )}
               </ul>
               {/* An exported site has no server to search with. */}
-              {ctx.static ? null : (
+              {isStatic ? null : (
                 <search>
                   <form class="nav-search" method="get" action="/search">
                     <label class="visually-hidden" for="nav-q">

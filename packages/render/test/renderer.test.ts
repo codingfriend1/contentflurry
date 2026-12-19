@@ -202,7 +202,7 @@ describe("Renderer with the starter theme", () => {
   it("tells a theme when what a post says last changed", async () => {
     const own = compileTheme({
       "index.tsx": `import { defineTheme } from "@contentflurry/theme-sdk";
-const Home = ({ ctx }) => <ul>{ctx.query("posts").map((p) => <li>{p.data.title} {p.editedAt}</li>)}</ul>;
+const Home = async ({ content }) => <ul>{(await content.posts.find()).map((p) => <li>{p.title} {p.editedAt}</li>)}</ul>;
 export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts: { home: Home, notFound: Home } });`,
     });
     publish("posts", { title: "Soup", slug: "soup" });
@@ -213,9 +213,9 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
   it("lets a theme show how often something was chosen, and draws those pages again", async () => {
     const own = compileTheme({
       "index.tsx": `import { defineTheme } from "@contentflurry/theme-sdk";
-const Home = ({ ctx }) => <ul>{ctx.query("posts").map((p) =>
-  <li>{p.data.title}: {JSON.stringify(ctx.votes(p.id, "shop", "thumb"))}</li>)}
-  <li>Nobody: {JSON.stringify(ctx.votes("draft-id", "shop", "thumb"))}</li></ul>;
+const Home = async ({ content, votes }) => <ul>{(await content.posts.find()).map((p) =>
+  <li>{p.title}: {JSON.stringify(votes.get("shop:thumb", p.id))}</li>)}
+  <li>Nobody: {JSON.stringify(votes.get("shop:thumb", "draft-id"))}</li></ul>;
 export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts: { home: Home, notFound: Home } });`,
     });
     const post = publish("posts", { title: "Soup", slug: "soup" });
@@ -239,12 +239,12 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
     for (const n of [1, 2, 3, 4, 5]) publish("posts", { title: `P${n}`, slug: `p-${n}` });
     const own = compileTheme({
       "index.tsx": `import { defineTheme, ShowMore } from "@contentflurry/theme-sdk";
-const Home = ({ ctx }) => <>
-  <p>View: {ctx.view || "none"}</p>
-  <ShowMore ctx={ctx} name="new" step={2} as="ul" items={(limit) => ctx.query("posts", { limit })}>
-    {(p, id) => <li id={id}>{p.data.title}</li>}
+const Home = ({ content, view }) => <>
+  <p>View: {view || "none"}</p>
+  <ShowMore name="new" step={2} as="ul" items={(limit) => content.posts.find({ limit })}>
+    {(p, id) => <li id={id}>{p.title}</li>}
   </ShowMore>
-  <ShowMore ctx={ctx} name="letters" step={1} label="More letters" items={["a", "b", "c"]}>{(x) => <i>{x}</i>}</ShowMore>
+  <ShowMore name="letters" step={1} label="More letters" items={["a", "b", "c"]}>{(x) => <i>{x}</i>}</ShowMore>
 </>;
 export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts: { home: Home, notFound: Home } });`,
     });
@@ -601,11 +601,11 @@ export default function Savings({ rate }) {
 describe("fresh parts", () => {
   const at = (seconds: number) => new Date(Date.UTC(2026, 11, 14, 0, 0, seconds));
   const sources = (
-    component = "({ ctx, word }) => <b>{word} {ctx.now.slice(17, 19)} {ctx.query('posts').length}</b>",
+    component = "async ({ word, now, content }) => <b>{word} {now.slice(17, 19)} {await content.posts.find().count()}</b>",
   ) => ({
     "index.tsx": `import { defineTheme, Fresh } from "@contentflurry/theme-sdk";
 export default defineTheme({
-  Document: ({ ctx, children }) => <html><head></head><body data-drawn={ctx.now.slice(17, 19)}>{children}</body></html>,
+  Document: ({ now, children }) => <html><head></head><body data-drawn={now.slice(17, 19)}>{children}</body></html>,
   layouts: {
     home: () => <Fresh part="now" props={{ word: "it's \\"<i>" }} seconds={10}><p>Ask us</p></Fresh>,
     notFound: () => <p>Nothing here</p>,
@@ -675,8 +675,10 @@ describe("linked items", () => {
 export default defineTheme({
   Document: ({ children }) => <html><body>{children}</body></html>,
   layouts: {
-    home: ({ ctx }) => <p>{ctx.query("posts", { where: { categories: { slug: "dinner" } } })
-      .map((p) => p.data.title + ":" + ctx.linked(p, "categories").map((c) => c.data.name) + ":" + ctx.linked(p, "author").length)}</p>,
+    home: async ({ content }) => {
+      const [soup] = await content.posts.find({ query: { categories: { slug: "dinner" } } });
+      return <p>{soup && soup.title + ":" + (await soup.related("categories")).map((c) => c.name)}</p>;
+    },
     notFound: () => <p>Nothing here</p>,
   },
 });`,
@@ -694,7 +696,53 @@ export default defineTheme({
     const home = async () => /<p>(.*)<\/p>/.exec((await r.render("/")).html ?? "")?.[1];
     expect(await home()).toBe("");
     broker.publish(owner, dinner);
-    expect(await home()).toBe("Soup:Dinner:0");
+    expect(await home()).toBe("Soup:Dinner");
+  });
+});
+
+describe("components that wait", () => {
+  const draw = (files: Record<string, string>) =>
+    new Renderer({ broker, theme: compileTheme(files), clock });
+  const theme = (home: string, rest = "") => ({
+    "index.tsx": `import { defineTheme } from "@contentflurry/theme-sdk";
+let drawn = 0;
+const Plain = ({ children }) => <i>{children}{++drawn}</i>;
+${rest}
+export default defineTheme({
+  Document: async ({ title, doc, children }) => <html><head><title>{title}</title></head><body>{children}</body></html>,
+  layouts: { home: ${home}, notFound: () => <p>Nothing here</p>, posts: async ({ doc }) => <p>{doc.title} by {(await doc.authors()).map((a) => a.name)}, {(await doc.related("categories")).map((c) => c.name)}, {(await doc.comments()).length}</p> },
+  title: async ({ doc, settings }) => doc?.title ?? settings.site.title ?? "Home",
+});`,
+  });
+
+  it("show what they found, however deep, and each runs once", async () => {
+    publish("posts", { title: "Soup", slug: "soup" });
+    const r = draw(
+      theme(
+        "({ content }) => <><Plain>a</Plain><Names content={content} deep={2}><Plain>b</Plain></Names></>",
+        `const Names = async ({ content, deep, children }) => (
+  <p>{(await content.posts.find()).map((p) => p.title)}{children}{deep ? <Names content={content} deep={deep - 1} /> : null}</p>
+);`,
+      ),
+    );
+    const { html = "" } = await r.render("/");
+    expect(html).toContain("<title>Test Site</title>");
+    expect(html).toContain("<body><i>a1</i><p>Soup<i>b2</i><p>Soup<p>Soup</p></p></p></body>");
+  });
+
+  it("show the page that says something went wrong when one fails", async () => {
+    const r = draw(theme("() => <Bad />", 'const Bad = async () => { throw new Error("no"); };'));
+    expect((await r.render("/")).status).toBe(500);
+  });
+
+  it("show the links of a draft in its preview", async () => {
+    const dinner = publish("categories", { name: "Dinner", slug: "dinner" });
+    const ada = broker.addPerson(owner, { name: "ada", publicName: "Ada", role: "editor" });
+    const data = { title: "Not yet", slug: "not-yet", categories: [dinner.id] };
+    const draft = broker.createDraft(owner, "posts", data, { by: ada });
+    const { html } = await draw(theme("() => <p>Home</p>")).renderPreview(draft.id);
+    expect(html).toContain("<title>Not yet</title>");
+    expect(html).toContain("Not yet by Ada, Dinner, 0</p>");
   });
 });
 
@@ -714,13 +762,13 @@ export default defineTheme({
     const r = new Renderer({
       broker,
       theme: themeWith(
-        `({ ctx }) => <p>{ctx.query("posts", { fields: ["title", "nothing"] }).map((p) => JSON.stringify(p.data) + p.url)}</p>`,
+        `async ({ content }) => <p>{(await content.posts.find({ fields: { title: true, nothing: true } })).map((p) => Object.keys(p) + p.title + p.url)}</p>`,
       ),
     });
-    expect(await inside(r)).toBe("{&quot;title&quot;:&quot;Soup&quot;}/blog/soup");
+    expect(await inside(r)).toBe("title,id,type,slug,url,status,editedAtSoup/blog/soup");
     broker.updateDraft(owner, post.id, { title: "Stew" }, { baseVersionId: post.versionId });
     broker.publish(owner, post.id);
-    expect(await inside(r)).toBe("{&quot;title&quot;:&quot;Stew&quot;}/blog/soup");
+    expect(await inside(r)).toBe("title,id,type,slug,url,status,editedAtStew/blog/soup");
   });
 
   it("finds content by its name, never a draft, and draws the page again when it changes", async () => {
@@ -728,9 +776,9 @@ export default defineTheme({
     const post = publish("posts", { title: "Soup", slug: "soup", categories: [cat.id] });
     broker.createDraft(owner, "posts", { title: "Secret", slug: "secret" });
     const of = (body: string) =>
-      new Renderer({ broker, theme: themeWith(`async ({ ctx }) => <p>{${body}}</p>`) });
+      new Renderer({ broker, theme: themeWith(`async ({ content }) => <p>{${body}}</p>`) });
     const r = of(
-      `(await ctx.content.posts.find({ with: { categories: true } })).map((p) => p.title + p.url + p.categories[0].name + p.status)`,
+      `(await content.posts.find({ with: { categories: true } })).map((p) => p.title + p.url + p.categories[0].name + p.status)`,
     );
     expect(await inside(r)).toBe("Soup/blog/soupDinnerpublished");
     broker.updateDraft(owner, post.id, { title: "Stew" }, { baseVersionId: post.versionId });
@@ -738,10 +786,10 @@ export default defineTheme({
     broker.publish(owner, post.id);
     expect(await inside(r)).toBe("Stew/blog/soupDinnerpublished");
     for (const no of [
-      "(await ctx.content.posts.find({ drafts: true })).length",
-      '(await ctx.content.posts.find({ query: { status: "draft" } })).length',
-      "await ctx.content.posts.find().remove()",
-      "(await ctx.content.posts.create({ title: 'X' })).id",
+      "(await content.posts.find({ drafts: true })).length",
+      '(await content.posts.find({ query: { status: "draft" } })).length',
+      "await content.posts.find().remove()",
+      "(await content.posts.create({ title: 'X' })).id",
     ])
       expect((await of(no).render("/")).status).toBe(500);
   });
@@ -769,11 +817,11 @@ export default defineTheme({
     const r = new Renderer({
       broker,
       theme: themeWith(
-        `({ ctx }) => <p>{ctx.query("posts", { fields: ["title", "words", "summary", "embeds"] }).map((p) => JSON.stringify([p.data, p.words, p.summary, p.embeds]))}</p>`,
+        `async ({ content }) => <p>{(await content.posts.find({ fields: { title: true, words: true, summary: true, embeds: true } })).map((p) => JSON.stringify([p.title, p.body ?? "no text", p.words, p.summary, p.embeds]))}</p>`,
       ),
     });
     expect((await inside(r))?.replaceAll("&quot;", '"')).toBe(
-      '[{"title":"Soup"},5,"Hot lentil soup. Serve warm.",["https://youtu.be/abcdefghij1"]]',
+      '["Soup","no text",5,"Hot lentil soup. Serve warm.",["https://youtu.be/abcdefghij1"]]',
     );
   });
 
@@ -792,10 +840,12 @@ export default defineTheme({
     expect(done).toEqual(["kept", "slow"]);
   });
 
-  it("refuses fields that aren't a list of names", async () => {
+  it("refuses fields that don't say true or false", async () => {
     const r = new Renderer({
       broker,
-      theme: themeWith(`({ ctx }) => <p>{ctx.query("posts", { fields: "title" }).length}</p>`),
+      theme: themeWith(
+        `async ({ content }) => <p>{(await content.posts.find({ fields: "title" })).length}</p>`,
+      ),
     });
     expect((await r.render("/")).status).toBe(500);
   });
@@ -811,11 +861,11 @@ export default defineTheme({
     }) as typeof get;
     const r = new Renderer({
       broker,
-      theme: themeWith(`({ ctx }) => {
-  const [post] = ctx.query("posts");
-  const first = ctx.linked(post, "categories")[0];
-  first.data.name = "Changed";
-  return <p>{[1, 2, 3].map(() => ctx.linked(post, "categories")[0].data.name).join(",")}</p>;
+      theme: themeWith(`async ({ content }) => {
+  const [post] = await content.posts.find();
+  const name = async () => (await post.related("categories"))[0].name;
+  (await post.related("categories"))[0].name = "Changed";
+  return <p>{[await name(), await name(), await name()].join(",")}</p>;
 }`),
     });
     expect(await inside(r)).toBe("Dinner,Dinner,Dinner");

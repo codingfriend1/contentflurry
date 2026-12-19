@@ -117,7 +117,7 @@ describe("contentflurry theme test", () => {
     await run("new", "theme", "starter", dir);
     expect((await run("theme", "test", dir)).output).not.toContain("email.tsx");
     const email = join(dir, "theme/email.tsx");
-    writeFileSync(email, "export default ({ posts }) => <p>{posts[0].data.title}</p>;");
+    writeFileSync(email, "export default ({ posts }) => <p>{posts[0].title}</p>;");
     expect(await run("theme", "test", dir)).toMatchObject({
       code: 0,
       output: expect.stringContaining("The email to subscribers"),
@@ -137,7 +137,7 @@ describe("contentflurry theme test", () => {
     writeFileSync(
       file,
       `export { Archive, Home, List, NotFound, Page, Search } from "./index.original.tsx";
-export const Article = ({ doc }) => <><h1>{doc.data.title}</h1><h3>{doc.data.excerpt.trim()}</h3></>;
+export const Article = ({ doc }) => <><h1>{doc.title}</h1><h3>{doc.excerpt.trim()}</h3></>;
 `,
     );
     writeFileSync(join(dir, "theme/logo.svg"), "<svg/>");

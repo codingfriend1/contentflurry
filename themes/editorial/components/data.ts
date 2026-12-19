@@ -1,14 +1,22 @@
-import type { DocData, MediaData, RenderContext } from "@contentflurry/theme-sdk";
+import type { Doc, LayoutProps } from "@contentflurry/theme-sdk";
+
+/** What most components here need from the page. */
+export type Page = Pick<LayoutProps, "content" | "options" | "media">;
+
+/** How to find posts for a list. `how` says how many, and brings each post's categories along. */
+export type Find = (how: { limit: number; with: { categories: true } }) => PromiseLike<Doc[]>;
 
 /** Posts in the order the owner put them, with new ones first; newest first if they didn't. */
-export function postsInOrder(ctx: RenderContext, limit: number): DocData[] {
-  return ctx.query("posts", { orderBy: ["postOrder", "asc"], limit });
-}
+export const postsInOrder =
+  ({ content }: Page): Find =>
+  (how) =>
+    content.posts.find({ ...how, sort: { postOrder: 1 } });
 
 /** The category to show on a post: the most specific one, skipping catch-alls used by every post. */
-export function mainCategory(ctx: RenderContext, post: DocData, counts: Counts): DocData | null {
-  const cats = ctx.linked(post, "categories").filter((c) => (counts.get(c.id) ?? 0) < counts.total);
-  return cats.sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0))[0] ?? null;
+export function mainCategory(post: Doc, counts: Counts): Doc | undefined {
+  const many = (c: Doc) => counts.get(c.id) ?? 0;
+  const found: Doc[] = (post.categories ?? []).filter((c: Doc) => many(c) < counts.total);
+  return found.sort((a, b) => many(a) - many(b))[0];
 }
 
 export type Counts = Map<string, number> & { total: number };
@@ -17,18 +25,15 @@ export type Counts = Map<string, number> & { total: number };
 export const noCounts: Counts = Object.assign(new Map<string, number>(), { total: 0 });
 
 /** How many of the latest posts each category has, and how many posts that is. Reads only their categories. */
-export function categoryCounts(ctx: RenderContext): Counts {
-  const posts = ctx.query("posts", {
-    orderBy: ["publishedAt", "desc"],
+export async function categoryCounts({ content }: Page): Promise<Counts> {
+  const posts = await content.posts.find({
+    sort: { publishedAt: -1 },
     limit: 200,
-    fields: ["categories"],
+    fields: { categories: true },
   });
   const counts = Object.assign(new Map<string, number>(), { total: posts.length });
-  for (const p of posts) {
-    for (const id of Array.isArray(p.data.categories) ? (p.data.categories as string[]) : []) {
-      counts.set(id, (counts.get(id) ?? 0) + 1);
-    }
-  }
+  for (const { categories } of posts)
+    for (const id of categories ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
   return counts;
 }
 
@@ -50,12 +55,12 @@ function first(node: Node | undefined, type: string): Node | undefined {
 
 /** A picture for a post: its cover, else the first image in its text. */
 export function pictureOf(
-  ctx: RenderContext,
-  post: DocData,
+  media: Page["media"],
+  post: Doc,
 ): { url: string; alt: string; srcset: string } | null {
-  const cover: MediaData | null = post.data.cover ? ctx.media(post.data.cover) : null;
+  const cover = media.get(post.cover);
   if (cover) return { url: cover.url, alt: cover.alt, srcset: cover.srcset ?? "" };
-  const img = first(post.data.body as Node | undefined, "image");
+  const img = first(post.body as Node | undefined, "image");
   return typeof img?.attrs?.src === "string"
     ? {
         url: img.attrs.src,
@@ -66,8 +71,8 @@ export function pictureOf(
 }
 
 /** The first video in a post, if it opens with one. */
-export function videoOf(post: DocData): string | null {
-  const body = post.data.body as Node | undefined;
+export function videoOf(post: Doc): string | null {
+  const body = post.body as Node | undefined;
   const firstBlocks = (body?.content ?? []).slice(0, 3);
   const embed = firstBlocks.find((n) => n.type === "embed");
   return typeof embed?.attrs?.url === "string" ? embed.attrs.url : null;

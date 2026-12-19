@@ -1,12 +1,8 @@
-import {
-  formatDate,
-  Highlight,
-  type LayoutProps,
-  type RenderContext,
-} from "@contentflurry/theme-sdk";
+import { formatDate, Highlight, type LayoutProps } from "@contentflurry/theme-sdk";
+import { NotFound } from "./Page.tsx";
 
-export function Search({ ctx }: LayoutProps) {
-  const search: NonNullable<RenderContext["search"]> = ctx.search ?? { query: "", results: [] };
+export function Search({ search }: LayoutProps) {
+  if (!search) return NotFound();
   const count = search.results.length;
   return (
     <>
@@ -39,9 +35,9 @@ export function Search({ ctx }: LayoutProps) {
             {search.results.map((r, i) => (
               <li key={r.id} id={`result-${i + 1}`}>
                 <h2>
-                  <a href={r.url ?? "/"}>{String(r.data.title ?? r.data.name ?? "")}</a>
+                  <a href={r.url ?? "/"}>{r.title ?? r.name}</a>
                 </h2>
-                {r.data.publishedAt ? <p class="meta">{formatDate(r.data.publishedAt)}</p> : null}
+                {r.publishedAt ? <p class="meta">{formatDate(r.publishedAt)}</p> : null}
                 <p>
                   <Highlight text={r.snippet} />
                 </p>

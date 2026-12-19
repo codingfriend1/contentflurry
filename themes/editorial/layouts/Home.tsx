@@ -17,35 +17,32 @@ const withoutLinks = (text: string) =>
     .join("")
     .replace(/[\s:]+$/, "");
 
-export function Home({ ctx }: LayoutProps) {
-  const counts = categoryCounts(ctx);
-  const [lead] = postsInOrder(ctx, 1);
+export async function Home({ doc: _, ...page }: LayoutProps) {
+  const { content, settings, options, media } = page;
+  const find = postsInOrder(page);
+  const counts = await categoryCounts(page);
+  const [lead] = await find({ limit: 1, with: { categories: true } });
   if (!lead) {
     return (
       <section class="wrap empty">
-        <h1>{String(ctx.site.title ?? "Welcome")}</h1>
+        <h1>{settings.site.title ?? "Welcome"}</h1>
         <p>No posts yet.</p>
       </section>
     );
   }
   const video = videoOf(lead);
-  const fallback =
-    typeof ctx.options.fallbackImage === "string" && ctx.options.fallbackImage
-      ? ctx.media(ctx.options.fallbackImage)
-      : null;
-  const picture = video ? null : (pictureOf(ctx, lead) ?? fallback);
+  const picture = video ? null : (pictureOf(media, lead) ?? media.get(options.fallbackImage));
   const latestTitle =
-    typeof ctx.options.latestTitle === "string" && ctx.options.latestTitle.trim()
-      ? ctx.options.latestTitle
+    typeof options.latestTitle === "string" && options.latestTitle.trim()
+      ? options.latestTitle
       : "Latest articles";
-  const category = mainCategory(ctx, lead, counts);
+  const category = mainCategory(lead, counts);
   // Topics: categories that hold some but not all posts (a catch-all category says nothing).
-  const topics = ctx
-    .query("categories", { limit: 100 })
+  const topics = (await content.categories.find({ limit: 100 }))
     .filter((c) => (counts.get(c.id) ?? 0) > 0 && (counts.get(c.id) ?? 0) < counts.total)
     .sort((a, b) =>
-      ctx.options.topicsOrder === "name"
-        ? String(a.data.name).localeCompare(String(b.data.name))
+      options.topicsOrder === "name"
+        ? a.name.localeCompare(b.name)
         : (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0),
     );
   return (
@@ -53,7 +50,7 @@ export function Home({ ctx }: LayoutProps) {
       <section class="wrap lead">
         {video || picture ? (
           <div class="lead-media">
-            {video ? <Video url={video} title={String(lead.data.title)} /> : null}
+            {video ? <Video url={video} title={lead.title} /> : null}
             {picture ? (
               <img
                 src={picture.url}
@@ -66,17 +63,15 @@ export function Home({ ctx }: LayoutProps) {
           </div>
         ) : null}
         <div class="lead-text">
-          {category ? <p class="eyebrow">{String(category.data.name)}</p> : null}
+          {category ? <p class="eyebrow">{category.name}</p> : null}
           <h1 class="lead-title">
-            <a href={lead.url ?? "#"}>{String(lead.data.title)}</a>
+            <a href={lead.url ?? "#"}>{lead.title}</a>
           </h1>
-          <p class="lead-excerpt">
-            {lead.data.excerpt ? String(lead.data.excerpt) : plainText(lead.data.body, 220)}
-          </p>
+          <p class="lead-excerpt">{lead.excerpt || plainText(lead.body, 220)}</p>
           <Meta post={lead} />
         </div>
       </section>
-      {topics.length && ctx.options.showTopics !== false ? (
+      {topics.length && options.showTopics !== false ? (
         <section class="wrap section" aria-labelledby="topics">
           <h2 class="section-title" id="topics">
             Topics
@@ -85,12 +80,12 @@ export function Home({ ctx }: LayoutProps) {
             {topics.map((t) => (
               <li key={t.id}>
                 <a class="topic" href={t.url ?? "#"}>
-                  <span class="topic-name">{String(t.data.name)}</span>
+                  <span class="topic-name">{t.name}</span>
                   <span class="count">
                     {counts.get(t.id) === 1 ? "1 article" : `${counts.get(t.id)} articles`}
                   </span>
-                  {t.data.description ? (
-                    <span class="topic-text">{withoutLinks(String(t.data.description))}</span>
+                  {t.description ? (
+                    <span class="topic-text">{withoutLinks(t.description)}</span>
                   ) : null}
                 </a>
               </li>
@@ -104,10 +99,10 @@ export function Home({ ctx }: LayoutProps) {
             {latestTitle}
           </h2>
           <CardGrid
-            ctx={ctx}
-            posts={(limit) => postsInOrder(ctx, limit + 1).slice(1)}
+            find={async (how) => (await find({ ...how, limit: how.limit + 1 })).slice(1)}
             counts={counts}
-            step={listStep(ctx)}
+            step={listStep(page)}
+            media={media}
           />
         </section>
       ) : null}

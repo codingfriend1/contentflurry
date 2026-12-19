@@ -12,7 +12,6 @@ import {
   countScript,
   type Doc,
   errorFields,
-  factsOf,
   htmlToText,
   isContentFlurryError,
   isTimeZone,
@@ -26,14 +25,12 @@ import {
   parseThemeOptions,
   parseThemeRecommends,
   playScript,
-  type QueryOptions,
   resolveThemeOptions,
   sizedName,
   type ThemeBlock,
   type ThemeOption,
   type ThemePlace,
   type ThemeRecommendations,
-  textFacts,
   themePlaces,
   themeSettingsFor,
   zoneChanges,
@@ -304,8 +301,8 @@ export function compileTheme(
     recommends,
     blocks: parseThemeBlocks(sources["theme.json"]),
     places: themePlaces(sources),
-    comments: says(/<Comments\b|\.comments\(/),
-    mostRead: says(/\bmost:\s*["']read["']/),
+    comments: says(/<Comments\b|\bcommentsOf\(|\.comments\b|\bcomments:\s*true/),
+    mostRead: says(/\breads:\s*-1/),
     interactive: interactiveFiles("theme", modules, css),
   };
 }
@@ -315,58 +312,107 @@ export function loadTheme(dir: string): LoadedTheme {
   return compileTheme(readThemeSources(dir), readThemeFonts(dir));
 }
 
-/** What every piece of theme code gets: the visitor's page, the site, and ways to read content. */
+/**
+ * What every piece of theme code gets, and how it's drawn. A component can be `async`: until its answer
+ * is there it draws nothing, and then everything is drawn again, with what each component gave kept. So
+ * each runs once, and a page where nothing waits is drawn once.
+ */
 const start = `
-import { Fragment, h } from "preact";
+import { Fragment, h, options as preact } from "preact";
 import { renderToString } from "preact-render-to-string";
-import { contentFor } from "@contentflurry/schema/content";
+import { contentFor, itemsFor } from "@contentflurry/schema/content";
 const input = JSON.parse(globalThis.__cf_input);
 globalThis.__cf_dates = input.dates;
-const answer = (text) => {
+// What's live can't change during one drawing, and themes ask for the same things often, such as each
+// post's picture. Each read still gets its own copy, so a theme that changes one changes nothing else.
+const answers = new Map();
+const call = (name, args) => {
+  const asked = JSON.stringify(args ?? null);
+  const key = name + asked;
+  const text = answers.get(key) ?? globalThis.__cf_call(name, asked);
+  // A list is seldom asked for twice, and can be long.
+  if (args?.verb !== "find") answers.set(key, text);
   const r = JSON.parse(text);
   if ("error" in r) throw new Error(r.error);
   return r.value;
 };
-const call = (name, args) => answer(globalThis.__cf_call(name, JSON.stringify(args ?? null)));
-// An item can't change during one drawing, and themes ask for the same ones often, such as each post's
-// categories. Each read still gets its own copy, so a theme that changes one changes nothing else.
-const items = new Map();
-const get = (id) => {
-  const key = String(id);
-  if (!items.has(key)) items.set(key, globalThis.__cf_call("get", JSON.stringify({ id: key })));
-  return answer(items.get(key));
-};
+const read = (type, verb, ask) => call("content", { type, verb, ask });
+const item = itemsFor(read);
+const content = contentFor(read);
+const options = Object.freeze(input.options ?? {});
 const ctx = Object.freeze({
-  path: input.path, locale: input.locale, now: input.now, site: input.site, options: Object.freeze(input.options ?? {}), search: input.search ?? undefined, static: input.static === true, member: input.member,
-  view: input.view, more: Object.freeze(input.more),
-  content: contentFor((type, verb, ask) => call("content", { type, verb, ask })),
-  query: (type, options) => call("query", { type, options }),
-  get,
-  bySlug: (type, slug) => call("bySlug", { type, slug }),
-  linked: (doc, field) =>
-    [doc.data[field] ?? []].flat().map((id) => ctx.get(id)).filter(Boolean),
-  media: (id) => call("media", { id }),
-  author: (id) => call("author", { id }),
-  comments: (id) => call("comments", { id }),
-  votes: (id, plugin, name) => call("votes", { id, plugin, name }),
+  content, options,
+  settings: Object.freeze({ site: Object.freeze(input.site), theme: options }),
+  media: Object.freeze({ get: (id) => (id ? call("media", { id: String(id) }) : null) }),
+  user: Object.freeze({ isSignedIn: input.signedIn }),
+  votes: Object.freeze({ get: (name, id) => call("votes", { name, id }) }),
+  path: input.path, locale: input.locale, now: input.now, today: input.today,
+  search: input.search && { ...input.search, results: item(input.search.results) },
+  static: input.static === true, view: input.view, more: Object.freeze(input.more),
 });
+// For what the SDK draws itself, such as <Comments>.
+globalThis.__cf_page = { ctx, call };
+const asyncs = new WeakMap();
+const given = new WeakMap();
+let waiting = [];
+const waits = (type) => {
+  if (asyncs.has(type)) return asyncs.get(type);
+  const drawn = function (props, context) {
+    let kept = given.get(props);
+    if (!kept) {
+      const value = type.call(this, props, context);
+      kept = { value };
+      given.set(props, kept);
+      if (typeof value?.then === "function") {
+        kept.value = null;
+        waiting.push(value.then((v) => { kept.value = v; }, (error) => { kept.failed = { error }; }));
+      }
+    }
+    if (kept.failed) throw kept.failed.error;
+    return kept.value;
+  };
+  asyncs.set(type, drawn);
+  asyncs.set(drawn, drawn);
+  return drawn;
+};
+const before = preact.vnode;
+preact.vnode = (node) => {
+  const { type } = node;
+  if (typeof type === "function" && type !== Fragment && !type.prototype?.render) node.type = waits(type);
+  before?.(node);
+};
+const draw = async (node) => {
+  for (;;) {
+    waiting = [];
+    const html = renderToString(node);
+    if (!waiting.length) return html;
+    await Promise.all(waiting);
+  }
+};
 `;
 
 const entry = `${start}
 import theme from "theme:index.tsx";
 const layout = theme.layouts[input.layout] ?? (input.doc ? (input.like.map((name) => theme.layouts[name]).find(Boolean) ?? theme.layouts.default) : undefined);
-const body = await (layout ?? theme.layouts.notFound)({ ctx, doc: layout ? input.doc : null });
-const title = theme.title ? theme.title(layout ? input.doc : null, ctx) : String(input.site.title ?? "");
+const doc = layout && input.doc ? item(input.doc) : null;
+if (doc && input.list) {
+  const { type, ...which } = input.list;
+  const { related } = doc;
+  doc.related = (to, options) => (to === "items" ? content[type].find({ ...which, ...options }).then((all) => all) : related(to, options));
+}
+const body = await (layout ?? theme.layouts.notFound)({ ...ctx, doc });
+const title = theme.title ? await theme.title({ ...ctx, doc }) : String(input.site.title ?? "");
 globalThis.__cf_result = JSON.stringify({
   found: Boolean(layout),
-  html: "<!doctype html>" + renderToString(h(theme.Document, { ctx, title }, body)),
+  html: "<!doctype html>" + (await draw(h(theme.Document, { ...ctx, doc, title }, body))),
 });
 `;
 
 /** Draws one part of the theme by itself, such as a fresh part or an email. `module` is a name of ours, checked against the theme's files. */
 const freshEntry = (module: string) => `${start}
 import Part from ${JSON.stringify(module)};
-globalThis.__cf_result = renderToString(h(Fragment, null, await Part({ ...input.props, ctx })));
+const posts = input.posts ? { posts: item(input.posts) } : {};
+globalThis.__cf_result = await draw(h(Part, { ...input.props, ...posts, ...ctx }));
 `;
 
 // Rendered by core, not the theme, so it works even when the theme is broken.
@@ -967,23 +1013,23 @@ export class Renderer {
     // `routes` changes when addresses move for a whole type, or with a redirect. `paths`, when one comes or goes.
     const tags = new Set<string>(["routes", "paths", "type:site", "members"]);
     let closed = false;
-    /** With `fields`, only those fields: a long list a theme only counts needn't carry every text. */
-    const toData = (doc: Doc, fields?: readonly string[]) => {
+    const toData = (doc: Doc) => {
       tags.add(`doc:${doc.id}`);
-      const data = fields
-        ? Object.fromEntries(
-            fields.filter((f) => Object.hasOwn(doc.data, f)).map((f) => [f, doc.data[f]]),
-          )
-        : doc.data;
       return {
         id: doc.id,
         type: doc.type,
         slug: doc.slug,
         url: this.urlOf(doc),
         editedAt: doc.editedAt,
-        data: this.sized(data, tags) as Doc["data"],
+        data: this.sized(doc.data, tags) as Doc["data"],
       };
     };
+    /** As a theme gets it: its fields on it, beside what the site says about it. */
+    const asItem = ({ data, ...own }: ReturnType<typeof toData>) => ({
+      ...data,
+      ...own,
+      status: "published",
+    });
 
     let layout = "notFound";
     let status = 404;
@@ -991,9 +1037,11 @@ export class Renderer {
     let source: Doc | null = null;
     /** What a list of a kind of content is called, such as “Books”. */
     let listed = "";
+    /** What its `items` are, for a page that lists other content. */
+    let list: { type: string; query?: object; sort?: object } | null = null;
     let search: {
       query: string;
-      results: (ReturnType<typeof toData> & { snippet: string })[];
+      results: (ReturnType<typeof asItem> & { snippet: string })[];
       close: boolean;
       more: string | null;
     } | null = null;
@@ -1007,7 +1055,9 @@ export class Renderer {
       const found = query ? this.broker.search(viewer, query, { locale, limit: show + 1 }) : [];
       search = {
         query,
-        results: found.slice(0, show).map((r) => ({ ...toData(r.doc), snippet: r.snippet })),
+        results: found
+          .slice(0, show)
+          .map((r) => ({ ...asItem(toData(r.doc)), snippet: r.snippet })),
         close: found.some((r) => r.close),
         more:
           found.length > show && show < searchMost
@@ -1074,11 +1124,12 @@ export class Renderer {
           layout = "home";
           status = 200;
         } else {
-          const list = this.listAt(viewer, path, locale);
-          if (list) {
-            tags.add(`type:${list.type}`);
-            doc = list.doc;
-            listed = list.title;
+          const all = this.listAt(viewer, path, locale);
+          if (all) {
+            tags.add(`type:${all.type}`);
+            doc = all.doc;
+            list = all.list;
+            listed = all.title;
             layout = "list";
             status = 200;
           }
@@ -1087,17 +1138,8 @@ export class Renderer {
     }
     // What posts link to, such as a genre, lists them, as a category does.
     const sorts = doc && source && this.broker.isMade(layout) ? this.postsBy(layout) : undefined;
-    if (doc && sorts) {
-      tags.add("type:posts");
-      const posts = this.broker.query(viewer, "posts", {
-        where: { [sorts]: doc.id },
-        orderBy: ["publishedAt", "desc"],
-        limit: 500,
-        locale,
-        fields: [],
-      });
-      doc = { ...doc, data: { ...doc.data, items: posts.map((post) => post.id) } };
-    }
+    if (doc && sorts)
+      list = { type: "posts", query: { [sorts]: doc.id }, sort: { publishedAt: -1 } };
     if (doc && source && this.notes) {
       const page = { id: source.id, type: source.type };
       const found = await this.notes(page, textsOf(doc.data), source === preview);
@@ -1116,71 +1158,29 @@ export class Renderer {
       locale,
       onRead: (tag) => tags.add(tag),
       live: true,
-      fields: (d) => this.sized(draft(d).data, tags) as Doc["data"],
+      preview,
+      fields: ({ data }, wanted) =>
+        this.sized(
+          wanted
+            ? Object.fromEntries(
+                wanted.filter((f) => Object.hasOwn(data, f)).map((f) => [f, data[f]]),
+              )
+            : data,
+          tags,
+        ) as Doc["data"],
     });
     const host = (name: string, args: unknown): unknown => {
       const a = (args ?? {}) as {
         type?: string;
         id?: string;
-        slug?: string;
-        plugin?: string;
         name?: string;
-        options?: Omit<QueryOptions, "fields"> & { fields?: unknown };
       };
       switch (name) {
         case "content": {
           const { verb, ask } = args as { verb?: unknown; ask?: unknown };
-          if (!["get", "find", "related", "count"].includes(String(verb)))
+          if (!["get", "find", "related", "count", "authors"].includes(String(verb)))
             throw new SandboxError("error", "A theme can only read content.");
           return content.call(String(a.type), String(verb), (ask ?? {}) as Record<string, unknown>);
-        }
-        case "query": {
-          const { fields, ...options } = a.options ?? {};
-          if (
-            fields !== undefined &&
-            !(Array.isArray(fields) && fields.every((f) => typeof f === "string"))
-          )
-            throw new SandboxError("error", "A query's fields are a list of field names.");
-          for (const type of this.broker.typesIn(String(a.type), options.where, options.orderBy))
-            tags.add(`type:${type}`);
-          if (options.most) tags.add("popularity");
-          // Also what its address is made of.
-          const def = this.broker.types[String(a.type)];
-          const route = def?.route;
-          // What's worked out from the text needs the text, which stays out here.
-          const facts = textFacts.filter((f) => fields?.includes(f));
-          const own = fields?.filter((f) => !facts.includes(f as (typeof facts)[number]));
-          const texts = facts.length
-            ? Object.entries(def?.fields ?? {}).flatMap(([n, f]) =>
-                f.kind === "richText" ? [n] : [],
-              )
-            : [];
-          const read = own && [...own, ...texts, ...(route ? routeParams(route) : [])];
-          return this.broker
-            .query(viewer, String(a.type), {
-              ...options,
-              ...(read && { fields: read }),
-              locale,
-              drafts: false,
-            })
-            .map((d) => {
-              const shown = toData(draft(d), own);
-              if (!facts.length) return shown;
-              const all = factsOf(this.broker.types[d.type], d.data);
-              return { ...shown, ...Object.fromEntries(facts.map((f) => [f, all[f]])) };
-            });
-        }
-        case "get":
-          try {
-            return toData(draft(this.broker.get(viewer, String(a.id))));
-          } catch {
-            tags.add(`doc:${a.id}`);
-            return null;
-          }
-        case "bySlug": {
-          tags.add(`type:${a.type}`);
-          const found = this.broker.bySlug(viewer, String(a.type), String(a.slug), locale);
-          return found ? toData(draft(found)) : null;
         }
         case "media": {
           tags.add(`media:${a.id}`);
@@ -1195,18 +1195,6 @@ export class Renderer {
               mime: m.mime,
               srcset: m.srcset,
             };
-          } catch {
-            return null;
-          }
-        }
-        case "author": {
-          tags.add("names");
-          tags.add(`doc:${a.id}`);
-          try {
-            const shown =
-              preview && a.id === preview.id ? preview : this.broker.get(viewer, String(a.id));
-            const name = this.broker.byline(shown.createdBy);
-            return name ? { name } : null;
           } catch {
             return null;
           }
@@ -1226,21 +1214,28 @@ export class Renderer {
         }
         case "votes": {
           const id = String(a.id);
+          const [, plugin, name] = /^([^:]+):(.+)$/.exec(String(a.name)) ?? [];
+          if (!plugin || !name)
+            throw new SandboxError(
+              "error",
+              `votes.get("${a.name}"): name the plugin too, such as "reactions:heart".`,
+            );
           tags.add(`votes:${id}`);
           // It says nothing while the plugin is off.
-          tags.add(`plugin:${a.plugin}`);
+          tags.add(`plugin:${plugin}`);
           try {
             this.broker.get(viewer, id); // Only for a page this visitor can open.
           } catch {
             tags.add(`doc:${id}`);
             return null;
           }
-          return this.broker.views.votesOn(id, String(a.plugin), String(a.name));
+          return this.broker.views.votesOn(id, plugin, name);
         }
         default:
           throw new SandboxError("error", `Unknown host function ${name}`);
       }
     };
+    /** Whether they're signed in, and never who they are. Null on a site without members. */
     const visitor =
       this.staticSite || !this.broker.members.settings() ? null : member ? "member" : "guest";
     const input = {
@@ -1250,11 +1245,12 @@ export class Renderer {
       locale,
       site: site ? toData(site).data : {},
       options,
-      member: visitor,
+      signedIn: visitor && visitor === "member",
       static: this.staticSite,
     };
     const time = () => ({
       now: this.clock().toISOString(),
+      today: this.broker.today(),
       dates: {
         style: site?.data.dateStyle,
         changes: isTimeZone(site?.data.timezone)
@@ -1263,13 +1259,19 @@ export class Renderer {
       },
     });
     if (email) {
-      const posts = email.ids.flatMap((id) => host("get", { id }) ?? []);
+      const posts = email.ids.flatMap((id) => {
+        try {
+          return asItem(toData(this.broker.get(viewer, id)));
+        } catch {
+          return []; // It went offline since.
+        }
+      });
       const html = await this.inTurn({
         entry: freshEntry(email.module),
         modules: theme.modules,
         host,
         limits: this.limits,
-        input: { ...input, ...time(), props: { ...email.words, posts } },
+        input: { ...input, ...time(), props: email.words, posts },
       });
       return { status: 200, html, tags: [...tags] };
     }
@@ -1289,7 +1291,8 @@ export class Renderer {
             : this.broker.isMade(layout)
               ? [...(sorts ? ["list"] : []), "posts"]
               : [],
-        doc,
+        doc: doc && asItem(doc),
+        list,
         search,
       },
     });
@@ -1532,12 +1535,11 @@ export class Renderer {
   private listAt(viewer: Principal, path: string, locale?: string) {
     const type = Object.keys(this.broker.types).find((t) => this.listPath(t) === path);
     if (!type) return null;
+    const dated = "publishedAt" in (this.broker.types[type]?.fields ?? {});
     const items = this.broker.query(viewer, type, {
       limit: 500,
       ...(locale ? { locale } : {}),
-      ...("publishedAt" in (this.broker.types[type]?.fields ?? {})
-        ? { orderBy: ["publishedAt", "desc"] }
-        : {}),
+      ...(dated ? { orderBy: ["publishedAt", "desc"] } : {}),
     });
     if (!items.length) return null;
     const title = this.broker.called(type).many;
@@ -1557,16 +1559,18 @@ export class Renderer {
       ],
     });
     const body = { type: "doc", content: [{ type: "bulletList", content: items.map(line) }] };
-    const data = { title, body, type, items: items.map((doc) => doc.id) };
+    const data = { title, body, listOf: type };
     // It changes when one of them does.
     const editedAt =
       items
         .map((d) => d.editedAt)
         .sort()
         .at(-1) ?? "";
+    const sort = dated ? { sort: { publishedAt: -1 } } : {};
     return {
       type,
       title,
+      list: { type, ...sort },
       doc: { id: `list:${type}`, type: "pages", slug: null, url: path, editedAt, data },
     };
   }

@@ -22,13 +22,11 @@ export default defineTheme({
   blocks: {
     "key-points": ({ children }) => <aside class="key-points">{children}</aside>,
   },
-  title: (doc, ctx) => {
-    const site = String(ctx.site.title ?? "My site");
-    if (ctx.search)
-      return ctx.search.query ? `Search: ${ctx.search.query} | ${site}` : `Search | ${site}`;
-    const own = doc ? String(doc.data.title ?? doc.data.name ?? "") : "";
-    return own
-      ? `${own} | ${site}`
-      : `${site} | ${String(ctx.site.tagline ?? "")}`.replace(/ \| $/, "");
+  title: ({ doc, search, settings }) => {
+    const { title: site = "My site", tagline } = settings.site;
+    if (search) return search.query ? `Search: ${search.query} | ${site}` : `Search | ${site}`;
+    const own = doc?.title ?? doc?.name;
+    if (own) return `${own} | ${site}`;
+    return tagline ? `${site} | ${tagline}` : site;
   },
 });

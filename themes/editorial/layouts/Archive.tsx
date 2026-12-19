@@ -1,22 +1,20 @@
-import { type LayoutProps, type QueryOptions, RichText } from "@contentflurry/theme-sdk";
+import { type LayoutProps, RichText } from "@contentflurry/theme-sdk";
 import { CardGrid, listStep } from "../components/Card.tsx";
 import { categoryCounts, noCounts, textParts } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
 /** Everything of a kind, such as `/books`, or the posts that link to one of the owner's own, such as a genre. */
-export function List({ ctx, doc }: LayoutProps) {
-  if (!doc) return NotFound({ ctx, doc });
-  const written = doc.type !== "pages";
-  const cover = written && doc.data.cover ? ctx.media(doc.data.cover) : null;
-  const posts = ctx.linked(doc, "items");
+export function List({ doc, ...page }: LayoutProps) {
+  if (!doc) return NotFound();
+  // The text of a page such as `/books` is only links, for a theme without this layout.
+  const written = !doc.listOf;
+  const cover = page.media.get(doc.cover);
   return (
     <>
       <section class="archive-head">
         <div class="wrap">
-          <h1>{String(doc.data.title)}</h1>
-          {written && doc.data.excerpt ? (
-            <p class="archive-text">{String(doc.data.excerpt)}</p>
-          ) : null}
+          <h1>{doc.title}</h1>
+          {written && doc.excerpt ? <p class="archive-text">{doc.excerpt}</p> : null}
         </div>
       </section>
       {cover ? (
@@ -31,39 +29,42 @@ export function List({ ctx, doc }: LayoutProps) {
           />
         </figure>
       ) : null}
-      {written && doc.data.body ? (
+      {written && doc.body ? (
         <div class="wrap narrow article-body">
-          <RichText value={doc.data.body} />
+          <RichText value={doc.body} />
         </div>
       ) : null}
       <section class="section">
         <div class="wrap">
-          <CardGrid ctx={ctx} posts={posts} counts={noCounts} step={listStep(ctx)} title="h2" />
+          <CardGrid
+            find={(how) => doc.related("items", how)}
+            counts={noCounts}
+            step={listStep(page)}
+            media={page.media}
+            title="h2"
+          />
         </div>
       </section>
     </>
   );
 }
 
-export function Archive({ ctx, doc }: LayoutProps) {
-  if (!doc) return NotFound({ ctx, doc });
+export async function Archive({ doc, ...page }: LayoutProps) {
+  if (!doc) return NotFound();
+  const { posts } = page.content;
   const field = doc.type === "tags" ? "tags" : "categories";
-  const where = { [field]: doc.id };
+  const query = { [field]: doc.id };
   // In the order the owner put them, or else the newest first.
-  const orderBy: QueryOptions["orderBy"] = doc.data.postOrder
-    ? [field, "asc"]
-    : ["publishedAt", "desc"];
-  // Counted without their texts; only the ones shown are read whole.
-  const total = ctx.query("posts", { where, limit: 500, fields: [] }).length;
-  const posts = (limit: number) => ctx.query("posts", { where, orderBy, limit });
+  const sort = doc.postOrder ? ({ [field]: 1 } as const) : ({ publishedAt: -1 } as const);
+  const total = await posts.find({ query }).count();
   return (
     <>
       <section class="archive-head">
         <div class="wrap">
-          <h1>{String(doc.data.name)}</h1>
-          {doc.data.description ? (
+          <h1>{doc.name}</h1>
+          {doc.description ? (
             <p class="archive-text">
-              {textParts(String(doc.data.description)).map((part, i) =>
+              {textParts(doc.description).map((part, i) =>
                 part.url ? (
                   <a key={i} href={part.url} rel="noopener">
                     {part.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "")}
@@ -80,10 +81,10 @@ export function Archive({ ctx, doc }: LayoutProps) {
       <section class="section">
         <div class="wrap">
           <CardGrid
-            ctx={ctx}
-            posts={posts}
-            counts={categoryCounts(ctx)}
-            step={listStep(ctx)}
+            find={(how) => posts.find({ ...how, query, sort })}
+            counts={await categoryCounts(page)}
+            step={listStep(page)}
+            media={page.media}
             title="h2"
           />
         </div>

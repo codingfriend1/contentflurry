@@ -127,7 +127,7 @@ A plugin can bring types too. If you already made a type with the same name in t
 | `f.richText()` | Formatted text with the visual editor |
 | `f.slug()` | The address part, filled from another field with `{ from: "title" }` |
 | `f.number()`, `f.int()`, `f.boolean()` | Numbers and yes/no |
-| `f.money({ currency: "USD" })` | An amount, such as a price. It's saved in cents (or the currency's smallest unit), so 12.50 is `1250`, and people type and see 12.50. Show it with `formatMoney(doc.data.price, "USD")` |
+| `f.money({ currency: "USD" })` | An amount, such as a price. It's saved in cents (or the currency's smallest unit), so 12.50 is `1250`, and people type and see 12.50. Show it with `formatMoney(doc.price, "USD")` |
 | `f.choice({ draft: "Draft", final: "Final" })` | One of a few, with the words people see. `f.choice(["S", "M"])` works when those are the same. Add `many: true` for any number of them |
 | `f.datetime()` | A date and time |
 | `f.url()` | A checked web address |

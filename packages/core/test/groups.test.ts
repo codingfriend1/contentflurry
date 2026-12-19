@@ -138,7 +138,9 @@ describe("groups", () => {
     broker.removePerson(owner, sam.id);
     expect(broker.groups(owner).find((g) => g.id === id)?.members).toEqual([]);
     broker.erasePerson(owner, sam.id, { choice: "agreed" });
-    const log = JSON.stringify(db.prepare("SELECT * FROM audit_log").all());
+    // A seal is random letters, which can spell any short name.
+    const rows = db.prepare("SELECT * FROM audit_log").all();
+    const log = JSON.stringify(rows.map((row) => ({ ...(row as object), seal: "" })));
     expect(log).not.toContain("Sam");
   });
 

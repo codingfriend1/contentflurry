@@ -7,9 +7,8 @@ import { NotFound, Page } from "./layouts/Page.tsx";
 export default defineTheme({
   Document: Shell,
   layouts: { home: Home, guides: Guide, page: Page, default: Page, notFound: NotFound },
-  title: (doc, ctx) => {
-    const site = String(ctx.site.title ?? "ContentFlurry");
-    const own = doc ? String(doc.data.title ?? "") : "";
-    return own ? `${own} · ${site}` : `${site}: ${String(ctx.site.tagline ?? "")}`;
+  title: ({ doc, settings }) => {
+    const { title: site = "ContentFlurry", tagline = "" } = settings.site;
+    return doc?.title ? `${doc.title} · ${site}` : `${site}: ${tagline}`;
   },
 });

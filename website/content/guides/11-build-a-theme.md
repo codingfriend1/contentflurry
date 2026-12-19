@@ -82,7 +82,7 @@ import { Article, Home, NotFound, Page } from "./layouts/index.tsx";
 
 export default defineTheme({
   Document: Shell,
-  layouts: { home: Home, post: Article, page: Page, notFound: NotFound },
+  layouts: { home: Home, posts: Article, pages: Page, notFound: NotFound },
 });
 ```
 
@@ -91,95 +91,121 @@ export default defineTheme({
 A layout has the name of the content type it's for: `posts`, `pages`, or one of the site's own, such as `books`. There's also `home`, `notFound`, and three you can leave out:
 
 - `default` is for types without a layout. One made in the admin uses `posts` first, since it has the same fields to start with.
-- `list` is for a page such as `/books`, which lists everything of a type. `doc.data.title` is "Books", `doc.data.type` is `books`, and `ctx.linked(doc, "items")` gives the books, newest first. Without it, the page is a plain list of links in your `pages` or `default` layout. It's also for the page of something that posts link to, if its type was made in the admin, such as `/genres/crime`. Then `doc` is the genre with its own fields, and `items` are its posts. Without it, the page looks like a post.
+- `list` is for a page such as `/books`, which lists everything of a type. `doc.title` is "Books", `doc.listOf` is `books`, and `await doc.related("items", { limit: 20 })` gives the books, newest first. Without it, the page is a plain list of links in your `pages` or `default` layout. It's also for the page of something that posts link to, if its type was made in the admin, such as `/genres/crime`. Then `doc` is the genre with its own fields, and `items` are its posts. Without it, the page looks like a post.
 - `search` is for the search page.
 
-A `search` layout gets `ctx.search`: the visitor's `query` and the `results`. If `close` is true, no page had every word and these are the nearest, so say that. If `more` has an address, link to it with "Show more", and give the results the ids `result-1`, `result-2` and so on, so the page opens at the first new one. The themes that come with ContentFlurry show how.
+A `search` layout gets `search`: the visitor's `query` and the `results`. If `close` is true, no page had every word and these are the nearest, so say that. If `more` has an address, link to it with "Show more", and give the results the ids `result-1`, `result-2` and so on, so the page opens at the first new one. The themes that come with ContentFlurry show how.
 
-`ctx.member` is `"guest"` or `"member"` on a site with [members](/guides/members), and `null` on one without. Use it to link to `/account` as "Sign in" or "Your account". It never says who the member is. You don't have to hide pages for members yourself: `ctx.query` and the others leave them out for guests.
+`user.isSignedIn` is `true` or `false` on a site with [members](/guides/members), and `null` on one without. Use it to link to `/account` as "Sign in" or "Your account". It never says who the member is. You don't have to hide pages for members yourself: `content` leaves them out for guests.
 
 ## A layout
+
+A layout is a function that gets one object and gives back the page. Take what you need from it:
 
 ```tsx
 import { formatDate, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
 
-export function Article({ ctx, doc }: LayoutProps) {
+export async function Article({ doc, media }: LayoutProps) {
   if (!doc) return null;
+  const cover = media.get(doc.cover);
+  const categories = await doc.related("categories");
   return (
     <article>
-      <h1>{String(doc.data.title)}</h1>
-      <p>{formatDate(doc.data.publishedAt)}</p>
-      <RichText value={doc.data.body} />
+      <h1>{doc.title}</h1>
+      <p>{formatDate(doc.publishedAt)} in {categories.map((c) => c.name).join(", ")}</p>
+      {cover ? <img src={cover.url} alt={cover.alt} /> : null}
+      <RichText value={doc.body} />
     </article>
   );
 }
 ```
 
-## Reading content
+| Name | What it is |
+|---|---|
+| `doc` | What the page is about, with its fields on it |
+| `content` | [The site's content](#reading-content) |
+| `media` | `media.get(doc.cover)` gives an image |
+| `options` | The owner's choices for [your theme's settings](#settings) |
+| `settings.site` | The site's own, such as `title` and `tagline` |
+| `user.isSignedIn` | Whether the visitor is signed in as a member |
+| `search` | The results, on the search page |
+| `path`, `locale`, `now`, `today` | The page's address and language, and the time and day it's drawn |
+| `view`, `votes`, `static` | [The order asked for](#more-than-one-order), [what visitors chose](#whats-read-and-liked-most), and whether the site is exported as files |
 
-Layouts get `ctx`, which reads the site's published content:
+`Document` gets all of it too, with the page's `title` and `children`. So does `title`, a function that gives the words for the browser's tab.
 
-- `ctx.query("posts", { orderBy: ["publishedAt", "desc"], limit: 10 })` lists items. Add `where: { categories: doc.id }` for the posts in a category, or `where: { categories: { slug: "dinner" } }` when you know its slug but not its id.
-- Owners can put the posts of a category or tag [in order by hand](/guides/writing-and-publishing#put-a-series-in-order). `ctx.query("posts", { where: { categories: doc.id }, orderBy: ["categories", "asc"] })` follows that order, and `"desc"` is its reverse. Posts without a place come after it, oldest first. `doc.data.postOrder` is empty when the owner goes by date.
-- A plugin's content without pages, such as videos from another site, is read the same way: `ctx.query("feed_video", { limit: 1 })`. Its `url` is null.
-- Each item has `editedAt`, when what it says last changed, for an “Updated” date: `formatDate(doc.editedAt)`. Publishing alone doesn't change it, and an import keeps the old site's.
-- Owners can also put [all posts in order](/guides/writing-and-publishing#put-all-your-posts-in-order), for a home page. `ctx.query("posts", { orderBy: ["postOrder", "asc"] })` follows it. Posts without a place come first, newest first, so without an order it's the same as `["publishedAt", "desc"]`.
-- Add `fields: ["categories"]` when you need only some fields, such as to count the posts in each category. Each item's `data` then has only those, and a long list is much quicker to read. A list that shows a reading time, a summary or a video can ask for `"words"`, `"summary"` (the start of the text, about 300 characters) and `"embeds"` (the addresses of its videos) instead of the text: they're on each item, as `post.words`, and `readingTime(post.words)` takes the number. On 200 long posts, that's about ten times faster.
-- `ctx.get(id)` and `ctx.bySlug("pages", "about")` fetch one. Asking for the same item again in one page costs nothing.
-- `ctx.linked(doc, "categories")` gives the items a field links to, always as a list, without those that aren't live.
-- `ctx.media(doc.data.cover)` gives an image's address, size and alt text. Crop it with `object-fit: cover`, and the part its owner chose stays in view by itself. Its `srcset` lists WebP copies 160, 320, 480, 720, 960 and 1600 pixels wide, as many as are smaller than the original. Give the `<img>` a `sizes` that says how wide it's shown, and a browser takes the smallest copy that's sharp enough.
-- `mainMenu(ctx)`, from the SDK, gives the menu the owner made, with its dropdowns, or the site's pages when there's none.
-- `ctx.author(doc.id)` gives `{ name }`: the public name of whoever made the page, or their role. It's `null` when nobody on the team did.
-- `ctx.site` holds site settings; `ctx.path` is the current address.
-
-`formatDate` follows the time zone and date style the owner chose, so use it instead of formatting dates yourself. If the owner puts a page first, your `home` layout draws the list of posts at `/blog` (or wherever posts live) instead of `/`.
-
-The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`, `plainText`, `formatDate`, `formatMoney`, `Video` and `Highlight`. `formatMoney(doc.data.price, "USD")` turns a money field's cents into `$12.50`. `<Video url={…} title={…} poster={…} />` shows a picture to press before the player loads, so nobody's browser asks YouTube or Vimeo for anything until then. `poster` is an optional picture of your own; style the rest with `.embed-video`.
-
-### By name
-
-`ctx.content` reads the same content by its name, in a layout that's `async`:
+**Any component can be `async`**, not only a layout. One that shows the latest posts in the footer can fetch them itself:
 
 ```tsx
-home: async ({ ctx }) => {
-  const posts = await ctx.content.posts.find({
-    query: { categories: { slug: "dinner" } },
-    sort: { publishedAt: -1 },
-    limit: 5,
-    with: { categories: true },
-  });
-  return <ul>{posts.map((post) => <li><a href={post.url}>{post.title}</a> in {post.categories[0]?.name}</li>)}</ul>;
-},
+async function Latest({ content }: Pick<LayoutProps, "content">) {
+  const posts = await content.posts.find({ sort: { publishedAt: -1 }, limit: 3, fields: { title: true } });
+  return <ul>{posts.map((post) => <li><a href={post.url}>{post.title}</a></li>)}</ul>;
+}
 ```
 
-An item's fields are on it, as `post.title`. `get` gives one or null, `find` a list, and `related` what's linked: `await category.related("posts")`. [Work with content](/guides/build-a-plugin#work-with-content) has all of it. A theme can only read, and only what's live. It takes the place of `ctx.query` and the others in the next version.
+## Reading content
+
+`content` has every kind of content by its name, such as `content.posts`. `get` gives one or `null`, and `find` a list:
+
+```tsx
+const about = await content.pages.get({ query: { slug: "about" } });
+const dinner = await content.posts.find({
+  query: { categories: { slug: "dinner" } },
+  sort: { publishedAt: -1 },
+  limit: 5,
+  fields: { title: true, cover: true, summary: true },
+  with: { categories: true },
+});
+```
+
+A theme can only read, and only what's live. [Work with content](/guides/build-a-plugin#work-with-content) has everything `find` can do.
+
+Each item has its fields on it, and these too:
+
+- `url`, `type`, `slug`, `id` and `editedAt`. That's when what it says last changed, for an “Updated” date. Publishing alone doesn't change it, and an import keeps the old site's.
+- `await post.related("categories")` gives the items a field links to, without those that aren't live. It works the other way around too: `await category.related("posts")`.
+- `await post.authors()` gives `[{ name }]`: the public name of whoever made it, or their role. It's empty when nobody on the team did.
+- `await post.comments()` gives its [comments](#comments), newest first.
+
+In lists:
+
+- **Name the `fields` you need.** A long list is much quicker to read without its texts. Three more come from the text without it: `words` (`readingTime(post.words)` takes the number), `summary` (its start, about 300 characters) and `embeds` (the addresses of its videos). On 200 long posts, that's about ten times faster.
+- **Bring links along** with `with`. Then `post.categories` holds the categories themselves, and no card has to ask for its own.
+- **Count** with `await content.posts.find({ query }).count()`, which reads no texts.
+- **Follow the owner's order.** They can [order all posts](/guides/writing-and-publishing#put-all-your-posts-in-order) for a home page: `sort: { postOrder: 1 }` follows it, and is newest first until they do. They can also order [the posts of a category or tag](/guides/writing-and-publishing#put-a-series-in-order): `find({ query: { categories: doc.id }, sort: { categories: 1 } })`. Posts without a place come after it, oldest first. `doc.postOrder` is empty when the owner goes by date.
+
+`media.get(id)` gives an image's `url`, `alt`, `width`, `height` and `srcset`, or `null` without one. Crop it with `object-fit: cover`, and the part its owner chose stays in view by itself. Its `srcset` lists WebP copies 160, 320, 480, 720, 960 and 1600 pixels wide, as many as are smaller than the original. Give the `<img>` a `sizes` that says how wide it's shown, and a browser takes the smallest copy that's sharp enough.
+
+`await mainMenu()`, from the SDK, gives the menu the owner made, with its dropdowns, or the site's pages when there's none. If the owner puts a page first, your `home` layout draws the list of posts at `/blog` (or wherever posts live) instead of `/`.
+
+The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`, `plainText`, `formatDate`, `formatMoney`, `Video` and `Highlight`. `formatDate` follows the time zone and date style the owner chose, so use it instead of formatting dates yourself. `formatMoney(doc.price, "USD")` turns a money field's cents into `$12.50`. `<Video url={…} title={…} poster={…} />` shows a picture to press before the player loads, so nobody's browser asks YouTube or Vimeo for anything until then. `poster` is an optional picture of your own; style the rest with `.embed-video`.
 
 ## Fields the owner added
 
 The owner can [add fields](/guides/content-types#add-a-field) to their content. Read one by the name on the **Content → Content types** page. It may be empty, or not be there on another site, so check first:
 
 ```tsx
-{typeof doc.data.in_short === "string" && doc.data.in_short && (
+{doc.in_short && (
   <aside>
     <h2>In short</h2>
-    <p>{doc.data.in_short}</p>
+    <p>{doc.in_short}</p>
   </aside>
 )}
 ```
 
-Formatted text goes in `<RichText value={doc.data.in_short} />`, and an image in `ctx.media(doc.data.photo)`.
+Formatted text goes in `<RichText value={doc.in_short} />`, and an image in `media.get(doc.photo)`.
 
 ## Comments
 
 Put this where [comments](/guides/comments) belong, usually after the article:
 
 ```tsx
-<Comments ctx={ctx} doc={doc} />
+<Comments doc={doc} />
 ```
 
 It comes from the SDK and draws nothing until the owner turns comments on for that kind of page. It draws the comments, the answers and the form, all as plain HTML with no script. Style it with its classes, such as `.comments`, `.comment`, `.comment-replies`, `.comment-badge` and `.comment-form`; the end of `styles.css` in either built-in theme has all of them. Pass `title` for another heading.
 
-To draw them yourself, `ctx.comments(doc.id)` gives `{ count, open, threads }`, or `null` when there's nothing to show. Post the form to `/account/comment` with `on` (the page's id), `name` and `text`. Comments are text that anyone can write: show them as text. One with `edited` was changed after it was shown, so say so.
+To draw them yourself, `commentsOf(doc)` from the SDK gives `{ count, open, threads }`, or `null` when there's nothing to show. Post the form to `/account/comment` with `on` (the page's id), `name` and `text`. Comments are text that anyone can write: show them as text. One with `edited` was changed after it was shown, so say so.
 
 ## Styles and fonts
 
@@ -198,7 +224,7 @@ When Claude has changed your theme and you later change the files in your theme 
 }
 ```
 
-Describe what the owner can change under `options`. Each has a `kind` and a `label`, and may have a `help` text and a `default`. Layouts read the choice as `ctx.options`.
+Describe what the owner can change under `options`. Each has a `kind` and a `label`, and may have a `help` text and a `default`. Layouts read the choice in `options`.
 
 | Kind | What the owner gets |
 |---|---|
@@ -206,7 +232,7 @@ Describe what the owner can change under `options`. Each has a `kind` and a `lab
 | `number` | A number between `min` and `max`, in steps of `step` |
 | `boolean` | A switch |
 | `choice` | One of a few named `choices`, or any number with `"many": true` |
-| `media` | An image from the library. Layouts get its id; `ctx.media(id)` gives its address and alt text |
+| `media` | An image from the library. Layouts get its id; `media.get(id)` gives its address and alt text |
 | `color` | A color for a CSS variable. Add `contrastWith` (another color setting) to show a readability check |
 | `font` | One of a few font stacks for a CSS variable |
 | `palette` | A whole set of CSS variables picked as one, such as three tested color sets |
@@ -225,7 +251,7 @@ The first five are the same [fields](/guides/content-types#field-kinds) that con
 
 Offer what suits your theme: Editorial offers three color sets so it always looks right, while Starter lets the owner pick each color.
 
-Layouts read the values as `ctx.options.header` and `ctx.options.showReadingTime`. A value is always one the theme declared, or its default. Turning options into classes on `<body>` keeps most of them to a line of CSS. Fonts go in `theme/fonts/` as `.woff2` files.
+Layouts read the values as `options.header` and `options.showReadingTime`. A value is always one the theme declared, or its default. Turning options into classes on `<body>` keeps most of them to a line of CSS. Fonts go in `theme/fonts/` as `.woff2` files.
 
 ### Dark colors
 
@@ -243,11 +269,10 @@ Both built-in themes offer them with a switch, `darkToo`, which adds a class to 
 
 ```tsx
 <ShowMore
-  ctx={ctx}
   name="latest"
   step={9}
   class="cards"
-  items={(limit) => ctx.query("posts", { orderBy: ["publishedAt", "desc"], limit })}
+  items={(limit) => content.posts.find({ sort: { publishedAt: -1 }, limit })}
 >
   {(post, id) => <Card id={id} post={post} />}
 </ShowMore>
@@ -257,18 +282,18 @@ The new items appear under the others, and the page stays where it is. Without J
 
 - Give each list on a page its own `name`. It's also the `id` of the list.
 - Draw one element for each item and put `id` on it, so a visitor without JavaScript lands on the first new one.
-- `items` can be a plain list too, such as `ctx.linked(doc, "items")`. A function reads only what's shown.
+- `items` can be a plain list too. A function reads only what's shown.
 - `as="ul"` or `as="ol"` makes it a real list, and `label` changes the words on the button. The button has the classes `more` and `button`.
 
 A list shows 500 items at most.
 
 ### What's read and liked most
 
-`most` puts what's read or liked most first. Those with the same number go newest first:
+Two more ways to sort put what's read or liked most first. Those with the same number go newest first:
 
 ```tsx
-ctx.query("posts", { most: "read", limit: 5 });
-ctx.query("posts", { most: "liked", where: { categories: doc.id } });
+content.posts.find({ sort: { reads: -1 }, limit: 5 });
+content.posts.find({ sort: { likes: -1 }, query: { categories: doc.id } });
 ```
 
 The order is worked out every ten minutes. Reads count once the owner [turns that on](/guides/readers), and likes come from plugins such as Reactions. Until then you get the newest, so the list is never empty.
@@ -276,7 +301,7 @@ The order is worked out every ten minutes. Reads count once the owner [turns tha
 To show a number beside a title, ask for what visitors chose with a plugin:
 
 ```tsx
-const hearts = ctx.votes(doc.id, "reactions", "heart");
+const hearts = votes.get("reactions:heart", doc.id);
 
 {hearts && hearts.total > 0 && <span>{hearts.total} hearts</span>}
 ```
@@ -285,20 +310,19 @@ It's `{ total, by }`, where `by` has the number for each answer, such as `{ yes:
 
 ### More than one order
 
-`ctx.view` is what an address says after `?view=`, so one page can show its list in several ways:
+`view` is what an address says after `?view=`, so one page can show its list in several ways:
 
 ```tsx
-const read = ctx.view === "most-read";
-const posts = (limit) =>
-  ctx.query("posts", read ? { most: "read", limit } : { orderBy: ["publishedAt", "desc"], limit });
+const read = view === "most-read";
+const posts = (limit) => content.posts.find({ sort: read ? { reads: -1 } : { publishedAt: -1 }, limit });
 
 <nav aria-label="Order">
-  <a href={ctx.path} aria-current={read ? undefined : "true"}>Newest</a>
-  <a href={`${ctx.path}?view=most-read`} aria-current={read ? "true" : undefined}>Most read</a>
+  <a href={path} aria-current={read ? undefined : "true"}>Newest</a>
+  <a href={`${path}?view=most-read`} aria-current={read ? "true" : undefined}>Most read</a>
 </nav>
 ```
 
-You choose the names, in lowercase letters, digits and dashes. `<ShowMore>` keeps the view, and search engines are told it's all one page. An exported site has only the first view, so leave the links out when `ctx.static` is true.
+You choose the names, in lowercase letters, digits and dashes. `<ShowMore>` keeps the view, and search engines are told it's all one page. An exported site has only the first view, so leave the links out when `static` is true.
 
 ### Parts that change by themselves
 
@@ -306,8 +330,8 @@ Pages are kept ready and drawn again only when your content changes. So "Open no
 
 ```tsx
 // theme/fresh/open-now.tsx
-export default function OpenNow({ ctx, from, until }) {
-  const hour = Number(ctx.now.slice(11, 13));
+export default function OpenNow({ now, from, until }) {
+  const hour = Number(now.slice(11, 13));
   return <p>{hour >= from && hour < until ? "Open now" : "Closed"}</p>;
 }
 ```
@@ -322,7 +346,7 @@ import { Fresh } from "@contentflurry/theme-sdk";
 </Fresh>
 ```
 
-The page stays kept, and this part is drawn again once it's `seconds` old: from 1 to 86400, or 60 if you leave it out. It's drawn on the server, so the page needs no script. It gets your `props` and the same `ctx` as a layout, and `ctx.now` is the time in UTC. Like all theme code, it's never told who is visiting: everyone sees the same one.
+The page stays kept, and this part is drawn again once it's `seconds` old: from 1 to 86400, or 60 if you leave it out. It's drawn on the server, so the page needs no script. It gets your `props` beside what a layout gets, and `now` is the time in UTC. Like all theme code, it's never told who is visiting: everyone sees the same one.
 
 What you put inside shows if the part fails, and in an exported site, where nothing can be drawn again.
 
@@ -454,15 +478,15 @@ If the site [emails new posts to subscribers](/guides/subscribers), your theme c
 ```tsx
 import type { EmailProps } from "@contentflurry/theme-sdk";
 
-export default function Email({ ctx, posts, opening, footer, stopUrl }: EmailProps) {
+export default function Email({ settings, posts, opening, footer, stopUrl }: EmailProps) {
   return (
     <html lang="en">
       <body style="font-family: Georgia, serif; max-width: 560px; margin: 0 auto">
-        <h1>{String(ctx.site.title)}</h1>
+        <h1>{settings.site.title}</h1>
         {opening ? <p>{opening}</p> : null}
         {posts.map((post) => (
           <p>
-            <a href={post.url ?? "/"}>{String(post.data.title)}</a>
+            <a href={post.url ?? "/"}>{post.title}</a>
           </p>
         ))}
         <small>
@@ -500,7 +524,7 @@ Write the theme so it still works without them: a site that hasn't added books s
 
 ## The sandbox
 
-Themes run in a WebAssembly sandbox: no files, no network, no clock (use `ctx.now`), and a time and memory limit. Every read goes through the site, which is how pages are cached and updated when content changes. A theme can't reach anything a visitor shouldn't see. Only [interactive parts](#interactive-parts) run in the browser, each shut in a frame of its own.
+Themes run in a WebAssembly sandbox: no files, no network, no clock (use `now`), and a time and memory limit. Every read goes through the site, which is how pages are cached and updated when content changes. A theme can't reach anything a visitor shouldn't see. Only [interactive parts](#interactive-parts) run in the browser, each shut in a frame of its own.
 
 ## Share it on npm
 

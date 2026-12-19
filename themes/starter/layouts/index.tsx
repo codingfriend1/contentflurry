@@ -3,43 +3,44 @@ import {
   formatDate,
   Highlight,
   type LayoutProps,
-  type QueryOptions,
-  type RenderContext,
   RichText,
   readingTime,
   Slot,
 } from "@contentflurry/theme-sdk";
-import { PostList } from "../components/PostList.tsx";
+import { type Find, PostList } from "../components/PostList.tsx";
 
-export function Home({ ctx }: LayoutProps) {
+export async function Home({ content, settings, options, media }: LayoutProps) {
   // In the order the owner put them on the Posts page, with new ones first.
-  const posts = (limit: number) => ctx.query("posts", { orderBy: ["postOrder", "asc"], limit });
+  const find: Find = (how) => content.posts.find({ ...how, sort: { postOrder: 1 } });
   return (
     <section>
-      <h1 class="visually-hidden">{String(ctx.site.title ?? "My site")}</h1>
-      {posts(1).length ? <PostList ctx={ctx} posts={posts} /> : <p>No posts yet.</p>}
+      <h1 class="visually-hidden">{settings.site.title ?? "My site"}</h1>
+      {(await content.posts.find({ limit: 1 }).count()) ? (
+        <PostList find={find} options={options} media={media} />
+      ) : (
+        <p>No posts yet.</p>
+      )}
     </section>
   );
 }
 
-export function Article({ ctx, doc }: LayoutProps) {
-  if (!doc) return NotFound({ ctx, doc });
-  const filed = [doc.data.categories, doc.data.tags]
-    .flatMap((ids) => (Array.isArray(ids) ? (ids as string[]) : []))
-    .map((id) => ctx.get(id))
-    .filter((c) => c !== null);
-  const cover = doc.data.cover ? ctx.media(doc.data.cover) : null;
-  const by = ctx.author(doc.id);
+export async function Article({ doc, media }: LayoutProps) {
+  if (!doc) return NotFound();
+  const filed = [...(await doc.related("categories")), ...(await doc.related("tags"))];
+  const cover = media.get(doc.cover);
+  const authors = await doc.authors();
   return (
     <article class="article">
       <header class="article-head">
-        <h1>{String(doc.data.title)}</h1>
+        <h1>{doc.title}</h1>
         <p class="meta">
-          {doc.data.publishedAt ? (
-            <time datetime={String(doc.data.publishedAt)}>{formatDate(doc.data.publishedAt)}</time>
+          {doc.publishedAt ? (
+            <time datetime={doc.publishedAt}>{formatDate(doc.publishedAt)}</time>
           ) : null}
-          {by ? <span class="byline">By {by.name}</span> : null}
-          <span>{readingTime(doc.data.body)} min read</span>
+          {authors.length ? (
+            <span class="byline">By {authors.map((a) => a.name).join(", ")}</span>
+          ) : null}
+          <span>{readingTime(doc.body)} min read</span>
         </p>
       </header>
       {cover ? (
@@ -54,75 +55,77 @@ export function Article({ ctx, doc }: LayoutProps) {
         />
       ) : null}
       <Slot name="article.start" />
-      <RichText value={doc.data.body} />
+      <RichText value={doc.body} />
       {filed.length ? (
         <p class="filed">
           Filed under{" "}
           {filed.map((c, i) => (
             <>
               {i ? ", " : ""}
-              <a href={c.url ?? "#"}>{String(c.data.name)}</a>
+              <a href={c.url ?? "#"}>{c.name}</a>
             </>
           ))}
         </p>
       ) : null}
       <Slot name="article.end" />
-      <Comments ctx={ctx} doc={doc} />
+      <Comments doc={doc} />
     </article>
   );
 }
 
-export function Page({ doc, ctx }: LayoutProps) {
-  if (!doc) return NotFound({ ctx, doc });
+export function Page({ doc }: LayoutProps) {
+  if (!doc) return NotFound();
   return (
     <article class="page">
-      <h1>{String(doc.data.title ?? doc.data.name ?? "")}</h1>
+      <h1>{doc.title ?? doc.name}</h1>
       {/* Content a plugin brings, such as a book, has the same places as an article. */}
       {doc.type !== "pages" ? <Slot name="article.start" /> : null}
-      <RichText value={doc.data.body} />
+      <RichText value={doc.body} />
       {doc.type !== "pages" ? <Slot name="article.end" /> : null}
-      <Comments ctx={ctx} doc={doc} />
+      <Comments doc={doc} />
     </article>
   );
 }
 
 /** Everything of a kind, such as `/books`, or the posts that link to one of the owner's own, such as a genre. */
-export function List({ ctx, doc }: LayoutProps) {
-  if (!doc) return NotFound({ ctx, doc });
+export function List({ doc, options, media }: LayoutProps) {
+  if (!doc) return NotFound();
   return (
     <section>
-      <h1>{String(doc.data.title)}</h1>
-      {doc.type === "pages" ? null : (
+      <h1>{doc.title}</h1>
+      {/* The text of a page such as `/books` is only links, for a theme without this layout. */}
+      {doc.listOf ? null : (
         <>
-          {doc.data.excerpt ? <p class="lede">{String(doc.data.excerpt)}</p> : null}
-          <RichText value={doc.data.body} />
+          {doc.excerpt ? <p class="lede">{doc.excerpt}</p> : null}
+          <RichText value={doc.body} />
         </>
       )}
-      <PostList ctx={ctx} posts={ctx.linked(doc, "items")} />
+      <PostList find={(how) => doc.related("items", how)} options={options} media={media} />
     </section>
   );
 }
 
 /** The posts in a category or with a tag. */
-export function Archive({ ctx, doc }: LayoutProps) {
-  if (!doc) return NotFound({ ctx, doc });
+export function Archive({ doc, content, options, media }: LayoutProps) {
+  if (!doc) return NotFound();
   const field = doc.type === "tags" ? "tags" : "categories";
-  // In the order the owner put them, or else the newest first.
-  const orderBy: QueryOptions["orderBy"] = doc.data.postOrder
-    ? [field, "asc"]
-    : ["publishedAt", "desc"];
-  const posts = (limit: number) =>
-    ctx.query("posts", { where: { [field]: doc.id }, orderBy, limit });
+  const find: Find = (how) =>
+    content.posts.find({
+      ...how,
+      query: { [field]: doc.id },
+      // In the order the owner put them, or else the newest first.
+      sort: doc.postOrder ? { [field]: 1 } : { publishedAt: -1 },
+    });
   return (
     <section>
-      <h1>{String(doc.data.name)}</h1>
-      {doc.data.description ? <p class="lede">{String(doc.data.description)}</p> : null}
-      <PostList ctx={ctx} posts={posts} />
+      <h1>{doc.name}</h1>
+      {doc.description ? <p class="lede">{doc.description}</p> : null}
+      <PostList find={find} options={options} media={media} />
     </section>
   );
 }
 
-export function NotFound(_: LayoutProps) {
+export function NotFound() {
   return (
     <section class="page">
       <h1>Page not found</h1>
@@ -133,8 +136,8 @@ export function NotFound(_: LayoutProps) {
   );
 }
 
-export function Search({ ctx }: LayoutProps) {
-  const search: NonNullable<RenderContext["search"]> = ctx.search ?? { query: "", results: [] };
+export function Search({ search }: LayoutProps) {
+  if (!search) return NotFound();
   return (
     <section class="page">
       <h1>Search</h1>
@@ -154,7 +157,7 @@ export function Search({ ctx }: LayoutProps) {
         {search.results.map((r, i) => (
           <li key={r.id} id={`result-${i + 1}`}>
             <h2>
-              <a href={r.url ?? "/"}>{String(r.data.title ?? r.data.name ?? "")}</a>
+              <a href={r.url ?? "/"}>{r.title ?? r.name}</a>
             </h2>
             <p>
               <Highlight text={r.snippet} />

@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-217**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-219**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -32,7 +32,7 @@ Add a decision to the subject it belongs to, with the next number: **D-217**. Wh
 - **D-162. The editor shows a video's own player.** It's what visitors get, from the only two companies the admin's pages may show: YouTube, at the address that sets no tracking cookies before playing, and Vimeo.
 - **D-136. A theme's own block is a name around ordinary blocks.** In another theme only the look goes, never the words.
 - **D-148. One set of fields, `f`.** It describes content, and the settings of plugins and themes. Someone who can describe one can describe the others.
-- **D-147. Links are followed by the name of the field.** `where: { categories: { slug: "dinner" } }` and `ctx.linked(post, "categories")` work the same in themes, plugins and the web API.
+- **D-147. Links are followed by the name of the field.** A query for `{ categories: { slug: "dinner" } }` works the same in themes, plugins and the web API.
 - **D-135. Changing a content type never loses content.** There are no migration files. Renamed and convertible fields move along, after a backup. The rest stays saved and is listed in Site health, because a site that won't start is worse.
 - **D-163. A site can add its own fields to its content, in the admin.** They're part of the core, because a plugin would need its own drafts, history and permissions for them. They're real fields, so everything that works with a field works with them, and the theme decides where they show. A removed field is hidden and nothing in it is lost.
 - **D-165. A site can make its own content types, in the admin.** Someone who doesn't write code should be able to keep books or recipes. One is made from a single word, starts with what a post has, and looks like a post until the theme knows it, so it's useful at once. It's closed until a role opens it, like any new type, and it can only be removed when it's empty, so nothing is lost. A plugin is for when a type has to do something.
@@ -129,7 +129,8 @@ Add a decision to the subject it belongs to, with the next number: **D-217**. Wh
 - **D-195. The site compresses what it sends, but not for someone signed in.** Many hosts do it in front of the site, and a plain Node server doesn't, so pages took five times longer to arrive there. Compressing a page with a secret in it, beside words a visitor can choose, can give the secret away a little at a time (BREACH). A request with a cookie or a key gets the page as it is.
 - **D-020. Themes run in QuickJS, in WebAssembly.** Node's own permissions don't block the network in every version. In the sandbox there's only what we hand in.
 - **D-170. The sandbox has a thread of its own, which the site can end.** QuickJS can't stop in the middle of something built in, so one odd line in a plugin could freeze the whole site for good. While a page is drawn, the site answers other visitors, so a kept page goes out at once instead of waiting behind a slow one. Two pages are drawn at a time: a third would only share the same CPU, and cost a thread. Something can change while a page is drawn, so that page isn't kept. It costs less than half a millisecond a page and about 10 MB.
-- **D-184. A theme reads as little as it can.** Every read crosses from the sandbox to the site and back, so `ctx.get` asks once for each item in a page, and `ctx.query` can name the fields it needs. With 500 posts, an article in Editorial took 160 ms to draw and now takes 45 ms.
+- **D-184. A theme reads as little as it can.** Every read crosses from the sandbox to the site and back, so a page asks once for the same item, and `find` can name the fields it needs. With 500 posts, an article in Editorial took 160 ms to draw and now takes 45 ms.
+- **D-218. A layout gets one object, and any component can wait for content.** `({ doc, content, media, options })` reads the same as a plugin's handler, and what a page is about has its fields on it. Calls that fetch are awaited everywhere, so a card or footer that needs content can be `async` too, rather than have every layout fetch for all of them. The SDK's own parts, such as `<Comments>` and `mainMenu()`, find the page by themselves. `related` to a kind that an item can't link to is empty, not an error, since one layout often draws several types.
 - **D-021. Themes import only from a short list and their own files.** They're compiled in plain JavaScript when the site starts.
 - **D-156. Themes and plugins are both extensions.** One table keeps every version, and one class finds, checks, updates and undoes them.
 - **D-032. Claude proposes a whole version, and a person uses it.** It can be previewed first, and undone without a terminal.
