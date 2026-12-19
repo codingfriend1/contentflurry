@@ -66,7 +66,7 @@ const invites = table({
     principalId: text().optional(),
     name: text(),
     roles: json<string[]>().default([]),
-    groupIds: json<string[]>().default([]),
+    teamIds: json<string[]>().default([]),
     createdBy: text(),
     createdAt: time(),
     expiresAt: time(),
@@ -126,7 +126,7 @@ const roles = table({
   },
 });
 
-const groups = table({
+const teams = table({
   about: "nothing",
   restore: "keep",
   columns: {
@@ -140,14 +140,14 @@ const groups = table({
   },
 });
 
-const groupMembers = table({
+const teamMembers = table({
   about: "accounts",
   restore: "keep",
   index: ["principalId"],
-  columns: { groupId: text().key(), principalId: text().key(), addedAt: time() },
+  columns: { teamId: text().key(), principalId: text().key(), addedAt: time() },
 });
 
-/** A holder is a person, an agent or a group, so there's one list of who has which role. */
+/** A holder is a person, an agent or a team, so there's one list of who has which role. */
 const roleHolders = table({
   about: "accounts",
   restore: "keep",
@@ -992,8 +992,8 @@ export const tables = {
   apiKeys,
   erasures,
   roles,
-  groups,
-  groupMembers,
+  teams,
+  teamMembers,
   roleHolders,
   shares,
   sensitiveActions,

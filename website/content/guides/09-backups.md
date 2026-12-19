@@ -18,7 +18,7 @@ Each one is complete, so you never need an older backup to use a newer one. They
 
 Choose **Restore** next to a backup. Your content, settings and images go back to that moment. Before restoring, the site makes a "before restore" backup. When it's done, a page says so and has an **Undo this restore** button.
 
-Who can get in stays as it is now: people, passkeys, sessions, roles, groups, keys and webhooks. So a restore can't bring back someone you removed.
+Who can get in stays as it is now: people, passkeys, sessions, roles, teams, keys and webhooks. So a restore can't bring back someone you removed.
 
 ## Keep a copy off the server
 

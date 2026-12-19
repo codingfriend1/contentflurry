@@ -125,12 +125,12 @@ describe("a role", () => {
     expect(about(own, "write", "posts")).toHaveLength(1);
   });
 
-  it("knows what someone in a group made", () => {
+  it("knows what someone in a team made", () => {
     const helper = (whose: Permission["whose"]) =>
       who({ can: ["delete"], tables: ["posts"], whose, if: true });
-    const by = (...groups: [string, string][]) => ({
+    const by = (...teams: [string, string][]) => ({
       by: ["you"],
-      groups: groups.map(([kind, name]) => ({ kind, name })),
+      teams: teams.map(([kind, name]) => ({ kind, name })),
     });
     const can = (whose: Permission["whose"], record: Facts) =>
       may(helper(whose), "delete", "posts", record);
@@ -253,7 +253,7 @@ describe("saving a role", () => {
   it("accepts every role a site starts with", () => {
     for (const r of Object.values(startingRoles))
       for (const s of r.permissions)
-        expect([r.name, problem(s, { types, groups: [{ kind: "team", name: "News" }] })]).toEqual([
+        expect([r.name, problem(s, { types, teams: [{ kind: "team", name: "News" }] })]).toEqual([
           r.name,
           null,
         ]);
@@ -396,7 +396,7 @@ describe("saving a role", () => {
       /no part called except/,
     ],
   ])("refuses %j", (s, why) => {
-    expect(problem(s, { types, groups: [{ kind: "team", name: "News" }] })).toMatch(why);
+    expect(problem(s, { types, teams: [{ kind: "team", name: "News" }] })).toMatch(why);
   });
 });
 

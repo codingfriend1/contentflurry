@@ -34,7 +34,7 @@ describe("people", () => {
       roles: [
         { id: "editor", name: "Editor", description: "Looks after everything that's published" },
       ],
-      groups: [],
+      teams: [],
       existing: false,
       endsAt: null,
     });

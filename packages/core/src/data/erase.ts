@@ -34,7 +34,7 @@ export function scrubPerson(db: Database, id: string, placeholder: string, now: 
   // Their answers to comments stay, as the site's.
   db.comments.find({ principalId: id }).set({ principalId: null, name: "" });
   db.roleHolders.find({ holder: id }).remove();
-  db.groupMembers.find({ principalId: id }).remove();
+  db.teamMembers.find({ principalId: id }).remove();
   // Used and expired invites hold the name they were made for and have no further purpose.
   db.invites
     .find({ principalId: id }, { usedAt: { $exists: true } }, { expiresAt: { $lt: now } })

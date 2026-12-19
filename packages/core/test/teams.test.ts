@@ -10,16 +10,16 @@ const refused = expect.objectContaining({ code: "CF-AUTH001" });
 let broker: Broker;
 let db: ReturnType<typeof openDatabase>;
 beforeEach(() => {
-  const dir = mkdtempSync(join(tmpdir(), "cf-groups-"));
+  const dir = mkdtempSync(join(tmpdir(), "cf-teams-"));
   db = openDatabase(join(dir, "site.db"));
   broker = new Broker({ db, backupDir: join(dir, "backups") });
   broker.principal(owner);
 });
 
-const person = (name: string, roles: string[], groups: string[] = []) =>
-  broker.acceptInvite(broker.createInvite(owner, { name, roles, groups })).principal;
-const group = (name: string, roles: string[], members: string[] = [], by = owner) =>
-  broker.saveGroup(by, { name, roles, members });
+const person = (name: string, roles: string[], teams: string[] = []) =>
+  broker.acceptInvite(broker.createInvite(owner, { name, roles, teams })).principal;
+const team = (name: string, roles: string[], members: string[] = [], by = owner) =>
+  broker.saveTeam(by, { name, roles, members });
 const now = (p: Principal) => broker.principal(p);
 const pageRole = () =>
   broker.saveRole(owner, {
@@ -52,7 +52,7 @@ describe("several roles", () => {
     expect(broker.may(now(sam), "publish", "pages")).toBe(false);
   });
 
-  it("needs at least one role or group", () => {
+  it("needs at least one role or team", () => {
     expect(() => broker.createInvite(owner, { name: "X" })).toThrow(/at least one/);
     const sam = person("Sam", ["writer"]);
     expect(() => broker.setAccess(owner, sam.id, { roles: [] })).toThrow(/at least one/);
@@ -70,73 +70,71 @@ describe("several roles", () => {
   });
 });
 
-describe("groups", () => {
+describe("teams", () => {
   it("gives members its roles until they leave, it changes or it's deleted", () => {
     const sam = person("Sam", ["reviewer"]);
     const kim = person("Kim", ["reviewer"]);
-    const id = group("News", ["editor", pageRole()], [sam.id, kim.id]);
+    const id = team("News", ["editor", pageRole()], [sam.id, kim.id]);
     expect(now(sam).roles).toContain("editor");
     expect(broker.people(owner).find((p) => p.id === sam.id)).toMatchObject({
       roles: ["reviewer"],
-      groups: [{ id, name: "News" }],
+      teams: [{ id, name: "News" }],
     });
-    broker.saveGroup(owner, { id, name: "News", roles: ["writer"], members: [kim.id] });
+    broker.saveTeam(owner, { id, name: "News", roles: ["writer"], members: [kim.id] });
     expect([now(sam), now(kim)].map((p) => p.roles?.includes("writer"))).toEqual([false, true]);
-    broker.deleteGroup(owner, id);
+    broker.deleteTeam(owner, id);
     expect(now(kim).roles).toEqual(["reviewer"]);
   });
 
   it("lets someone be in several, and have only those", () => {
-    const [a, b] = [group("A", ["writer"]), group("B", ["editor"])];
+    const [a, b] = [team("A", ["writer"]), team("B", ["editor"])];
     const sam = person("Sam", [], [a, b]);
     expect(now(sam).roles?.toSorted()).toEqual(["editor", "writer"]);
-    broker.deleteGroup(owner, a);
-    broker.deleteGroup(owner, b);
+    broker.deleteTeam(owner, a);
+    broker.deleteTeam(owner, b);
     expect(now(sam).roles).toEqual([]);
     expect(broker.may(now(sam), "see", "posts")).toBe(false);
   });
 
-  it("leaves managers to the owner, through a group too", () => {
+  it("leaves managers to the owner, through a team too", () => {
     const admin = person("Ada", ["manager"]);
     const sam = person("Sam", ["writer"]);
-    const admins = group("Admins", ["manager"]);
-    const plain = group("Plain", ["editor"]);
+    const admins = team("Admins", ["manager"]);
+    const plain = team("Plain", ["editor"]);
     const only = /only the owner/;
-    expect(() => group("More", ["manager"], [], admin)).toThrow(only);
-    expect(() => broker.setAccess(admin, sam.id, { roles: [], groups: [admins] })).toThrow(only);
-    expect(() => broker.createInvite(admin, { name: "X", groups: [admins] })).toThrow(only);
+    expect(() => team("More", ["manager"], [], admin)).toThrow(only);
+    expect(() => broker.setAccess(admin, sam.id, { roles: [], teams: [admins] })).toThrow(only);
+    expect(() => broker.createInvite(admin, { name: "X", teams: [admins] })).toThrow(only);
     const join = (id: string, name: string, roles: string[]) =>
-      broker.saveGroup(admin, { id, name, roles, members: [sam.id] });
+      broker.saveTeam(admin, { id, name, roles, members: [sam.id] });
     expect(() => join(admins, "Admins", ["manager"])).toThrow(only);
     expect(() => join(admins, "Admins", ["editor"])).toThrow(only);
     expect(() => join(plain, "Plain", ["manager"])).toThrow(only);
-    expect(() => broker.deleteGroup(admin, admins)).toThrow(only);
-    // Someone who is an admin only through a group is as protected as any other.
-    broker.setAccess(owner, sam.id, { roles: ["writer"], groups: [admins] });
+    expect(() => broker.deleteTeam(admin, admins)).toThrow(only);
+    // Someone who is an admin only through a team is as protected as any other.
+    broker.setAccess(owner, sam.id, { roles: ["writer"], teams: [admins] });
     expect(() => broker.removePerson(admin, sam.id)).toThrow(only);
-    expect(() => broker.setAccess(admin, sam.id, { roles: ["reviewer"], groups: [] })).toThrow(
-      only,
-    );
+    expect(() => broker.setAccess(admin, sam.id, { roles: ["reviewer"], teams: [] })).toThrow(only);
     const editor = person("Eve", ["editor"]);
-    expect(() => group("Mine", ["reviewer"], [editor.id], editor)).toThrow(refused);
+    expect(() => team("Mine", ["reviewer"], [editor.id], editor)).toThrow(refused);
   });
 
-  it("doesn't let a manager's old invite into a group that has managers now", () => {
+  it("doesn't let a manager's old invite into a team that has managers now", () => {
     const admin = person("Ada", ["manager"]);
-    const id = group("News", ["editor"]);
-    const token = broker.createInvite(admin, { name: "X", roles: ["reviewer"], groups: [id] });
-    broker.saveGroup(owner, { id, name: "News", roles: ["manager"], members: [] });
+    const id = team("News", ["editor"]);
+    const token = broker.createInvite(admin, { name: "X", roles: ["reviewer"], teams: [id] });
+    broker.saveTeam(owner, { id, name: "News", roles: ["manager"], members: [] });
     expect(broker.acceptInvite(token).principal.roles).toEqual(["reviewer"]);
   });
 
-  it("holds on to a role a group uses, and lets go of people who are removed or erased", () => {
+  it("holds on to a role a team uses, and lets go of people who are removed or erased", () => {
     const role = pageRole();
     const sam = person("Sam", ["reviewer"]);
-    const id = group("News", [role], [sam.id]);
-    expect(broker.roles(owner).find((r) => r.id === role)).toMatchObject({ people: 1, groups: 1 });
-    expect(() => broker.deleteRole(owner, role)).toThrow(/1 group has it/);
+    const id = team("News", [role], [sam.id]);
+    expect(broker.roles(owner).find((r) => r.id === role)).toMatchObject({ people: 1, teams: 1 });
+    expect(() => broker.deleteRole(owner, role)).toThrow(/1 team has it/);
     broker.removePerson(owner, sam.id);
-    expect(broker.groups(owner).find((g) => g.id === id)?.members).toEqual([]);
+    expect(broker.teams(owner).find((g) => g.id === id)?.members).toEqual([]);
     broker.erasePerson(owner, sam.id, { choice: "agreed" });
     // A seal is random letters, which can spell any short name.
     const rows = db.prepare("SELECT * FROM audit_log").all();
@@ -146,11 +144,11 @@ describe("groups", () => {
 
   it("isn't changed by restoring a backup", async () => {
     const sam = person("Sam", ["reviewer"]);
-    const id = group("News", ["editor"], [sam.id]);
+    const id = team("News", ["editor"], [sam.id]);
     const before = broker.backup(owner);
-    broker.deleteGroup(owner, id);
+    broker.deleteTeam(owner, id);
     await broker.restore(owner, before.name);
     expect(now(sam).roles).toEqual(["reviewer"]);
-    expect(broker.groups(owner)).toEqual([]);
+    expect(broker.teams(owner)).toEqual([]);
   });
 });

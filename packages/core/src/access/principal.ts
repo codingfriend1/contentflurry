@@ -5,7 +5,7 @@ export interface Principal {
   id: string;
   kind: "user" | "agent" | "plugin" | "system";
   name: string;
-  /** The ids of every role they hold, directly or through a group, the fixed ones first. */
+  /** The ids of every role they hold, directly or through a team, the fixed ones first. */
   roles?: readonly string[];
   /** What opens things for them. Left out, the broker takes the permissions of their roles. */
   permissions?: readonly Permission[];

@@ -37,10 +37,10 @@ export type Can = (typeof cans)[number];
 
 /**
  * Who made the record: them, them or someone who shared it with them, or anyone. Or someone in a
- * group, by what kind of group it is: `{ team: "Team A" }`. Several must all be so.
+ * team, by what kind of team it is: `{ team: "Team A" }`. Several must all be so.
  */
-export type Whose = "own" | "shared" | "any" | InGroups;
-export type InGroups = Readonly<Record<string, string | { $in: readonly string[] }>>;
+export type Whose = "own" | "shared" | "any" | InTeams;
+export type InTeams = Readonly<Record<string, string | { $in: readonly string[] }>>;
 
 /** What has to be so about the record, before and after a change. `true` is always. */
 export type If = true | Conditions;
@@ -127,8 +127,8 @@ export interface Facts {
   /** Who made it: a person, and the AI agent that did it for them, if one did. */
   by?: readonly string[] | undefined;
   sharedWith?: readonly string[] | undefined;
-  /** The groups of the person who made it. */
-  groups?: readonly { kind: string; name: string }[];
+  /** The teams of the person who made it. */
+  teams?: readonly { kind: string; name: string }[];
   /** Whether it's live. */
   published?: boolean;
   data?: Readonly<Record<string, unknown>> | undefined;
@@ -221,7 +221,7 @@ function made(whose: Whose, who: Who, record: Facts): boolean {
   if (whose === "any") return true;
   if (typeof whose === "object")
     return Object.entries(whose).every(([kind, names]) =>
-      record.groups?.some(
+      record.teams?.some(
         (g) =>
           g.kind === kind && (typeof names === "string" ? [names] : names.$in).includes(g.name),
       ),
@@ -277,13 +277,13 @@ const parts = ["can", "tables", "fields", "whose", "if"];
 /** What a permission is checked against. */
 export interface World {
   types: Readonly<Record<string, TypeDef>>;
-  groups: readonly { kind: string; name: string }[];
+  teams: readonly { kind: string; name: string }[];
   /** What the role is already about. Content that's gone, like a removed plugin's, may stay for when it's back. */
   had?: readonly string[];
 }
 
 /** Why a permission can't be saved, in words that finish "it can't be saved, because", or null. */
-export function problem(p: Permission, { types, groups, had }: World): string | null {
+export function problem(p: Permission, { types, teams, had }: World): string | null {
   const extra = Object.keys(p).find((key) => !parts.includes(key));
   if (extra) return `a permission has no part called ${extra}`;
   const can = p.can as readonly Can[];
@@ -310,7 +310,7 @@ export function problem(p: Permission, { types, groups, had }: World): string | 
     return "whether something is published is yes or no";
   if (live !== undefined && fields?.includes(published))
     return "it can't change whether something is published and also depend on it, since that has to be so before and after. Leave one of the two out";
-  const who = whoseProblem(whose, groups);
+  const who = whoseProblem(whose, teams);
   if (who) return who;
   for (const table of tables) {
     if (table === all || (reserved as readonly string[]).includes(table))
@@ -349,21 +349,21 @@ export function problem(p: Permission, { types, groups, had }: World): string | 
   return null;
 }
 
-function whoseProblem(whose: Whose, groups: World["groups"]): string | null {
+function whoseProblem(whose: Whose, teams: World["teams"]): string | null {
   if (["own", "shared", "any"].includes(whose as string)) return null;
   const wanted = typeof whose === "object" && whose !== null ? Object.entries(whose) : [];
   if (!wanted.length) return "it has to say whose records, even when that's any";
   for (const [kind, names] of wanted) {
     const list = typeof names === "string" ? [names] : names?.$in;
     if (!Array.isArray(list) || !list.length) return `it doesn't say which ${kind}`;
-    const gone = list.find((name) => !groups.some((g) => g.kind === kind && g.name === name));
+    const gone = list.find((name) => !teams.some((g) => g.kind === kind && g.name === name));
     if (gone !== undefined) return `there's no ${kind} called ${gone}`;
   }
   return null;
 }
 
-/** A permission after a group it names was renamed, or deleted (`null`). Without any group left, it goes too. */
-export function withGroup(
+/** A permission after a team it names was renamed, or deleted (`null`). Without any team left, it goes too. */
+export function withTeam(
   p: Permission,
   { kind, name }: { kind: string; name: string },
   now: string | null,

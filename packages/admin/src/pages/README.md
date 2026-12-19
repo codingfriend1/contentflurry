@@ -3,12 +3,12 @@
 Each file here holds the pages for one part of the admin. A page says what it's called and what it shows, and `page` draws everything around it.
 
 ```ts
-app.get("/admin/groups", (c) =>
+app.get("/admin/teams", (c) =>
   page(c, {
-    title: "Groups",
+    title: "Teams",
     lede: "Give people who do the same work the same roles.",
-    actions: html`<a class="button primary" href="/admin/groups?new">Make a group</a>`,
-    body: list(broker.groups(me())),
+    actions: html`<a class="button primary" href="/admin/teams?new">Make a team</a>`,
+    body: list(broker.teams(me())),
   }),
 );
 ```
@@ -19,7 +19,7 @@ Only `title` and `body` are needed. Everything else is in `Page`, in [`frame.ts`
 | --- | --- |
 | `heading` | When the heading should say more than the tab. `false` when the body is one card with a heading of its own |
 | `lede` | A sentence or two under the heading |
-| `back` | Where this page came from: `["Groups", "/admin/groups"]` |
+| `back` | Where this page came from: `["Teams", "/admin/teams"]` |
 | `actions` | Buttons next to the heading |
 | `avatar` | Letters in a circle, on a page about one person |
 | `status` | When something went wrong, such as `422` for a form to correct |
@@ -31,9 +31,9 @@ Only `title` and `body` are needed. Everything else is in `Page`, in [`frame.ts`
 A form posts to the broker, then goes to a page that shows the result:
 
 ```ts
-app.post("/admin/groups/delete", (c) => {
-  broker.deleteGroup(me(), c.req.query("id") ?? "");
-  return c.redirect("/admin/groups", 303);
+app.post("/admin/teams/delete", (c) => {
+  broker.deleteTeam(me(), c.req.query("id") ?? "");
+  return c.redirect("/admin/teams", 303);
 });
 ```
 

@@ -26,7 +26,7 @@ Go to **People**, choose **Invite someone**, type something that identifies them
 
 Choose anyone under **People** to see everything about them in one place: what they can do with each kind of content, where that comes from, which devices they're signed in on, and how to pause or remove them. It's a short list in plain words, such as "Write posts they made or that are shared with them." Whatever isn't on the list is closed to them.
 
-To change it, choose **Change access**. The list updates as you tick roles and groups, before you save.
+To change it, choose **Change access**. The list updates as you tick roles and teams, before you save.
 
 ### Access that ends
 
@@ -69,15 +69,15 @@ A role is a list of permissions, and each one opens something. Everything else s
 
 Owner and Manager never change. The others are only a start: change them, remove them, or add your own.
 
-### Several roles and groups
+### Several roles and teams
 
 Someone can have several roles. They can do everything any of them allows, because roles only ever add. If Sam is a writer and also has your Page publisher role, Sam drafts posts for someone else to publish and publishes pages.
 
-When several people do the same work, make a group under **People → Groups**. Give it one or more roles and tick who's in it. Change the group's roles and everyone in it changes with it, straight away. People keep their own roles too, and can be in several groups. A group can't be inside another group, so it's always clear who's in it.
+When several people do the same work, make a team under **People → Teams**. Give it one or more roles and tick who's in it. Change the team's roles and everyone in it changes with it, straight away. People keep their own roles too, and can be in several teams. A team can't be inside another team, so it's always clear who's in it.
 
-- **Leaving** a group takes away what it gave. Someone left with no role can sign in but can't do anything.
-- **Only the owner** can make a group of managers, or change who's in it.
-- **Inviting** someone can put them in a group from the start.
+- **Leaving** a team takes away what it gave. Someone left with no role can sign in but can't do anything.
+- **Only the owner** can make a team of managers, or change who's in it.
+- **Inviting** someone can put them in a team from the start.
 - **People → Check access** shows what someone can do with an item, and which role allows it.
 
 ### Your own roles
@@ -87,7 +87,7 @@ Go to **People → Roles** and choose **Make a role**. Start from nothing, or fr
 1. **Which content.** One or more kinds, such as posts and pages.
 2. **What they can do.** See, create, write, delete or share them. Writing includes seeing.
 3. **Which fields.** Every field, or only the ones you tick. Then a field added to your site later stays closed until you tick it. **Published** is a field of its own: whoever can write it can put something live or take it down. "Every field" never includes it, so publishing is always your choice.
-4. **Whose.** Anyone's, only their own, their own and what's shared with them, or what people in a group made.
+4. **Whose.** Anyone's, only their own, their own and what's shared with them, or what people in a team made.
 5. **When.** Always, only what is or isn't live, or only when a field is something. All the conditions must be true, both before and after a change.
 
 The page says it back in plain words as you go, such as "Write posts, only when it isn't live, only these fields: Categories and Tags."
@@ -106,13 +106,13 @@ Closed fields also stay out of lists, filters, search, history and previews, and
 
 ### What a team or region made
 
-Every group has a kind, such as team or region. Type your own if you need another. Then a permission can open what people in a group made: choose **What people in a group made** under **Whose**.
+Every team has a kind, such as team or region. Type your own if you need another. Then a permission can open what people in a team made: choose **What people in a team made** under **Whose**.
 
-- **Two groups of one kind** means either of them.
-- **Groups of two kinds**, such as a team and a region, means whoever made it is in both.
+- **Two teams of one kind** means either of them.
+- **Teams of two kinds**, such as a team and a region, means whoever made it is in both.
 - **Their own items aren't added by themselves.** Add another permission for those.
-- **When someone leaves the group**, what they made leaves with them.
-- **Renaming a group** updates the roles that name it. Deleting one removes those permissions.
+- **When someone leaves the team**, what they made leaves with them.
+- **Renaming a team** updates the roles that name it. Deleting one removes those permissions.
 
 ### Sharing one item
 

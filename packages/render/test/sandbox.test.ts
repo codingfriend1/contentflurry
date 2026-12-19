@@ -207,7 +207,7 @@ describe("theme sandbox escape suite", () => {
 
   it("stops runaway memory use", async () => {
     await expect(
-      run("const a = []; for (let i = 0; ; i++) a.push('x'.repeat(4e6) + i);", {
+      run("const a = []; for (;;) a.push(new Uint8Array(1e6));", {
         memoryBytes: 16e6,
         timeoutMs: 20000,
       }),

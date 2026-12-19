@@ -46,7 +46,7 @@ export interface PersonExport {
     publicName: string;
     signInEmail: string | null;
     roles: string[];
-    groups: string[];
+    teams: string[];
     createdAt: string;
     removedAt: string | null;
     endsAt: string | null;
@@ -93,10 +93,10 @@ export interface SavedRole {
   description: string;
   permissions: readonly Permission[];
   fixed: boolean;
-  /** How many people hold it, directly or through a group. */
+  /** How many people hold it, directly or through a team. */
   people: number;
-  /** How many groups hold it. */
-  groups: number;
+  /** How many teams hold it. */
+  teams: number;
   /** Claude and the keys for outside tools that hold it. */
   agents: { id: string; name: string }[];
 }
@@ -115,7 +115,7 @@ export interface AccessCheck {
     /** A key for an outside tool. */
     key?: true;
     roles: string[];
-    group?: string;
+    team?: string;
     stopped?: "paused" | "ended";
   };
   item: { id: string; type: string; name: string; live: boolean; madeBy: string };
@@ -138,9 +138,9 @@ export interface AccessCheck {
   fields: { name: string; access: "hidden" | "read" | "edit" }[];
 }
 
-/** What a choice of roles and groups adds up to, before it's saved. */
+/** What a choice of roles and teams adds up to, before it's saved. */
 export interface AccessSummary {
-  /** Every role that counts, given directly or through a group. */
+  /** Every role that counts, given directly or through a team. */
   roles: string[];
   /** Owners and managers: people, plugins, settings and backups too. */
   everything: boolean;
@@ -293,11 +293,11 @@ export interface NewPasskey {
 export interface Person {
   id: string;
   name: string;
-  /** Every role that counts for them, also the ones their groups have. */
+  /** Every role that counts for them, also the ones their teams have. */
   held: string[];
-  /** The roles given to them, not counting the ones their groups have. */
+  /** The roles given to them, not counting the ones their teams have. */
   roles: string[];
-  groups: { id: string; name: string }[];
+  teams: { id: string; name: string }[];
   createdAt: string;
   /** When their access ends, or ended. Null for no end. */
   endsAt: string | null;
@@ -314,8 +314,8 @@ export interface ReviewedPerson extends Person {
   quiet: boolean;
 }
 
-/** People who hold the same roles. A group can't be inside another, so it's always clear who's in it. */
-export interface Group {
+/** People who hold the same roles. A team can't be inside another, so it's always clear who's in it. */
+export interface Team {
   id: string;
   /** What it stands for, such as `team` or `region`. */
   kind: string;

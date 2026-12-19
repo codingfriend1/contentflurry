@@ -40,7 +40,7 @@ What ContentFlurry does since **0.14.3**, and what comes next.
 **People**
 - Passkeys, sign-in links, and signing in by email if you want it
 - Roles made of permissions, down to single fields, and for a team or region
-- Groups, sharing, access that ends, and an activity log that shows when something else changed it
+- Teams, sharing, access that ends, and an activity log that shows when something else changed it
 - Members and comments, with email about answers, under a menu of their own
 - Member levels, such as Supporter, that plugins give and pages can be kept for
 - Subscribers who get new posts by email, through the site's own mail account: after each post or once a day, in the owner's or the theme's design, with a list brought over from another service

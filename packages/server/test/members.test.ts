@@ -504,7 +504,7 @@ describe("managing members in the admin", () => {
   const staff = async (roles?: Parameters<typeof site.broker.createInvite>[1]["roles"]) => {
     const v = new Visitor();
     if (roles) {
-      const token = site.broker.createInvite(owner, { name: "Ana", roles, groups: [] });
+      const token = site.broker.createInvite(owner, { name: "Ana", roles, teams: [] });
       const res = await v.post(`/admin/invite/${token}`, { name: "Ana" });
       expect(res.headers.get("location")).toBe("/admin/account?welcome=1");
     } else {

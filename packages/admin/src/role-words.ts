@@ -155,7 +155,7 @@ export function readCondition(
 /** One permission as the form has it. The broker checks it. */
 export function permissionFrom(
   types: Readonly<Record<string, TypeDef>>,
-  groups: readonly { kind: string }[],
+  teams: readonly { kind: string }[],
   body: ReturnType<typeof formData>,
 ): Permission {
   const tables = listOf(body.table);
@@ -170,11 +170,11 @@ export function permissionFrom(
     ...(body.every === "some" ? (def ? listOf(body.field) : []) : [all]),
     ...(writes && body.published ? [published] : []),
   ];
-  const named = [...new Set(groups.map((g) => g.kind))].flatMap((kind) => {
+  const named = [...new Set(teams.map((g) => g.kind))].flatMap((kind) => {
     const names = listOf(body[`in_${kind}`]).filter(Boolean);
     return names.length ? [[kind, names.length > 1 ? { $in: names } : (names[0] ?? "")]] : [];
   });
-  const whose = body.whose === "groups" ? Object.fromEntries(named) : String(body.whose ?? "");
+  const whose = body.whose === "teams" ? Object.fromEntries(named) : String(body.whose ?? "");
   return {
     can,
     tables,
@@ -190,10 +190,10 @@ function whoseWords(whose: Whose): string {
   if (whose === "own") return " they made";
   if (whose === "shared") return " they made or that are shared with them";
   if (typeof whose === "string") return "";
-  const groups = Object.values(whose).map((names) =>
+  const teams = Object.values(whose).map((names) =>
     orList(typeof names === "string" ? [names] : names.$in),
   );
-  return groups.length ? ` made by someone in ${andList(groups)}` : " made by someone in …";
+  return teams.length ? ` made by someone in ${andList(teams)}` : " made by someone in …";
 }
 
 /** Roles in plain words, and the controls that make a line of one. */
@@ -202,7 +202,7 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
   const { plural } = typeWords(broker);
 
   const roleName = (r: string) => broker.roleLabel(r);
-  /** The roles that can be given to a person, a group, Claude or a key: all but the fixed two. */
+  /** The roles that can be given to a person, a team, Claude or a key: all but the fixed two. */
   const savedRoles = () => broker.roles(me()).filter((r) => !r.fixed);
 
   // Types a role can be given, in the order they appear in the admin; plugin data stays out.
@@ -304,7 +304,7 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
   // The page script asks for it again at each change; without the script it shows what's saved now.
   const accessPreview = (
     title: string,
-    choice: { roles: readonly string[]; groups?: readonly string[] },
+    choice: { roles: readonly string[]; teams?: readonly string[] },
   ) =>
     html`<aside class="card can-preview"><h2>${title}</h2><div data-access-preview aria-live="polite">${accessTable(broker.accessSummary(me(), choice))}</div></aside>`;
 

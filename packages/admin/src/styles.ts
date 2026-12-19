@@ -444,7 +444,7 @@ circle.cf-s1, circle.cf-s2, circle.cf-s3, circle.cf-s4, circle.cf-s5, circle.cf-
   margin-top: 12px;
 }
 .import-type:not(:has(option:is([value=new],[value=link]):checked)) .kind-name,
-.whose:not(:has(option[value=groups]:checked)) .whose-groups { display:none; }
+.whose:not(:has(option[value=teams]:checked)) .whose-teams { display:none; }
 .field-kinds { display:grid; grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); gap:.5rem; }
 .field-kinds label { display:flex; gap:.6rem; align-items:flex-start; margin:0; padding:.6rem .75rem; border:1px solid var(--line); border-radius:var(--radius-sm); cursor:pointer; }
 .field-kinds label:has(:checked) { border-color:var(--accent); background:var(--accent-soft); }
@@ -1048,7 +1048,7 @@ label.spaced { display:block; margin-top:.9rem; }
 .restored .actions { justify-content:center; margin-top:1.25rem; }
 .copy-row { display:flex; gap:.5rem; }
 .copy-row input { flex:1; min-width:0; }
-/* Roles and groups to tick: each is a target as wide as the form. */
+/* Roles and teams to tick: each is a target as wide as the form. */
 .choices .check { position:relative; gap:.7rem; margin:.45rem 0; padding:.7rem .85rem; border:1px solid var(--line-strong); border-radius:var(--radius-sm); cursor:pointer; transition:border-color .15s, background .15s; }
 .choices .check:hover { border-color:var(--muted); }
 .choices .check:has(input:checked) { border-color:var(--accent); background:var(--accent-soft); }

@@ -7,7 +7,7 @@ import {
   problem,
   published,
   reserved,
-  withGroup,
+  withTeam,
 } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -18,11 +18,11 @@ import { fixedFirst, owns, uuidv7 } from "./helpers.ts";
 import type {
   AccessCheck,
   AccessSummary,
-  Group,
   Person,
   ReviewedPerson,
   SavedRole,
   SavedView,
+  Team,
 } from "./types.ts";
 
 /** For one list and one person, so the row above it stays readable. */
@@ -49,10 +49,10 @@ function summary({ can, tables, fields, whose, if: conditions }: Permission): st
     .join("; ");
 }
 
-/** What groups can stand for: a short word, such as `team` or `sales region`. */
+/** What teams can stand for: a short word, such as `team` or `sales region`. */
 const kindPattern = /^[a-z][a-z0-9 _-]{0,29}$/;
 
-/** Roles, groups and what they add up to, for people and for one item. */
+/** Roles, teams and what they add up to, for people and for one item. */
 export abstract class People extends EmailSignIn {
   /** What a key with these choices could do, to look at before it's made. */
   apiKeySummary(
@@ -91,9 +91,9 @@ export abstract class People extends EmailSignIn {
   /** Every role, with who holds each: the Owner and Manager, then the site's own by name. */
   roles(p: Principal): SavedRole[] {
     this.allow(p, { can: "see", table: "people", to: "see the site's roles" });
-    const rows = this.db.ask<{ role: string; people: number; groups: number }>(
-      `SELECT h.role, count(DISTINCT p.id) AS people, count(DISTINCT g.id) AS "groups" FROM role_holders h
-         LEFT JOIN "groups" g ON g.id = h.holder LEFT JOIN group_members m ON m.group_id = h.holder
+    const rows = this.db.ask<{ role: string; people: number; teams: number }>(
+      `SELECT h.role, count(DISTINCT p.id) AS people, count(DISTINCT g.id) AS "teams" FROM role_holders h
+         LEFT JOIN "teams" g ON g.id = h.holder LEFT JOIN team_members m ON m.team_id = h.holder
          LEFT JOIN principals p ON p.id = COALESCE(m.principal_id, h.holder) AND p.kind = 'user'
          GROUP BY h.role`,
     );
@@ -110,7 +110,7 @@ export abstract class People extends EmailSignIn {
         .map((r) => ({ ...r, fixed: false })),
     ].map((r) => ({
       ...r,
-      ...(holders.get(r.id) ?? { people: 0, groups: 0 }),
+      ...(holders.get(r.id) ?? { people: 0, teams: 0 }),
       agents: agents.filter((a) => a.role === r.id).map(({ id, name }) => ({ id, name })),
     }));
   }
@@ -137,7 +137,7 @@ export abstract class People extends EmailSignIn {
     const before = this.roles(p).find((r) => r.id === input.id)?.permissions ?? [];
     const world = {
       types: this.types,
-      groups: this.db.groups.only("kind", "name").all(),
+      teams: this.db.teams.only("kind", "name").all(),
       had: before.flatMap((s) => s.tables),
     };
     const wrong = input.permissions.map((s) => problem(s, world)).find(Boolean);
@@ -227,10 +227,10 @@ export abstract class People extends EmailSignIn {
           ? `the key “${agent.name}” uses it; end that key on the Outside tools page first`
           : "Claude has it; give Claude another role on the Claude page first",
       });
-    if (role.groups)
+    if (role.teams)
       throw new ContentFlurryError("CF-AUTH004", {
         name: role.name,
-        reason: `${role.groups} ${role.groups === 1 ? "group has" : "groups have"} it; take it out of ${role.groups === 1 ? "that group" : "those groups"} first`,
+        reason: `${role.teams} ${role.teams === 1 ? "team has" : "teams have"} it; take it out of ${role.teams === 1 ? "that team" : "those teams"} first`,
       });
     if (role.people)
       throw new ContentFlurryError("CF-AUTH004", {
@@ -258,7 +258,7 @@ export abstract class People extends EmailSignIn {
       name: r.name,
       held: this.rolesOf(r.id),
       roles: this.rolesHeldBy(r.id),
-      groups: this.groupsOf(r.id),
+      teams: this.teamsOf(r.id),
       createdAt: r.createdAt,
       endsAt: r.endsAt,
       stopped: this.stopped(r),
@@ -311,31 +311,31 @@ export abstract class People extends EmailSignIn {
     this.audit(p, "access.review", "", "Reviewed who has access");
   }
 
-  /** The site's groups, with their roles and who's in them. */
-  groups(p: Principal): Group[] {
-    this.allow(p, { can: "see", table: "people", to: "see the site's groups" });
-    const rows = this.db.groups.oldest("name").all();
+  /** The site's teams, with their roles and who's in them. */
+  teams(p: Principal): Team[] {
+    this.allow(p, { can: "see", table: "people", to: "see the site's teams" });
+    const rows = this.db.teams.oldest("name").all();
     return rows.map((g) => ({
       ...g,
       roles: this.rolesHeldBy(g.id),
       members: this.db.ask<{ id: string; name: string }>(
-        "SELECT p.id, p.name FROM group_members m JOIN principals p ON p.id = m.principal_id WHERE m.group_id = ? ORDER BY p.name",
+        "SELECT p.id, p.name FROM team_members m JOIN principals p ON p.id = m.principal_id WHERE m.team_id = ? ORDER BY p.name",
         g.id,
       ),
     }));
   }
 
-  /** Only the owner decides who is a manager, so a group that has that role is the owner's to change. */
-  private guardGroup(p: Principal, roles: readonly string[], name: string): void {
+  /** Only the owner decides who is a manager, so a team that has that role is the owner's to change. */
+  private guardTeam(p: Principal, roles: readonly string[], name: string): void {
     if (roles.includes("manager") && !isOwner(p))
       throw new ContentFlurryError("CF-AUTH010", {
         name,
-        reason: "only the owner can change a group of managers",
+        reason: "only the owner can change a team of managers",
       });
   }
 
-  /** Make or change a group. Its members get its roles, on top of their own, at their next request. */
-  saveGroup(
+  /** Make or change a team. Its members get its roles, on top of their own, at their next request. */
+  saveTeam(
     p: Principal,
     input: {
       id?: string;
@@ -347,23 +347,23 @@ export abstract class People extends EmailSignIn {
       members: readonly string[];
     },
   ): string {
-    this.allow(p, { can: "write", table: "people", to: "make or change groups", confirm: true });
+    this.allow(p, { can: "write", table: "people", to: "make or change teams", confirm: true });
     const name = input.name.trim().slice(0, 60);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-AUTH010", { name: name || "(unnamed)", reason });
     if (!name) throw stop("it needs a name");
-    const before = input.id ? this.groups(p).find((g) => g.id === input.id) : undefined;
+    const before = input.id ? this.teams(p).find((g) => g.id === input.id) : undefined;
     if (input.id && !before)
-      throw new ContentFlurryError("CF-DOC001", { what: "group", id: input.id });
-    const id = input.id ?? `group:${uuidv7()}`;
+      throw new ContentFlurryError("CF-DOC001", { what: "team", id: input.id });
+    const id = input.id ?? `team:${uuidv7()}`;
     if (
       this.db.ask<object>(
-        "SELECT 1 FROM groups WHERE lower(name) = lower(?) AND id != ?",
+        "SELECT 1 FROM teams WHERE lower(name) = lower(?) AND id != ?",
         name,
         id,
       )[0]
     )
-      throw stop("another group already has that name");
+      throw stop("another team already has that name");
     const kind = input.kind?.trim().toLowerCase() ?? before?.kind ?? "team";
     if (!kindPattern.test(kind))
       throw stop("its kind has to be a short word, such as team or region");
@@ -373,7 +373,7 @@ export abstract class People extends EmailSignIn {
         `the role ${naming[0].name} is about what this ${before.kind} made. Take it out of that role before you change its kind`,
       );
     const roles = [...new Set(input.roles)];
-    this.guardGroup(p, [...roles, ...(before?.roles ?? [])], name);
+    this.guardTeam(p, [...roles, ...(before?.roles ?? [])], name);
     for (const role of roles) this.checkRole(p, role, name);
     const had = new Set(before?.members.map((m) => m.id));
     const members = new Set(input.members);
@@ -390,80 +390,80 @@ export abstract class People extends EmailSignIn {
         description: (input.description ?? "").trim().slice(0, 200),
         updatedAt: at,
       };
-      if (before) this.db.groups.find({ id }).set(said);
-      else this.db.groups.add({ id, ...said, createdAt: at });
+      if (before) this.db.teams.find({ id }).set(said);
+      else this.db.teams.add({ id, ...said, createdAt: at });
       this.holdRoles(id, roles);
       if (before && name !== before.name)
-        for (const role of naming) this.rewriteRole(p, role, (s) => withGroup(s, before, name));
+        for (const role of naming) this.rewriteRole(p, role, (s) => withTeam(s, before, name));
       this.audit(
         p,
-        before ? "group.update" : "group.create",
+        before ? "team.update" : "team.create",
         id,
-        `${before ? "Changed" : "Made"} the group ${name}, with ${this.describeAccess(roles, [])}`,
+        `${before ? "Changed" : "Made"} the team ${name}, with ${this.describeAccess(roles, [])}`,
       );
       // Logged on each person, so it shows in their history and goes when they're erased.
       for (const person of joining) {
-        this.joinGroup(id, person.id);
+        this.joinTeam(id, person.id);
         this.audit(
           p,
           "person.role",
           person.id,
-          `Added ${person.name} to the group ${name}`,
-          `Added someone to the group ${name}`,
+          `Added ${person.name} to the team ${name}`,
+          `Added someone to the team ${name}`,
         );
       }
       for (const person of leaving) {
-        this.leaveGroup(id, person.id);
+        this.leaveTeam(id, person.id);
         this.audit(
           p,
           "person.role",
           person.id,
-          `Took ${person.name} out of the group ${name}`,
-          `Took someone out of the group ${name}`,
+          `Took ${person.name} out of the team ${name}`,
+          `Took someone out of the team ${name}`,
         );
       }
     });
     return id;
   }
 
-  /** The roles with a permission about what the members of a group made. */
-  rolesNaming(p: Principal, group: { kind: string; name: string }): SavedRole[] {
-    return this.roles(p).filter((r) => r.permissions.some((s) => withGroup(s, group, null) !== s));
+  /** The roles with a permission about what the members of a team made. */
+  rolesNaming(p: Principal, team: { kind: string; name: string }): SavedRole[] {
+    return this.roles(p).filter((r) => r.permissions.some((s) => withTeam(s, team, null) !== s));
   }
 
   /**
-   * Delete a group. Its members lose the roles it gave them, and keep their own. What roles opened
+   * Delete a team. Its members lose the roles it gave them, and keep their own. What roles opened
    * because its members made it closes.
    */
-  deleteGroup(p: Principal, id: string): void {
-    this.allow(p, { can: "write", table: "people", to: "delete groups", confirm: true });
-    const group = this.groups(p).find((g) => g.id === id);
-    if (!group) throw new ContentFlurryError("CF-DOC001", { what: "group", id });
-    this.guardGroup(p, group.roles, group.name);
-    const naming = this.rolesNaming(p, group);
+  deleteTeam(p: Principal, id: string): void {
+    this.allow(p, { can: "write", table: "people", to: "delete teams", confirm: true });
+    const team = this.teams(p).find((g) => g.id === id);
+    if (!team) throw new ContentFlurryError("CF-DOC001", { what: "team", id });
+    this.guardTeam(p, team.roles, team.name);
+    const naming = this.rolesNaming(p, team);
     this.change(() => {
-      for (const role of naming) this.rewriteRole(p, role, (s) => withGroup(s, group, null));
+      for (const role of naming) this.rewriteRole(p, role, (s) => withTeam(s, team, null));
       this.holdRoles(id, []);
-      this.db.groupMembers.find({ groupId: id }).remove();
+      this.db.teamMembers.find({ teamId: id }).remove();
       this.emitTags(["names"]);
-      this.db.groups.find({ id }).remove();
-      this.audit(p, "group.delete", id, `Deleted the group ${group.name}`);
+      this.db.teams.find({ id }).remove();
+      this.audit(p, "team.delete", id, `Deleted the team ${team.name}`);
     });
   }
 
   /**
-   * Give someone exactly these roles and, if `groups` is there, put them in exactly these groups.
+   * Give someone exactly these roles and, if `teams` is there, put them in exactly these teams.
    * What they can do is everything any of their roles allows, from either source.
    */
   setAccess(
     p: Principal,
     principalId: string,
-    access: { roles: readonly string[]; groups?: readonly string[]; endsAt?: Date | null },
+    access: { roles: readonly string[]; teams?: readonly string[]; endsAt?: Date | null },
   ): void {
     this.allow(p, {
       can: "write",
       table: "people",
-      to: "change people's roles and groups",
+      to: "change people's roles and teams",
       confirm: true,
     });
     const target = this.userRow(principalId);
@@ -473,10 +473,10 @@ export abstract class People extends EmailSignIn {
         name: target.name,
         reason: "the owner can already do everything, and a site always needs one",
       });
-    const now = this.groupsOf(principalId).map((g) => g.id);
+    const now = this.teamsOf(principalId).map((g) => g.id);
     const roles = [...new Set(access.roles)];
-    const groups = [...new Set(access.groups ?? now)];
-    this.checkAccessChoice(p, roles, groups, target.name);
+    const teams = [...new Set(access.teams ?? now)];
+    this.checkAccessChoice(p, roles, teams, target.name);
     const before = this.db.principals.find({ id: principalId }).first()?.endsAt ?? null;
     // A date that isn't changing may be in the past, so an ended account's roles can still be edited.
     const same =
@@ -486,9 +486,9 @@ export abstract class People extends EmailSignIn {
     this.change(() => {
       this.db.principals.find({ id: principalId }).set({ endsAt: ends });
       this.holdRoles(principalId, roles);
-      for (const g of now) if (!groups.includes(g)) this.leaveGroup(g, principalId);
-      for (const g of groups) if (!now.includes(g)) this.joinGroup(g, principalId);
-      const as = `${this.describeAccess(roles, groups)}${ends ? `, until ${ends.slice(0, 10)}` : ""}`;
+      for (const g of now) if (!teams.includes(g)) this.leaveTeam(g, principalId);
+      for (const g of teams) if (!now.includes(g)) this.joinTeam(g, principalId);
+      const as = `${this.describeAccess(roles, teams)}${ends ? `, until ${ends.slice(0, 10)}` : ""}`;
       this.audit(
         p,
         "person.role",
@@ -545,7 +545,7 @@ export abstract class People extends EmailSignIn {
       this.db.shares.find({ principalId }).remove();
       dropViews(this.db, principalId);
       this.db.roleHolders.find({ holder: principalId }).remove();
-      this.db.groupMembers.find({ principalId }).remove();
+      this.db.teamMembers.find({ principalId }).remove();
       this.emitTags(["names"]);
       this.db.invites.find({ principalId, usedAt: { $exists: false } }).set({ usedAt: this.now() });
       this.audit(p, "person.remove", principalId, `Removed ${target.name}`, "Removed a person");
@@ -628,12 +628,12 @@ export abstract class People extends EmailSignIn {
   }
 
   /**
-   * What someone, or anyone with a role or in a group, can do with an item. It asks the same question as the
+   * What someone, or anyone with a role or in a team, can do with an item. It asks the same question as the
    * action itself, so it can't disagree with what really happens, and it changes nothing.
    */
   checkAccess(
     p: Principal,
-    who: { id: string } | { role: string } | { group: string },
+    who: { id: string } | { role: string } | { team: string },
     itemId: string,
   ): AccessCheck {
     this.allow(p, { can: "see", table: "people", to: "check what people can do" });
@@ -642,10 +642,10 @@ export abstract class People extends EmailSignIn {
       throw new ContentFlurryError("CF-DOC001", { what: "person", id: who.id });
     if ("role" in who && !this.roleExists(who.role))
       throw new ContentFlurryError("CF-DOC001", { what: "role", id: who.role });
-    const group = "group" in who ? this.groups(p).find((g) => g.id === who.group) : undefined;
-    if ("group" in who && !group)
-      throw new ContentFlurryError("CF-DOC001", { what: "group", id: who.group });
-    // A role or group is checked as someone who holds it and hasn't made or been given this item.
+    const team = "team" in who ? this.teams(p).find((g) => g.id === who.team) : undefined;
+    if ("team" in who && !team)
+      throw new ContentFlurryError("CF-DOC001", { what: "team", id: who.team });
+    // A role or team is checked as someone who holds it and hasn't made or been given this item.
     const them: Principal =
       "id" in who
         ? this.principal({ id: who.id, kind: "user", name: "" })
@@ -653,7 +653,7 @@ export abstract class People extends EmailSignIn {
             id: "",
             kind: "user",
             name: "",
-            ...this.withRoles("role" in who ? [who.role] : (group?.roles ?? [])),
+            ...this.withRoles("role" in who ? [who.role] : (team?.roles ?? [])),
           };
     const stopped = subject?.kind === "user" ? this.stoppedPerson(subject.id) : null;
     const row = this.row(itemId);
@@ -699,7 +699,7 @@ export abstract class People extends EmailSignIn {
             name: "",
             kind: "user",
             roles: [...(them.roles ?? [])],
-            ...(group ? { group: group.name } : {}),
+            ...(team ? { team: team.name } : {}),
           },
       item: {
         id: row.id,
@@ -728,17 +728,15 @@ export abstract class People extends EmailSignIn {
   }
 
   /**
-   * What roles and groups add up to, so a choice can be looked at before it's saved.
+   * What roles and teams add up to, so a choice can be looked at before it's saved.
    */
   accessSummary(
     p: Principal,
-    choice: { roles: readonly string[]; groups?: readonly string[] },
+    choice: { roles: readonly string[]; teams?: readonly string[] },
   ): AccessSummary {
     this.allow(p, { can: "see", table: "people", to: "check what people can do" });
-    const fromGroups = this.groups(p).flatMap((g) =>
-      choice.groups?.includes(g.id) ? g.roles : [],
-    );
-    const roles = fixedFirst([...new Set([...choice.roles, ...fromGroups])]);
+    const fromTeams = this.teams(p).flatMap((g) => (choice.teams?.includes(g.id) ? g.roles : []));
+    const roles = fixedFirst([...new Set([...choice.roles, ...fromTeams])]);
     return {
       roles,
       everything: roles.some(isFixed),

@@ -84,7 +84,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
         ${
           info.existing
             ? ""
-            : html`<p>You'll be able to work on this site${info.groups.length ? ` in the ${info.groups.length === 1 ? "group" : "groups"} ${info.groups.join(", ")}` : ""}, with:</p>
+            : html`<p>You'll be able to work on this site${info.teams.length ? ` in the ${info.teams.length === 1 ? "team" : "teams"} ${info.teams.join(", ")}` : ""}, with:</p>
               <dl class="roles">${info.roles.map((r) => html`<dt>${r.name}</dt><dd>${r.description}</dd>`)}</dl>${info.endsAt ? html`<p>Your access ends after ${shortDate(info.endsAt)}.</p>` : ""}`
         }
         <form method="post">

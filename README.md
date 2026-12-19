@@ -18,7 +18,7 @@ An early build: ready to try and contribute to, but not yet for sites where a br
 - Writing: a visual editor with autosave, drafts of live pages, previews, scheduling, history and compare
 - Design: two themes with settings and a live preview, menus, and themes of your own
 - Plugins: sandboxed, with permissions the owner approves, and eight to start with
-- People: passkeys, roles down to single fields, groups, access that ends, and an activity log
+- People: passkeys, roles down to single fields, teams, access that ends, and an activity log
 - Claude: its own account that proposes changes, and never goes beyond the person it works for
 - Other tools: a web API with keys, and signed webhooks
 - Members: accounts for visitors with no passwords, comments, and pages only they can open

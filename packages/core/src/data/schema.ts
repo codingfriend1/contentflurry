@@ -242,6 +242,14 @@ CREATE TABLE record_settings (
     pluralNames(db);
     freeItemWords(db);
   },
+  // 0.15.0: staff who share roles are a team. Members are in groups.
+  `
+ALTER TABLE "groups" RENAME TO teams;
+ALTER TABLE group_members RENAME TO team_members;
+ALTER TABLE team_members RENAME COLUMN group_id TO team_id;
+ALTER TABLE invites RENAME COLUMN group_ids TO team_ids;
+DROP INDEX group_members_by_principal_id;
+CREATE INDEX team_members_by_principal_id ON team_members (principal_id);`,
 ];
 
 /** The version of a database that has everything. */
