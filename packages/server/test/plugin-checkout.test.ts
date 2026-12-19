@@ -18,9 +18,9 @@ export default definePlugin({
   handlers: {
     buy: () => ({ redirect: "https://pay.cards.example/session/1" }),
     away: () => ({ redirect: "https://elsewhere.example/" }),
-    spam: ({ form }, ctx) => ({ message: String(ctx.email(form.to, "Hi", "Hello")) }),
-    paid: ({ json }, ctx) => {
-      ctx.email(json.email, "Your receipt", "Thank you for buying a mug.");
+    spam: async ({ req, email }) => ({ message: String(await email({ to: req.form().to, subject: "Hi", text: "Hello" })) }),
+    paid: async ({ req, email }) => {
+      await email({ to: req.json().email, subject: "Your receipt", text: "Thank you for buying a mug." });
     },
   },
 });

@@ -14,9 +14,9 @@ export default definePlugin({
   levels: { supporter: { name: "Supporter", what: "people who give each month", join: "/give" } },
   routes: { gave: "gave", stopped: "stopped", other: "other" },
   handlers: {
-    gave: ({ form }, ctx) => { ctx.grantLevel(form.email, "supporter", form.until || null); },
-    stopped: ({ form }, ctx) => { ctx.endLevel(form.email, "supporter"); },
-    other: ({ form }, ctx) => { ctx.grantLevel(form.email, "gold"); },
+    gave: ({ req, grantLevel }) => grantLevel(req.form().email, "supporter", req.form().until || null),
+    stopped: ({ req, endLevel }) => endLevel(req.form().email, "supporter"),
+    other: ({ req, grantLevel }) => grantLevel(req.form().email, "gold"),
   },
 });
 `;

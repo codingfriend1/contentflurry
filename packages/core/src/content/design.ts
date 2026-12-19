@@ -47,7 +47,7 @@ export function contrastRatio(a: string, b: string): number {
 
 /**
  * A setting a theme offers the owner, described in its `theme.json` under `options`. Layouts read the
- * choice as `ctx.options`. Besides the fields that plugins use too, there are three about looks:
+ * choice in `options`. Besides the fields that plugins use too, there are three about looks:
  * - `color`: a single color, and `font`: one of the theme's font stacks. Each sets a CSS variable.
  * - `palette`: a whole set of CSS variables picked as one, such as a theme's color sets.
  */

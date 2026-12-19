@@ -1,10 +1,4 @@
-import {
-  definePlugin,
-  el,
-  type FragmentNode,
-  type FragmentRequest,
-  type RouteRequest,
-} from "@contentflurry/plugin-sdk";
+import { definePlugin, el, type FragmentNode } from "@contentflurry/plugin-sdk";
 
 // A question that leads to another one, without a script of its own.
 const ask = (text: string, name: string, answers: Record<string, string>): FragmentNode =>
@@ -28,25 +22,26 @@ export default definePlugin({
   fragments: { "article.end": { run: "draw", answers: true } },
   routes: { answer: "answer", hello: "hello", show: "show" },
   handlers: {
-    draw: ({ page }: FragmentRequest, { votes }) => {
-      if (!page) return "";
-      const helped = votes("helped", page.id);
+    draw: ({ doc, votes }) => {
+      if (!doc) return "";
+      const helped = votes.get("helped", doc.id);
       if (!helped.mine)
         return [
           ask("Did this help?", "helped", { yes: "Yes" }),
           el("p", null, `It helped ${helped.total} people`),
         ];
-      if (!votes("why", page.id).mine)
+      if (!votes.get("why", doc.id).mine)
         return ask("What did you like?", "why", { clear: "It was clear", new: "I learned a lot" });
       return el("p", null, "Thank you!");
     },
-    answer: ({ form, page }: RouteRequest, { vote }) => {
+    answer: ({ req, doc, votes }) => {
+      const form = req.form();
       for (const name of ["helped", "why"])
-        if (form[name]) vote(name, String(page?.id), form[name]);
+        if (form[name]) votes.set(name, String(doc?.id), form[name]);
     },
     hello: () => ({ message: "Hi <there>" }),
-    show: ({ form }: RouteRequest) => ({
-      show: el("p", { onclick: "x" }, `You typed ${form.text}`),
+    show: ({ req }) => ({
+      show: el("p", { onclick: "x" }, `You typed ${req.form().text}`),
     }),
   },
 });

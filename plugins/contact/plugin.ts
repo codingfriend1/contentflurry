@@ -1,11 +1,4 @@
-import {
-  definePlugin,
-  el,
-  type FragmentRequest,
-  f,
-  type RouteRequest,
-  type,
-} from "@contentflurry/plugin-sdk";
+import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
 
 // A contact form on the page whose address ends in /contact or /contact-us, or wherever someone
 // puts it in the text of a page. Messages are stored on
@@ -64,21 +57,21 @@ export default definePlugin({
   fragments: { footer: { run: "form", places: ["top", "footer", "content"] } },
   routes: { send: "send" },
   handlers: {
-    form: ({ path, slot }: FragmentRequest, { settings }) => {
-      if (slot !== "content" && !isContactPage(path)) return "";
+    form: ({ path, widget, options }) => {
+      if (widget.area !== "content" && !isContactPage(path)) return "";
       return el(
         "section",
         { class: "cf-contact", "aria-label": "Contact form" },
         el(
           "div",
           { class: "cf-contact-inner" },
-          settings.heading && el("h2", null, settings.heading),
-          settings.intro && el("p", null, settings.intro),
+          options.heading && el("h2", null, options.heading),
+          options.intro && el("p", null, options.intro),
           el(
             "form",
             { action: "/_p/contact/send", method: "post" },
-            settings.askName && el("label", { for: "cf-contact-name" }, "Your name (optional)"),
-            settings.askName &&
+            options.askName && el("label", { for: "cf-contact-name" }, "Your name (optional)"),
+            options.askName &&
               el("input", {
                 id: "cf-contact-name",
                 type: "text",
@@ -112,14 +105,15 @@ export default definePlugin({
               autocomplete: "off",
               "aria-hidden": "true",
             }),
-            el("button", { type: "submit" }, settings.button),
+            el("button", { type: "submit" }, options.button),
           ),
-          settings.note && el("p", null, el("small", null, settings.note)),
+          options.note && el("p", null, el("small", null, options.note)),
         ),
       );
     },
-    send: ({ form }: RouteRequest, ctx) => {
-      const thanks = { message: ctx.settings.thanks };
+    send: async ({ req, options, content, emailOwner }) => {
+      const form = req.form();
+      const thanks = { message: options.thanks };
       if (form.website) return thanks;
       const email = String(form.email ?? "").trim();
       const name = String(form.name ?? "")
@@ -141,8 +135,11 @@ export default definePlugin({
         return {
           message: `Your message is longer than ${maxMessage} characters, so it wasn't sent. Please go back and make it shorter.`,
         };
-      ctx.create("contact_message", { email, ...(name ? { name } : {}), message });
-      ctx.emailOwner("New message", `From ${name ? `${name}, ` : ""}${email}\n\n${message}`);
+      await content.contact_message.create({ email, ...(name ? { name } : {}), message });
+      await emailOwner({
+        subject: "New message",
+        text: `From ${name ? `${name}, ` : ""}${email}\n\n${message}`,
+      });
       return thanks;
     },
   },

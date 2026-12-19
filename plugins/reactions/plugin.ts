@@ -1,11 +1,4 @@
-import {
-  definePlugin,
-  el,
-  type FragmentRequest,
-  f,
-  type RouteRequest,
-  type Votes,
-} from "@contentflurry/plugin-sdk";
+import { definePlugin, el, f, type Votes } from "@contentflurry/plugin-sdk";
 
 // A heart, a thumbs up or stars under what's written. It's an example of a piece that answers: its
 // form changes the piece itself, and the site counts without knowing who pressed.
@@ -77,14 +70,14 @@ export default definePlugin({
   },
   routes: { give: "give" },
   handlers: {
-    ask: ({ page, visitor }: FragmentRequest, { settings, votes }) => {
-      if (!page || (page.type === "pages" && settings.where !== "all")) return "";
-      if (page.type !== "posts" && settings.where === "post") return "";
-      const { kind } = settings;
-      const now = votes(kind, page.id);
-      const closed = settings.members && visitor !== "member";
+    ask: ({ doc, user, options, votes }) => {
+      if (!doc || (doc.type === "pages" && options.where !== "all")) return "";
+      if (doc.type !== "posts" && options.where === "post") return "";
+      const { kind } = options;
+      const now = votes.get(kind, doc.id);
+      const closed = options.members && !user.isSignedIn;
       const count =
-        settings.count && now.total > 0 && el("p", { class: "cf-count" }, said(settings, now));
+        options.count && now.total > 0 && el("p", { class: "cf-count" }, said(options, now));
       if (closed && !count) return "";
 
       const button = (value: string, pressed: boolean, label: string, sign: string, words = "") =>
@@ -123,9 +116,9 @@ export default definePlugin({
                   button(
                     "yes",
                     now.mine === "yes",
-                    settings.ask || kinds[kind].ask,
+                    options.ask || kinds[kind].ask,
                     kinds[kind].signs[now.mine ? 1 : 0],
-                    settings.ask,
+                    options.ask,
                   ),
                 ]),
           ),
@@ -134,16 +127,17 @@ export default definePlugin({
     },
 
     // Pressing the same one again takes it back. The piece then draws itself again.
-    give: ({ form, page, visitor }: RouteRequest, { settings, vote, votes }) => {
-      if (!page) return;
-      if (settings.members && visitor !== "member") return { message: "Sign in to do this." };
-      const { mine } = votes(settings.kind, page.id);
-      vote(settings.kind, page.id, form.value === mine ? null : form.value);
+    give: ({ req, doc, user, options, votes }) => {
+      if (!doc) return;
+      if (options.members && !user.isSignedIn) return { message: "Sign in to do this." };
+      const { value } = req.form();
+      const { mine } = votes.get(options.kind, doc.id);
+      votes.set(options.kind, doc.id, value === mine ? null : value);
     },
 
-    best: (_, { mostVoted, settings }) => {
-      const { kind } = settings;
-      const all = mostVoted(kind, kind === "stars" ? 100 : 10);
+    best: ({ votes, options }) => {
+      const { kind } = options;
+      const all = votes.top(kind, { limit: kind === "stars" ? 100 : 10 });
       // By stars, five from one person shouldn't beat many fours: each starts with five threes.
       const fair = (v: (typeof all)[number]) => (average(v) * v.total + 15) / (v.total + 5);
       const best = kind === "stars" ? all.sort((a, b) => fair(b) - fair(a)).slice(0, 10) : all;
@@ -157,7 +151,7 @@ export default definePlugin({
               "li",
               null,
               el("a", { href: String(page.url) }, page.title),
-              settings.count && el("small", null, ` ${said(settings, page)}`),
+              options.count && el("small", null, ` ${said(options, page)}`),
             ),
           ),
         )

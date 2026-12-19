@@ -12,7 +12,7 @@ type Out = (line: string) => void;
 const starter = (name: string) => {
   const type = `${name.replaceAll("-", "_")}_note`;
   return {
-    "plugin.ts": `import { definePlugin, el, f, type RouteRequest, type } from "@contentflurry/plugin-sdk";
+    "plugin.ts": `import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
 
 // Guide: https://contentflurry.com/guides/build-a-plugin
 export default definePlugin({
@@ -29,7 +29,7 @@ export default definePlugin({
     }),
   },
 
-  // What the owner can change under Plugins in the admin. Handlers read it as ctx.settings.
+  // What the owner can change under Plugins in the admin. Handlers read it as options.
   settings: {
     label: f.text({ label: "Text above the box", default: "Leave a note", required: true }),
   },
@@ -39,19 +39,19 @@ export default definePlugin({
   routes: { send: "send" },
 
   handlers: {
-    form: (_, ctx) =>
+    form: ({ options }) =>
       el(
         "form",
         { action: "/_p/${name}/send", method: "post" },
-        el("label", { for: "${name}-message" }, ctx.settings.label),
+        el("label", { for: "${name}-message" }, options.label),
         el("textarea", { id: "${name}-message", name: "message", required: true }),
         el("button", { type: "submit" }, "Send"),
       ),
 
-    send: ({ form }: RouteRequest, ctx) => {
-      const message = (form.message ?? "").trim().slice(0, 1000);
+    send: async ({ req, content }) => {
+      const message = (req.form().message ?? "").trim().slice(0, 1000);
       if (!message) return { message: "Please write something first." };
-      ctx.create("${type}", { message });
+      await content.${type}.create({ message });
       return { message: "Thank you! Your note was sent." };
     },
   },

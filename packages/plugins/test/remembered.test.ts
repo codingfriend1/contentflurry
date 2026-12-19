@@ -12,17 +12,13 @@ export default definePlugin({
   fragments: { footer: "cart" },
   routes: { add: "add", empty: "empty", sneak: "sneak" },
   handlers: {
-    add: ({ form }, ctx) => {
-      const cart = ctx.recall("cart") ?? [];
-      ctx.remember("cart", [...cart, form.id]);
-      return { message: String(ctx.recall("cart").length) };
+    add: ({ req, user }) => {
+      user.set("cart", [...(user.get("cart") ?? []), req.form().id]);
+      return { message: String(user.get("cart").length) };
     },
-    empty: (_, ctx) => { ctx.remember("cart", null); },
-    sneak: (_, ctx) => { ctx.remember("wishlist", [1]); },
-    cart: (_, ctx) => {
-      if (ctx.settings.write) ctx.remember("cart", ["x"]);
-      return el("p", null, JSON.stringify(ctx.recall("cart")));
-    },
+    empty: ({ user }) => user.set("cart", null),
+    sneak: ({ user }) => user.set("wishlist", [1]),
+    cart: ({ user }) => el("p", null, JSON.stringify(user.get("cart"))),
   },
 });
 `;

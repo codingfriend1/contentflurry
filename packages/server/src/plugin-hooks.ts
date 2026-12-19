@@ -33,15 +33,11 @@ export function pluginHooks(app: Hono, plugins: PluginHost): void {
       const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(c.req.header()))
         if (!/^(cookie|authorization)$/i.test(k)) headers[k.toLowerCase()] = v.slice(0, 2000);
-      let json: unknown = null;
-      try {
-        json = JSON.parse(body);
-      } catch {}
       try {
         const answer = (await plugins.call(
           name,
           it.run,
-          { hook, body, json, headers, signed: signed === true },
+          { req: { body, headers, signed: signed === true } },
           { visitor: true },
         )) as { status?: unknown } | null;
         const status = Number(answer?.status ?? 200);

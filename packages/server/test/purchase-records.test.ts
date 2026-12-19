@@ -13,7 +13,7 @@ export default definePlugin({
   types: { shop_order: type.collection({ title: "item", fields: { item: f.text(), email: f.text(), company: f.text() },
     personal: { email: "email", days: 3650, fields: ["company"], forTax: ["company"] } }) },
   routes: { order: "order" },
-  handlers: { order: ({ form }, ctx) => { ctx.create("shop_order", { item: form.item, email: form.email, company: form.company }); } },
+  handlers: { order: async ({ req, content }) => { const { item, email, company } = req.form(); await content.shop_order.create({ item, email, company }); } },
 });
 `;
 

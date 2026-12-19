@@ -36,8 +36,8 @@ export function pluginForms(
   const pieceOf = (c: Context) => {
     const visitor = options.visitor(c);
     const path = c.req.query("path") ?? null;
-    const page = path === null ? null : options.pageAt(path, c);
-    return { piece: c.req.query("piece"), at: { path, page, visitor } };
+    const doc = path === null ? null : options.pageAt(path, c);
+    return { piece: c.req.query("piece"), at: { path, doc, visitor } };
   };
 
   app.get("/_p/:plugin", async (c) => {
@@ -83,7 +83,7 @@ export function pluginForms(
       answer = ((await plugins.call(
         name,
         handler,
-        { route, form, page: at.page, visitor: at.visitor },
+        { ...at, req: { form } },
         { visitor: true, voter, member: options.member?.(c) ?? null },
       )) ?? {}) as typeof answer;
       if (piece && !answer.message && !answer.redirect)

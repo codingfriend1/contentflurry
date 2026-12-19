@@ -241,7 +241,7 @@ export class Services {
     const a = isRecord(args) ? args : {};
     const service = String(a.service);
     const declared = Object.hasOwn(services, service) ? services[service] : undefined;
-    if (!declared) return stop(`ctx.fetch: "${service}" isn't in the plugin's \`services\`.`);
+    if (!declared) return stop(`services.fetch: "${service}" isn't in the plugin's \`services\`.`);
     const saved = this.broker.pluginServiceAccount(this.secret, plugin, service);
     const host = declared.host ?? saved?.host;
     const where = `Open Plugins, then Settings for ${plugin}.`;
@@ -479,7 +479,7 @@ const prefixOf = (key: NonNullable<PluginService["key"]>) =>
   key.prefix ?? (key.header.toLowerCase() === "authorization" ? "Bearer " : "");
 
 function addressOf(host: string, path: unknown): string {
-  const wrong = 'ctx.fetch: the path has to start with "/", such as "/v1/people".';
+  const wrong = 'services.fetch: the path has to start with "/", such as "/v1/people".';
   if (typeof path !== "string" || !path.startsWith("/") || path.length > 4000) return stop(wrong);
   let url: URL;
   try {
@@ -497,16 +497,16 @@ function read(a: Record<string, unknown>, service: PluginService) {
   const options = isRecord(a.options) ? a.options : {};
   const method = String(options.method ?? "GET").toUpperCase();
   if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method))
-    return stop(`ctx.fetch: "${method}" isn't a method it can use.`);
+    return stop(`services.fetch: "${method}" isn't a method it can use.`);
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(isRecord(options.headers) ? options.headers : {})) {
     if (
       !headerName.safeParse(name).success ||
       name.toLowerCase() === service.key?.header.toLowerCase()
     )
-      return stop(`ctx.fetch: the header "${name}" can't be set by a plugin.`);
+      return stop(`services.fetch: the header "${name}" can't be set by a plugin.`);
     if (!/^[\x20-\x7e]{0,2000}$/.test(String(value)))
-      return stop(`ctx.fetch: the header "${name}" has characters a header can't have.`);
+      return stop(`services.fetch: the header "${name}" has characters a header can't have.`);
     headers[name.toLowerCase()] = String(value);
   }
   const { body: given, form } = options;
@@ -523,9 +523,9 @@ function read(a: Record<string, unknown>, service: PluginService) {
     kind = "application/json";
   }
   if (body !== undefined && method === "GET")
-    return stop('ctx.fetch: a GET can\'t have a body. Use method: "POST".');
+    return stop('services.fetch: a GET can\'t have a body. Use method: "POST".');
   if (body !== undefined && Buffer.byteLength(body) > maxBytes)
-    return stop("ctx.fetch: what it sends is larger than 1 MB.");
+    return stop("services.fetch: what it sends is larger than 1 MB.");
   if (body !== undefined) headers["content-type"] ??= kind;
   headers["user-agent"] = "ContentFlurry";
   headers["accept-encoding"] = "identity";

@@ -1,5 +1,4 @@
 import {
-  type AdminPageRequest,
   chart,
   definePlugin,
   el,
@@ -7,15 +6,14 @@ import {
   f,
   grouped,
   layout,
-  type PluginContext,
   type StatsQuestion,
   type StatsRow,
   type,
 } from "@contentflurry/plugin-sdk";
-import { copySearch, searchSection, searchType } from "./search.ts";
+import { type Ctx, copySearch, searchSection, searchType } from "./search.ts";
 
 // A page of charts made from the site's own count of readers. It's an example of an admin page: it
-// asks `ctx.stats` a few questions, and the admin draws the answers. Nothing here knows who anyone is,
+// asks `stats.views` a few questions, and the admin draws the answers. Nothing here knows who anyone is,
 // because the site never does.
 
 const ranges: Record<string, string> = {
@@ -50,7 +48,6 @@ const times: Record<string, string> = {
 };
 const devices: Record<string, string> = { phone: "Phone", tablet: "Tablet", computer: "Computer" };
 
-type Ctx = PluginContext;
 type Range = { from: string; to: string };
 type Ranges = { now: Range; before: Range | null; all: string[] };
 
@@ -75,7 +72,7 @@ const share = (part: number, whole: number) => (whole ? Math.round((100 * part) 
 const minutes = (seconds: number) =>
   seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 const totals = (ctx: Ctx, q: StatsQuestion) =>
-  ctx.stats(q)[0] ?? { key: "all", views: 0, reads: 0, seconds: 0, depth: 0 };
+  ctx.stats.views(q)[0] ?? { key: "all", views: 0, reads: 0, seconds: 0, depth: 0 };
 
 const card = (title: string, ...children: (FragmentNode | false | null)[]) =>
   layout.card({ title }, ...children);
@@ -128,7 +125,9 @@ function rangeLinks(days: string, page: string | null): FragmentNode {
 function headline(ctx: Ctx, range: Ranges, only: Partial<StatsQuestion>) {
   const now = totals(ctx, { ...range.now, ...only });
   const before = range.before && totals(ctx, { ...range.before, ...only });
-  const days = new Map(ctx.stats({ ...range.now, ...only, by: "day" }).map((d) => [d.key, d]));
+  const days = new Map(
+    ctx.stats.views({ ...range.now, ...only, by: "day" }).map((d) => [d.key, d]),
+  );
   const each = range.all.map((d) => days.get(d) ?? { views: 0, reads: 0 });
   return {
     now,
@@ -172,14 +171,16 @@ function nothingYet(): FragmentNode {
   );
 }
 
-function whole(ctx: Ctx, days: string, range: Ranges): FragmentNode[] {
+async function whole(ctx: Ctx, days: string, range: Ranges): Promise<FragmentNode[]> {
   const top = headline(ctx, range, {});
   if (!top.now.views)
-    return [rangeLinks(days, null), nothingYet(), searchSection(ctx, range.all, table)];
-  const pages = ctx.stats({ ...range.now, by: "page", limit: 25 });
-  const sites = ctx.stats({ ...range.now, by: "site", limit: 10 }).filter((r) => r.key);
-  const campaigns = ctx.stats({ ...range.now, by: "campaign", limit: 10 }).filter((r) => r.key);
-  const leftOut = ctx.stats({ ...range.now, by: "leftOut" }).reduce((t, r) => t + r.views, 0);
+    return [rangeLinks(days, null), nothingYet(), await searchSection(ctx, range.all, table)];
+  const pages = ctx.stats.views({ ...range.now, by: "page", limit: 25 });
+  const sites = ctx.stats.views({ ...range.now, by: "site", limit: 10 }).filter((r) => r.key);
+  const campaigns = ctx.stats
+    .views({ ...range.now, by: "campaign", limit: 10 })
+    .filter((r) => r.key);
+  const leftOut = ctx.stats.views({ ...range.now, by: "leftOut" }).reduce((t, r) => t + r.views, 0);
   const pagesCard = card(
     "What's read",
     table(
@@ -204,7 +205,7 @@ function whole(ctx: Ctx, days: string, range: Ranges): FragmentNode[] {
     layout.columns(
       card(
         "Where readers came from",
-        bars("How they found you", ctx.stats({ ...range.now, by: "source" }), sources),
+        bars("How they found you", ctx.stats.views({ ...range.now, by: "source" }), sources),
         sites.length > 0 &&
           table(
             ["Website or app", "Views", "Reads"],
@@ -220,20 +221,25 @@ function whole(ctx: Ctx, days: string, range: Ranges): FragmentNode[] {
         "How they read",
         split(
           "How far down they got",
-          ctx.stats({ ...range.now, by: "depth" }),
+          ctx.stats.views({ ...range.now, by: "depth" }),
           depths,
           depthOrder,
         ),
         split(
           "How long they stayed",
-          ctx.stats({ ...range.now, by: "time" }),
+          ctx.stats.views({ ...range.now, by: "time" }),
           times,
           Object.keys(times),
         ),
-        split("On what", ctx.stats({ ...range.now, by: "device" }), devices, Object.keys(devices)),
+        split(
+          "On what",
+          ctx.stats.views({ ...range.now, by: "device" }),
+          devices,
+          Object.keys(devices),
+        ),
       ),
     ),
-    searchSection(ctx, range.all, table),
+    await searchSection(ctx, range.all, table),
     leftOut > 0 &&
       el(
         "p",
@@ -245,13 +251,13 @@ function whole(ctx: Ctx, days: string, range: Ranges): FragmentNode[] {
 
 function onePage(ctx: Ctx, days: string, range: Ranges, id: string): FragmentNode[] {
   const top = headline(ctx, range, { page: id });
-  const about = ctx.stats({ ...range.now, by: "page", page: id, limit: 1 })[0];
+  const about = ctx.stats.views({ ...range.now, by: "page", page: id, limit: 1 })[0];
   const back = el("p", null, el("a", { href: `?days=${days}` }, "← All pages"));
   if (!about) return [back, rangeLinks(days, id), card("No views of this page in these days")];
   const path = about.url ?? about.key;
-  const next = ctx.stats({ ...range.now, by: "page", cameFrom: path, limit: 8 });
-  const before = ctx
-    .stats({ ...range.now, by: "cameFrom", page: id, limit: 8 })
+  const next = ctx.stats.views({ ...range.now, by: "page", cameFrom: path, limit: 8 });
+  const before = ctx.stats
+    .views({ ...range.now, by: "cameFrom", page: id, limit: 8 })
     .filter((r) => r.key);
   return [
     back,
@@ -264,20 +270,24 @@ function onePage(ctx: Ctx, days: string, range: Ranges, id: string): FragmentNod
         "How they read it",
         split(
           "How far down they got",
-          ctx.stats({ ...range.now, page: id, by: "depth" }),
+          ctx.stats.views({ ...range.now, page: id, by: "depth" }),
           depths,
           depthOrder,
         ),
         split(
           "How long they stayed",
-          ctx.stats({ ...range.now, page: id, by: "time" }),
+          ctx.stats.views({ ...range.now, page: id, by: "time" }),
           times,
           Object.keys(times),
         ),
       ),
       card(
         "Where readers came from",
-        bars("How they found it", ctx.stats({ ...range.now, page: id, by: "source" }), sources),
+        bars(
+          "How they found it",
+          ctx.stats.views({ ...range.now, page: id, by: "source" }),
+          sources,
+        ),
       ),
     ),
     card(
@@ -349,11 +359,12 @@ export default definePlugin({
     },
   },
   handlers: {
-    copySearch: (_, ctx) => copySearch(ctx),
-    dashboard: ({ query }: AdminPageRequest, ctx) => {
-      const days = Object.hasOwn(ranges, query.days ?? "") ? (query.days as string) : "30";
+    copySearch: (ctx) => copySearch(ctx),
+    dashboard: (ctx) => {
+      const asked = ctx.req.query("days") ?? "";
+      const days = Object.hasOwn(ranges, asked) ? asked : "30";
       const range = rangeOf(ctx.today, Number(days));
-      const page = query.page?.slice(0, 80) || null;
+      const page = ctx.req.query("page")?.slice(0, 80) || null;
       return page ? onePage(ctx, days, range, page) : whole(ctx, days, range);
     },
   },

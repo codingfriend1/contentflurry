@@ -14,7 +14,6 @@ import {
   isContentFlurryError,
   kindNameProblem,
   type Logger,
-  type Most,
   mostRememberedDays,
   type Need,
   needSchema,
@@ -29,7 +28,6 @@ import {
   pluralOf,
   prefixProblem,
   published,
-  type QueryWhere,
   type Rule,
   type RuleCondition,
   ruleConditionSchema,
@@ -42,7 +40,6 @@ import {
   type VoterKey,
   weekdays,
 } from "@contentflurry/core";
-import type { FragmentRequest, PluginDoc } from "@contentflurry/plugin-sdk";
 import {
   compileModule,
   type FreshPart,
@@ -263,7 +260,7 @@ const manifestSchema = z.strictObject({
         ),
     )
     .default({}),
-  /** What the owner can change in the admin; handlers read it as `ctx.settings`. */
+  /** What the owner can change in the admin; handlers read it as `options`. */
   settings: z
     .record(settingName, settingField)
     .refine((all) => Object.keys(all).length <= 30, "a plugin can have up to 30 settings")
@@ -400,7 +397,7 @@ const manifestSchema = z.strictObject({
       }),
     )
     .default({}),
-  /** Name → an outside service it contacts with `ctx.fetch`. */
+  /** Name → an outside service it contacts with `services.fetch`. */
   services: servicesSchema,
   /** Name → when to run which handler. */
   schedules: z
@@ -429,65 +426,116 @@ globalThis.__cf_result = JSON.stringify({ ...rest, handlers: Object.keys(handler
 
 const callEntry = `
 import plugin from "plugin:plugin.ts";
-import { contentFor } from "@contentflurry/schema/content";
-const input = JSON.parse(globalThis.__cf_input);
+import { contentFor, itemsFor } from "@contentflurry/schema/content";
+const { handler, doc = null, signedIn, settings, req = {}, ...about } = JSON.parse(globalThis.__cf_input);
 const call = (name, args) => {
   const r = JSON.parse(globalThis.__cf_call(name, JSON.stringify(args ?? null)));
   if ("error" in r) throw new Error(r.error);
   return r.value;
 };
-const ctx = Object.freeze({
-  now: input.now,
-  today: input.today,
-  siteUrl: input.siteUrl,
-  settings: Object.freeze(input.settings),
-  content: contentFor((type, verb, ask) => call("content", { type, verb, ask })),
-  query: (type, options) => call("query", { type, options }),
-  get: (id) => call("get", { id }),
-  bySlug: (type, slug) => call("bySlug", { type, slug }),
-  linked: (doc, field) =>
-    [doc.data[field] ?? []].flat().map((id) => ctx.get(id)).filter(Boolean),
-  create: (type, data) => call("create", { type, data }),
-  publish: (id) => call("publish", { id }),
-  update: (id, data) => call("update", { id, data }),
-  trash: (id) => call("trash", { id }),
-  emailOwner: (subject, text) => call("emailOwner", { subject, text }),
-  email: (to, subject, text) => call("email", { to, subject, text }),
+const later = async (name, what, args) => {
+  if (!globalThis.__cf_ask)
+    throw new Error(what + " doesn't work here: a page or a check never waits for another service. Use it in a form, an event or a schedule, and store what you need.");
+  const r = JSON.parse(await globalThis.__cf_ask(name, JSON.stringify(args)));
+  if ("error" in r) throw new Error(r.error);
+  const { status } = r.value;
+  return { ...r.value, ok: status >= 200 && status < 300 };
+};
+const read = (type, verb, ask) => call("content", { type, verb, ask });
+const options = Object.freeze(settings);
+const value = await plugin.handlers[handler](Object.freeze({
+  path: null,
+  widget: null,
+  event: null,
+  texts: [],
+  missing: [],
+  ...about,
+  doc: itemsFor(read)(doc),
+  content: contentFor(read),
+  media: Object.freeze({
+    get: (id) => (id ? call("media", { id }) : null),
+    create: ({ from, path, ...options }) =>
+      later("saveImage", "media.create", { service: from, path, options }),
+  }),
+  options,
+  settings: Object.freeze({ plugin: options, get site() { return call("site"); } }),
+  user: Object.freeze({
+    isSignedIn: signedIn ?? null,
+    get me() { return call("member"); },
+    get: (name) => call("recall", { name }),
+    set: (name, value) => call("remember", { name, value }),
+  }),
+  events: Object.freeze({ send: async (event, data) => call("send", { event, data }) }),
+  req: Object.freeze({
+    form: () => req.form ?? {},
+    query: (name) => req.query?.[name],
+    header: (name) => req.headers?.[String(name).toLowerCase()],
+    text: () => req.body ?? "",
+    json: () => { try { return JSON.parse(req.body); } catch { return null; } },
+    signed: req.signed === true,
+  }),
+  votes: Object.freeze({
+    get: (name, id) => call("votes", { name, id }),
+    set: (name, id, value) => call("vote", { name, id, value }),
+    top: (name, { limit = 10 } = {}) => call("mostVoted", { name, limit }),
+  }),
+  counts: Object.freeze({
+    get: (name, key) => {
+      const all = call("counts", { name, keys: [key].flat() });
+      return Array.isArray(key) ? all : all[key];
+    },
+    set: (name, key, to) => call("adjust", { changes: [{ name, key, to }] })[0],
+    add: (changes) => call("adjust", { changes }),
+  }),
+  services: Object.freeze({
+    connected: (service) => call("connected", { service }),
+    fetch: async (service, path, options) => {
+      const { body, ...answer } = await later("fetch", "services.fetch", { service, path, options });
+      return { ...answer, text: () => body, json: () => JSON.parse(body) };
+    },
+  }),
+  stats: Object.freeze({ views: (question) => call("stats", question) }),
+  email: async (message) => call("email", message),
+  emailOwner: async (message) => call("emailOwner", message),
   grantLevel: (email, level, until) => call("grantLevel", { email, level, until: until ?? null }),
   endLevel: (email, level) => call("endLevel", { email, level }),
-  send: (event, data) => call("send", { event, data }),
-  votes: (name, id) => call("votes", { name, id }),
-  recall: (name) => call("recall", { name }),
   money: (amount, currency) => call("money", { amount, currency }),
-  remember: (name, value) => call("remember", { name, value }),
-  member: () => call("member", {}),
-  vote: (name, id, value = "yes") => call("vote", { name, id, value }),
-  mostVoted: (name, limit = 10) => call("mostVoted", { name, limit }),
-  stats: (question) => call("stats", question),
-  counts: (count, keys) => call("counts", { count, keys }),
-  adjust: (changes) => call("adjust", { changes }),
-  connected: (service) => call("connected", { service }),
-  fetch: async (service, path, options) => {
-    if (!globalThis.__cf_ask)
-      throw new Error("ctx.fetch doesn't work here: a page or a check never waits for another service. Use it in a form, an event or a schedule, and store what you need.");
-    const r = JSON.parse(await globalThis.__cf_ask("fetch", JSON.stringify({ service, path, options })));
-    if ("error" in r) throw new Error(r.error);
-    const { status, headers, body } = r.value;
-    return { status, ok: status >= 200 && status < 300, headers, text: () => body, json: () => JSON.parse(body) };
-  },
-  saveImage: async (service, path, options) => {
-    if (!globalThis.__cf_ask)
-      throw new Error("ctx.saveImage doesn't work here: a page or a check never waits for another service. Use it in a form, an event or a schedule.");
-    const r = JSON.parse(await globalThis.__cf_ask("saveImage", JSON.stringify({ service, path, options })));
-    if ("error" in r) throw new Error(r.error);
-    const { status, headers, image } = r.value;
-    return { status, ok: status >= 200 && status < 300, headers, image };
-  },
   log: (message) => call("log", { message: String(message) }),
-});
-const value = await plugin.handlers[input.handler](input.payload, ctx);
+}));
 globalThis.__cf_result = JSON.stringify({ value: value === undefined ? null : value });
 `;
+
+/** What a handler is told, beside what it can do. Each is for some kinds of handler only. */
+export interface Given {
+  /** What it's about. The plugin gets all of it when it may read it, and otherwise only this. */
+  doc?: About | null;
+  /** The address of the page it's for. Null on an error page. */
+  path?: string | null;
+  /** The place a piece is drawn for. */
+  widget?: { area: string };
+  visitor?: Visitor;
+  /** What was sent to a route or a hook, or what's after `?` in an admin page's address. */
+  req?: {
+    form?: Record<string, string>;
+    query?: Record<string, string>;
+    headers?: Record<string, string>;
+    body?: string;
+    signed?: boolean;
+  };
+  event?: { id: string; name: string; at: string; data: Record<string, unknown> };
+  texts?: readonly string[];
+  missing?: unknown;
+}
+
+/** Which item something is about. One that isn't on the site any more has another `status`. */
+interface About {
+  id: string;
+  type: string;
+  status?: string;
+}
+
+/** A place on a page, and whose eyes it's for. */
+type Where = Pick<Given, "doc" | "path" | "visitor">;
 
 function fail(dir: string, reason: string): never {
   throw new ContentFlurryError("CF-PLG001", { dir: basename(dir), reason });
@@ -707,7 +755,10 @@ const systemPrincipal: Principal = {
   id: "system:plugin-host",
   kind: "system",
   name: "Plugin host",
-  permissions: [{ can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true }],
+  permissions: [
+    { can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true },
+    { can: ["see"], tables: ["site"], fields: ["all"], whose: "any", if: { published: true } },
+  ],
 };
 
 /**
@@ -921,14 +972,40 @@ export class PluginHost {
       const handler = before[`publish:${item.type}`] ?? before["publish:*"];
       if (!handler) return [];
       try {
+        const { id, type, path, live, data } = item;
+        const doc = {
+          ...data,
+          id,
+          type,
+          slug: typeof data.slug === "string" ? data.slug : null,
+          url: path,
+          status: live ? "published" : "draft",
+        };
         const out = runInSandboxNow({
-          ...this.setup(plugin, handler, item, (p, fn, args) => {
-            if (fn === "content")
-              return this.content(p, args, { read: "A check before publishing" });
-            if (!["query", "get", "bySlug", "log"].includes(fn))
+          ...this.setup(plugin, handler, { doc }, (p, fn, args) => {
+            if (fn === "content") {
+              const own =
+                isRecord(args) && isRecord(args.ask) && args.ask.id === id ? args.ask : null;
+              return this.content(
+                p,
+                own
+                  ? { type, verb: (args as { verb: unknown }).verb, ask: { ...own, drafts: false } }
+                  : args,
+                {
+                  read: "A check before publishing",
+                  // What it links to is what it's about to link to.
+                  ...(own
+                    ? {
+                        preview: { ...item, slug: doc.slug, status: "published" } as unknown as Doc,
+                      }
+                    : {}),
+                },
+              );
+            }
+            if (!["media", "site", "money", "log"].includes(fn))
               throw new SandboxError(
                 "error",
-                `A check before publishing can only read, so ctx.${fn} doesn't work here.`,
+                `A check before publishing can only read, so ${saidAs(fn)} doesn't work here.`,
               );
             return this.hostCall(p, fn, args);
           }),
@@ -955,7 +1032,7 @@ export class PluginHost {
   private setup(
     plugin: LoadedPlugin,
     handler: string,
-    payload: unknown,
+    { visitor = null, ...given }: Omit<Given, "doc"> & { doc?: object | null },
     host: (p: Principal, fn: string, args: unknown) => unknown,
   ): SandboxRun {
     const principal = this.principalOf(plugin.info.name);
@@ -970,8 +1047,9 @@ export class PluginHost {
         }
       },
       input: {
+        ...given,
         handler,
-        payload,
+        signedIn: visitor && visitor === "member",
         now: this.clock().toISOString(),
         today: this.broker.today(),
         siteUrl: this.siteUrl,
@@ -995,21 +1073,28 @@ export class PluginHost {
   async runJob(job: PluginJob): Promise<string | null> {
     const info = this.plugins.get(job.plugin)?.info;
     const { id, at, name, data } = job;
-    const [handler, input] =
+    // Only the site's own events are about a kind of content.
+    const type =
+      job.kind === "event" && !name.includes(":") ? ((data.type as string) ?? null) : null;
+    const event = { id, at, name, data };
+    const gone = { "content.unpublished": "draft", "content.trashed": "archived" }[name];
+    const [handler, given]: [string | undefined, Given] =
       job.kind === "event"
         ? [
-            // Only the site's own events are about a kind of content.
-            info &&
-              handlerFor(info, name, name.includes(":") ? null : ((data.type as string) ?? null)),
-            { id, at, event: name, data },
+            info && handlerFor(info, name, type),
+            {
+              event,
+              doc: type ? { id: String(data.id), type, ...(gone ? { status: gone } : {}) } : null,
+              path: typeof data.path === "string" ? data.path : null,
+            },
           ]
         : job.kind === "notes"
-          ? [info?.notes?.prepare, { id, at, missing: data.missing }]
-          : [info?.schedules[name]?.run, { id, at, schedule: name }];
+          ? [info?.notes?.prepare, { event: { ...event, data: {} }, missing: data.missing }]
+          : [info?.schedules[name]?.run, { event: { ...event, data: {} } }];
     // The plugin changed since, and doesn't do this any more.
     if (!handler) return null;
     try {
-      await this.call(job.plugin, handler, input, { job });
+      await this.call(job.plugin, handler, given, { job });
       return null;
     } catch (err) {
       const plugin = this.plugins.get(job.plugin);
@@ -1028,12 +1113,16 @@ export class PluginHost {
     budget: RequestBudget,
     signal: AbortSignal,
     depth: number,
-  ): Promise<{ status: number; headers: Record<string, string>; image: { id: string } | null }> {
+  ): Promise<{
+    status: number;
+    headers: Record<string, string>;
+    image: { id: string; url: string } | null;
+  }> {
     const principal = this.principalOf(name);
     if (!this.broker.may(principal, "create", "images"))
       throw new SandboxError(
         "error",
-        'ctx.saveImage needs "media:write" in its permissions, and the owner\'s approval.',
+        'media.create needs "media:write" in its permissions, and the owner\'s approval.',
       );
     const a = isRecord(args) ? args : {};
     const { filename, alt, ...options } = isRecord(a.options) ? a.options : {};
@@ -1056,10 +1145,10 @@ export class PluginHost {
           ...(typeof alt === "string" ? { alt } : {}),
         }),
       );
-      return { status, headers, image: { id: media.id } };
+      return { status, headers, image: this.picture(systemPrincipal, media.id) };
     } catch (err) {
       if (isContentFlurryError(err))
-        throw new SandboxError("error", `ctx.saveImage: ${err.message}`);
+        throw new SandboxError("error", `media.create: ${err.message}`);
       throw err;
     }
   }
@@ -1072,7 +1161,7 @@ export class PluginHost {
   async call(
     name: string,
     handler: string,
-    payload: unknown,
+    given: Given,
     {
       job,
       visitor = false,
@@ -1087,7 +1176,7 @@ export class PluginHost {
       tags?: Set<string>;
       /** Whoever is asking, when it's for one visitor. The plugin is never told. */
       voter?: Voter | undefined;
-      /** The member who's signed in and sent a form, for `ctx.member` (D-211). */
+      /** The member who's signed in and sent a form, for `user.me` (D-211). */
       member?: { id: string; email: string } | null | undefined;
     } = {},
   ): Promise<unknown> {
@@ -1114,24 +1203,25 @@ export class PluginHost {
         throw new SandboxError("error", "The plugin was turned off or changed meanwhile.");
     };
     try {
+      const doc = this.about(this.principalOf(name), given, tags);
       const out = await runInSandbox({
-        ...this.setup(plugin, handler, payload, (principal, fn, args) => {
+        ...this.setup(plugin, handler, { ...given, doc }, (principal, fn, args) => {
           stillOn();
           if (tags && fn === "stats")
             throw new SandboxError(
               "error",
-              'ctx.stats changes with every reader, so a piece of a page can\'t use it. Use it on an admin page, or order a list with `most: "read"`.',
+              "stats.views changes with every reader, so a piece of a page can't use it. Use it on an admin page, or order a list with `sort: { reads: -1 }`.",
             );
           if (fn === "adjust" && (still || tags))
             throw new SandboxError(
               "error",
-              "ctx.adjust doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.",
+              "Changing counts doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.",
             );
           if (fn === "connected") {
             if (tags)
               throw new SandboxError(
                 "error",
-                "ctx.connected doesn't work in a piece of a page, which isn't drawn again when the owner connects something. Use it on an admin page, or in a route, an event or a schedule.",
+                "services.connected doesn't work in a piece of a page, which isn't drawn again when the owner connects something. Use it on an admin page, or in a route, an event or a schedule.",
               );
             const service = String((args as { service?: unknown })?.service);
             const { services } = plugin.info;
@@ -1143,7 +1233,6 @@ export class PluginHost {
               ) ?? false
             );
           }
-          if (tags) for (const tag of this.readTags(fn, args)) tags.add(tag);
           return this.broker.causedBy(name, job?.depth ?? 0, () => {
             if (fn === "content")
               return this.content(
@@ -1162,13 +1251,13 @@ export class PluginHost {
               if (!Object.values(plugin.info.types).some((t) => t.personal))
                 throw new SandboxError(
                   "error",
-                  "ctx.member: only a plugin with a type that's `personal` knows who's signed in.",
+                  "user.me: only a plugin with a type that's `personal` knows who's signed in.",
                 );
-              return still ? null : (member ?? null);
+              return still || !member ? null : { kind: "member", ...member };
             }
             if (fn === "recall" || fn === "remember")
               return this.remembering(principal, plugin.info, fn, args, voter, still);
-            if (fn !== "send") return this.hostCall(principal, fn, args);
+            if (fn !== "send") return this.hostCall(principal, fn, args, tags);
             if (++sent > maxSends)
               throw new SandboxError("error", `A handler can send ${maxSends} events at most.`);
             return this.send(principal, plugin.info, args);
@@ -1234,7 +1323,7 @@ export class PluginHost {
   async renderSlot(
     slot: string,
     path: string | null = null,
-    page: { id: string; type: string } | null = null,
+    doc: About | null = null,
     /** Pieces someone put in the text of this page, as `plugin/slot`. They don't show a second time. */
     inText: ReadonlySet<string> = new Set(),
     visitor: Visitor = null,
@@ -1254,11 +1343,18 @@ export class PluginHost {
       }
       if (piece.fresh || piece.answers) {
         html += freshAt(fresh.length);
-        fresh.push(this.freshPiece(name, own, piece, { slot, path, page, visitor }));
+        fresh.push(
+          this.freshPiece(name, own, piece, { widget: { area: slot }, path, doc, visitor }),
+        );
         continue;
       }
       try {
-        const drawn = await this.fragment(name, piece.run, { slot, path, page, visitor }, tags);
+        const drawn = await this.fragment(
+          name,
+          piece.run,
+          { widget: { area: slot }, path, doc, visitor },
+          tags,
+        );
         html += drawn;
         if (drawn && piece.instead) instead = true;
       } catch {
@@ -1273,12 +1369,12 @@ export class PluginHost {
     name: string,
     own: string,
     { run, fresh = freshSeconds.usual, answers = false }: PluginInfo["fragments"][string],
-    request: FragmentRequest,
+    request: Given,
   ): FreshPart {
     const draw = async () => {
       if (!this.isActive(name)) return "";
       if (!answers) return this.fragment(name, run, request, new Set());
-      const from = cameFrom(own, request.path);
+      const from = cameFrom(own, request.path ?? null);
       const html = await this.fragment(name, run, request, new Set(), { from });
       return (
         html &&
@@ -1296,18 +1392,24 @@ export class PluginHost {
   async answer(
     name: string,
     own: string,
-    at: Omit<FragmentRequest, "slot">,
+    at: Where,
     voter?: Voter,
     shown?: unknown,
   ): Promise<string | null> {
     const it = this.pieces().find((x) => x.plugin === name && x.slot === own);
     if (!it?.piece.answers || !this.isActive(name)) return null;
-    const from = cameFrom(own, at.path);
+    const from = cameFrom(own, at.path ?? null);
     return shown === undefined
-      ? this.fragment(name, it.piece.run, { slot: it.place ?? inTheText, ...at }, new Set(), {
-          from,
-          voter,
-        })
+      ? this.fragment(
+          name,
+          it.piece.run,
+          { widget: { area: it.place ?? inTheText }, ...at },
+          new Set(),
+          {
+            from,
+            voter,
+          },
+        )
       : this.toHtml(name, shown, new Set(), from);
   }
 
@@ -1337,7 +1439,7 @@ export class PluginHost {
         const said = await this.call(
           info.name,
           info.notes.run,
-          { page, texts },
+          { doc: page, texts },
           { still: true, tags },
         );
         const found = foundNotes.safeParse(said ?? {});
@@ -1373,7 +1475,7 @@ export class PluginHost {
     plugin: string,
     slot: string | null,
     path: string | null = null,
-    page: { id: string; type: string } | null = null,
+    doc: About | null = null,
     visitor: Visitor = null,
   ): Promise<{ html: string; tags: string[]; piece: string | null; fresh?: FreshPart }> {
     const tags = new Set(["plugins", `plugin:${plugin}`]);
@@ -1388,9 +1490,9 @@ export class PluginHost {
         tags: [...tags],
         piece: `${plugin}/${it.slot}`,
         fresh: this.freshPiece(plugin, it.slot, it.piece, {
-          slot: inTheText,
+          widget: { area: inTheText },
           path,
-          page,
+          doc,
           visitor,
         }),
       };
@@ -1398,7 +1500,7 @@ export class PluginHost {
       const html = await this.fragment(
         plugin,
         it.piece.run,
-        { slot: inTheText, path, page, visitor },
+        { widget: { area: inTheText }, path, doc, visitor },
         tags,
       );
       return html ? { html, tags: [...tags], piece: `${plugin}/${it.slot}` } : nothing();
@@ -1477,7 +1579,7 @@ export class PluginHost {
   async fragment(
     name: string,
     handler: string,
-    request: FragmentRequest,
+    request: Given,
     tags: Set<string>,
     { from, voter }: { from?: string; voter?: Voter | undefined } = {},
   ): Promise<string> {
@@ -1524,7 +1626,7 @@ export class PluginHost {
     if (!it)
       throw new ContentFlurryError("CF-PLG002", { name, reason: `it has no page "${page}"` });
     // `visitor`: what's typed in the address can't make it fail often enough to be turned off.
-    const drawn = await this.call(name, it.run, { page, query }, { still: true, visitor: true });
+    const drawn = await this.call(name, it.run, { req: { query } }, { still: true, visitor: true });
     const html = this.toHtml(
       name,
       drawn,
@@ -1588,7 +1690,7 @@ export class PluginHost {
   ): unknown {
     const { name, id, value, limit } = (isRecord(args) ? args : {}) as Record<string, unknown>;
     const stop = (why: string): never => {
-      throw new SandboxError("error", `ctx.${fn}: ${why}`);
+      throw new SandboxError("error", `${saidAs(fn)}: ${why}`);
     };
     const known = typeof name === "string" && Object.hasOwn(info.votes, name) && info.votes[name];
     if (typeof name !== "string" || !known)
@@ -1614,11 +1716,11 @@ export class PluginHost {
   /** Email someone who gave the plugin their address, such as a receipt (D-209). */
   private emailSomeone(p: Principal, info: PluginInfo, args: unknown, still: boolean): boolean {
     if (!info.emails)
-      throw new SandboxError("error", "ctx.email: say why in the plugin's `emails` first.");
+      throw new SandboxError("error", "email: say why in the plugin's `emails` first.");
     if (still)
       throw new SandboxError(
         "error",
-        "ctx.email doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.",
+        "email doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.",
       );
     const { to, subject, text } = (isRecord(args) ? args : {}) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -1657,11 +1759,11 @@ export class PluginHost {
     const { email, level, until } = (isRecord(args) ? args : {}) as Record<string, unknown>;
     const name = typeof level === "string" ? level : "";
     if (!Object.hasOwn(info.levels, name))
-      throw new SandboxError("error", `ctx.${fn}: "${name}" isn't one of the plugin's \`levels\`.`);
+      throw new SandboxError("error", `${fn}: "${name}" isn't one of the plugin's \`levels\`.`);
     if (still)
       throw new SandboxError(
         "error",
-        `ctx.${fn} doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.`,
+        `${fn} doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.`,
       );
     const address = typeof email === "string" ? email : "";
     try {
@@ -1674,7 +1776,7 @@ export class PluginHost {
           typeof until === "string" ? until : null,
         );
     } catch (err) {
-      if (isContentFlurryError(err)) throw new SandboxError("error", `ctx.${fn}: ${err.message}`);
+      if (isContentFlurryError(err)) throw new SandboxError("error", `${fn}: ${err.message}`);
       throw err;
     }
   }
@@ -1706,14 +1808,14 @@ export class PluginHost {
     if (typeof name !== "string" || !kept)
       throw new SandboxError(
         "error",
-        `ctx.${fn}: "${String(name)}" isn't in the plugin's \`remembers\`.`,
+        `${saidAs(fn)}: "${String(name)}" isn't in the plugin's \`remembers\`.`,
       );
     // A page everyone gets is the same for everyone, so it never knows who's looking.
     if (fn === "recall") return voter ? this.broker.remembered.recall(p, name, voter.key) : null;
     if (still || !voter)
       throw new SandboxError(
         "error",
-        "ctx.remember only works in a route, when a visitor presses something.",
+        "user.set only works in a route, when a visitor presses something.",
       );
     this.broker.remembered.remember(p, name, voter.key, value ?? null, kept.days);
     if (value !== null && value !== undefined) voter.voted = true;
@@ -1726,79 +1828,75 @@ export class PluginHost {
       throw new SandboxError("error", why);
     };
     if (typeof event !== "string" || !Object.hasOwn(info.sends, event))
-      return stop(`ctx.send: "${String(event)}" isn't in the plugin's \`sends\`.`);
+      return stop(`events.send: "${String(event)}" isn't in the plugin's \`sends\`.`);
     const said = isRecord(data) ? data : {};
     const extra = Object.keys(said).find((k) => !Object.hasOwn(info.sends[event]?.data ?? {}, k));
     if (extra)
       return stop(
-        `ctx.send: "${extra}" isn't in what \`sends\` says "${event}" has. Add it there, so the owner knows it's shared.`,
+        `events.send: "${extra}" isn't in what \`sends\` says "${event}" has. Add it there, so the owner knows it's shared.`,
       );
     if (JSON.stringify(said).length > 10_000)
-      return stop(`ctx.send: "${event}" has too much in it.`);
+      return stop(`events.send: "${event}" has too much in it.`);
     this.onSend?.(event, said);
     this.broker.pluginSays(p, event, said);
     return null;
   }
 
-  /** The cache tags of what a plugin reads, so a page it's on is drawn again when that changes. */
-  private readTags(fn: string, args: unknown): string[] {
-    const { type, id, options } = isRecord(args) ? args : {};
-    if (fn === "get") return [`doc:${id}`];
-    if (fn !== "query" && fn !== "bySlug") return [];
-    const where = isRecord(options) && isRecord(options.where) ? options.where : {};
-    return [
-      ...this.broker
-        .typesIn(
-          String(type),
-          where as QueryWhere,
-          isRecord(options) && Array.isArray(options.orderBy)
-            ? (options.orderBy as [string, "asc" | "desc"])
-            : undefined,
-        )
-        .map((t) => `type:${t}`),
-      ...(isRecord(options) && options.most ? ["popularity"] : []),
-    ];
+  /** The item a handler is about: all of it, if the plugin may read it, or only which one it is. */
+  private about(p: Principal, { doc, path = null }: Given, tags?: Set<string>): object | null {
+    if (!doc) return null;
+    const { id, type, status = "published" } = doc;
+    const bare = { id, type, slug: null, url: path, status };
+    if (status !== "published" || !Object.hasOwn(this.broker.types, type)) return bare;
+    try {
+      const ask = { type, verb: "get", ask: { which: id } };
+      return (this.content(p, ask, tags ? { tags } : {}) as object | null) ?? bare;
+    } catch (err) {
+      if (isContentFlurryError(err, "CF-AUTH001")) return bare;
+      throw err;
+    }
   }
 
   /** `content.posts.find(…)` and the rest. With `read`, whoever that is can only look. */
-  private content(p: Principal, args: unknown, options: { read?: string; tags?: Set<string> }) {
+  private content(
+    p: Principal,
+    args: unknown,
+    options: { read?: string; tags?: Set<string>; preview?: Doc },
+  ) {
     const { type, verb, ask } = isRecord(args) ? args : {};
     if (options.read && !readVerbs.includes(String(verb)))
       throw new SandboxError(
         "error",
         `${options.read} can only read, so content.${type}.${verb} doesn't work there. Use it in a route, a hook, an event or a schedule.`,
       );
-    const { tags } = options;
+    const { tags, preview } = options;
     return new ContentService(this.broker, p, {
       says: `the ${p.name} plugin`,
       ...(tags ? { onRead: (tag: string) => tags.add(tag) } : {}),
+      ...(preview ? { preview } : {}),
     }).call(String(type), String(verb), isRecord(ask) ? ask : {});
   }
 
-  private hostCall(p: Principal, fn: string, args: unknown): unknown {
+  private hostCall(p: Principal, fn: string, args: unknown, tags?: Set<string>): unknown {
     const a = (args ?? {}) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === "string" ? v : "");
     switch (fn) {
-      case "query": {
-        const options = (a.options ?? {}) as Record<string, unknown>;
-        return this.broker
-          .query(p, str(a.type), {
-            ...(isRecord(options.where) ? { where: options.where as QueryWhere } : {}),
-            ...(Array.isArray(options.orderBy)
-              ? { orderBy: options.orderBy as [string, "asc" | "desc"] }
-              : {}),
-            ...(options.most ? { most: options.most as Most } : {}),
-            limit: Math.min(Number(options.limit) || 20, 200),
-            drafts: options.drafts === true,
-          })
-          .map((d) => this.toPluginDoc(d, options.fields));
+      case "site": {
+        tags?.add("type:site");
+        return (
+          this.broker.query(systemPrincipal, "site", {
+            limit: 1,
+            locale: this.broker.defaultLocale,
+          })[0]?.data ?? {}
+        );
       }
-      case "get":
+      case "media":
+        tags?.add(`media:${a.id}`);
         try {
-          return this.toPluginDoc(this.broker.get(p, str(a.id)));
+          return this.picture(p, str(a.id));
         } catch (err) {
-          if (isContentFlurryError(err, "CF-DOC001")) return null;
-          throw err;
+          if (isContentFlurryError(err, "CF-AUTH001")) throw err;
+          return null;
         }
       case "stats":
         return this.broker.views.stats(p, a as unknown as StatsQuestion);
@@ -1807,38 +1905,20 @@ export class PluginHost {
         if (currencyProblem(currency) || !Number.isSafeInteger(a.amount))
           throw new SandboxError(
             "error",
-            'ctx.money takes a whole amount and a currency, such as ctx.money(1250, "USD").',
+            'money takes a whole amount and a currency, such as money(1250, "USD").',
           );
         return formatMoney(a.amount as number, currency);
       }
       case "counts":
-        return this.broker.counts.read(p, str(a.count), Array.isArray(a.keys) ? a.keys : []);
+        return this.broker.counts.read(p, str(a.name), Array.isArray(a.keys) ? a.keys : []);
       case "adjust":
-        return this.broker.counts.change(p, Array.isArray(a.changes) ? a.changes : []);
-      case "bySlug": {
-        const doc = this.broker.bySlug(p, str(a.type), str(a.slug));
-        return doc ? this.toPluginDoc(doc) : null;
-      }
-      case "create":
-        return this.toPluginDoc(
-          this.broker.createDraft(p, str(a.type), isRecord(a.data) ? a.data : {}, {
-            message: `Created by the ${p.name} plugin`,
-          }),
+        return this.broker.counts.change(
+          p,
+          (Array.isArray(a.changes) ? a.changes : []).map(({ name, ...c }) => ({
+            ...c,
+            count: name,
+          })),
         );
-      case "publish":
-        return this.toPluginDoc(this.broker.publish(p, str(a.id)));
-      case "update": {
-        const head = this.broker.get(p, str(a.id), { draft: true });
-        return this.toPluginDoc(
-          this.broker.updateDraft(p, head.id, isRecord(a.data) ? a.data : {}, {
-            baseVersionId: head.versionId,
-            message: `Changed by the ${p.name} plugin`,
-          }),
-        );
-      }
-      case "trash":
-        this.broker.trash(p, str(a.id));
-        return null;
       case "emailOwner": {
         if (!this.broker.may(p, "create", "email")) {
           throw new SandboxError(
@@ -1872,18 +1952,9 @@ export class PluginHost {
     }
   }
 
-  private toPluginDoc(d: Doc, fields?: unknown): PluginDoc {
-    const route = this.broker.types[d.type]?.route;
-    return {
-      id: d.id,
-      type: d.type,
-      slug: d.slug,
-      url: route && d.slug ? route.replace(":slug", d.slug) : null,
-      status: d.status,
-      data: Array.isArray(fields)
-        ? Object.fromEntries(Object.entries(d.data).filter(([key]) => fields.includes(key)))
-        : d.data,
-    };
+  private picture(p: Principal, id: string) {
+    const { url, alt, width, height, mime, srcset } = this.broker.media(p, id);
+    return { id, url, alt, width, height, mime, srcset };
   }
 }
 
@@ -1908,37 +1979,46 @@ function handlerFor(info: PluginInfo, event: string, type: string | null): strin
 }
 
 /** What only looks at content. */
-const readVerbs = ["get", "find", "related", "count"];
+const readVerbs = ["get", "find", "related", "count", "authors"];
 
-const permissionFor: Record<string, string> = {
-  query: "read",
-  bySlug: "read",
-  create: "write",
-};
+/** What a plugin calls what it asks the site for. */
+const saidAs = (fn: string): string =>
+  ({
+    votes: "votes.get",
+    vote: "votes.set",
+    mostVoted: "votes.top",
+    recall: "user.get",
+    remember: "user.set",
+    member: "user.me",
+    counts: "counts.get",
+    adjust: "changing counts",
+    connected: "services.connected",
+    stats: "stats.views",
+    send: "events.send",
+  })[fn] ?? fn;
 
 /** A refusal tells the plugin's author which permission to ask for. */
 function withPermission(err: unknown, fn: string, args: unknown): unknown {
+  if (fn === "media" && isContentFlurryError(err, "CF-AUTH001"))
+    return new SandboxError(
+      "error",
+      `${err.message} It needs "media:read" in its permissions, and the owner's approval.`,
+    );
+  if (fn !== "content") return err;
   const verb = isRecord(args) ? String(args.verb) : "";
   const ofVerb = verb === "publish" ? verb : verb === "remove" ? "delete" : "write";
   const action =
-    fn !== "content"
-      ? permissionFor[fn]
-      : // Changing something starts with reading what's written so far.
-        err instanceof Error && / see .*\bdrafts\b/.test(err.message)
-        ? "readDrafts"
-        : readVerbs.includes(verb)
-          ? "read"
-          : ofVerb;
+    // Changing something starts with reading what's written so far.
+    err instanceof Error && / see .*\bdrafts\b/.test(err.message)
+      ? "readDrafts"
+      : readVerbs.includes(verb)
+        ? "read"
+        : ofVerb;
   const type = isRecord(args) ? args.type : undefined;
   // What it follows a link to may be what's refused, and the message already says which that is.
   const options = isRecord(args) && isRecord(args.ask) ? args.ask.options : {};
   if (verb === "related" || (isRecord(options) && options.with)) return err;
-  if (
-    !action ||
-    typeof type !== "string" ||
-    !isContentFlurryError(err) ||
-    err.code !== "CF-AUTH001"
-  )
+  if (typeof type !== "string" || !isContentFlurryError(err) || err.code !== "CF-AUTH001")
     return err;
   return new SandboxError(
     "error",

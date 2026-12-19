@@ -17,7 +17,7 @@ export default definePlugin({
   permissions: ["content:read:posts"],
   types: { herald_note: type.collection({ fields: { text: f.text() } }) },
   on: { "content.published:posts": "note" },
-  handlers: { note: (e, ctx) => { ctx.create("herald_note", { text: String(ctx.get(e.data.id)?.data.title) }); } },
+  handlers: { note: async ({ doc, content }) => { await content.herald_note.create({ text: String(doc.title) }); } },
 });`,
   );
   writeFileSync(

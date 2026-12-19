@@ -3,9 +3,7 @@ import {
   el,
   f,
   type PluginContext,
-  type RouteRequest,
   type ServiceAnswer,
-  type SiteEvent,
   type,
 } from "@contentflurry/plugin-sdk";
 
@@ -36,7 +34,7 @@ function check(answer: ServiceAnswer, doing: string): ServiceAnswer {
 }
 
 const audience = (ctx: PluginContext<{ audience: string }>) => {
-  const id = ctx.settings.audience.trim();
+  const id = ctx.options.audience.trim();
   if (!id) throw new Error("Fill in the Audience ID in this plugin's settings.");
   return `/3.0/lists/${encodeURIComponent(id)}`;
 };
@@ -98,17 +96,17 @@ export default definePlugin({
   routes: { subscribe: "subscribe" },
   on: { "content.published:posts": "email" },
   handlers: {
-    form: (_, { settings }) =>
+    form: ({ options }) =>
       // Nobody can sign up before there's an audience to sign up to.
-      settings.audience.trim() &&
+      options.audience.trim() &&
       el(
         "section",
         { class: "cf-newsletter", "aria-label": "Subscribe" },
         el(
           "div",
           { class: "cf-newsletter-inner" },
-          settings.heading && el("h2", null, settings.heading),
-          settings.intro && el("p", null, settings.intro),
+          options.heading && el("h2", null, options.heading),
+          options.intro && el("p", null, options.intro),
           el(
             "form",
             { action: "/_p/mailchimp/subscribe", method: "post" },
@@ -135,13 +133,14 @@ export default definePlugin({
               autocomplete: "off",
               "aria-hidden": "true",
             }),
-            el("button", { type: "submit" }, settings.button),
+            el("button", { type: "submit" }, options.button),
           ),
-          settings.note && el("p", null, el("small", null, settings.note)),
+          options.note && el("p", null, el("small", null, options.note)),
         ),
       ),
 
-    subscribe: async ({ form }: RouteRequest, ctx) => {
+    subscribe: async (ctx) => {
+      const form = ctx.req.form();
       // The same for everyone, so nobody can find out who is on the list.
       const thanks = {
         message:
@@ -154,7 +153,7 @@ export default definePlugin({
           message: "That doesn't look like an email address. Please check it and try again.",
         };
       // "pending" has Mailchimp ask them to confirm, so nobody can sign up someone else.
-      const answer = await ctx.fetch("mailchimp", `${audience(ctx)}/members`, {
+      const answer = await ctx.services.fetch("mailchimp", `${audience(ctx)}/members`, {
         method: "POST",
         body: { email_address: email, status: "pending" },
       });
@@ -164,67 +163,63 @@ export default definePlugin({
     },
 
     // Events wait in a queue, and one that fails is tried again later.
-    email: async ({ data }: SiteEvent, ctx) => {
-      if (ctx.settings.posts === "nothing") return;
-      // Null when it was taken down in the meantime, or isn't for everyone.
-      const post = ctx.get(data.id);
-      if (!post?.url) return;
+    email: async (ctx) => {
+      if (ctx.options.posts === "nothing") return;
+      const post = ctx.doc;
+      // It has no title when it was taken down in the meantime, or isn't for everyone.
+      if (!post?.title || !post.url) return;
       // An old post that was brought over isn't news.
-      const written = Date.parse(String(post.data.publishedAt ?? ctx.now));
+      const written = Date.parse(String(post.publishedAt ?? ctx.now));
       if (Date.parse(ctx.now) - written > 24 * 60 * 60 * 1000) return;
       if (!ctx.siteUrl)
         throw new Error("Your site has no address yet, so an email can't link to it.");
 
-      const title = String(post.data.title);
+      const title = String(post.title);
       const link = `${ctx.siteUrl}${post.url}?utm_medium=email&utm_source=mailchimp`;
-      const known = ctx.query("mailchimp_email", {
-        where: { post: post.id },
-        drafts: true,
-        limit: 1,
-      })[0];
-      let campaign = String(known?.data.campaign ?? "");
+      const known = await ctx.content.mailchimp_email.get({ query: { post: post.id } });
+      let campaign = String(known?.campaign ?? "");
       if (!campaign) {
         const sender = check(
-          await ctx.fetch("mailchimp", `${audience(ctx)}?fields=campaign_defaults`),
+          await ctx.services.fetch("mailchimp", `${audience(ctx)}?fields=campaign_defaults`),
           "a question about your audience",
         ).json().campaign_defaults;
         if (!sender?.from_email)
           throw new Error(
             "Your audience in Mailchimp has no sender yet. Fill in the default From name and address there, under Audience settings.",
           );
-        const made = await ctx.fetch("mailchimp", "/3.0/campaigns", {
+        const made = await ctx.services.fetch("mailchimp", "/3.0/campaigns", {
           method: "POST",
           body: {
             type: "regular",
-            recipients: { list_id: ctx.settings.audience.trim() },
+            recipients: { list_id: ctx.options.audience.trim() },
             settings: {
               title,
               subject_line: title.slice(0, 150),
-              preview_text: String(post.data.excerpt ?? "").slice(0, 150),
+              preview_text: String(post.excerpt ?? "").slice(0, 150),
               from_name: sender.from_name,
               reply_to: sender.from_email,
             },
           },
         });
         campaign = check(made, "a new email").json().id;
-        ctx.create("mailchimp_email", { title, post: post.id, campaign });
+        await ctx.content.mailchimp_email.create({ title, post: post.id, campaign });
       }
 
       const at = `/3.0/campaigns/${encodeURIComponent(campaign)}`;
       // Only one that hasn't gone out can still change.
-      const now = await ctx.fetch("mailchimp", `${at}?fields=status`);
+      const now = await ctx.services.fetch("mailchimp", `${at}?fields=status`);
       // The owner deleted it there, so they don't want it.
       if (now.status === 404) return;
       if (check(now, "a question about an email").json().status !== "save") return;
       check(
-        await ctx.fetch("mailchimp", `${at}/content`, {
+        await ctx.services.fetch("mailchimp", `${at}/content`, {
           method: "PUT",
-          body: { html: letter(title, post.data.excerpt, link) },
+          body: { html: letter(title, post.excerpt, link) },
         }),
         "the words of an email",
       );
-      if (ctx.settings.posts !== "send") return;
-      const sent = await ctx.fetch("mailchimp", `${at}/actions/send`, { method: "POST" });
+      if (ctx.options.posts !== "send") return;
+      const sent = await ctx.services.fetch("mailchimp", `${at}/actions/send`, { method: "POST" });
       if (sent.status === 400)
         throw new Error("Mailchimp won't send the email yet. Open it there to see what's missing.");
       check(sent, "sending an email");

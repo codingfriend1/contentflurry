@@ -117,7 +117,7 @@ export default definePlugin({
     chat: { why: "tell your team's chat", help: "It's in your chat's settings, under Apps." },
   },
   schedules: { morning: { every: "day", at: "08:00", run: "send" } },
-  handlers: { check: ({ data }) => data.title === "Unready" ? "Give it a better title." : null, note: () => {}, send: async (_, ctx) => { await ctx.fetch("sender", "/v1/send", { method: "POST", body: {} }); } },
+  handlers: { check: ({ doc }) => doc.title === "Unready" ? "Give it a better title." : null, note: () => {}, send: async ({ services }) => { await services.fetch("sender", "/v1/send", { method: "POST", body: {} }); } },
 });
 `,
     },

@@ -17,13 +17,13 @@ export default definePlugin({
   permissions: ["content:read:posts"],
   admin: { counts: { title: "Counts", run: "counts", lede: "How many posts there are." } },
   handlers: {
-    counts: ({ query }, ctx) => {
-      if (query.days === "never") throw new Error("No such range");
-      const days = Number(query.days) || 30;
+    counts: async ({ req, content }) => {
+      if (req.query("days") === "never") throw new Error("No such range");
+      const days = Number(req.query("days")) || 30;
       return el("section", null,
         el("a", { href: "?days=7" }, "Last 7 days"),
         el("p", null, "Days: " + days),
-        chart.stats(chart.stat({ label: "Posts", value: ctx.query("posts").length, previous: 0 })),
+        chart.stats(chart.stat({ label: "Posts", value: await content.posts.find().count(), previous: 0 })),
         chart.line({ label: "Posts a day", x: ["Mon", "Tue"], series: [{ name: "Posts", values: [1, 3] }] }),
       );
     },
