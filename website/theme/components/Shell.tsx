@@ -1,5 +1,6 @@
 import type { DocumentProps } from "@contentflurry/theme-sdk";
 import { repo } from "./data.ts";
+import { license } from "./pitch.ts";
 
 export function Shell({ ctx, title, description, children }: DocumentProps) {
   const here = (p: string) => (ctx.path === p || ctx.path.startsWith(`${p}/`) ? "page" : undefined);
@@ -24,16 +25,14 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
               ContentFlurry
             </a>
             <nav aria-label="Main">
-              <a href="/guides/what-is-contentflurry" aria-current={here("/guides")}>
+              <a href="/#compare">Compare</a>
+              <a href="/guides" aria-current={here("/guides")}>
                 Guides
               </a>
-              <a href="/guides/values" aria-current={here("/guides/values")}>
-                Values
-              </a>
-              <a class="optional" href="/guides/install">
+              <a href={repo}>GitHub</a>
+              <a class="optional cta" href="/guides/install">
                 Get started
               </a>
-              <a href={repo}>GitHub</a>
             </nav>
           </div>
         </header>
@@ -41,12 +40,11 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <footer class="foot">
           <div class="wrap foot-inner">
             <p>
-              <strong>ContentFlurry</strong> is open source: the core under AGPL-3.0, the SDKs and
-              themes under Apache-2.0.
+              <strong>ContentFlurry</strong> is open source. {license.promise}. {license.detail}
             </p>
             <p>
               <a href={repo}>Source on GitHub</a> · <a href="/guides/install">Install</a> ·{" "}
-              <a href="/feed.xml">Updates feed</a>
+              <a href="/guides">Guides</a> · <a href="/feed.xml">Updates feed</a>
             </p>
             <p class="muted">This site is built with ContentFlurry and exported as plain files.</p>
           </div>

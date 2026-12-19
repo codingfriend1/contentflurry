@@ -30,8 +30,14 @@ const publish = (type: string, data: Record<string, unknown>) =>
 
 publish("site", {
   title: "ContentFlurry",
-  tagline: "open-source publishing for the AI age",
+  tagline: "the better, more secure WordPress alternative, built on Node.js",
   timezone: "UTC",
+});
+
+publish("page", {
+  title: "Guides",
+  slug: "guides",
+  searchDescription: "Every ContentFlurry guide, by section.",
 });
 
 const dir = join(here, "content", "guides");
