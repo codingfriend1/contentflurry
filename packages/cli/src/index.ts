@@ -29,8 +29,10 @@ import { keepSite, openWith } from "./keeper.ts";
 import { t } from "./messages.ts";
 import { newPlugin, testPlugins } from "./plugin.ts";
 import { runRecover } from "./recover.ts";
+import { editorSettings } from "./site-files.ts";
 import { copyThemeFile, newTheme } from "./theme.ts";
 import { testTheme } from "./theme-test.ts";
+import { leftOut, typesName, writeTypes } from "./types.ts";
 import { newerInstalled, settleVersions } from "./versions.ts";
 
 export { compareVersions, runDoctor } from "./doctor.ts";
@@ -67,6 +69,7 @@ const withData = new Set([
   "dev",
   "start",
   "doctor",
+  "types",
   "setup-link",
   "export",
   "import",
@@ -175,6 +178,7 @@ export async function main(
         await new Promise<void>((ready) => {
           serve({ fetch, port, hostname: "127.0.0.1" }, () => ready());
         });
+        if (existsSync(join(siteDir, typesName))) writeTypes(siteDir, site.broker.types);
         const url = `http://localhost:${port}`;
         out(t("devRunning", { url }));
         // The terminal is the owner's own, so printing a one-time sign-in link here is fine.
@@ -246,6 +250,19 @@ export async function main(
         const base = site.publicUrl ?? `http://localhost:${parsed.port}`;
         const link = `${createLoginLink(site.secret, base.replace(/\/$/, ""))}&next=${encodeURIComponent("/admin/welcome")}`;
         out(t("setupLink", { link }));
+        return 0;
+      }
+      case "types": {
+        const parsed = readEnv(env);
+        const log = createLogger({
+          level: parsed.logLevel,
+          ...logFormatFor(env, process.stderr.isTTY === true),
+        });
+        const site = await createSite(siteDir, parsed, log);
+        writeTypes(siteDir, site.broker.types);
+        editorSettings(siteDir);
+        out(t("typesDone", { file: typesName }));
+        if (leftOut(siteDir)) out(t("typesLeftOut", { file: typesName }));
         return 0;
       }
       case "export": {

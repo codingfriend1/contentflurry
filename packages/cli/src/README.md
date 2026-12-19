@@ -7,6 +7,7 @@
 | [`index.ts`](index.ts) | Reads the command and runs it |
 | [`doctor.ts`](doctor.ts) | Checks the settings, and what a live site needs |
 | [`deploy.ts`](deploy.ts) | Asks where the site will run and prints what to do there |
+| [`types.ts`](types.ts) | Writes TypeScript for the site's own content |
 | [`export.ts`](export.ts) | Writes the site as plain files |
 | [`plugin.ts`](plugin.ts) | Starts a plugin, and runs its tests |
 | [`recover.ts`](recover.ts) | Puts a site back on a new server from its stored backups |

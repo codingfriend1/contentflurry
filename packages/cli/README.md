@@ -20,6 +20,7 @@ In your site's folder:
 | `npx contentflurry theme test` | Draw every kind of page with your theme and check them |
 | `npx contentflurry new plugin guestbook` | Start a plugin of your own, with an example and a test |
 | `npx contentflurry plugin test` | Check your plugins and run their tests |
+| `npx contentflurry types` | Write what your content holds, so a code editor suggests and checks its fields |
 | `npx contentflurry doctor` | Check everything, and how to fix what's wrong |
 | `npx contentflurry help` | See every command |
 

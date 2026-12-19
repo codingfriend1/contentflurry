@@ -33,30 +33,46 @@ export interface With {
   [field: string]: boolean | { fields?: Fields; with?: With };
 }
 
-export interface GetOptions {
-  fields?: Fields;
-  with?: With;
+/** What a kind of content holds: its fields, and what those that link to other content bring. */
+export interface Kind {
+  fields: object;
+  links: object;
+}
+/** A kind nobody described. `contentflurry types` describes every kind a site has. */
+export interface AnyKind extends Kind {
+  // biome-ignore lint/suspicious/noExplicitAny: whoever wrote the type knows what its fields hold
+  fields: { [field: string]: any };
+  // biome-ignore lint/suspicious/noExplicitAny: as above
+  links: { [field: string]: any };
+}
+/** Names to suggest while someone types. Others are fine too. */
+type Named<K extends Kind, V> = { [field in keyof K["fields"]]?: V };
+
+export interface GetOptions<K extends Kind = AnyKind, W extends With = With> {
+  fields?: Fields & Named<K, boolean>;
+  with?: W & { [field in keyof K["links"]]?: With[string] };
   /** With the changes that aren't live yet, and what never was. It needs permission to see drafts. */
   drafts?: boolean;
   /** In this language, such as `"fr"`. */
   locale?: string;
 }
 
-export interface FindOptions extends GetOptions {
-  query?: Query;
+export interface FindOptions<K extends Kind = AnyKind, W extends With = With>
+  extends GetOptions<K, W> {
+  query?: Query & Named<K, Query[string]>;
   /**
    * By an indexed field: 1 is A to Z and oldest first, -1 the other way around. `{ reads: -1 }` is what's
    * read most, and `{ likes: -1 }` what's liked most. `{ postOrder: 1 }` is the order the owner gave all
    * posts, and `{ categories: 1 }` the one they gave the posts of the category in `query`.
    */
-  sort?: Record<string, 1 | -1>;
+  sort?: Record<string, 1 | -1> & Named<K, 1 | -1>;
   /** Default 50, and at most 500. After `find`, `update`, `publish` and `remove` act on every match without one. */
   limit?: number;
   skip?: number;
 }
 
-/** One item, such as a post. Its fields are on it: `post.title`. */
-export interface Item {
+/** What the site says about every item. */
+export interface ItemBase {
   id: string;
   type: string;
   slug: string | null;
@@ -67,39 +83,66 @@ export interface Item {
   editedAt: string;
   /** What's linked to it: the items in one of its fields, or those that link to it, such as a category's `posts`. */
   related(to: string, options?: FindOptions): Promise<Item[]>;
-  // biome-ignore lint/suspicious/noExplicitAny: whoever wrote the type knows what its fields hold
-  [field: string]: any;
 }
 
+/** One item, such as a post. Its fields are on it: `post.title`. With `W`, links hold the items themselves. */
+export type Item<K extends Kind = AnyKind, W = unknown> = ItemBase &
+  Omit<K["fields"], keyof ItemBase | (keyof W & keyof K["links"])> &
+  Pick<K["links"], keyof W & keyof K["links"]>;
+
 /** A list that isn't fetched until you `await` it. A verb after it acts on every match, and says how many. */
-export interface Found extends PromiseLike<Item[]> {
+export interface Found<K extends Kind = AnyKind, W = unknown> extends PromiseLike<Item<K, W>[]> {
   /** Change these fields of every match. */
-  update(data: Record<string, unknown>): Promise<number>;
+  update(data: Partial<K["fields"]>): Promise<number>;
   publish(): Promise<number>;
   /** Move every match to the trash, for 30 days. */
   remove(): Promise<number>;
   count(): Promise<number>;
 }
 
-type Which = string | { query: Query };
+type Which<K extends Kind> = string | { query: Query & Named<K, Query[string]> };
 
 /** One kind of content. A verb on it acts on one item, by its id or the first that matches a query. */
-export interface ContentOf {
-  get(which: Which | ({ query: Query } & GetOptions), options?: GetOptions): Promise<Item | null>;
-  find(options?: FindOptions): Found;
+export interface ContentOf<K extends Kind = AnyKind> {
+  get<const W extends With = Record<never, never>>(
+    which: string | (Omit<FindOptions<K, W>, "limit" | "query"> & Exclude<Which<K>, string>),
+    options?: GetOptions<K, W>,
+  ): Promise<Item<K, W> | null>;
+  find<const W extends With = Record<never, never>>(options?: FindOptions<K, W>): Found<K, W>;
   /** A draft. Publish it to put it on the site. */
-  create(data: Record<string, unknown>, options?: { locale?: string }): Promise<Item>;
+  create(data: Partial<K["fields"]>, options?: { locale?: string }): Promise<Item<K>>;
   /** Change some of its fields. What's live stays as it is until you publish. */
-  update(which: Which, data: Record<string, unknown>): Promise<Item>;
-  publish(which: Which): Promise<Item>;
+  update(which: Which<K>, data: Partial<K["fields"]>): Promise<Item<K>>;
+  publish(which: Which<K>): Promise<Item<K>>;
   /** Move it to the trash, where the owner can bring it back for 30 days. */
-  remove(which: Which): Promise<Item>;
+  remove(which: Which<K>): Promise<Item<K>>;
   /** What's linked to one: the items in one of its fields, or those that link to it, such as a category's `posts`. */
   related(id: string, to: string, options?: FindOptions): Promise<Item[]>;
 }
 
-/** Every kind of content by its name: `content.posts`. */
-export type Content = Record<string, ContentOf>;
+/** A comment by a reader, or an answer by someone who runs the site. */
+export interface CommentKind extends Kind {
+  fields: {
+    /** The page it's on. */
+    doc: string;
+    /** The comment it answers, or null. */
+    replyTo: string | null;
+    /** What its writer chose to be called, or "". */
+    name: string;
+    text: string;
+    /** Who someone who runs the site is to the page. Null for a reader. */
+    role: "author" | "editor" | "team" | null;
+    publishedAt: string;
+  };
+  links: { doc: Item | null };
+}
+
+/** Every kind of content by its name: `content.posts`. `contentflurry types` adds the site's own to it. */
+export interface Content {
+  comments: ContentOf<CommentKind>;
+  // biome-ignore lint/suspicious/noExplicitAny: each kind has fields of its own
+  [type: string]: ContentOf<any>;
+}
 
 /** What the site is asked. It answers with items, one, a number or nothing. */
 export type ContentCall = (type: string, verb: string, ask: Record<string, unknown>) => unknown;
@@ -149,7 +192,8 @@ export function contentFor(call: ContentCall): Content {
       return {
         // biome-ignore lint/suspicious/noThenProperty: awaiting it is how the list is fetched
         then: (done, failed) =>
-          new Promise<Item[]>((resolve) => resolve(item(call(type, "find", { options })))).then(
+          // biome-ignore lint/suspicious/noExplicitAny: which links came along is only known in the types
+          new Promise<any>((resolve) => resolve(item(call(type, "find", { options })))).then(
             done,
             failed,
           ),
