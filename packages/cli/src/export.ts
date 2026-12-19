@@ -63,7 +63,9 @@ export async function exportSite(
       return;
     }
     if (url.origin !== base) return;
-    if (url.search || skip.test(path) || seen.has(path)) return;
+    // Styles and fonts carry a version, so browsers don't keep old ones. The file is the same.
+    if (url.search && !path.startsWith("/_theme/")) return;
+    if (skip.test(path) || seen.has(path)) return;
     queue.push(path);
   };
 

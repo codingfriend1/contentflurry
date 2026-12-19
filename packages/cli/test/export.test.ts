@@ -92,6 +92,42 @@ export default defineTheme({
     expect(report.pages).toBe(1);
   });
 
+  it("gives styles and fonts an address that changes when they do", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-export-site-"));
+    mkdirSync(join(dir, "theme", "fonts"), { recursive: true });
+    writeFileSync(
+      join(dir, "contentflurry.config.ts"),
+      'export default { theme: "./theme", plugins: [] };',
+    );
+    writeFileSync(
+      join(dir, "theme", "index.tsx"),
+      `import { defineTheme } from "@contentflurry/theme-sdk";
+export default defineTheme({
+  Document: ({ children }) => <html><head><link rel="stylesheet" href="/_theme/styles.css" /></head><body>{children}</body></html>,
+  layouts: { home: () => <p>Hi</p>, notFound: () => <p>No</p> },
+});`,
+    );
+    writeFileSync(join(dir, "theme", "fonts", "own.woff2"), "a font");
+    const exported = async (color: string) => {
+      writeFileSync(
+        join(dir, "theme", "styles.css"),
+        `@font-face { font-family: Own; src: url("/_theme/fonts/own.woff2"); } p { color: ${color}; }`,
+      );
+      const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-export-")) });
+      const out = mkdtempSync(join(tmpdir(), "cf-export-out-"));
+      await exportSite(dir, out, "https://docs.example.com", env, log);
+      expect(readFileSync(join(out, "_theme", "styles.css"), "utf8")).toContain(color);
+      expect(readFileSync(join(out, "_theme", "fonts", "own.woff2"), "utf8")).toBe("a font");
+      const address = (page: string) =>
+        /\/_theme\/styles\.css\?v=[\w-]+/.exec(readFileSync(join(out, page), "utf8"))?.[0];
+      expect(address("404.html")).toBe(address("index.html"));
+      return address("index.html");
+    };
+    const red = await exported("red");
+    expect(red).toBeTruthy();
+    expect(await exported("blue")).not.toBe(red);
+  });
+
   it("refuses an address that isn't http or https", async () => {
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-export-")) });
     await expect(
