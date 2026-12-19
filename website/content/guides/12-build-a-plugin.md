@@ -80,6 +80,7 @@ sign: async ({ req, content, options }) => { /* … */ }
 | `media` | Images: `media.get(doc.cover)`, and `media.create` to [keep one from a service](#contact-an-outside-service) |
 | `options` | What the owner chose in [your settings](#let-the-owner-change-things) |
 | `settings.site` | The site's own settings, such as `settings.site.title` |
+| `people`, `groups` | [Members, subscribers and kinds of your own](#find-people-and-keep-a-list-of-your-own), and [groups](#put-members-in-a-group-such-as-supporters) to put them in |
 | `user` | Whoever is using the site: `user.isSignedIn`, `user.me`, and [what you keep for them](#keep-something-for-a-visitor-such-as-a-cart) |
 | `req` | What was sent: `req.form()`, `req.query("days")`, `req.header("x-id")`, `req.text()` and `req.json()` |
 | `event` | What happened, in [events](#react-to-what-happens) and schedules: its `id`, `name`, `at` and `data` |
@@ -419,7 +420,7 @@ handlers: {
 - **A person's data** has their items when they download it or the owner does it for them.
 - **When they're erased**, or `days` after an item last changed, the personal fields come out of every version, and the rest stays: what was bought, when and for how much. Shops have to keep sales records, so the record itself isn't deleted.
 - **`forTax`** fields, such as a business buyer's name on an invoice, stay until the law no longer needs the record, then go by themselves. The owner sets how long on the Privacy page, where a list of places brings each one's years and a link to its rule. List only what the law needs on the record: most shops need nothing about a person once they're erased.
-- **`user.me`** is the member who's signed in and sent the form, or null, and only for a plugin with a `personal` type. Orders from before they had an account are found by the same address, so a guest who signs up later sees theirs. Keep addresses in lowercase, as members' are, and the field is indexed for you.
+- **`user.me`** is the member who's signed in and sent the form, or null, and only for a plugin with a `personal` type or [a kind of people](#find-people-and-keep-a-list-of-your-own). Orders from before they had an account are found by the same address, so a guest who signs up later sees theirs. Keep addresses in lowercase, as members' are, and the field is indexed for you.
 
 ## Put members in a group, such as Supporters
 
@@ -447,6 +448,47 @@ handlers: {
 - **Whoever sent the form** can go in or out without you learning who they are: `await user.joinGroup("supporters", { until })` and `await user.leaveGroup("supporters")`. Both are false when nobody is signed in.
 - **Only your own groups.** The owner approves each in words, and you can't see or change the owner's or another plugin's. Elsewhere on the site yours has your plugin's name in front, such as `donations:supporters`.
 - **Groups you can't name ahead**, such as one for each course, need `groups:create` in your `permissions`. Then use `await groups.create({ name: "autumn", label: "Autumn course" })`, `groups.update(name, { label })` and `groups.remove(name)`. One that a page is kept for can't be removed.
+- Not in a piece of a page. A check before publishing can only read.
+
+## Find people, and keep a list of your own
+
+`people` has everyone the site knows, by kind: `people.members` sign in on your public site, `people.staff` work on it, and `people.subscribers` get new posts by email. You can add kinds of your own, such as a shop's customers:
+
+```ts
+people: { customers: { label: "Customers", one: "Customer", days: 730 } },
+hooks: { paid: { run: "paid", from: "cards" } },
+handlers: {
+  paid: async ({ req, people }) => {
+    const { email, total } = req.json();
+    const customer = await people.customers.create({ email });
+    if (total > 500) await customer.joinGroups(["vip"]);
+  },
+},
+```
+
+A kind is a list of addresses, and nothing more. `create` someone again each time you have to do with them, since they're forgotten `days` after the last time, or after two years if you don't say. Keep what they bought in [a type about people](#keep-things-about-people-such-as-orders).
+
+Find people as you find content, then do something for one of them or for all you found:
+
+```ts
+const sam = await people.customers.get({ query: { email: "sam@example.com" } });
+const vips = await people.customers.find({ query: { group: "vip" }, limit: 50 });
+const n = await people.members.find({ query: { banned: true } }).count();
+await people.customers.find({ query: { group: "vip" } }).leaveGroups(["vip"]);
+```
+
+| What you can do | What it does |
+|---|---|
+| `.joinGroups(names, { until })`, `.leaveGroups(names)`, `.getGroups()` | Your own [groups](#put-members-in-a-group-such-as-supporters) |
+| `.ban()`, `.unban()` | Stops the member with that address from signing in and commenting. They're told by email |
+| `.remove()` | Erases them: a member's account and everything about them, or someone of your kind with what your own types keep about them |
+| `.unsubscribe()` | Takes them off the email list |
+| `people.subscribers.create({ email })` | Sends them an email to confirm. They're on the list once they do |
+
+- **Query** by `id`, `email` or `group`, and members by `banned`. `people.staff` has `id` and `role`, such as `owner`, and gives names and roles, never addresses.
+- **Your own kinds need no permission**: the owner approves them with your plugin. For the site's people, ask for what you do: `people:read:members`, `people:read:staff`, `people:read:subscribers`, `people:create:subscribers`, `people:ban:members`, `people:remove:members` and `people:remove:subscribers`. The actions find people first, so for members you need `people:read:members` to put them in groups.
+- **`.ban()`, `.unban()` and `.remove()` need a `query`** after `find`, so a mistake is never about everyone. Staff can only be changed in the admin.
+- **Let someone sign up themselves** with `await user.subscribe(form.email)`. Without an address, it's for the member who's signed in.
 - Not in a piece of a page. A check before publishing can only read.
 
 ## Keep something for a visitor, such as a cart

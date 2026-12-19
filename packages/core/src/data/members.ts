@@ -11,6 +11,7 @@ import type { Comments } from "./comments.ts";
 import type { Database } from "./database.ts";
 import type { Groups, InGroup } from "./groups.ts";
 import { cleanAddress, isMailAddress } from "./mail.ts";
+import type { Users } from "./users.ts";
 
 /**
  * Members (D-087): visitors with an account on the public site. They're kept apart from the people
@@ -137,6 +138,7 @@ export interface MemberExport {
   /** What plugins and the site keep about them, such as orders, with what each says. */
   kept: KeptAbout[];
   groups: InGroup[];
+  kinds: ReturnType<Users["of"]>;
   activity: { at: string; summary: string }[];
 }
 
@@ -170,6 +172,7 @@ export interface MemberHost extends BrokerHost {
   /** What members wrote under pages. */
   comments(): Comments;
   groups(): Groups;
+  users(): Users;
   /** Items about whoever has this address, such as their orders (D-211). */
   keptAbout(email: string): KeptAbout[];
   /** Remove them. */
@@ -537,7 +540,8 @@ export class Members {
       throw new ContentFlurryError("CF-MEM002", {});
     this.host.tx(() => {
       this.db.members.find({ id: member.id }).set({ email: row.email });
-      this.db.groupMembers.find({ email: member.email }).set({ email: row.email });
+      this.host.groups().moved(member.email, row.email);
+      this.host.users().moved(member.email, row.email);
       this.host.comments().claim(member.id, row.email);
       this.codes.forget(member.email);
       this.signIns.endAll(member.id, token);
@@ -728,7 +732,8 @@ export class Members {
   }
 
   ban(p: Principal, id: string, banned: boolean): void {
-    this.manage(p, banned ? "ban a member" : "lift a member's ban", true);
+    if (p.kind === "plugin") this.host.users().may(p, "ban", "members");
+    else this.manage(p, banned ? "ban a member" : "lift a member's ban", true);
     const member = this.byId(id);
     if (Boolean(member.bannedAt) === banned) return;
     this.host.change(() => {
@@ -748,7 +753,8 @@ export class Members {
   }
 
   remove(p: Principal, id: string): void {
-    this.manage(p, "delete a member's account", true, "delete");
+    if (p.kind === "plugin") this.host.users().may(p, "remove", "members");
+    else this.manage(p, "delete a member's account", true, "delete");
     const member = this.byId(id);
     this.host.change(() => {
       this.forget(id);
@@ -816,7 +822,7 @@ export class Members {
 
   // ---------- inside ----------
 
-  /** People only: no tool, plugin or Claude can see or change who the members are. */
+  /** People only. A plugin goes through `users.may`, with the owner's approval for each thing it does. */
   private manage(p: Principal, action: string, confirm = false, can: Ask = "write"): void {
     this.host.allow(p, { can, table: "members", to: action, person: true, confirm });
   }
@@ -898,6 +904,8 @@ export class Members {
       comments: this.host.comments().exported(member.id),
       kept: this.host.keptAbout(member.email),
       groups: this.host.groups().of(member.email),
+      /** The kinds a plugin keeps them as, such as a customer. */
+      kinds: this.host.users().of(member.email),
       activity: this.db.auditLog
         .find({ principalId: key }, { target: key })
         .oldest("at")
@@ -917,7 +925,8 @@ export class Members {
     this.db.memberHelp.find({ memberId: id }).remove();
     this.host.comments().forget(id);
     this.host.forgetAbout(email);
-    this.db.groupMembers.find({ email }).remove();
+    this.host.groups().forget(email);
+    this.host.users().forget(email);
     this.db.members.find({ id }).remove();
   }
 

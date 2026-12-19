@@ -19,6 +19,7 @@ import {
   mostRememberedDays,
   type Need,
   needSchema,
+  PeopleService,
   type PluginJob,
   type PluginSchedule,
   type PluginState,
@@ -38,7 +39,9 @@ import {
   settingField,
   settingName,
   settingValues,
+  siteKinds,
   type ThemePlace,
+  type UserKind,
   type VoterKey,
   weekdays,
 } from "@contentflurry/core";
@@ -152,6 +155,8 @@ export interface PluginInfo {
   votes: Record<string, { what: string; values: string[]; likes: string[] }>;
   /** Why it emails people who give it their address. */
   emails?: { what: string } | undefined;
+  /** Kinds of people it keeps by address, such as customers. */
+  people: Record<string, { label: string; one: string; days: number }>;
   /** Groups it puts members in, such as Supporters, and where to join each. */
   groups: Record<string, { label: string; what: string; join?: string | undefined }>;
   /** What it keeps for each visitor who hasn't signed in, such as a cart. */
@@ -296,6 +301,26 @@ const manifestSchema = z.strictObject({
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
   /** Why it emails people who give it their address, such as receipts (D-209). */
   emails: z.strictObject({ what: z.string().min(1).max(120) }).optional(),
+  /** Kinds of people it keeps by address, such as a shop's customers (D-220). */
+  people: z
+    .record(
+      z
+        .string()
+        .regex(/^[a-z][a-z0-9_-]{0,39}$/, "use lowercase letters, digits, - and _")
+        .refine(
+          (name) => !(siteKinds as readonly string[]).includes(name),
+          "every site has members, staff and subscribers already, so use another name",
+        ),
+      z.strictObject({
+        /** What several are called, such as "Customers". */
+        label: z.string().min(1).max(40),
+        /** And one: "Customer". */
+        one: z.string().min(1).max(40),
+        /** How long someone is kept after the plugin last had to do with them. */
+        days: z.number().int().min(1).max(3650).default(730),
+      }),
+    )
+    .default({}),
   /** Groups it puts members in, which open pages kept for them (D-212). */
   groups: z
     .record(
@@ -429,7 +454,7 @@ globalThis.__cf_result = JSON.stringify({ ...rest, handlers: Object.keys(handler
 const callEntry = `
 import plugin from "plugin:plugin.ts";
 import { contentFor, itemsFor } from "@contentflurry/schema/content";
-import { groupsFor } from "@contentflurry/schema/people";
+import { groupsFor, peopleFor } from "@contentflurry/schema/people";
 const { handler, doc = null, signedIn, settings, req = {}, ...about } = JSON.parse(globalThis.__cf_input);
 const call = (name, args) => {
   const r = JSON.parse(globalThis.__cf_call(name, JSON.stringify(args ?? null)));
@@ -456,6 +481,7 @@ const value = await plugin.handlers[handler](Object.freeze({
   doc: itemsFor(read)(doc),
   content: contentFor(read),
   groups: groupsFor((verb, ask) => call("groups", { verb, ask })),
+  people: peopleFor((kind, verb, ask) => call("people", { kind, verb, ask })),
   media: Object.freeze({
     get: (id) => (id ? call("media", { id }) : null),
     create: ({ from, path, ...options }) =>
@@ -469,6 +495,7 @@ const value = await plugin.handlers[handler](Object.freeze({
     get: (name) => call("recall", { name }),
     set: (name, value) => call("remember", { name, value }),
     joinGroup: async (name, { until } = {}) => call("joinGroup", { verb: "addMembers", name, until }),
+    subscribe: async (email) => call("subscribe", { email }),
     leaveGroup: async (name) => call("joinGroup", { verb: "removeMembers", name }),
   }),
   events: Object.freeze({ send: async (event, data) => call("send", { event, data }) }),
@@ -785,6 +812,7 @@ export class PluginHost {
   private readonly keepOn: boolean;
   private readonly outside: Services | undefined;
   private readonly groupService: GroupService;
+  private readonly peopleService: PeopleService;
   /** Of versions replaced lately, for pages that are still open. */
   private otherParts: InteractiveParts["files"][] = [];
   private readonly stopping = new AbortController();
@@ -819,6 +847,8 @@ export class PluginHost {
     this.broker.setPublishCheck((item, ahead) => this.checkPublish(item, ahead));
     this.groupService = new GroupService(options.broker);
     this.broker.groups.declared = () => this.groups();
+    this.peopleService = new PeopleService(options.broker);
+    this.broker.users.kinds = () => this.peopleKinds();
     this.broker.setRuleIdeas(() =>
       this.active().flatMap(({ info }) =>
         Object.entries(info.suggests).map(([name, rule]) => ({ plugin: info.name, name, rule })),
@@ -890,13 +920,15 @@ export class PluginHost {
   principalOf(name: string): Principal {
     const { plugin, state } = this.status(name);
     const approved = plugin.info.permissions.filter((p) => state.approved.includes(p) && !isAsk(p));
+    const people = approved.filter((p) => p.startsWith("people:"));
     return {
       id: `plugin:${name}`,
       kind: "plugin",
       name,
+      people: people.map((p) => p.slice("people:".length)),
       permissions: [
         ...permissionsOf(
-          approved,
+          approved.filter((p) => !people.includes(p)),
           this.broker.roleTypes().filter((t) => !this.broker.isCollected(t)),
         ),
         {
@@ -1258,13 +1290,29 @@ export class PluginHost {
             if (fn === "email") return this.emailSomeone(principal, plugin.info, args, still);
             if (fn === "groups")
               return this.grouping(principal, plugin.info, args, { still, piece: Boolean(tags) });
+            if (fn === "people")
+              return this.peopling(principal, args, { still, piece: Boolean(tags) });
+            if (fn === "subscribe") {
+              const { email } = isRecord(args) ? args : {};
+              const ask = { email: email ?? member?.email };
+              return this.peopling(
+                principal,
+                { kind: "subscribers", verb: "create", ask },
+                { still, piece: Boolean(tags) },
+              );
+            }
             if (fn === "joinGroup")
               return this.joining(principal, plugin.info, args, member, still);
             if (fn === "member") {
-              if (!Object.values(plugin.info.types).some((t) => t.personal))
+              const { types, people, permissions } = plugin.info;
+              if (
+                !Object.values(types).some((t) => t.personal) &&
+                !Object.keys(people).length &&
+                !permissions.includes("people:read:members")
+              )
                 throw new SandboxError(
                   "error",
-                  "user.me: only a plugin with a type that's `personal` knows who's signed in.",
+                  "user.me: only a plugin that keeps things about people knows who's signed in. It needs a type that's `personal`, a kind in `people`, or people:read:members.",
                 );
               return still || !member ? null : { kind: "member", ...member };
             }
@@ -1792,6 +1840,44 @@ export class PluginHost {
       if (isContentFlurryError(err)) throw new SandboxError("error", `groups: ${err.message}`);
       throw err;
     }
+  }
+
+  /** People by kind: the site's own with the owner's approval, and the kinds in the definition (D-220). */
+  private peopling(
+    p: Principal,
+    args: unknown,
+    { still, piece }: { still: boolean; piece: boolean },
+  ): unknown {
+    const { kind, verb, ask } = isRecord(args) ? args : {};
+    const what = `people.${kind}.${verb}`;
+    if (piece)
+      throw new SandboxError(
+        "error",
+        `${what} doesn't work in a piece of a page, which isn't drawn again when they change. Use it in a route, an event or a schedule.`,
+      );
+    if (still && !PeopleService.reads.has(String(verb)))
+      throw new SandboxError(
+        "error",
+        `${what} doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.`,
+      );
+    try {
+      const asked = isRecord(ask) ? ask : {};
+      return this.peopleService.answer(p, String(kind), String(verb), asked) ?? null;
+    } catch (err) {
+      if (isContentFlurryError(err)) throw new SandboxError("error", `${what}: ${err.message}`);
+      throw err;
+    }
+  }
+
+  /** Every kind of people in the plugins' definitions. */
+  private peopleKinds(): UserKind[] {
+    return [...this.plugins.values()].flatMap(({ info }) =>
+      Object.entries(info.people).map(([name, kind]) => ({
+        ...kind,
+        name: `${info.name}:${name}`,
+        about: Object.keys(info.types).filter((type) => info.types[type]?.personal),
+      })),
+    );
   }
 
   /** Put whoever sent the form in a group, or take them out. False when nobody is signed in. */

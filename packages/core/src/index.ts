@@ -292,6 +292,7 @@ export {
   readNewRelease,
   type UpdateCheck,
 } from "./data/updates.ts";
+export { type PeopleVerb, siteKinds, type User, type UserKind, Users } from "./data/users.ts";
 export {
   type LeftOut,
   type Most,
@@ -369,3 +370,4 @@ export {
 } from "./security/signing.ts";
 export { ContentService, type ContentServiceOptions } from "./services/content.ts";
 export { GroupService } from "./services/groups.ts";
+export { PeopleService } from "./services/people.ts";

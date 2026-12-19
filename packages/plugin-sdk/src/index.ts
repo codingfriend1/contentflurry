@@ -3,7 +3,7 @@
 import type { Field, Holds, TypeDef } from "@contentflurry/schema";
 
 import type { Content, ContentOf, Item } from "@contentflurry/schema/content";
-import type { GroupsApi } from "@contentflurry/schema/people";
+import type { GroupsApi, People } from "@contentflurry/schema/people";
 
 export type { Field, FieldDef, TypeDef } from "@contentflurry/schema";
 export type { Content, ContentOf, Fields, FindOptions, Item } from "@contentflurry/schema/content";
@@ -97,6 +97,11 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
      */
     joinGroup(name: string, options?: { until?: string | null }): Promise<boolean>;
     leaveGroup(name: string): Promise<boolean>;
+    /**
+     * Send an email that puts them on the list for new posts once they confirm. Without an address, it
+     * goes to the member who's signed in. Needs `people:create:subscribers`.
+     */
+    subscribe(email?: string): Promise<void>;
   };
   /**
    * Your own groups of members, such as `await groups.get("supporters").addMembers([{ email, until }])`.
@@ -104,6 +109,13 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
    * course, needs `groups:create`. Not in a piece of a page, and a check can only read.
    */
   groups: GroupsApi;
+  /**
+   * People by kind, such as `await people.members.find({ query: { email } })`. `members`, `staff` and
+   * `subscribers` need a permission for what you do, such as `people:read:members`. The kinds in your
+   * own `people` don't: `await people.customers.create({ email })`. Not in a piece of a page, and a
+   * check can only read.
+   */
+  people: People;
   events: {
     /**
      * Tell other plugins something, such as `await events.send("order-paid", { email })`. It has to be
@@ -502,6 +514,12 @@ export interface PluginManifest<S extends Settings = Settings, T extends string 
    * what they bought" }`. The owner approves it, and each email ends with it.
    */
   emails?: { what: string };
+  /**
+   * Kinds of people you keep by their address, e.g. `{ customers: { label: "Customers", one:
+   * "Customer" } }`. Each is forgotten `days` after you last `create`d them, or 730 without it. The
+   * owner approves it, and it's in their data when they ask for it.
+   */
+  people?: Record<string, { label: string; one: string; days?: number }>;
   /**
    * Groups you put members in, which open pages the owner keeps for them, e.g. `{ supporters: { label:
    * "Supporters", what: "people who give each month", join: "/give" } }`. `join` is where a member

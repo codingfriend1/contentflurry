@@ -51,7 +51,7 @@ describe("a type about people", () => {
   it("keeps who's signed in from a plugin that keeps nothing about people", async () => {
     const p = await testPlugin(folder(shop("")));
     await expect(p.post("mine", {}, { email: "ann@example.com" })).rejects.toThrow(
-      /only a plugin with a type that's `personal`/,
+      /only a plugin that keeps things about people/,
     );
   });
 

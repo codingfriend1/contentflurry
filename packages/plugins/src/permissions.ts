@@ -11,7 +11,7 @@ import {
 // The permissions a plugin may ask for in this release. Outside services
 // aren't among them: they're worked out from the plugin's `services` (D-117).
 const supported =
-  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|email:send|groups:create|readers:read)$/;
+  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|email:send|groups:create|readers:read|people:(read:(members|staff|subscribers)|create:subscribers|ban:members|remove:(members|subscribers)))$/;
 
 export function isSupportedPermission(p: string): boolean {
   const [area, , target = "*"] = p.split(":");
@@ -66,10 +66,11 @@ function canSend(info: {
   hooks: Record<string, unknown>;
   votes: Record<string, unknown>;
   groups: Record<string, unknown>;
+  people: Record<string, unknown>;
 }): string[] {
   return [
     ...info.permissions
-      .filter((p) => /^(content:(read|readDrafts):|media:read$|readers:read$)/.test(p))
+      .filter((p) => /^(content:(read|readDrafts):|media:read$|readers:read$|people:read:)/.test(p))
       .sort(),
     ...(Object.keys(info.routes).length ? ["forms"] : []),
     ...(Object.keys(info.hooks).length ? ["hooks"] : []),
@@ -78,6 +79,7 @@ function canSend(info: {
     ...(Object.keys(info.groups).length || info.permissions.includes("groups:create")
       ? ["groups"]
       : []),
+    ...(Object.keys(info.people).length ? ["people"] : []),
     ...(Object.keys(info.on).some((e) => pluginEvent.test(e)) ? ["told"] : []),
   ];
 }
@@ -88,12 +90,30 @@ function sentWords(what: string): string {
   if (what === "stored") return "everything it has stored";
   if (what === "votes") return "how often visitors chose something, and on which page";
   if (what === "groups") return "the email addresses of who's in its groups";
+  if (what === "people") return "the email addresses of the people it keeps";
+  if (what === "people:read:members") return "your members' email addresses";
+  if (what === "people:read:subscribers") return "your subscribers' email addresses";
+  if (what === "people:read:staff") return "the names of who works on your site";
   if (what === "told") return "what other plugins tell it";
   if (what === "media:read") return "your images";
   if (what === "readers:read") return "how often your pages are read";
   const [, action, target = "*"] = what.split(":");
   return action === "readDrafts" ? `unpublished drafts of ${things(target)}` : things(target);
 }
+
+const peopleWords: Record<string, string> = {
+  "people:read:members":
+    "See your members: their email addresses, when they joined and who is banned",
+  "people:read:staff": "See who works on your site: their names and roles, but not their addresses",
+  "people:read:subscribers": "See who gets your emails: their addresses, and since when",
+  "people:create:subscribers":
+    "Offer people your emails. Each gets one email to confirm it, and isn't on the list until they do",
+  "people:ban:members":
+    "Ban members, so they can't sign in or comment, and lift a ban. They're told by email",
+  "people:remove:members":
+    "Delete members' accounts with everything kept about them. That can't be undone. They're told by email",
+  "people:remove:subscribers": "Take people off your email list",
+};
 
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 const including = (data: readonly string[]) => (data.length ? `, with ${list.format(data)}` : "");
@@ -142,6 +162,7 @@ export function asksOf(info: {
   remembers: Record<string, { what: string; days: number }>;
   emails?: { what: string } | undefined;
   groups: Record<string, { label: string; what: string }>;
+  people: Record<string, { label: string; days: number }>;
   parts: readonly string[];
 }): string[] {
   return [
@@ -164,6 +185,7 @@ export function asksOf(info: {
       redirects?.length ? [`redirects:${name}:${JSON.stringify(redirects)}`] : [],
     ),
     ...(info.emails ? [`emails:${info.emails.what}`] : []),
+    ...Object.values(info.people).map((k) => `kinds:${k.days}:${k.label}`),
     ...Object.values(info.groups).map((g) => `groups:${g.label}:${g.what}`),
     ...Object.entries(info.types).flatMap(([type, t]) =>
       t.personal
@@ -183,7 +205,7 @@ export function asksOf(info: {
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
 export const isAsk = (p: string): boolean =>
-  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|redirects|emails|personal|groups|browser):/.test(
+  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|redirects|emails|personal|groups|kinds|browser):/.test(
     p,
   );
 
@@ -272,6 +294,12 @@ export function describePermission(
       : "";
     return `Keep ${things(type)}, each about one person${named}. Those are in that person's data when they download it. When they're erased, or ${days} days after it last changes, those details are taken out and the rest stays, such as what was bought and for how much.${kept} It can see the email address of a member who's signed in and sends one of its forms, to find theirs`;
   }
+  if (p.startsWith("kinds:")) {
+    const [, days = "", ...label] = p.split(":");
+    return `Keep a list of people by email address: “${label.join(":")}”. Each is forgotten when they're erased, or ${days} days after the plugin last had to do with them, and it's in their data when they download it. It can see the email address of a member who's signed in and sends one of its forms`;
+  }
+  const people = peopleWords[p];
+  if (people) return people;
   if (p === "groups:create")
     return "Make groups of members of its own, such as one for each course, and choose who's in them. It can see their email addresses. Pages you keep for a group open only for who's in it";
   if (p.startsWith("groups:")) {

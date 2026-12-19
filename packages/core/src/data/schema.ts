@@ -266,6 +266,18 @@ ALTER TABLE group_members RENAME COLUMN level TO in_group;
 UPDATE group_members SET in_group = replace(in_group, '/', ':');
 ALTER TABLE documents RENAME COLUMN level TO for_group;
 UPDATE documents SET for_group = replace(for_group, '/', ':') WHERE for_group IS NOT NULL;`,
+  // 0.15.0: plugins keep people of their own kinds.
+  `
+CREATE TABLE users (
+  kind TEXT NOT NULL,
+  email TEXT NOT NULL,
+  id TEXT NOT NULL UNIQUE,
+  added_at TEXT NOT NULL,
+  until TEXT NOT NULL,
+  PRIMARY KEY (kind, email)
+);
+CREATE INDEX users_by_email ON users (email);
+`,
 ];
 
 /** The version of a database that has everything. */

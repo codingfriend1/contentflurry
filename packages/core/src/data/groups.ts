@@ -205,6 +205,18 @@ export class Groups {
       .map(({ inGroup, until, by, at }) => ({ group: inGroup, until: until ?? null, by, at }));
   }
 
+  /** Someone has another address from now on. A group that address is in already stays as it is. */
+  moved(from: string, to: string): void {
+    const there = new Set(this.of(to).map((g) => g.group));
+    for (const { group, until, by, at } of this.of(from))
+      if (!there.has(group)) this.db.groupMembers.put({ email: to, inGroup: group, until, by, at });
+    this.forget(from);
+  }
+
+  forget(email: string): void {
+    this.db.groupMembers.find({ email }).remove();
+  }
+
   /** Forget who was in a group until over a day ago. */
   prune(): number {
     const before = new Date(Date.parse(this.host.now()) - 86_400_000).toISOString();

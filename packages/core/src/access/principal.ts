@@ -13,6 +13,8 @@ export interface Principal {
   member?: true;
   /** With `member`: the groups they are in, such as `donations:supporters`, which open pages kept for them (D-212). */
   groups?: readonly string[];
+  /** For a plugin: what it may do with the site's own people, such as `read:members` (D-220). */
+  people?: readonly string[];
   /** For an agent: the person it's working for. It can never do more than they can. */
   for?: { id: string };
   /**
