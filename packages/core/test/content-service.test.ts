@@ -1,7 +1,13 @@
 import { f, type } from "@contentflurry/schema";
 import type { Item } from "@contentflurry/schema/content";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, ContentService, openDatabase, type Principal } from "../src/index.ts";
+import {
+  Broker,
+  ContentService,
+  InsightsService,
+  openDatabase,
+  type Principal,
+} from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const visitor: Principal = { id: "system:public", kind: "system", name: "Visitor", roles: [] };
@@ -231,7 +237,10 @@ describe("content", () => {
 
   it("says what was looked at, so a page is drawn again when that changes", async () => {
     const seen = new Set<string>();
-    const { posts } = content(visitor, { onRead: (tag: string) => seen.add(tag) });
+    const { posts } = content(visitor, {
+      onRead: (tag: string) => seen.add(tag),
+      insights: new InsightsService(broker, visitor, { all: true }),
+    });
     const [soup] =
       (await posts?.find({
         query: { categories: { slug: "dinner" }, slug: "soup" },

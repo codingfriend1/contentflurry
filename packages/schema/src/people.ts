@@ -102,7 +102,7 @@ export interface PeopleActions {
    * why, from your `emails`, and a link to stop them. Says how many it's on its way to.
    */
   email(message: { subject: string; text: string }): Promise<number>;
-  /** Take them off the email list. */
+  /** Take them off the email list. After `find` it needs a `query`. */
   unsubscribe(): Promise<number>;
   /** Stop the members with these addresses from signing in and commenting. They're told by email. */
   ban(): Promise<number>;

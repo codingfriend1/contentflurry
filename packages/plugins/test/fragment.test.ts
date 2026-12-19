@@ -59,6 +59,15 @@ describe("fragmentToHtml", () => {
         { plugin: "demo" },
       ),
     ).toBe('<a href="https://x.example" rel="noopener noreferrer">x</a>');
+    // However it's written, and whatever its address says.
+    for (const attrs of [
+      { HREF: "https://x.example" },
+      { href: "https://x.example/?rel=1" },
+      { href: "https://x.example", rel: "nofollow opener" },
+    ])
+      expect(fragmentToHtml({ tag: "a", attrs }, { plugin: "demo" })).toContain(
+        'noopener noreferrer">',
+      );
   });
 
   it("shows only the site's own pictures, by id", () => {
