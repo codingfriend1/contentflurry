@@ -69,7 +69,7 @@ type FindPicture = (id: string) => {
 export interface FragmentOptions {
   plugin: string;
   picture?: FindPicture;
-  /** Added to where forms go, so a piece that answers is found again. */
+  /** Added to where forms go, so a widget that answers is found again. */
   from?: string | undefined;
   /** The file of each of the plugin's interactive parts. */
   parts?: ReadonlyMap<string, string>;

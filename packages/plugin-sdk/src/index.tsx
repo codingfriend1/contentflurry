@@ -136,7 +136,7 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
   req: PluginRequest;
   /** What happened, or which schedule this is. Only in events, schedules and `prepare`. */
   event: PluginEvent;
-  /** The widget being drawn. Only in `widgets`. */
+  /** The widget being drawn, with what the owner chose in its `options`. Only in `widgets`. */
   widget: {
     /** Where it is, such as `footer`. `content` is in the text, where someone put it on purpose. */
     area: string;
@@ -410,7 +410,7 @@ export type Handler<S = Record<string, SettingValue>, T extends string = never, 
 export type SettingValue = string | number | boolean | string[];
 
 /** Something a plugin shows on pages. The owner chooses where, and can move or hide it. */
-export interface Widget<S = Record<string, SettingValue>, T extends string = never> {
+export interface Widget<S = Record<string, SettingValue>, T extends string = never, O = unknown> {
   /** What the owner calls it, for a plugin with more than one, e.g. `Signup form`. */
   label?: string;
   /**
@@ -434,8 +434,16 @@ export interface Widget<S = Record<string, SettingValue>, T extends string = nev
    * seconds unless you say otherwise. Not together with `instead`.
    */
   answers?: boolean;
+  /**
+   * What the owner chooses for each place it shows in, with the same fields as `settings`, e.g. `{
+   * showImages: f.boolean({ label: "Show pictures", default: true }) }`. `render` reads it as
+   * `widget.showImages`. With options, the owner can show it more than once, so give nothing in it an `id`.
+   */
+  options?: O & Settings;
   /** What it shows, as JSX, or nothing. The site turns it into safe HTML. */
-  render: Handler<S, T, ComponentChildren>;
+  render(
+    ctx: PluginContext<S, T> & { widget: Readonly<SettingValues<O>> },
+  ): ComponentChildren | Promise<ComponentChildren>;
 }
 
 /** Where an outside service tells the plugin something, such as that a payment went through. */
@@ -448,12 +456,16 @@ export interface Webhook<S = Record<string, SettingValue>, T extends string = ne
 
 /** What the owner can change, each with a `label`: `f.text`, `number`, `int`, `boolean`, `choice` or `media`. */
 type Settings = Record<string, Field<SettingValue>>;
-export type SettingValues<S extends Settings> = { [K in keyof S]: Holds<S[K]> };
+export type SettingValues<S> = { [K in keyof S]: Holds<S[K]> };
 
 /** A handler in the definition below. */
 type Does<S extends Settings, T extends string, R = unknown> = Handler<SettingValues<S>, T, R>;
 
-export interface PluginDefinition<S extends Settings = Settings, T extends string = string> {
+export interface PluginDefinition<
+  S extends Settings = Settings,
+  T extends string = string,
+  W = Record<string, unknown>,
+> {
   /** Lowercase letters, digits and dashes, e.g. `contact`. */
   name: string;
   version: string;
@@ -470,7 +482,7 @@ export interface PluginDefinition<S extends Settings = Settings, T extends strin
   /** What the owner can change in the admin. Handlers read it as `options`. */
   settings?: S;
   /** What it shows on pages, e.g. `{ signup: { areas: ["footer", "*"], render: ({ options }) => <form>…</form> } }`. */
-  widgets?: Record<string, Widget<SettingValues<S>, T>>;
+  widgets?: { [K in keyof W]: Widget<SettingValues<S>, T, W[K]> };
   /**
    * What its forms do, e.g. `{ send: async ({ req, content }) => … }`. A form sends to one with
    * `<form action={actions.send} method="post">`, and the action reads it with `req.form()`.
@@ -825,9 +837,11 @@ export const Layout = {
   },
 };
 
-export function definePlugin<S extends Settings = Record<never, never>, T extends string = never>(
-  definition: PluginDefinition<S, T>,
-): PluginDefinition<S, T> {
+export function definePlugin<
+  S extends Settings = Record<never, never>,
+  T extends string = never,
+  W = Record<never, never>,
+>(definition: PluginDefinition<S, T, W>): PluginDefinition<S, T, W> {
   return definition;
 }
 

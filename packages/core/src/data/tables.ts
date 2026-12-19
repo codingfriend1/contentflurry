@@ -470,17 +470,19 @@ const pluginSettings = table({
   columns: { name: text().key(), settings: json<Record<string, unknown>>(), updatedAt: time() },
 });
 
-/** Where the owner wants each plugin's pieces (D-122). */
-const pluginPlaces = table({
+/** Where the owner wants each plugin's widgets, and what they chose for each (D-122, D-223). */
+const placedWidgets = table({
   about: "nothing",
   restore: "replace",
   columns: {
     plugin: text().key(),
-    /** Where the plugin puts a piece by itself, which says which one it is. */
-    slot: text().key(),
+    /** The widget's name, with a number after it for each time more that it shows. */
+    id: text().key(),
+    widget: text(),
     /** Empty for one that's hidden. */
-    place: text(),
+    area: text(),
     position: number(),
+    options: json<Record<string, unknown>>().default({}),
   },
 });
 
@@ -1059,7 +1061,7 @@ export const tables = {
   npmPackages,
   plugins,
   pluginSettings,
-  pluginPlaces,
+  placedWidgets,
   openPluginTypes,
   pluginJobs,
   pluginSchedules,

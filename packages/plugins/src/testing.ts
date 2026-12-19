@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   Broker,
   type Principal as CorePrincipal,
+  checkSettings,
   inTheText,
   openDatabase,
   type View,
@@ -15,7 +16,7 @@ import type {
   TypeDef,
   WebhookResponse,
 } from "@contentflurry/plugin-sdk";
-import { type Given, loadPlugin, PluginHost, pluginTypes } from "./host.ts";
+import { type Given, loadPlugin, PluginHost, pluginTypes, widgetGiven } from "./host.ts";
 import { siteEvent } from "./permissions.ts";
 import { accountTokenAddress } from "./services.ts";
 
@@ -79,11 +80,15 @@ export interface TestVisitor {
 export interface TestPlugin {
   /**
    * The HTML of one of its widgets, on the `page` at a path or of something you `add`ed, and for whom.
-   * Default: on the home page, in the area it starts in.
+   * Default: on the home page, in the area it starts in, with the options as they come.
    */
   widget(
     name: string,
-    on?: TestVisitor & { page?: string | TestItem; area?: string },
+    on?: TestVisitor & {
+      page?: string | TestItem;
+      area?: string;
+      options?: Record<string, unknown>;
+    },
   ): Promise<string>;
   /** Send a form to one of the plugin's actions. Returns what the action answered. */
   action(
@@ -227,9 +232,13 @@ export async function testPlugin(
     member === undefined ? null : member ? "member" : "guest";
   return {
     call,
-    async widget(widget, { page = "/", area, ...as } = {}) {
+    async widget(widget, { page = "/", area, options: chosen = {}, ...as } = {}) {
       const it = Object.hasOwn(widgets, widget) ? widgets[widget] : undefined;
       if (!it) throw new Error(listed(`widget called "${widget}"`, widgets));
+      const { problems } = checkSettings(it.options, chosen);
+      const strange = Object.keys(chosen).find((k) => !Object.hasOwn(it.options, k));
+      if (strange) problems.push(listed(`option called "${strange}"`, it.options));
+      if (problems.length) throw new Error(problems.join(" "));
       const on =
         typeof page === "string"
           ? { path: page, doc: null }
@@ -239,7 +248,11 @@ export async function testPlugin(
         host.fragment(
           name,
           it.run,
-          { widget: { area: area ?? it.start ?? inTheText }, ...on, visitor: kindOf(as) },
+          {
+            widget: widgetGiven(it, area ?? it.start ?? inTheText, chosen),
+            ...on,
+            visitor: kindOf(as),
+          },
           new Set(),
           { voter },
         ),

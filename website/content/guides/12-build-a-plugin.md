@@ -303,6 +303,39 @@ widgets: {
 
 Keep a widget's name once people use your plugin: the owner's choice of place goes by it.
 
+### Let the owner choose for each place
+
+A plugin's `settings` are the same everywhere. With `options` on a widget, the owner chooses for each place it shows in, and can show it more than once: five posts with pictures at the end of an article, and ten without in the footer.
+
+```tsx
+widgets: {
+  recent: {
+    areas: ["footer", "*"],
+    options: {
+      count: f.number({ label: "How many posts", default: 5, min: 1, max: 20 }),
+      showImages: f.boolean({ label: "Show their pictures", default: true }),
+    },
+    render: async ({ widget, content }) => {
+      const posts = await content.posts.find({ sort: { publishedAt: -1 }, limit: widget.count });
+      return (
+        <ul>
+          {posts.map((post) => (
+            <li key={post.id}>
+              {widget.showImages && <Picture media={post.cover} alt="" />}
+              <a href={post.url ?? ""}>{post.title}</a>
+            </li>
+          ))}
+        </ul>
+      );
+    },
+  },
+},
+```
+
+They use the same fields as `settings`, up to 10 of them, and each needs a `label`. `widget` has the owner's choices, or your defaults, beside `widget.area`. Put in the text of a page, a widget uses the defaults. Since it can be on one page twice, don't give what's in it an `id`.
+
+In a test, give them with the widget: `await plugin.widget("recent", { options: { count: 2 } })`.
+
 ## Let visitors press something
 
 A heart, a rating, or a question that leads to another one: give the widget `answers: true`, and say in `votes` what can be chosen. This one asks whether a post helped, and then why:

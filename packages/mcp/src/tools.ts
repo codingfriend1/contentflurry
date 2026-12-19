@@ -677,7 +677,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
         "Every function gets one object to take what it needs from, such as async ({ doc, content, options, user, req, event }) => …: " +
         "doc is what it is about, with its fields on it (doc.title), and content.posts.find({ query, sort, limit }) reads the site. " +
         'What it shows: widgets: { form: { areas: ["footer", "*"], render: ({ actions }) => <form action={actions.send} method="post">…</form> } }, ' +
-        "with JSX, where areas says where it starts and * lets the owner move it anywhere. What visitors send: actions: { send: async ({ req }) => { req.form() } }. " +
+        "with JSX, where areas says where it starts and * lets the owner move it anywhere. A widget with options, such as options: { count: f.number({ label: 'How many', default: 5 }) }, shows as often as the owner likes, each with its own: widget.count. What visitors send: actions: { send: async ({ req }) => { req.form() } }. " +
         'To react to something: events: { "posts.published": async ({ doc }) => … } (also posts.updated, posts.unpublished, ' +
         "posts.trashed, the same for any other type, *.published and media.added); it gets doc, and event: { id, name, at }. To run by itself: " +
         'schedules: { digest: { every: "day", at: "08:00", run: async ({ content }) => … } } (or "hour", or "week" with on: "monday"). ' +

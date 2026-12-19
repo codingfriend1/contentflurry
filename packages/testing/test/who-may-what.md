@@ -139,6 +139,8 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/people/preview | nothing | nothing | no | no | no | no | no | sign in |
 | GET /admin/places | yes | yes | not there | not there | yes | not there | not there | sign in |
 | POST /admin/places | yes | yes | not there | not there | yes | not there | not there | sign in |
+| GET /admin/places/:plugin/:id | yes | yes | not there | not there | yes | not there | not there | sign in |
+| POST /admin/places/:plugin/:id | yes | yes | not there | not there | yes | not there | not there | sign in |
 | GET /admin/plugins | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/plugins/:name | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/plugins/:name/pages/:page | not there | not there | not there | not there | not there | not there | not there | sign in |

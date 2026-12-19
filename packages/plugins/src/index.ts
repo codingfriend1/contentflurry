@@ -3,7 +3,7 @@ export { fragmentToHtml } from "./fragment.ts";
 export type {
   LoadedPlugin,
   OwnerMessage,
-  PlacedPiece,
+  PlacedWidget,
   PluginAdminPage,
   PluginInfo,
   PluginStatus,
@@ -17,10 +17,11 @@ export {
   loadPluginFiles,
   maxFailures,
   PluginHost,
+  placesAgain,
   pluginStart,
   pluginTypes,
   readPluginSources,
-  textPieceName,
+  textWidgetName,
 } from "./host.ts";
 export { describePermission, isSupportedPermission, permissionsOf } from "./permissions.ts";
 export type { OutsideRequest, PluginService, ServiceStatus } from "./services.ts";

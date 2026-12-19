@@ -20,7 +20,7 @@ import {
   pluginStart,
   pluginTypes,
   readPluginSources,
-  textPieceName,
+  textWidgetName,
 } from "@contentflurry/plugins";
 import {
   type ExtensionOptions,
@@ -358,9 +358,9 @@ export class SitePlugins extends SiteExtensions {
 
   /** Installed plugins, for an agent to see what exists. */
   list(): { name: string; version: string; description: string; inText?: string[] }[] {
-    const pieces = this.host.textPieces().filter((x) => this.host.isActive(x.plugin));
+    const widgets = this.host.textWidgets().filter((x) => this.host.isActive(x.plugin));
     const lines = (name: string) =>
-      pieces.filter((x) => x.plugin === name).map((x) => `::plugin ${textPieceName(x, pieces)}`);
+      widgets.filter((x) => x.plugin === name).map((x) => `::plugin ${textWidgetName(x, widgets)}`);
     return this.host.list().map(({ plugin: { info } }) => ({
       name: info.name,
       version: info.version,

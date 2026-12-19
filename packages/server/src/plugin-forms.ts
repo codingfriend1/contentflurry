@@ -11,7 +11,7 @@ import { visitorOf } from "./visitors.ts";
  * with a small body, and a few a minute for each visitor. The plugin gets what was typed, and nothing
  * about who typed it.
  *
- * A form in a piece that answers (D-167) says which piece and page it's from. Our own script asks for
+ * A form in a widget that answers (D-167) says which widget and page it's from. Our own script asks for
  * JSON and puts the answer in the page. Without it, the answer is a page of its own.
  */
 export function pluginForms(
@@ -32,23 +32,23 @@ export function pluginForms(
   const sent = new Counter(10);
   const asked = new Counter(60);
 
-  /** Which piece a request is about, and what the piece is told about where it is. */
-  const pieceOf = (c: Context) => {
+  /** Which widget a request is about, and what it's told about where it is. */
+  const widgetOf = (c: Context) => {
     const visitor = options.visitor(c);
     const path = c.req.query("path") ?? null;
     const doc = path === null ? null : options.pageAt(path, c);
-    return { piece: c.req.query("piece"), at: { path, doc, visitor } };
+    return { widget: c.req.query("widget"), at: { path, doc, visitor } };
   };
 
   app.get("/_p/:plugin", async (c) => {
     const name = c.req.param("plugin");
-    const { piece, at } = pieceOf(c);
+    const { widget, at } = widgetOf(c);
     const key = getCookie(c, voterCookie);
-    if (!piece || !key || !plugins.has(name)) return c.notFound();
+    if (!widget || !key || !plugins.has(name)) return c.notFound();
     const visitor = visitorOf(c);
     if (asked.full(visitor)) return sendProblem(c, problemFor(429));
     asked.add(visitor);
-    const html = await plugins.answer(name, piece, at, { key }).catch(() => null);
+    const html = await plugins.answer(name, widget, at, { key }).catch(() => null);
     return html === null ? c.notFound() : c.json({ html }, 200, privately);
   });
 
@@ -74,7 +74,7 @@ export function pluginForms(
     const form: Record<string, string> = {};
     for (const [field, value] of Object.entries(await c.req.parseBody()))
       if (typeof value === "string") form[field] = value.slice(0, 5000);
-    const { piece, at } = pieceOf(c);
+    const { widget, at } = widgetOf(c);
     const known = getCookie(c, voterCookie);
     const voter: Voter = { key: known ?? randomBytes(24).toString("base64url") };
     let answer: { redirect?: unknown; message?: unknown; back?: unknown; show?: unknown };
@@ -86,8 +86,8 @@ export function pluginForms(
         { ...at, req: { form } },
         { visitor: true, voter, member: options.member?.(c) ?? null },
       )) ?? {}) as typeof answer;
-      if (piece && !answer.message && !answer.redirect)
-        html = await plugins.answer(name, piece, at, voter, answer.show);
+      if (widget && !answer.message && !answer.redirect)
+        html = await plugins.answer(name, widget, at, voter, answer.show);
     } catch {
       const problem = "Sorry, that didn't work. Please try again later.";
       return inPlace
@@ -136,6 +136,6 @@ const escapeHtml = (s: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-/** A plain page for a plugin's answer. Core writes it, so a plugin can't add markup: `piece` is already safe. */
-const answerPage = (message: string, back: string, piece: string | null = null) =>
-  `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(message.slice(0, 80))}</title><link rel="stylesheet" href="/_theme/styles.css"><link rel="stylesheet" href="/_theme/tokens.css"><body><main class="wrap narrow empty">${piece === null ? `<p>${escapeHtml(message)}</p>` : `<div class="cf-answers">${piece}</div>`}<p><a href="${escapeHtml(back)}">Go back</a></p></main></body></html>`;
+/** A plain page for a plugin's answer. Core writes it, so a plugin can't add markup: `widget` is already safe. */
+const answerPage = (message: string, back: string, widget: string | null = null) =>
+  `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(message.slice(0, 80))}</title><link rel="stylesheet" href="/_theme/styles.css"><link rel="stylesheet" href="/_theme/tokens.css"><body><main class="wrap narrow empty">${widget === null ? `<p>${escapeHtml(message)}</p>` : `<div class="cf-answers">${widget}</div>`}<p><a href="${escapeHtml(back)}">Go back</a></p></main></body></html>`;

@@ -926,7 +926,7 @@ describe("admin", () => {
       secret: "s",
       agentId: agent.id,
       clock: () => time.getTime(),
-      plugins: { list: () => [plugin], status: () => plugin, pieces: () => [] } as never,
+      plugins: { list: () => [plugin], status: () => plugin, placements: () => [] } as never,
     });
     await signIn();
     const fresh = (await get("/admin")).text;

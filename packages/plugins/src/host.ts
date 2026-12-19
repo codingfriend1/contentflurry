@@ -35,6 +35,7 @@ import {
   type RuleCondition,
   ruleConditionSchema,
   type SettingField,
+  type SettingValue,
   type StatsQuestion,
   settingField,
   settingName,
@@ -93,12 +94,14 @@ const maxSends = 20;
 /** A check that only shows advice gets less time than one that decides. */
 const aheadMs = 250;
 
-/** Something a plugin shows on pages. */
+/** Something a plugin shows on pages. One with `options` can show more than once, each its own way. */
 export interface PluginWidget {
   /** The handler that draws it. */
   run: string;
   /** Where it starts, when the owner hasn't placed it. */
   start: string | null;
+  /** What the owner chooses each time they place it. */
+  options: Record<string, SettingField>;
   /** What the owner calls it, for a plugin with more than one. */
   label?: string | undefined;
   /** The only places it makes sense in, when it can't go just anywhere. */
@@ -107,26 +110,35 @@ export interface PluginWidget {
   instead: boolean;
   /** Drawn again once it's this many seconds old, while its page is kept. */
   fresh?: number | undefined;
-  /** Its forms change the piece itself, for the visitor who sent one (D-167). */
+  /** Its forms change the widget itself, for the visitor who sent one (D-167). */
   answers?: boolean | undefined;
 }
 
-/** A piece and where it shows now. */
-export interface PlacedPiece {
+/** A widget and where it shows now. */
+export interface PlacedWidget {
   plugin: string;
-  /** Which of the plugin's widgets it is. */
-  slot: string;
-  piece: PluginWidget;
-  /** Null when the owner hid it. */
-  place: string | null;
+  /** The widget's name, with a number after it for each time more that it shows, such as `recent.2`. */
+  id: string;
+  name: string;
+  widget: PluginWidget;
+  /** Null when the owner hid it, or hasn't placed it. */
+  area: string | null;
+  /** What the owner chose for it here. */
+  options: Record<string, unknown>;
 }
 
-/** How the text names a piece: the plugin alone when that's enough, so it outlives a renamed place. */
-export const textPieceName = (
-  it: { plugin: string; slot: string },
+/** How the text names a widget: the plugin alone when that's enough, so it outlives a renamed widget. */
+export const textWidgetName = (
+  it: { plugin: string; name: string },
   all: readonly { plugin: string }[],
 ): string =>
-  all.filter((x) => x.plugin === it.plugin).length > 1 ? `${it.plugin}/${it.slot}` : it.plugin;
+  all.filter((x) => x.plugin === it.plugin).length > 1 ? `${it.plugin}/${it.name}` : it.plugin;
+
+/** Whether the owner can place it again: only when the next one can be different. */
+export const placesAgain = (widget: PluginWidget): boolean =>
+  Object.keys(widget.options).length > 0;
+/** Most times one widget shows in the theme's areas. */
+const mostPlacements = 20;
 
 export interface PluginInfo {
   name: string;
@@ -298,6 +310,11 @@ const manifestSchema = z.strictObject({
           instead: z.boolean().default(false),
           fresh: z.number().int().min(freshSeconds.least).max(freshSeconds.most).optional(),
           answers: z.boolean().optional(),
+          options: z
+            .record(settingName, settingField)
+            .refine((all) => Object.keys(all).length <= 10, "a widget can have up to 10 options")
+            .refine((all) => !Object.hasOwn(all, "area"), "`widget.area` says where the widget is")
+            .default({}),
         })
         // Whether the theme's own version shows is decided once, when the page is drawn.
         .refine(
@@ -570,7 +587,7 @@ export interface Given {
   /** The address of the page it's for. Null on an error page. */
   path?: string | null;
   /** The widget being drawn. */
-  widget?: { area: string };
+  widget?: Record<string, SettingValue> & { area: string };
   visitor?: Visitor;
   /** What was sent to a route or a hook, or what's after `?` in an admin page's address. */
   req?: {
@@ -846,9 +863,21 @@ export interface Voter {
   voted?: boolean;
 }
 
-/** Says which piece a form is in, so it can be drawn again where it was. */
-const cameFrom = (piece: string, path: string | null) =>
-  `?${new URLSearchParams({ piece, ...(path === null ? {} : { path }) })}`;
+/** Says which widget a form is in, so it can be drawn again where it was. */
+const cameFrom = (widget: string, path: string | null) =>
+  `?${new URLSearchParams({ widget, ...(path === null ? {} : { path }) })}`;
+
+/** What a widget is told about itself: its area, and the owner's choices for it there. */
+export const widgetGiven = (
+  widget: PluginWidget,
+  area: string,
+  chosen: Record<string, unknown> = {},
+) => ({
+  ...settingValues(widget.options, chosen),
+  area,
+});
+/** The id of a widget in the text of a page, where nobody chose anything for it. */
+const idInText = (name: string) => `${name}.${inTheText}`;
 
 const systemPrincipal: Principal = {
   id: "system:plugin-host",
@@ -1174,7 +1203,7 @@ export class PluginHost {
 
   /**
    * Do something a plugin reacts to or has scheduled. Returns what went wrong, or null. Failing here
-   * never turns the plugin off, since its forms and page pieces may work fine: the job is tried
+   * never turns the plugin off, since its forms and widgets may work fine: the job is tried
    * again, and the owner is told when it's given up on.
    */
   async runJob(job: PluginJob): Promise<string | null> {
@@ -1355,9 +1384,9 @@ export class PluginHost {
               return this.emailSomeone(principal, plugin.info, { ...Object(args), to }, still);
             }
             if (fn === "groups")
-              return this.grouping(principal, plugin.info, args, { still, piece: Boolean(tags) });
+              return this.grouping(principal, plugin.info, args, { still, widget: Boolean(tags) });
             if (fn === "people")
-              return this.peopling(principal, plugin.info, args, { still, piece: Boolean(tags) });
+              return this.peopling(principal, plugin.info, args, { still, widget: Boolean(tags) });
             if (fn === "subscribe") {
               const { email } = isRecord(args) ? args : {};
               const ask = { email: email ?? member?.email };
@@ -1365,7 +1394,7 @@ export class PluginHost {
                 principal,
                 plugin.info,
                 { kind: "subscribers", verb: "create", ask },
-                { still, piece: Boolean(tags) },
+                { still, widget: Boolean(tags) },
               );
             }
             if (fn === "joinGroup")
@@ -1452,7 +1481,10 @@ export class PluginHost {
     slot: string,
     path: string | null = null,
     doc: About | null = null,
-    /** Pieces someone put in the text of this page, as `plugin/slot`. They don't show a second time. */
+    /**
+     * Widgets someone put in the text of this page, as `plugin/name`. They don't show a second time,
+     * unless each can have options of its own.
+     */
     inText: ReadonlySet<string> = new Set(),
     visitor: Visitor = null,
   ): Promise<{ html: string; tags: string[]; instead: boolean; fresh: FreshPart[] }> {
@@ -1461,30 +1493,24 @@ export class PluginHost {
     let html = "";
     let instead = false;
     const fresh: FreshPart[] = [];
-    for (const { plugin: name, slot: own, piece, place } of this.pieces()) {
-      if (place !== slot) continue;
+    for (const { plugin: name, id, name: own, widget, area, options } of this.placements()) {
+      if (area !== slot) continue;
       tags.add(`plugin:${name}`);
       if (!this.isActive(name)) continue;
-      if (inText.has(`${name}/${own}`)) {
-        if (piece.instead) instead = true;
+      if (inText.has(`${name}/${own}`) && !placesAgain(widget)) {
+        if (widget.instead) instead = true;
         continue;
       }
-      if (piece.fresh || piece.answers) {
+      const given = { widget: widgetGiven(widget, slot, options), path, doc, visitor };
+      if (widget.fresh || widget.answers) {
         html += freshAt(fresh.length);
-        fresh.push(
-          this.freshPiece(name, own, piece, { widget: { area: slot }, path, doc, visitor }),
-        );
+        fresh.push(this.freshWidget(name, id, widget, given));
         continue;
       }
       try {
-        const drawn = await this.fragment(
-          name,
-          piece.run,
-          { widget: { area: slot }, path, doc, visitor },
-          tags,
-        );
+        const drawn = await this.fragment(name, widget.run, given, tags);
         html += drawn;
-        if (drawn && piece.instead) instead = true;
+        if (drawn && widget.instead) instead = true;
       } catch {
         // Already logged and counted by `call`.
       }
@@ -1492,17 +1518,17 @@ export class PluginHost {
     return { html, tags: [...tags], instead, fresh };
   }
 
-  /** A piece drawn again while its page is kept. What it reads needs no tags: any change redraws it. */
-  private freshPiece(
+  /** A widget drawn again while its page is kept. What it reads needs no tags: any change redraws it. */
+  private freshWidget(
     name: string,
-    own: string,
+    id: string,
     { run, fresh = freshSeconds.usual, answers = false }: PluginWidget,
     request: Given,
   ): FreshPart {
     const draw = async () => {
       if (!this.isActive(name)) return "";
       if (!answers) return this.fragment(name, run, request, new Set());
-      const from = cameFrom(own, request.path ?? null);
+      const from = cameFrom(id, request.path ?? null);
       const html = await this.fragment(name, run, request, new Set(), { from });
       return (
         html &&
@@ -1514,29 +1540,29 @@ export class PluginHost {
   }
 
   /**
-   * What's inside a piece that answers, as one visitor sees it. Null when there's no such piece, or
+   * What's inside a widget that answers, as one visitor sees it. Null when there's no such widget, or
    * its plugin is off. With `shown`, that's what it says this time, instead of drawing itself.
    */
   async answer(
     name: string,
-    own: string,
+    id: string,
     at: Where,
     voter?: Voter,
     shown?: unknown,
   ): Promise<string | null> {
-    const it = this.pieces().find((x) => x.plugin === name && x.slot === own);
-    if (!it?.piece.answers || !this.isActive(name)) return null;
-    const from = cameFrom(own, at.path ?? null);
+    const inText = this.textWidgets().find((x) => x.plugin === name && idInText(x.name) === id);
+    const placed = this.placements().find((x) => x.plugin === name && x.id === id);
+    const widget = (inText ?? placed)?.widget;
+    const area = inText ? inTheText : placed?.area;
+    if (!widget?.answers || !area || !this.isActive(name)) return null;
+    const from = cameFrom(id, at.path ?? null);
     return shown === undefined
       ? this.fragment(
           name,
-          it.piece.run,
-          { widget: { area: it.place ?? inTheText }, ...at },
+          widget.run,
+          { widget: widgetGiven(widget, area, placed?.options), ...at },
           new Set(),
-          {
-            from,
-            voter,
-          },
+          { from, voter },
         )
       : this.toHtml(name, shown, new Set(), from);
   }
@@ -1589,118 +1615,200 @@ export class PluginHost {
   }
 
   /** What can be put in the text of a page, whether its plugin is on or not. */
-  textPieces(): Omit<PlacedPiece, "place">[] {
-    return this.pieces()
-      .filter(({ piece }) => piece.places?.includes(inTheText) ?? true)
-      .map(({ place: _, ...piece }) => piece);
+  textWidgets(): Pick<PlacedWidget, "plugin" | "name" | "widget">[] {
+    return this.placements()
+      .filter(({ id, name, widget }) => id === name && (widget.places?.includes(inTheText) ?? true))
+      .map(({ plugin, name, widget }) => ({ plugin, name, widget }));
   }
 
   /**
-   * HTML for a piece someone put in the text of a page (D-124). It shows there wherever the owner put
-   * it otherwise, also when that's nowhere. Null when there's no such piece, or its plugin is off.
+   * HTML for a widget someone put in the text of a page (D-124). It shows there wherever the owner put
+   * it otherwise, also when that's nowhere, with its usual options. Null when there's no such widget,
+   * or its plugin is off.
    */
   async renderInText(
     plugin: string,
-    slot: string | null,
+    name: string | null,
     path: string | null = null,
     doc: About | null = null,
     visitor: Visitor = null,
-  ): Promise<{ html: string; tags: string[]; piece: string | null; fresh?: FreshPart }> {
+  ): Promise<{ html: string; tags: string[]; widget: string | null; fresh?: FreshPart }> {
     const tags = new Set(["plugins", `plugin:${plugin}`]);
-    const nothing = () => ({ html: "", tags: [...tags], piece: null });
-    const it = this.textPieces().find(
-      (x) => x.plugin === plugin && (slot === null || x.slot === slot),
+    const nothing = () => ({ html: "", tags: [...tags], widget: null });
+    const it = this.textWidgets().find(
+      (x) => x.plugin === plugin && (name === null || x.name === name),
     );
     if (!it || !this.isActive(plugin)) return nothing();
-    if (it.piece.fresh || it.piece.answers)
+    const given = { widget: widgetGiven(it.widget, inTheText), path, doc, visitor };
+    const widget = `${plugin}/${it.name}`;
+    if (it.widget.fresh || it.widget.answers)
       return {
         html: "",
         tags: [...tags],
-        piece: `${plugin}/${it.slot}`,
-        fresh: this.freshPiece(plugin, it.slot, it.piece, {
-          widget: { area: inTheText },
-          path,
-          doc,
-          visitor,
-        }),
+        widget,
+        fresh: this.freshWidget(plugin, idInText(it.name), it.widget, given),
       };
     try {
-      const html = await this.fragment(
-        plugin,
-        it.piece.run,
-        { widget: { area: inTheText }, path, doc, visitor },
-        tags,
-      );
-      return html ? { html, tags: [...tags], piece: `${plugin}/${it.slot}` } : nothing();
+      const html = await this.fragment(plugin, it.widget.run, given, tags);
+      return html ? { html, tags: [...tags], widget } : nothing();
     } catch {
       // Already logged and counted by `call`.
       return nothing();
     }
   }
 
-  /** Every piece the plugins here show, in the order they show, with where the owner wants each. */
-  pieces(): PlacedPiece[] {
-    const chosen = this.broker.pluginPlaces();
+  /** Every widget the plugins here show, in the order they show, with where the owner wants each. */
+  placements(): PlacedWidget[] {
+    const saved = this.broker.placedWidgets();
     return [...this.plugins]
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .flatMap(([plugin, { info }]) =>
-        Object.entries(info.widgets).map(([slot, piece]) => {
-          const at = chosen.findIndex((c) => c.plugin === plugin && c.slot === slot);
-          const place = chosen[at]?.place ?? piece.start;
-          // A new version may no longer fit where the owner put the old one.
-          const fits = !place || (piece.places?.includes(place) ?? true);
-          return { plugin, slot, piece, place: fits ? place || null : piece.start, at };
-        }),
+        Object.entries(info.widgets).flatMap(([name, widget]) =>
+          [
+            name,
+            // A new version may no longer have options, and then one is enough.
+            ...(placesAgain(widget) ? saved : [])
+              .filter((x) => x.plugin === plugin && x.widget === name && x.id !== name)
+              .map((x) => x.id),
+          ].map((id) => {
+            const at = saved.findIndex((x) => x.plugin === plugin && x.id === id);
+            const area = saved[at]?.area ?? widget.start;
+            // Nor may it fit where the owner put the old one.
+            const fits = !area || (widget.places?.includes(area) ?? true);
+            return {
+              plugin,
+              id,
+              name,
+              widget,
+              area: fits ? area || null : widget.start,
+              options: saved[at]?.options ?? {},
+              at: at < 0 ? saved.length : at,
+            };
+          }),
+        ),
       )
-      .sort((a, b) => (a.at < 0 ? chosen.length : a.at) - (b.at < 0 ? chosen.length : b.at))
-      .map(({ at: _, ...piece }) => piece);
+      .sort((a, b) => a.at - b.at)
+      .map(({ at: _, ...placed }) => placed);
   }
 
-  /**
-   * Move a piece to another place, hide it (null), or move it one step within the place it's in.
-   * Steps go past only the pieces that are on, which are the ones the owner sees.
-   */
-  movePiece(
-    p: Principal,
-    which: { plugin: string; slot: string },
-    to: { place: string | null } | "up" | "down",
-    places: readonly ThemePlace[],
-  ): void {
-    const all = this.pieces();
-    const it = all.find((x) => x.plugin === which.plugin && x.slot === which.slot);
+  private placement(which: Placed): PlacedWidget {
+    const it = this.placements().find((x) => x.plugin === which.plugin && x.id === which.id);
     if (!it)
       throw new ContentFlurryError("CF-PLG002", {
         name: which.plugin,
         reason: "it isn't installed",
       });
-    const place = typeof to === "string" ? it.place : to.place;
-    const fits = place === null || (it.piece.places?.includes(place) ?? true);
-    if (!fits || (place && typeof to !== "string" && !places.some((x) => x.id === place)))
+    return it;
+  }
+
+  /**
+   * Save the order of everything in one area, each with what the owner chose for it. Hidden ones have no
+   * order, so then it's only the one that changed.
+   */
+  private arrange(
+    p: Principal,
+    area: string | null,
+    all: readonly PlacedWidget[],
+    changed: Placed,
+    summary: string,
+  ): void {
+    const here = area === null ? all.filter((x) => same(x, changed)) : all;
+    const put = here.map(({ plugin, id, name, options }, position) => ({
+      plugin,
+      id,
+      widget: name,
+      area: area ?? "",
+      position,
+      options,
+    }));
+    this.broker.placeWidgets(p, { put }, summary);
+  }
+
+  /**
+   * Move a widget to another area, hide it (null), or move it one step within the area it's in.
+   * Steps go past only the widgets that are on, which are the ones the owner sees. One that shows more
+   * than once isn't hidden but taken away, except the first.
+   */
+  moveWidget(
+    p: Principal,
+    which: Placed,
+    to: { area: string | null } | "up" | "down",
+    places: readonly ThemePlace[],
+  ): void {
+    const it = this.placement(which);
+    const area = typeof to === "string" ? it.area : to.area;
+    const fits = area === null || (it.widget.places?.includes(area) ?? true);
+    if (!fits || (area && typeof to !== "string" && !places.some((x) => x.id === area)))
       throw new ContentFlurryError("CF-PLG016", {
         name: it.plugin,
-        place: placeLabel(place ?? "", places),
+        place: placeLabel(area ?? "", places),
       });
-    const here = all.filter((x) => x.place === place && x !== it);
+    if (area === null && it.id !== it.name) {
+      const remove = { plugin: it.plugin, id: it.id };
+      this.broker.placeWidgets(p, { remove }, `Took away a widget of ${it.plugin}`);
+      return;
+    }
+    const before = this.placements().filter((x) => x.area === area);
+    const here = before.filter((x) => !same(x, it));
     let at = here.length;
     if (typeof to === "string") {
-      const before = all.filter((x) => x.place === place).indexOf(it);
+      const was = before.findIndex((x) => same(x, it));
       const step = to === "up" ? -1 : 1;
-      at = before;
+      at = was;
       while (at + step >= 0 && at + step <= here.length) {
         const passed = here[step < 0 ? at - 1 : at];
         at += step;
         if (passed && this.isActive(passed.plugin)) break;
       }
-      if (at === before) return;
-    } else if (place === it.place) return;
+      if (at === was) return;
+    } else if (area === it.area) return;
     here.splice(at, 0, it);
-    this.broker.setPluginPlaces(
+    this.arrange(
       p,
-      here.map(({ plugin, slot }, position) => ({ plugin, slot, place: place ?? "", position })),
-      place === null
+      area,
+      here,
+      it,
+      area === null
         ? `Hid ${it.plugin} from pages`
-        : `${typeof to === "string" ? `Moved ${it.plugin} ${to} in` : `Moved ${it.plugin} to`} “${placeLabel(place, places)}”`,
+        : `${typeof to === "string" ? `Moved ${it.plugin} ${to} in` : `Moved ${it.plugin} to`} “${placeLabel(area, places)}”`,
     );
+  }
+
+  /** Show a widget once more, right after this one and with the same options, to be changed. */
+  placeAgain(p: Principal, which: Placed): Placed {
+    const it = this.placement(which);
+    const all = this.placements();
+    const others = all.filter((x) => x.plugin === it.plugin && x.name === it.name);
+    if (!placesAgain(it.widget) || others.length >= mostPlacements)
+      throw new ContentFlurryError("CF-PLG021", {
+        name: it.plugin,
+        reason: placesAgain(it.widget)
+          ? `it already shows ${mostPlacements} times`
+          : "it has no options, so two would be the same",
+      });
+    const last = Math.max(...others.map((x) => Number(x.id.slice(it.name.length + 1)) || 1));
+    const added = { ...it, id: `${it.name}.${last + 1}` };
+    const here = all.filter((x) => x.area === it.area);
+    here.splice(here.findIndex((x) => same(x, it)) + 1, 0, added);
+    this.arrange(p, it.area, here, added, `Placed ${it.plugin} once more`);
+    return { plugin: added.plugin, id: added.id };
+  }
+
+  /** Save the options of one widget. Returns what's wrong instead, and saves nothing, when something is. */
+  saveWidgetOptions(p: Principal, which: Placed, sent: Record<string, unknown>): string[] {
+    const it = this.placement(which);
+    const { changed, problems } = checkSettings(it.widget.options, sent);
+    if (!problems.length)
+      this.arrange(
+        p,
+        it.area,
+        this.placements()
+          .filter((x) => x.area === it.area)
+          .map((x) => (same(x, it) ? { ...x, options: changed } : x)),
+        it,
+        `Changed the options of a widget of ${it.plugin}`,
+      );
+    return problems;
   }
 
   /** What a plugin draws for a slot, as HTML. `tags` gets everything it depends on. */
@@ -1883,11 +1991,11 @@ export class PluginHost {
     p: Principal,
     info: PluginInfo,
     args: unknown,
-    { still, piece }: { still: boolean; piece: boolean },
+    { still, widget }: { still: boolean; widget: boolean },
   ): unknown {
     const { verb, ask } = (isRecord(args) ? args : {}) as { verb?: unknown; ask?: unknown };
     const does = String(verb);
-    if (piece)
+    if (widget)
       throw new SandboxError(
         "error",
         "groups doesn't work in a widget, which isn't drawn again when someone joins. Use it in an action, an event or a schedule.",
@@ -1916,11 +2024,11 @@ export class PluginHost {
     p: Principal,
     info: PluginInfo,
     args: unknown,
-    { still, piece }: { still: boolean; piece: boolean },
+    { still, widget }: { still: boolean; widget: boolean },
   ): unknown {
     const { kind, verb, ask } = isRecord(args) ? args : {};
     const what = `people.${kind}.${verb}`;
-    if (piece)
+    if (widget)
       throw new SandboxError(
         "error",
         `${what} doesn't work in a widget, which isn't drawn again when they change. Use it in an action, an event or a schedule.`,
@@ -1979,7 +2087,7 @@ export class PluginHost {
       p,
       info,
       { verb, ask: { name, people: [{ email, until }] } },
-      { still, piece: false },
+      { still, widget: false },
     );
     return true;
   }
@@ -2150,6 +2258,10 @@ function reasonsIn(value: unknown): string[] {
     .filter(Boolean)
     .slice(0, 5);
 }
+
+/** Which of the widgets on the site. */
+type Placed = Pick<PlacedWidget, "plugin" | "id">;
+const same = (a: Placed, b: Placed) => a.plugin === b.plugin && a.id === b.id;
 
 /** The handler for an event. One for that type goes before one for everything. */
 function handlerFor(info: PluginInfo, event: string, type: string | null): string | undefined {

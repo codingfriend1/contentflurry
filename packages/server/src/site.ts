@@ -390,8 +390,8 @@ export async function createSite(
         tags: [...drawn.tags, "subscribers"],
       };
     },
-    pieces: (plugin, slot, path, page, visitor) =>
-      plugins.renderInText(plugin, slot, path, page, visitor),
+    pieces: (plugin, name, path, page, visitor) =>
+      plugins.renderInText(plugin, name, path, page, visitor),
     notes: (page, texts, draft) => plugins.notes(page, texts, draft),
     staticSite: options.staticSite ?? false,
   });

@@ -12,7 +12,7 @@ import {
   toZoned,
   zoneOffset,
 } from "@contentflurry/core";
-import { textPieceName } from "@contentflurry/plugins";
+import { textWidgetName } from "@contentflurry/plugins";
 import { type FieldDef, moneyText } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { shortDate, siteZone, when } from "./dates.ts";
@@ -45,11 +45,11 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
   const { plural, singular } = typeWords(broker);
 
   /** What plugins can show in the text of a page, for the editor. `name` is how the text says it. */
-  const textPieces = () => {
-    const all = options.plugins?.textPieces() ?? [];
+  const textWidgets = () => {
+    const all = options.plugins?.textWidgets() ?? [];
     return all.map((x) => ({
-      name: textPieceName(x, all),
-      label: [pluginLabel(x.plugin), x.piece.label].filter(Boolean).join(": "),
+      name: textWidgetName(x, all),
+      label: [pluginLabel(x.plugin), x.widget.label].filter(Boolean).join(": "),
       on: options.plugins?.isActive(x.plugin) ?? false,
     }));
   };
@@ -347,7 +347,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
             : lbl
         }<textarea id="${id}" name="${name}" rows="18" class="mono" ${
           visual
-            ? html`data-rich-json="${JSON.stringify(value ?? null)}" data-rich-plugins="${JSON.stringify(textPieces())}" data-rich-blocks="${JSON.stringify(options.site?.blocks?.() ?? [])}"`
+            ? html`data-rich-json="${JSON.stringify(value ?? null)}" data-rich-plugins="${JSON.stringify(textWidgets())}" data-rich-blocks="${JSON.stringify(options.site?.blocks?.() ?? [])}"`
             : ""
         }>${docToMarkdown(value)}</textarea>
           <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video. To place an image, or for a callout, banner or row of features, see <a href="https://contentflurry.com/guides/writing-and-publishing#blocks" target="_blank" rel="noopener">the guide</a>.</p>

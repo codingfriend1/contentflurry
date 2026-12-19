@@ -1,6 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadPlugin, testPlugin } from "../src/index.ts";
 
@@ -93,5 +94,27 @@ describe("where a widget fits", () => {
       places: undefined,
     });
     expect(await areas("")).toMatchObject({ start: null, places: undefined });
+  });
+
+  it("gets the owner's choices for that place, or its defaults", async () => {
+    const p = await testPlugin(
+      fileURLToPath(new URL("../../testing/plugins/latest", import.meta.url)),
+    );
+    for (const title of ["One", "Two"]) p.add("posts", { title });
+    expect(await p.widget("list")).toContain("<h2>New here</h2>");
+    const one = await p.widget("list", { options: { heading: "Newest", count: 1 } });
+    expect(one).toContain("<h2>Newest</h2>");
+    expect(one.match(/<li>/g)).toHaveLength(1);
+    expect(await p.widget("hello")).toContain("Hello from top");
+    await expect(p.widget("list", { options: { size: 1 } })).rejects.toThrow(
+      /no option called "size". It has: heading, count, showImages/,
+    );
+    await expect(p.widget("list", { options: { count: 99 } })).rejects.toThrow(/between 1 and 10/);
+  });
+
+  it("can't have an option called area", async () => {
+    await expect(areas('options: { area: { kind: "text", label: "Area" } },')).rejects.toThrow(
+      /widget.area/,
+    );
   });
 });

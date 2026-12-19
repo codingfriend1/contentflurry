@@ -18,6 +18,8 @@ To change that, open **Design → Plugin places**. It lists each place and what'
 
 - **Move** a plugin by picking another place from its list. It changes on every page at once.
 - **Change the order** with the arrows when a place has more than one plugin.
+- **Options** shows for plugins that let you choose something for each place, such as how many posts a list has.
+- **Show once more** puts a plugin with options in another place too, with other choices. Pick **Nowhere** to take that one away again.
 - **Hide** a plugin by picking **Nowhere**. It waits under **Not showing** and nothing it collected is lost.
 
 Some plugins only offer the places they fit. Related posts needs an article, and the contact form shows only on your contact page.
