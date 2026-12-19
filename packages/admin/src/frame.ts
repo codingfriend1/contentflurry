@@ -3,13 +3,14 @@ import {
   ContentFlurryError,
   confirmMinutes,
   isContentFlurryError,
+  logoMark,
   PublishStopped,
   toProblem,
 } from "@contentflurry/core";
 import { videoPlayers } from "@contentflurry/schema/video";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
-import { html } from "hono/html";
+import { html, raw } from "hono/html";
 import { type Html, icon, initials } from "./html.ts";
 import { sessionCookie } from "./login-link.ts";
 import { formData } from "./session.ts";
@@ -84,7 +85,7 @@ export function adminFrame(admin: Session & Areas) {
     ${
       menu
         ? html`<header class="bar">
-      <a class="logo" href="/admin"><span class="mark" aria-hidden="true"></span>ContentFlurry</a>
+      <a class="logo" href="/admin">${raw(logoMark)}ContentFlurry</a>
       ${/* Phones: ☰ slides the sidebar in over the page; a checkbox, so no script is needed. */ ""}
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Menu" />
       <label for="nav-toggle" class="hamburger" aria-hidden="true"><span class="burger"></span></label>
