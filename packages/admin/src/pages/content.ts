@@ -51,6 +51,7 @@ const bulkVerbs = { publish: "Publish", unpublish: "Unpublish", trash: "Move to 
 export function contentRoutes(app: Hono, admin: Admin): void {
   const {
     broker,
+    content,
     me,
     csv,
     fail,
@@ -208,19 +209,18 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     });
   });
 
-  app.post("/admin/content/posts/order", (c) => {
+  app.post("/admin/content/posts/order", async (c) => {
     const site = arrangingAll();
     const def = broker.types.site;
     if (!site || !def) return c.notFound();
     const body = formData(c);
     const { postOrder } = readFields(def, body);
-    broker.updateDraft(
-      me(),
+    await content.site.update(
       site.id,
       { postOrder: postOrder ?? null },
-      { baseVersionId: String(body._version), message: "Put the posts in order" },
+      { version: String(body._version), message: "Put the posts in order" },
     );
-    broker.publish(me(), site.id);
+    await content.site.publish(site.id);
     return c.redirect("/admin/content/posts/order?done=updated", 303);
   });
 
@@ -469,15 +469,15 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     Boolean(d.publishedVersionId && !d.draftVersionId) && broker.may(me(), "publish", { id: d.id });
   // An item that's live stays live with the change. One with unpublished changes keeps them, so they
   // don't go live by surprise. Says whether the change still has to be published.
-  const changeInList = (d: Doc, data: Data, message: string, version = d.versionId): boolean => {
+  const changeInList = async (d: Doc, data: Data, message: string, version = d.versionId) => {
     const live = goesLive(d);
     if (live) broker.confirmBefore(me(), [["publish", d.type]], "change live items");
-    broker.updateDraft(me(), d.id, data, { baseVersionId: version, message });
-    if (live) broker.publish(me(), d.id);
+    await content.of(d.type).update(d.id, data, { version, message });
+    if (live) await content.of(d.type).publish(d.id);
     return Boolean(d.publishedVersionId) && !live;
   };
   // Adds or removes one category, tag or the like.
-  const organize = (d: Doc, field: string, add: boolean, target: string): boolean => {
+  const organize = async (d: Doc, field: string, add: boolean, target: string) => {
     const had = (Array.isArray(d.data[field]) ? d.data[field] : []) as unknown[];
     if (had.includes(target) === add) return false;
     const next = add ? [...had, target] : had.filter((x) => x !== target);
@@ -511,7 +511,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         <span class="muted">${live ? "This is live, so it changes on your site straight away." : d.publishedVersionId ? "This has changes that aren't live yet. What you save here waits with them." : ""}</span>
       </div></td></tr>`;
   };
-  app.post("/admin/quick/:id", (c) => {
+  app.post("/admin/quick/:id", async (c) => {
     const body = formData(c);
     const d = broker.get(me(), c.req.param("id"), { draft: true });
     const def = quickFields(d);
@@ -521,11 +521,12 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     const said = (v: unknown) => (v === false || (Array.isArray(v) && !v.length) ? "" : textOf(v));
     const same = Object.entries(data).every(([k, v]) => said(v) === said(d.data[k]));
     const live = goesLive(d);
-    const waiting = !same && changeInList(d, data, "Edited in the list", String(body._version));
+    const waiting =
+      !same && (await changeInList(d, data, "Edited in the list", String(body._version)));
     view.set("done", waiting ? "quickWaiting" : live && !same ? "published" : "updated");
     return c.redirect(`/admin/content/${d.type}?${view}`, 303);
   });
-  app.post("/admin/bulk/:type", (c) => {
+  app.post("/admin/bulk/:type", async (c) => {
     const type = c.req.param("type");
     const body = formData(c);
     const chosen = String(body.action ?? "");
@@ -590,12 +591,12 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     for (const d of docs) {
       try {
         if (author) broker.setAuthor(me(), d.id, author.id);
-        else if (target) waiting = organize(d, field, way === "add", target.id) || waiting;
+        else if (target) waiting = (await organize(d, field, way === "add", target.id)) || waiting;
         else if (action === "publish") {
-          if (d.draftVersionId) broker.publish(me(), d.id);
+          if (d.draftVersionId) await content.of(type).publish(d.id);
         } else if (action === "unpublish") {
-          if (d.publishedVersionId) broker.unpublish(me(), d.id);
-        } else broker.trash(me(), d.id);
+          if (d.publishedVersionId) await content.of(type).unpublish(d.id);
+        } else await content.of(type).remove(d.id);
       } catch (err) {
         // It's asked before the first one changes, and sending the form again skips any already done.
         if (isContentFlurryError(err, "CF-AUTH008")) return fail(c, err);

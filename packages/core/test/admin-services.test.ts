@@ -1,9 +1,16 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { adminPeopleFor, teamsFor } from "@contentflurry/schema/admin";
+import { adminContentFor, adminPeopleFor, teamsFor } from "@contentflurry/schema/admin";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, PeopleService, type Principal, TeamService } from "../src/index.ts";
+import {
+  Broker,
+  ContentService,
+  openDatabase,
+  PeopleService,
+  type Principal,
+  TeamService,
+} from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const plugin: Principal = {
@@ -37,6 +44,70 @@ const people = (p: Principal) => {
   const service = new PeopleService(broker);
   return adminPeopleFor((kind, verb, ask) => service.answer(p, kind, verb, ask));
 };
+
+describe("content", () => {
+  const content = (p: Principal, admin = true) => {
+    const service = new ContentService(broker, p, admin ? { admin } : { says: "the shop plugin" });
+    return adminContentFor((type, verb, ask) => service.call(type, verb, ask));
+  };
+
+  it("goes on and off the site, with a history in the admin's words", async () => {
+    const { posts } = content(owner);
+    const post = await posts.create(
+      { title: "Soup", slug: "soup" },
+      { message: "Created in the admin" },
+    );
+    expect((await posts.publish(post.id, { heed: true })).status).toBe("published");
+    await posts.update(post.id, { title: "Stew" }, { message: "Edited in the list" });
+    expect(await posts.versions(post.id)).toMatchObject([
+      { message: "Edited in the list", current: true, published: false },
+      { message: "Created in the admin", current: false, published: true },
+    ]);
+    expect((await posts.unpublish(post.id)).status).toBe("archived");
+    expect(await posts.get(post.id)).toBeNull();
+  });
+
+  it("isn't written over when someone saved after the form was opened", async () => {
+    const { posts } = content(owner);
+    const { id } = await posts.create({ title: "Soup", slug: "soup" });
+    const version = (await posts.versions(id))[0]?.id ?? "";
+    await posts.update(id, { title: "Mine" }, { version });
+    await expect(posts.update(id, { title: "Theirs" }, { version })).rejects.toEqual(
+      code("CF-DOC003"),
+    );
+    expect((await posts.get(id, { drafts: true }))?.title).toBe("Mine");
+  });
+
+  it("asks what the person who's signed in may do", async () => {
+    const { id } = await content(owner).posts.create({ title: "Soup", slug: "soup" });
+    await content(owner).posts.publish(id);
+    const { posts } = content(person("Rae"));
+    await expect(posts.update(id, { title: "x" })).rejects.toEqual(code("CF-AUTH001"));
+    await expect(posts.unpublish(id)).rejects.toEqual(code("CF-AUTH001"));
+    await expect(posts.remove(id)).rejects.toEqual(code("CF-AUTH001"));
+  });
+
+  it("has nothing more for a plugin, even one that may change everything", async () => {
+    // As the owner, so it's the service that says no and not a permission that's missing.
+    const { posts } = content(owner, false);
+    const { id } = await posts.create(
+      { title: "Soup", slug: "soup" },
+      { message: "Nothing to see here" },
+    );
+    const version = broker.history(owner, id)[0]?.id ?? "";
+    await posts.update(id, { title: "Stew" }, { message: "By the owner" });
+    // An old version isn't a way around what someone saved since: it's the newest that's changed.
+    await posts.update(id, { title: "Broth" }, { version });
+    await posts.publish(id);
+    await expect(posts.unpublish(id)).rejects.toThrow(/only the admin/);
+    await expect(posts.versions(id)).rejects.toThrow(/only the admin/);
+    expect(broker.history(owner, id).map((v) => v.message)).toEqual([
+      "Changed by the shop plugin",
+      "Changed by the shop plugin",
+      "Created by the shop plugin",
+    ]);
+  });
+});
 
 describe("teams", () => {
   it("are made, changed and removed by name, and give their roles", async () => {

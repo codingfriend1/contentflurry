@@ -1,5 +1,5 @@
 import {
-  type Doc,
+  type Data,
   inTheText,
   keyIdPrefix,
   memberPrefix,
@@ -139,10 +139,13 @@ export function siteWords(admin: Session & Areas & Frame) {
 
   // The home page with the style that's picked, beside the choices.
   // The home page with the saved settings, for the Theme page and the Customize preview.
-  function designPreviewSrc(doc: Doc | null): string {
+  function designPreviewSrc(design: Data | null | undefined): string {
     const query = new URLSearchParams(
       Object.entries(
-        resolveThemeOptions(declaredOptions(), themeSettingsFor(doc?.data, currentThemeId())),
+        resolveThemeOptions(
+          declaredOptions(),
+          themeSettingsFor(design ?? undefined, currentThemeId()),
+        ),
       ).flatMap(([k, v]): [string, string][] =>
         Array.isArray(v)
           ? [[`opt_${k}`, ""], ...v.map((x): [string, string] => [`opt_${k}`, x])]

@@ -14,6 +14,7 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     placed,
     hidden,
     broker,
+    content,
     me,
     page,
     designPreviewSrc,
@@ -27,7 +28,7 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     `/admin/places/${plugin}/${id}`;
 
   // Where plugins show (D-122): the theme says where the places are, the owner says what goes in each.
-  app.get("/admin/places", (c) => {
+  app.get("/admin/places", async (c) => {
     if (!open()) return c.notFound();
     const places = themePlaces();
     const widgets = placed();
@@ -63,7 +64,7 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     };
     const group = (heading: string, list: typeof widgets, empty: string) =>
       html`<section class="card place"><h2>${heading}</h2>${list.length ? html`<ul class="list">${list.map(row)}</ul>` : html`<p class="muted">${empty}</p>`}</section>`;
-    const design = broker.query(me(), "design", { drafts: true, limit: 1 })[0] ?? null;
+    const design = await content.design.get({ query: {} }, { drafts: true });
     // One that everyone can open, since the preview shows what a visitor gets.
     const newest = broker
       .query(me(), "posts", { orderBy: ["publishedAt", "desc"], limit: 20 })

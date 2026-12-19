@@ -13,6 +13,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     me,
     options,
     broker,
+    content,
     now,
     manages,
     areas,
@@ -125,7 +126,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
   };
 
   // Home: what needs attention, each with what to do about it, or "All good".
-  app.get("/admin", (c) => {
+  app.get("/admin", async (c) => {
     const p = me();
     const review = broker.needsReview(p, 10);
     const soon = broker.upcoming(p, 5);
@@ -134,7 +135,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       todo.push(
         html`<li><div><strong>You have no passkey yet.</strong> <span class="muted">Without one you need a new sign-in link each time.</span></div><a class="button" href="/admin/account">Add a passkey</a></li>`,
       );
-    if (isOwner(p) && !broker.query(p, "site", { limit: 1 }).length)
+    if (isOwner(p) && !(await content.site.get({ query: {} })))
       todo.unshift(
         html`<li><div><strong>Finish setting up your site.</strong> <span class="muted">Bring in a WordPress site, or name a new one.</span></div><a class="button primary" href="/admin/welcome?step=2">Carry on</a></li>`,
       );

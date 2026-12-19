@@ -12,7 +12,7 @@ export const imageKind = "~image";
 
 /** What was deleted, for as long as it can come back. */
 export function trashRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, page, hidden } = admin;
+  const { broker, content, me, page, hidden } = admin;
   const { plural, singular } = typeWords(broker);
   const kindOf = (type: string) => (type === imageKind ? "image" : singular(type));
   const kindsOf = (type: string) => (type === imageKind ? "Images" : plural(type));
@@ -150,9 +150,9 @@ export function trashRoutes(app: Hono, admin: Admin): void {
     broker.purge(me(), ids(false));
     return c.redirect("/admin/trash?done=purged", 303);
   });
-  app.post("/admin/trash/:id", (c) => {
-    const doc = broker.get(me(), c.req.param("id"), { draft: true });
-    broker.trash(me(), doc.id);
-    return c.redirect(`/admin/content/${doc.type}?done=trashed`);
+  app.post("/admin/trash/:id", async (c) => {
+    const id = c.req.param("id");
+    const { type } = await content.of(broker.typeOf(id)).remove(id);
+    return c.redirect(`/admin/content/${type}?done=trashed`);
   });
 }

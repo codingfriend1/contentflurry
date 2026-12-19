@@ -1,6 +1,15 @@
 // What the admin's own code has beside `people` and `groups`: teams, and helping members sign in. It's
 // never in the sandbox, so a plugin has no word for any of it. The broker still checks who's asking.
 import {
+  type AnyKind,
+  type CommentKind,
+  type ContentCall,
+  type ContentOf,
+  contentFor,
+  type Item,
+  itemsFor,
+} from "./content.ts";
+import {
   type People,
   type PeopleCall,
   type PeopleQuery,
@@ -69,6 +78,70 @@ export function adminPeopleFor(call: PeopleCall): AdminPeople {
   return new Proxy(people, {
     get: (all, name) => (name === "members" ? members : Reflect.get(all, name)),
   }) as unknown as AdminPeople;
+}
+
+// Content --------------------------------------------------------------------------------------------
+
+/** One version of an item, newest first. What's live and what's being worked on can be two of them. */
+export interface Version {
+  id: string;
+  createdBy: string;
+  createdAt: string;
+  message: string | null;
+  /** It's what visitors see. */
+  published: boolean;
+  /** It's what's being worked on. */
+  current: boolean;
+}
+
+type Which = string | Parameters<ContentOf["update"]>[0];
+
+/** What the admin can do with a kind of content, beside what a plugin can. */
+export interface AdminContentOf extends Omit<ContentOf<AnyKind>, "create" | "update" | "publish"> {
+  /** `message` is what the history says about it. */
+  create(
+    data: Record<string, unknown>,
+    options?: { locale?: string; message?: string },
+  ): Promise<Item>;
+  update(
+    which: Which,
+    data: Record<string, unknown>,
+    options?: {
+      message?: string;
+      /** The version they were looking at. When someone saved after that, it's refused, not overwritten. */
+      version?: string;
+    },
+  ): Promise<Item>;
+  /** With `heed`, a plugin's advice stops it too, so they can read that first. */
+  publish(which: Which, options?: { heed?: boolean }): Promise<Item>;
+  /** Off the site. It's kept as a draft. */
+  unpublish(which: Which): Promise<Item>;
+  versions(id: string): Promise<Version[]>;
+}
+
+type BuiltIn = "posts" | "pages" | "categories" | "tags" | "menus" | "site" | "design";
+export type AdminContent = { comments: ContentOf<CommentKind> } & {
+  [type in BuiltIn]: AdminContentOf;
+} & { of(type: string): AdminContentOf };
+
+export function adminContentFor(call: ContentCall): AdminContent {
+  const content = contentFor(call);
+  const item = itemsFor(call);
+  const of = (type: string): AdminContentOf => ({
+    ...(content[type] as ContentOf),
+    update: async (which, data, options) => item(call(type, "update", { which, data, options })),
+    publish: async (which, options) => item(call(type, "publish", { which, options })),
+    unpublish: async (which) => item(call(type, "unpublish", { which })),
+    versions: async (id) => call(type, "versions", { which: id }) as Version[],
+  });
+  return new Proxy({} as AdminContent, {
+    get(_, type) {
+      if (type === "of") return of;
+      return typeof type !== "string" || type === "comments"
+        ? Reflect.get(content, type)
+        : of(type);
+    },
+  });
 }
 
 // Teams ----------------------------------------------------------------------------------------------
