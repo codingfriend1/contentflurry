@@ -21,7 +21,7 @@ export const fieldKinds = {
   datetime: ["Date and time", "Such as when an event starts", (o) => f.datetime(o)],
   url: ["Web address", "A link to another page or site", (o) => f.url(o)],
   media: ["Image", "From your images", (o) => f.media(o)],
-  reference: ["Link to content", "Such as a related post", (o) => f.reference("post", o)],
+  reference: ["Link to content", "Such as a related post", (o) => f.reference("posts", o)],
 } as const satisfies Record<
   string,
   readonly [string, string, (o: { label: string; help?: string }) => FieldDef]

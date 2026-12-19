@@ -13,7 +13,7 @@ import { PostList } from "../components/PostList.tsx";
 
 export function Home({ ctx }: LayoutProps) {
   // In the order the owner put them on the Posts page, with new ones first.
-  const posts = (limit: number) => ctx.query("post", { orderBy: ["postOrder", "asc"], limit });
+  const posts = (limit: number) => ctx.query("posts", { orderBy: ["postOrder", "asc"], limit });
   return (
     <section>
       <h1 class="visually-hidden">{String(ctx.site.title ?? "My site")}</h1>
@@ -78,9 +78,9 @@ export function Page({ doc, ctx }: LayoutProps) {
     <article class="page">
       <h1>{String(doc.data.title ?? doc.data.name ?? "")}</h1>
       {/* Content a plugin brings, such as a book, has the same places as an article. */}
-      {doc.type !== "page" ? <Slot name="article.start" /> : null}
+      {doc.type !== "pages" ? <Slot name="article.start" /> : null}
       <RichText value={doc.data.body} />
-      {doc.type !== "page" ? <Slot name="article.end" /> : null}
+      {doc.type !== "pages" ? <Slot name="article.end" /> : null}
       <Comments ctx={ctx} doc={doc} />
     </article>
   );
@@ -92,7 +92,7 @@ export function List({ ctx, doc }: LayoutProps) {
   return (
     <section>
       <h1>{String(doc.data.title)}</h1>
-      {doc.type === "page" ? null : (
+      {doc.type === "pages" ? null : (
         <>
           {doc.data.excerpt ? <p class="lede">{String(doc.data.excerpt)}</p> : null}
           <RichText value={doc.data.body} />
@@ -106,13 +106,13 @@ export function List({ ctx, doc }: LayoutProps) {
 /** The posts in a category or with a tag. */
 export function Archive({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
-  const field = doc.type === "tag" ? "tags" : "categories";
+  const field = doc.type === "tags" ? "tags" : "categories";
   // In the order the owner put them, or else the newest first.
   const orderBy: QueryOptions["orderBy"] = doc.data.postOrder
     ? [field, "asc"]
     : ["publishedAt", "desc"];
   const posts = (limit: number) =>
-    ctx.query("post", { where: { [field]: doc.id }, orderBy, limit });
+    ctx.query("posts", { where: { [field]: doc.id }, orderBy, limit });
   return (
     <section>
       <h1>{String(doc.data.name)}</h1>

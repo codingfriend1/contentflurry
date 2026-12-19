@@ -15,23 +15,23 @@ describe("browse", () => {
       },
     ).principal;
     const jane = broker.addPerson(owner, { name: "Jane" });
-    broker.createDraft(owner, "post", { title: "Mine", slug: "mine" });
-    broker.createDraft(owner, "post", { title: "Hers", slug: "hers" }, { by: jane });
-    broker.createDraft(sam, "post", { title: "His", slug: "his" });
-    expect(broker.authors(owner, "post")).toEqual([
+    broker.createDraft(owner, "posts", { title: "Mine", slug: "mine" });
+    broker.createDraft(owner, "posts", { title: "Hers", slug: "hers" }, { by: jane });
+    broker.createDraft(sam, "posts", { title: "His", slug: "his" });
+    expect(broker.authors(owner, "posts")).toEqual([
       { id: jane, name: "Jane" },
       { id: owner.id, name: "Owner" },
       { id: sam.id, name: "Sam" },
     ]);
     const by = (author: string) =>
-      broker.browse(owner, "post", { author }).docs.map((d) => d.data.title);
+      broker.browse(owner, "posts", { author }).docs.map((d) => d.data.title);
     expect(by(owner.id)).toEqual(["Mine"]);
     expect(by(jane)).toEqual(["Hers"]);
     expect(by(sam.id)).toEqual(["His"]);
-    expect(() => broker.authors(reader, "post")).toThrow();
+    expect(() => broker.authors(reader, "posts")).toThrow();
     // Only who manages people can make something someone else's, and only for someone who's here.
     const as = (p: Principal, id: string) => () =>
-      broker.createDraft(p, "post", { title: "X", slug: "x" }, { by: id });
+      broker.createDraft(p, "posts", { title: "X", slug: "x" }, { by: id });
     expect(as(sam, jane)).toThrow(/not allowed/);
     expect(as(owner, "user:nobody")).toThrow();
     expect(() => broker.addPerson(sam, { name: "Kim" })).toThrow(/not allowed/);
@@ -45,8 +45,8 @@ describe("browse", () => {
       broker.acceptInvite(broker.createInvite(owner, { name, roles: ["writer"] }), { name })
         .principal;
     const [sam, kim] = [join("Sam"), join("Kim")];
-    const { id } = broker.createDraft(sam, "post", { title: "Plums", slug: "plums" });
-    const live = broker.createDraft(owner, "post", { title: "Pears", slug: "pears" }).id;
+    const { id } = broker.createDraft(sam, "posts", { title: "Plums", slug: "plums" });
+    const live = broker.createDraft(owner, "posts", { title: "Pears", slug: "pears" }).id;
     broker.publish(owner, live);
     broker.share(owner, id, [kim.id]);
     const tags: string[] = [];
@@ -72,22 +72,22 @@ describe("browse", () => {
         .principal;
     const [sam, kim] = [join("Sam"), join("Kim")];
     const save = (who: Principal, name: string, shared = false, query = "status=draft") =>
-      broker.saveView(who, "post", { name, query, shared });
+      broker.saveView(who, "posts", { name, query, shared });
     save(sam, " My   drafts ");
     save(sam, "My drafts", false, "status=draft&sort=title");
     save(sam, "To check", true);
-    const names = (who: Principal, type = "post") =>
+    const names = (who: Principal, type = "posts") =>
       broker.savedViews(who, type).map((v) => [v.name, v.query, v.mine]);
     expect(names(sam)).toEqual([
       ["My drafts", "status=draft&sort=title", true],
       ["To check", "status=draft", true],
     ]);
     expect(names(kim)).toEqual([["To check", "status=draft", false]]);
-    expect(names(sam, "page")).toEqual([]);
+    expect(names(sam, "pages")).toEqual([]);
     expect(() => save(sam, " ")).toThrow(/needs a name/);
     expect(() => save(reader, "Mine")).toThrow(/not allowed/);
 
-    const [own, shared] = broker.savedViews(sam, "post").map((v) => v.id);
+    const [own, shared] = broker.savedViews(sam, "posts").map((v) => v.id);
     expect(() => broker.removeView(kim, shared as string)).toThrow(/not allowed/);
     broker.removeView(kim, own as string);
     expect(names(sam)).toHaveLength(2);
@@ -102,17 +102,17 @@ describe("browse", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     const named = (type: string, name: string) =>
       broker.createDraft(owner, type, { name, slug: name.toLowerCase() }).id;
-    const [faith, hope] = [named("category", "Faith"), named("category", "Hope")];
-    const tag = named("tag", "Short");
+    const [faith, hope] = [named("categories", "Faith"), named("categories", "Hope")];
+    const tag = named("tags", "Short");
     const make = (title: string, data: object) =>
-      broker.createDraft(owner, "post", { title, slug: title.toLowerCase(), ...data });
+      broker.createDraft(owner, "posts", { title, slug: title.toLowerCase(), ...data });
     make("A", { categories: [faith, hope], tags: [tag] });
     make("B", { categories: [faith] });
     make("C", { categories: [] });
     make("D", {});
     const titles = (linked: Record<string, string>) =>
       broker
-        .browse(owner, "post", { linked, sort: "title" })
+        .browse(owner, "posts", { linked, sort: "title" })
         .docs.map((d) => d.data.title)
         .join("");
     expect(titles({ categories: faith })).toBe("AB");
@@ -131,7 +131,7 @@ describe("browse", () => {
       clock: () => new Date(Date.UTC(2026, 0, 1, 0, 0, t++)),
     });
     const make = (title: string, slug: string) =>
-      broker.createDraft(owner, "post", { title, slug });
+      broker.createDraft(owner, "posts", { title, slug });
     const live = make("Grace alone", "grace-alone");
     broker.publish(owner, live.id);
     const changed = make("Faith and works", "faith");
@@ -146,42 +146,42 @@ describe("browse", () => {
     const later = make("Later", "later");
     broker.schedulePublish(owner, later.id, new Date(Date.UTC(2030, 0, 1)));
 
-    expect(broker.browse(owner, "post").total).toBe(4);
+    expect(broker.browse(owner, "posts").total).toBe(4);
     expect(
       broker
-        .browse(owner, "post", { search: "grace" })
+        .browse(owner, "posts", { search: "grace" })
         .docs.map((d) => d.id)
         .sort(),
     ).toEqual([live.id, draft.id].sort());
     // % and _ are matched literally, not as wildcards.
-    expect(broker.browse(owner, "post", { search: "100%" }).docs.map((d) => d.id)).toEqual([
+    expect(broker.browse(owner, "posts", { search: "100%" }).docs.map((d) => d.id)).toEqual([
       draft.id,
     ]);
-    expect(broker.browse(owner, "post", { search: "gr_ce" }).total).toBe(0);
-    expect(broker.browse(owner, "post", { search: "faith" }).docs[0]?.data.title).toBe(
+    expect(broker.browse(owner, "posts", { search: "gr_ce" }).total).toBe(0);
+    expect(broker.browse(owner, "posts", { search: "faith" }).docs[0]?.data.title).toBe(
       "Faith and works (new)",
     );
-    expect(broker.browse(owner, "post", { status: "draft" }).docs.map((d) => d.id)).toEqual([
+    expect(broker.browse(owner, "posts", { status: "draft" }).docs.map((d) => d.id)).toEqual([
       draft.id,
     ]);
-    expect(broker.browse(owner, "post", { status: "live" }).docs.map((d) => d.id)).toEqual([
+    expect(broker.browse(owner, "posts", { status: "live" }).docs.map((d) => d.id)).toEqual([
       live.id,
     ]);
-    expect(broker.browse(owner, "post", { status: "changes" }).docs.map((d) => d.id)).toEqual([
+    expect(broker.browse(owner, "posts", { status: "changes" }).docs.map((d) => d.id)).toEqual([
       changed.id,
     ]);
-    const sched = broker.browse(owner, "post", { status: "scheduled" });
+    const sched = broker.browse(owner, "posts", { status: "scheduled" });
     expect(sched.docs.map((d) => d.id)).toEqual([later.id]);
     expect(sched.scheduled.has(later.id)).toBe(true);
-    expect(broker.browse(owner, "post", { sort: "title" }).docs.map((d) => d.data.title)).toEqual([
+    expect(broker.browse(owner, "posts", { sort: "title" }).docs.map((d) => d.data.title)).toEqual([
       "100% grace_notes",
       "Faith and works (new)",
       "Grace alone",
       "Later",
     ]);
-    const p2 = broker.browse(owner, "post", { sort: "title", pageSize: 3, page: 2 });
+    const p2 = broker.browse(owner, "posts", { sort: "title", pageSize: 3, page: 2 });
     expect(p2.total).toBe(4);
     expect(p2.docs.map((d) => d.data.title)).toEqual(["Later"]);
-    expect(() => broker.browse(reader, "post")).toThrow();
+    expect(() => broker.browse(reader, "posts")).toThrow();
   });
 });

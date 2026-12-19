@@ -19,8 +19,13 @@ export function isSupportedPermission(p: string): boolean {
   return supported.test(p) && (area !== "content" || target === "*" || !kindNameProblem(target));
 }
 
+/** A type by name: the ones every site has are plural, and a plugin can call its own either way. */
+const several = (type: string) => {
+  const words = type.replaceAll("_", " ");
+  return words.endsWith("s") ? words : `${words}s`;
+};
 const things = (target: string) =>
-  target === "*" ? "all your content" : `your ${target.replaceAll("_", " ")}s`;
+  target === "*" ? "all your content" : `your ${several(target)}`;
 
 // What a plugin reacts to, and how often it runs by itself, is approved like a permission. It's worked
 // out from the plugin's `on` and `schedules`, so a plugin can't do either without it showing.
@@ -289,9 +294,9 @@ export function describePermission(
     }
   }
   if (area === "pages")
-    return `Add ${String(action).replaceAll("_", " ")}s to your content, each with a page that anyone can read once it's published`;
+    return `Add ${several(String(action))} to your content, each with a page that anyone can read once it's published`;
   if (area === "shown")
-    return `Add ${String(action).replaceAll("_", " ")}s to your content, which anyone can read and your theme can show once they're published, without pages of their own`;
+    return `Add ${several(String(action))} to your content, which anyone can read and your theme can show once they're published, without pages of their own`;
   if (area === "check")
     return `Check ${target === "*" ? "everything with its own page" : things(target)} before publishing, and warn you when something's wrong. It can't stop you`;
   if (area === "schedule") return `Run by itself every ${action}`;

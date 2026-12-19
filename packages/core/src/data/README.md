@@ -3,7 +3,7 @@
 The only code that talks to the database. The admin, the web API, Claude, themes, plugins and the importer all come through it, and every method starts with who is asking.
 
 ```ts
-const draft = broker.createDraft(me, "post", { title: "Opening hours", slug: "hours" });
+const draft = broker.createDraft(me, "posts", { title: "Opening hours", slug: "hours" });
 broker.updateDraft(me, draft.id, { title: "New opening hours" }, { baseVersionId: draft.versionId });
 broker.publish(me, draft.id);
 ```
@@ -14,8 +14,8 @@ broker.publish(me, draft.id);
 
 ```ts
 broker.get(me, id, { draft: true });                  // one item
-broker.bySlug(me, "post", "hours");
-broker.query(me, "post", {                            // many
+broker.bySlug(me, "posts", "hours");
+broker.query(me, "posts", {                            // many
   where: { categories: { slug: "news" } },
   orderBy: ["publishedAt", "desc"],
   limit: 10,
@@ -54,7 +54,7 @@ setAddresses(p: Principal, prefixes: Record<string, string>) {
   this.allow(p, { can: "write", table: "settings", to: "change where pages live" });
   this.change(() => {
     this.db.addresses.put({ … });
-    this.audit(p, "addresses.set", "type:post", "Moved every post to /articles/…");
+    this.audit(p, "addresses.set", "type:posts", "Moved every post to /articles/…");
   });
   this.emitTags(["routes"]);
 }

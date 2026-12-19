@@ -12,7 +12,7 @@ function site() {
       broker,
       who,
       {
-        type: "post",
+        type: "posts",
         data: {
           title: "Garlic",
           excerpt: "All about it",
@@ -29,7 +29,7 @@ function site() {
 describe("checks before publishing", () => {
   it("has nothing to say about a page that's fine", () => {
     const { publish, check } = site();
-    publish("page", { title: "About", slug: "about" });
+    publish("pages", { title: "About", slug: "about" });
     expect(
       check(
         "![Rows](/media/1/a.webp)\n\n## One\n\n### Two\n\n## Three\n\n[a](/about) [b](/about/#team) [c](https://garden.example/about?x=1) " +
@@ -46,7 +46,7 @@ describe("checks before publishing", () => {
 
   it("tells a link to nothing from one to a draft, which only those who may see drafts learn", () => {
     const { broker, check } = site();
-    broker.createDraft(owner, "page", { title: "Soon", slug: "soon" });
+    broker.createDraft(owner, "pages", { title: "Soon", slug: "soon" });
     const link = (href: string, leads: string) => ({
       what: "link",
       field: "body",
@@ -60,7 +60,9 @@ describe("checks before publishing", () => {
     ]);
     const visitor: Principal = { id: "user:v", kind: "user", name: "V", roles: ["reviewer"] };
     const seen = check("[x](/soon)", {}, visitor);
-    expect(seen).toEqual([link("/soon", broker.may(visitor, "see", "page") ? "draft" : "nowhere")]);
+    expect(seen).toEqual([
+      link("/soon", broker.may(visitor, "see", "pages") ? "draft" : "nowhere"),
+    ]);
   });
 
   it("follows an address that moved, and knows /blog only once posts are listed there", () => {
@@ -68,7 +70,7 @@ describe("checks before publishing", () => {
     broker.setRedirect(owner, "/old/", "/about");
     expect(check("[x](/old)")).toEqual([]);
     expect(check("[x](/blog)")).toHaveLength(1);
-    const home = publish("page", { title: "Home", slug: "home" });
+    const home = publish("pages", { title: "Home", slug: "home" });
     publish("site", { title: "Garden", homePage: home.id });
     expect(check("[x](/blog)")).toEqual([]);
   });

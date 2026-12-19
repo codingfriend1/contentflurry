@@ -179,7 +179,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
   // One order for all posts, kept with the site's settings, so it's saved, published and undone with
   // them (D-197). Themes ask for it with `orderBy: ["postOrder", "asc"]`.
   const arrangingAll = (): Doc | null => {
-    if (!broker.types.post) return null;
+    if (!broker.types.posts) return null;
     try {
       const site = broker.query(me(), "site", { drafts: true, limit: 1 })[0];
       return site &&
@@ -193,14 +193,14 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     }
   };
 
-  app.get("/admin/content/post/order", (c) => {
+  app.get("/admin/content/posts/order", (c) => {
     const site = arrangingAll();
     if (!site) return c.notFound();
     return page(c, {
       title: "Order of all posts",
-      back: ["Posts", "/admin/content/post"],
+      back: ["Posts", "/admin/content/posts"],
       lede: "Put your posts in the order your site lists them. It's live when you save.",
-      body: html`<form method="post" action="/admin/content/post/order" class="card">
+      body: html`<form method="post" action="/admin/content/posts/order" class="card">
         ${hidden(c)}<input type="hidden" name="_version" value="${site.versionId}" />
         ${postOrderInput(site, site.data.postOrder)}
         <div class="actions"><button class="primary">Save</button></div>
@@ -208,7 +208,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     });
   });
 
-  app.post("/admin/content/post/order", (c) => {
+  app.post("/admin/content/posts/order", (c) => {
     const site = arrangingAll();
     const def = broker.types.site;
     if (!site || !def) return c.notFound();
@@ -221,7 +221,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       { baseVersionId: String(body._version), message: "Put the posts in order" },
     );
     broker.publish(me(), site.id);
-    return c.redirect("/admin/content/post/order?done=updated", 303);
+    return c.redirect("/admin/content/posts/order?done=updated", 303);
   });
 
   app.get("/admin/content/:type", (c) => {
@@ -299,13 +299,13 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     );
     // Looking at one category or tag, its posts can be put in order.
     const arrange =
-      type === "post" ? filters.find((f) => f.value && f.value !== "none") : undefined;
+      type === "posts" ? filters.find((f) => f.value && f.value !== "none") : undefined;
     const mayArrange =
       arrange &&
       broker.types[arrange.to]?.fields.postOrder &&
       covers(broker.fieldAccess(me(), { id: arrange.value }).edit, "postOrder");
     const mayArrangeAll =
-      type === "post" && !filters.some((f) => f.value) && !q && !author && arrangingAll();
+      type === "posts" && !filters.some((f) => f.value) && !q && !author && arrangingAll();
     const filtered = Boolean(q || status || author || Object.keys(linked).length);
     // One can be changed right here in the list.
     const editing = docs.find((d) => d.id === c.req.query("edit") && quickFields(d));
@@ -369,7 +369,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
           </form>
           <div data-results>
           ${mayArrange ? html`<p><a class="button small" href="/admin/edit/${arrange.value}#order">Put these in order</a></p>` : ""}
-          ${mayArrangeAll ? html`<p><a class="button small" href="/admin/content/post/order">Put all posts in order</a></p>` : ""}
+          ${mayArrangeAll ? html`<p><a class="button small" href="/admin/content/posts/order">Put all posts in order</a></p>` : ""}
           ${views(c, type, link({ shown: step }).split("?")[1] ?? "")}
           <nav class="chips" aria-label="Show">
             ${statuses
@@ -627,10 +627,10 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     if (broker.may(me(), "write", "design") && options.site)
       actions.push({ label: "Customize theme", url: "/admin/singleton/design", group: "Create" });
     // Menus are few, so they're always listed and matched as you type, like screens.
-    if (broker.may(me(), "read", "navigation")) {
-      actions.push({ label: "Menus", url: "/admin/content/navigation", group: "Menus" });
+    if (broker.may(me(), "read", "menus")) {
+      actions.push({ label: "Menus", url: "/admin/content/menus", group: "Menus" });
       try {
-        for (const menu of broker.browse(me(), "navigation", { pageSize: 20 }).docs)
+        for (const menu of broker.browse(me(), "menus", { pageSize: 20 }).docs)
           actions.push({
             label: String(menu.data.name ?? menu.slug ?? "Menu"),
             url: `/admin/edit/${menu.id}`,
@@ -639,8 +639,8 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       } catch {
         // Left out if this person can't browse menus.
       }
-      if (broker.may(me(), "write", "navigation"))
-        actions.push({ label: "New menu", url: "/admin/new/navigation", group: "Menus" });
+      if (broker.may(me(), "write", "menus"))
+        actions.push({ label: "New menu", url: "/admin/new/menus", group: "Menus" });
     }
     const docs: { label: string; hint: string; url: string; group: string }[] = [];
     if (q)

@@ -17,7 +17,7 @@ export default definePlugin({
   name: "related-posts",
   version: "1.2.1",
   description: "Shows a few posts about the same things under each post.",
-  permissions: ["content:read:post"],
+  permissions: ["content:read:posts"],
   settings: {
     heading: f.text({ label: "Heading", default: "You might also like", required: true }),
     count: f.number({ label: "How many posts", default: 3, min: 1, max: 6 }),
@@ -34,9 +34,9 @@ export default definePlugin({
   },
   handlers: {
     related: ({ page }: FragmentRequest, { get, query, settings }) => {
-      const here = page?.type === "post" ? get(page.id) : null;
+      const here = page?.type === "posts" ? get(page.id) : null;
       if (!here) return "";
-      const posts = query("post", {
+      const posts = query("posts", {
         orderBy: ["publishedAt", "desc"],
         limit: 200,
         fields: ["title", "excerpt", "cover", "tags", "categories"],

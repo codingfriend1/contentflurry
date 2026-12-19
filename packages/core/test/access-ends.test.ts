@@ -24,7 +24,7 @@ const join_ = (name: string, roles: string[], endsAt: Date | null = null) =>
 const now = (p: Principal) => broker.principal(p);
 const passkey = (p: Principal) =>
   broker.addPasskey(p, { id: `k-${p.id}`, publicKey: "k", counter: 0, name: "Key" });
-const post = (p: Principal, slug: string) => broker.createDraft(p, "post", { title: slug, slug });
+const post = (p: Principal, slug: string) => broker.createDraft(p, "posts", { title: slug, slug });
 
 describe("access that ends", () => {
   it("stops at once on its date, in every way in, and can be extended", () => {

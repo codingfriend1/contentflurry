@@ -45,7 +45,7 @@ With `"extends": "starter"` in its `theme.json`, a site's theme folder only has 
 
 Pages are kept in memory until something they read changes.
 
-1. While a page is drawn, every read adds a tag: `doc:<id>` for an item, `type:post` for a list, `media:<id>` for an image. Every page has `routes`, which changes when addresses move for a whole type or with a redirect. A page that wasn't found at its own address also has `paths`, which changes when any address comes or goes (D-194).
+1. While a page is drawn, every read adds a tag: `doc:<id>` for an item, `type:posts` for a list, `media:<id>` for an image. Every page has `routes`, which changes when addresses move for a whole type or with a redirect. A page that wasn't found at its own address also has `paths`, which changes when any address comes or goes (D-194).
 2. A change in the broker emits tags.
 3. `purge` drops every page with one of them.
 

@@ -126,7 +126,7 @@ describe("the admin", () => {
         await page.getByRole("button", { name: "Close details" }).waitFor();
         problems.push(...(await check(page, `an image's details (${size})`)));
       }
-      await page.goto("/admin/new/post");
+      await page.goto("/admin/new/posts");
       await page.locator('nav[aria-label="Edit sections"]').getByText("Details").click();
       await page.getByRole("button", { name: "Choose image" }).first().click();
       await page.locator("dialog a.tile").first().waitFor();
@@ -166,7 +166,7 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
       topics: [],
     });
     s.site.broker.subscribers.saveSettings(s.owner, {
-      types: ["post"],
+      types: ["posts"],
       place: "footer",
       perDay: 100,
       heading: "Get new posts by email",
@@ -178,18 +178,18 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
       logo: true,
       pictures: true,
     });
-    await s.site.pluginVersions.add(s.owner, "related-posts", ["content:read:post"]);
+    await s.site.pluginVersions.add(s.owner, "related-posts", ["content:read:posts"]);
     await s.site.pluginVersions.add(s.owner, "reactions", []);
     const reactions = s.site.plugins.status("reactions").plugin.info.permissions;
     s.site.broker.approvePlugin(s.owner, "reactions", reactions);
-    const garlic = s.site.broker.bySlug(s.owner, "post", "planting-garlic");
+    const garlic = s.site.broker.bySlug(s.owner, "posts", "planting-garlic");
     for (const [title, slug] of [
       ["Saving seeds", "saving-seeds"],
       ["A raised bed in an afternoon", "raised-bed"],
     ] as const) {
       const { categories, cover } = garlic?.data ?? {};
       const data = { title, slug, categories, cover, excerpt: "What to do, and when to do it." };
-      s.site.broker.publish(s.owner, s.site.broker.createDraft(s.owner, "post", data).id);
+      s.site.broker.publish(s.owner, s.site.broker.createDraft(s.owner, "posts", data).id);
     }
     const article = await (await fetch(`${s.url}/blog/planting-garlic`)).text();
     expect(article).toMatch(/cf-related.*<img[^>]*src="\/media\/.*Saving seeds/s);

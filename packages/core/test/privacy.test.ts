@@ -56,7 +56,7 @@ beforeEach(() => {
     device: "Safari on Mac",
     ip: "203.0.113.0",
   }).principal;
-  post = broker.createDraft(person, "post", { title: secretTitle, slug: "quokka" }).id;
+  post = broker.createDraft(person, "posts", { title: secretTitle, slug: "quokka" }).id;
   broker.publish(person, post);
 });
 
@@ -88,7 +88,7 @@ describe("a person's data", () => {
         name: "Other Person",
       },
     ).principal;
-    broker.createDraft(other, "post", { title: "Not theirs", slug: "not-theirs" });
+    broker.createDraft(other, "posts", { title: "Not theirs", slug: "not-theirs" });
     const data = broker.exportPerson(person, person.id);
     expect(data.account.name).toBe(name);
     expect(data.documents.map((d) => d.data.title)).toEqual([secretTitle]);
@@ -138,7 +138,7 @@ describe("a person's data", () => {
   });
 
   it("refuses agents, the owner, yourself, and work that isn't theirs, changing nothing", () => {
-    const mine = broker.createDraft(owner, "post", { title: "Mine", slug: "mine" }).id;
+    const mine = broker.createDraft(owner, "posts", { title: "Mine", slug: "mine" }).id;
     expect(() => broker.erasePerson(agent, person.id, { choice: "agreed" })).toThrow();
     expect(() => broker.erasePerson(person, person.id, { choice: "agreed" })).toThrow();
     expect(() => broker.erasePerson(owner, owner.id, { choice: "agreed" })).toThrow();

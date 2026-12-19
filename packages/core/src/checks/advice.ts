@@ -164,7 +164,7 @@ function whereTo(broker: Reading, p: Principal, path: string): "opens" | "draft"
     return "opens";
   }
   // Posts are listed under their own address once a page is chosen as the home page.
-  const posts = broker.types.post?.route?.replace(/\/:slug$/, "");
+  const posts = broker.types.posts?.route?.replace(/\/:slug$/, "");
   if (bare === posts && broker.query(p, "site", { limit: 1 })[0]?.data.homePage) return "opens";
   for (const [type, def] of Object.entries(broker.types))
     if (isDraft(broker, p, type, def, bare)) return "draft";

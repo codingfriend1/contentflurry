@@ -4,7 +4,7 @@ Everything is closed until a permission in a role opens it.
 
 ```ts
 role("Writer", [
-  { can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "shared", if: true },
+  { can: ["create", "write"], tables: ["posts"], fields: ["all"], whose: "shared", if: true },
 ]);
 ```
 
@@ -27,7 +27,7 @@ role("Organizer", [
   // Sort any post that isn't live yet.
   {
     can: ["write"],
-    tables: ["post"],
+    tables: ["posts"],
     fields: ["categories", "tags"],
     whose: "any",
     if: { published: false },

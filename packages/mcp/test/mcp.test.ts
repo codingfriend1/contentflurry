@@ -73,17 +73,17 @@ describe("MCP tools for Claude", () => {
 
   it("suggests a rule for publishing, which only the owner can turn on", async () => {
     const must = [{ field: "excerpt", op: "filled" }];
-    const r = await call("rule_suggest", { type: "post", must });
+    const r = await call("rule_suggest", { type: "posts", must });
     expect(r.value).toMatchObject({ says: "“Excerpt” must be filled in." });
     expect(r.value.status).toMatch(/Ask the owner to turn it on/);
     const wrong = await call("rule_suggest", {
-      type: "post",
+      type: "posts",
       must: [{ field: "x", op: "filled" }],
     });
     expect(wrong.isError).toBe(true);
     expect(wrong.text).toContain("no field called x");
     const any = await call("content_create_draft", {
-      type: "post",
+      type: "posts",
       fields: { title: { $ne: "" } },
     });
     expect(any.text).toContain("start with $");
@@ -114,7 +114,7 @@ describe("MCP tools for Claude", () => {
 
   it("drafts from Markdown, returns a signed preview, and can't publish by default", async () => {
     const created = await call("content_create_draft", {
-      type: "post",
+      type: "posts",
       fields: { title: "On grace", slug: "on-grace", body: "## Intro\n\nGrace is **free**." },
     });
     expect(created.isError).toBe(false);
@@ -145,7 +145,7 @@ describe("MCP tools for Claude", () => {
     const publisher = broker.saveRole(owner, {
       name: "Publishes posts",
       permissions: [
-        { can: ["write"], tables: ["post"], fields: ["published"], whose: "any", if: true },
+        { can: ["write"], tables: ["posts"], fields: ["published"], whose: "any", if: true },
       ],
     });
     broker.setAgentRoles(owner, "agent:claude", ["claude", publisher]);
@@ -158,7 +158,7 @@ describe("MCP tools for Claude", () => {
 
   it("says what's worth fixing in a draft, without repeating text from the site", async () => {
     const made = await call("content_create_draft", {
-      type: "post",
+      type: "posts",
       fields: {
         title: "Garlic",
         slug: "garlic",
@@ -183,7 +183,7 @@ describe("MCP tools for Claude", () => {
   });
 
   it("searches published content and marks the results as untrusted", async () => {
-    const d = broker.createDraft(owner, "post", { title: "On grace", slug: "on-grace" });
+    const d = broker.createDraft(owner, "posts", { title: "On grace", slug: "on-grace" });
     broker.publish(owner, d.id);
     const found = await call("content_search", { query: "grace" });
     expect(found.text).toContain("<untrusted-site-content>");
@@ -192,7 +192,7 @@ describe("MCP tools for Claude", () => {
   });
 
   it("edits and rolls back without touching the live version", async () => {
-    const d = broker.createDraft(owner, "page", { title: "About", slug: "about" });
+    const d = broker.createDraft(owner, "pages", { title: "About", slug: "about" });
     const live = broker.publish(owner, d.id);
     const edit = await call("content_update_draft", {
       id: d.id,

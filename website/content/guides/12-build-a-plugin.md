@@ -80,7 +80,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 - **`sends`**: what it tells other plugins. See [below](#work-with-other-plugins).
 - **`schedules`**: handlers that run by themselves, such as every morning. See [below](#run-on-a-schedule).
 - **`services`**: other companies' services it contacts. See [below](#contact-an-outside-service).
-- **`permissions`**: anything beyond its own types, like `content:read:post`. Here's [the full list](https://github.com/codingfriend1/contentflurry/blob/main/packages/plugins/README.md#what-a-plugin-may-do).
+- **`permissions`**: anything beyond its own types, like `content:read:posts`. Here's [the full list](https://github.com/codingfriend1/contentflurry/blob/main/packages/plugins/README.md#what-a-plugin-may-do).
 
 ## Show something from the site
 
@@ -93,13 +93,13 @@ export default definePlugin({
   name: "newest",
   version: "1.0.0",
   description: "Lists the newest posts at the bottom of every page.",
-  permissions: ["content:read:post"],
+  permissions: ["content:read:posts"],
   fragments: { footer: "list" },
   handlers: {
     list: (_, ctx) =>
       el("ul", null,
         ...ctx
-          .query("post", { orderBy: ["publishedAt", "desc"], limit: 3, fields: ["title", "cover"] })
+          .query("posts", { orderBy: ["publishedAt", "desc"], limit: 3, fields: ["title", "cover"] })
           .map(({ url, data }) =>
             el("li", null,
               el("img", { media: String(data.cover ?? ""), alt: "" }),
@@ -111,7 +111,7 @@ export default definePlugin({
 });
 ```
 
-To follow a link, such as from a post to its categories, use `ctx.linked(post, "categories")`. It gives a list, without what isn't live. To find through one, use `where: { categories: { slug: "dinner" } }`. Both need permission to read the other kind too, such as `content:read:category`.
+To follow a link, such as from a post to its categories, use `ctx.linked(post, "categories")`. It gives a list, without what isn't live. To find through one, use `where: { categories: { slug: "dinner" } }`. Both need permission to read the other kind too, such as `content:read:categories`.
 
 - **Pictures** are the site's own. Give `img` the id from an image field as `media`, and ContentFlurry adds the address, size and alt text. Without a picture, nothing shows. A picture from another site never loads.
 - **`fields`** keeps it fast: you get only those fields, not the whole text of each post.
@@ -438,7 +438,7 @@ export default definePlugin({
   name: "terms",
   version: "1.0.0",
   description: "Explains cooking terms when someone presses them.",
-  permissions: ["content:read:post"],
+  permissions: ["content:read:posts"],
   notes: { run: "explain" },
   handlers: {
     explain: ({ texts }: NotesRequest): FoundNotes => ({
@@ -527,13 +527,13 @@ export default definePlugin({
   name: "tally",
   version: "1.0.0",
   description: "Shows how many posts you publish.",
-  permissions: ["content:read:post"],
+  permissions: ["content:read:posts"],
   admin: { counts: { title: "Counts", run: "counts" } },
   handlers: {
     counts: ({ query }, ctx) => {
       const featured = query.only === "featured";
       const posts = ctx
-        .query("post", { limit: 200 })
+        .query("posts", { limit: 200 })
         .filter((post) => !featured || post.data.featured);
       const years = posts.map((post) => String(post.data.publishedAt).slice(0, 4));
       return el("section", null,
@@ -576,7 +576,7 @@ chart.line({ label: "Views and reads", x: days.map((d) => d.key), series: [
 - **Days come in order, with the days nobody came left out**, so fill those in for a chart. Days are by the site's clock, where today is `ctx.today`, and are kept for 400 days.
 - **A page that isn't open to everyone** goes by its address instead of its title, and has no `id`.
 - **Nothing in it is about one person**, because the site never knows who read what. There's no count of different or returning visitors.
-- **Only on admin pages, in routes, events and schedules.** A piece of a page would be out of date after every reader. To list what's read most on a page, use `ctx.query("post", { most: "read" })`.
+- **Only on admin pages, in routes, events and schedules.** A piece of a page would be out of date after every reader. To list what's read most on a page, use `ctx.query("posts", { most: "read" })`.
 
 ## Check before publishing
 
@@ -589,7 +589,7 @@ export default definePlugin({
   name: "cover-rule",
   version: "1.0.0",
   description: "Makes sure every post has a cover picture.",
-  before: { "publish:post": "needsCover" },
+  before: { "publish:posts": "needsCover" },
   handlers: {
     needsCover: ({ data }: PublishCheck) => {
       if (!data.cover) return "Add a cover picture.";
@@ -600,7 +600,7 @@ export default definePlugin({
 
 It's a warning, so it never stops anyone. Only the site's [own rules](/guides/writing-and-publishing#make-it-a-rule) do that, and the owner chooses those.
 
-Use a type such as `post`, or `*` for everything with its own page.
+Use a type such as `posts`, or `*` for everything with its own page.
 
 - **People see your words** while they write, beside the other checks. If they publish, they read them first and choose **Fix it** or **Publish anyway**. Say what to do, not only what's wrong.
 - **On a schedule, or through Claude or the API**, it's published and your warning goes in the activity log. For a scheduled post, the owner also sees it on **Home**.
@@ -614,12 +614,12 @@ A check only warns. If something really has to be right, suggest a rule with `su
 ```ts
 suggests: {
   "review-rating": {
-    type: "post",
+    type: "posts",
     when: [{ field: "featured", op: "is", value: true }],
     must: [{ field: "excerpt", op: "shorter", value: 160 }],
   },
   // Leave out `value` for what only the owner knows, such as which category.
-  topic: { type: "post", must: [{ field: "categories", op: "oneOf" }] },
+  topic: { type: "posts", must: [{ field: "categories", op: "oneOf" }] },
 },
 ```
 
@@ -651,8 +651,8 @@ export default definePlugin({
   name: "announcer",
   version: "1.0.0",
   description: "Emails you when a post goes live.",
-  permissions: ["content:read:post", "email:send"],
-  on: { "content.published:post": "announce" },
+  permissions: ["content:read:posts", "email:send"],
+  on: { "content.published:posts": "announce" },
   handlers: {
     announce: ({ data }: SiteEvent, ctx) => {
       const post = ctx.get(data.id);
@@ -670,7 +670,7 @@ export default definePlugin({
 | `content.trashed:<type>` | It moves to the trash, live or not |
 | `media.added` | An image is added |
 
-Use a type such as `post` or `page`, or `*` for all of them.
+Use a type such as `posts` or `pages`, or `*` for all of them.
 
 - **For a full link**, put `ctx.siteUrl` before the path. It's null while the owner hasn't set the site's address.
 - **The plugin hears which item it was, not what it says.** To read it, ask for `content:read:<type>` and use `ctx.get(data.id)`. Pages only members can open, and what other plugins collect, are never mentioned.
@@ -867,7 +867,7 @@ test("keeps a message", async () => {
 - **`post(route, form)`**: sends a form to one of its routes and returns the answer.
 - **`call(handler, input)`**: calls any handler.
 - **`add(type, data)`**: puts a published item on the site, such as a post, for the plugin to find.
-- **`happen(event, item)`**: tells the plugin something happened. `add` returns the item to pass on: `plugin.happen("content.published:post", plugin.add("post", { title: "Hi" }))`.
+- **`happen(event, item)`**: tells the plugin something happened. `add` returns the item to pass on: `plugin.happen("content.published:posts", plugin.add("posts", { title: "Hi" }))`.
 - **`check(type, data)`**: asks the plugin about something before it's published, and returns what it warns about.
 - **`sent()`**: what the plugin told other plugins.
 - **`requests()`**: what it asked outside services. Nothing really goes out.

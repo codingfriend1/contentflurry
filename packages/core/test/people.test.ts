@@ -63,7 +63,7 @@ describe("people", () => {
 
   it("lets an editor publish but not manage people, plugins or Claude", () => {
     const { principal: editor } = join_("editor");
-    const post = broker.createDraft(editor, "post", { title: "Hello", slug: "hello" });
+    const post = broker.createDraft(editor, "posts", { title: "Hello", slug: "hello" });
     broker.publish(editor, post.id);
     expect(broker.get(owner, post.id).status).toBe("published");
     expect(() => broker.people(editor)).toThrow(/not allowed/);

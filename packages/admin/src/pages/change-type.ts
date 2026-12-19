@@ -57,7 +57,10 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
     // A plugin's books are what books most often go to.
     const likely = alike(places, type);
     const now = broker.called(type);
-    const first = { one: label(type), many: typeNames(type) };
+    const first = {
+      one: broker.types[type]?.one ?? label(type),
+      many: broker.types[type]?.label ?? typeNames(type),
+    };
     const inside = own ? broker.typeContents(me(), type) : null;
     return page(c, {
       title: plural(type),

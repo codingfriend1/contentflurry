@@ -19,8 +19,8 @@ const at = (path: string) => {
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "cf-addresses-"));
   broker = open();
-  live("post", { title: "Hello", slug: "hello" });
-  live("tag", { name: "Hope", slug: "hope" });
+  live("posts", { title: "Hello", slug: "hello" });
+  live("tags", { name: "Hope", slug: "hope" });
 });
 
 describe("addresses", () => {
@@ -28,46 +28,46 @@ describe("addresses", () => {
     broker.setRedirect(owner, "/2020/hello/", "/blog/hello");
     const tags: string[] = [];
     broker.onPublicChange((t) => tags.push(...t));
-    expect(broker.setAddresses(owner, { post: "/Articles/" })).toEqual({ moved: 1 });
-    expect(tags).toEqual(expect.arrayContaining(["routes", "type:post"]));
-    expect(broker.types.post?.route).toBe("/articles/:slug");
+    expect(broker.setAddresses(owner, { posts: "/Articles/" })).toEqual({ moved: 1 });
+    expect(tags).toEqual(expect.arrayContaining(["routes", "type:posts"]));
+    expect(broker.types.posts?.route).toBe("/articles/:slug");
     expect(at("/articles/hello")).toBe("document");
     expect(at("/blog/hello")).toBe("to /articles/hello");
     expect(at("/2020/hello/")).toBe("to /articles/hello");
 
-    broker.setAddresses(owner, { post: "news/all" });
+    broker.setAddresses(owner, { posts: "news/all" });
     expect(at("/blog/hello")).toBe("to /news/all/hello");
     expect(at("/articles/hello")).toBe("to /news/all/hello");
 
-    broker.setAddresses(owner, { post: "blog" });
+    broker.setAddresses(owner, { posts: "blog" });
     expect(at("/blog/hello")).toBe("document");
     expect(at("/articles/hello")).toBe("to /blog/hello");
     expect(broker.redirects(owner).every((r) => r.from !== r.to)).toBe(true);
   });
 
   it("publishes new pages there, and can put a kind at the top", () => {
-    broker.setAddresses(owner, { post: "" });
-    live("post", { title: "Second", slug: "second" });
+    broker.setAddresses(owner, { posts: "" });
+    live("posts", { title: "Second", slug: "second" });
     expect(at("/second")).toBe("document");
     expect(at("/hello")).toBe("document");
   });
 
   it("lets two kinds swap places", () => {
-    live("tag", { name: "Hello", slug: "hello" });
+    live("tags", { name: "Hello", slug: "hello" });
     broker.setRedirect(owner, "/old-post", "/blog/hello");
     broker.setRedirect(owner, "/old-tag", "/tag/hello");
-    broker.setAddresses(owner, { post: "tag", tag: "blog" });
+    broker.setAddresses(owner, { posts: "tag", tags: "blog" });
     expect(at("/old-post")).toBe("to /tag/hello");
     expect(at("/old-tag")).toBe("to /blog/hello");
     expect(at("/tag/hello")).toBe("document");
   });
 
   it("moves nothing when two pages would meet", () => {
-    live("page", { title: "Hello", slug: "hello" });
-    expect(() => broker.setAddresses(owner, { post: "", tag: "topics" })).toThrow(/\/hello/);
+    live("pages", { title: "Hello", slug: "hello" });
+    expect(() => broker.setAddresses(owner, { posts: "", tags: "topics" })).toThrow(/\/hello/);
     expect(at("/blog/hello")).toBe("document");
     expect(at("/tag/hope")).toBe("document");
-    expect(broker.types.tag?.route).toBe("/tag/:slug");
+    expect(broker.types.tags?.route).toBe("/tag/:slug");
   });
 
   it("refuses addresses the site uses itself, and ones that aren't addresses", () => {
@@ -82,8 +82,8 @@ describe("addresses", () => {
       "a/b/c/d",
       ":slug",
     ])
-      expect(() => broker.setAddresses(owner, { post: bad }), bad).toThrow(/can't live under/);
-    expect(() => broker.setAddresses(owner, { page: "x" })).toThrow(/content type/);
+      expect(() => broker.setAddresses(owner, { posts: bad }), bad).toThrow(/can't live under/);
+    expect(() => broker.setAddresses(owner, { pages: "x" })).toThrow(/content type/);
   });
 
   it("is only for people who can publish site settings", () => {
@@ -93,19 +93,19 @@ describe("addresses", () => {
       name: "Author",
       roles: ["writer"],
     };
-    expect(() => broker.setAddresses(author, { post: "x" })).toThrow(/not allowed/);
+    expect(() => broker.setAddresses(author, { posts: "x" })).toThrow(/not allowed/);
     const agent: Principal = { id: "agent:x", kind: "agent", name: "Agent", roles: ["claude"] };
-    expect(() => broker.setAddresses(agent, { post: "x" })).toThrow(/can't/);
+    expect(() => broker.setAddresses(agent, { posts: "x" })).toThrow(/can't/);
   });
 
   it("is seen by another process, and comes back with a backup", async () => {
     const other = open();
-    expect(other.types.post?.route).toBe("/blog/:slug");
+    expect(other.types.posts?.route).toBe("/blog/:slug");
     const backup = broker.backup(owner);
-    broker.setAddresses(owner, { post: "articles" });
-    expect(other.types.post?.route).toBe("/articles/:slug");
+    broker.setAddresses(owner, { posts: "articles" });
+    expect(other.types.posts?.route).toBe("/articles/:slug");
     await broker.restore(owner, backup.name);
-    expect(broker.types.post?.route).toBe("/blog/:slug");
+    expect(broker.types.posts?.route).toBe("/blog/:slug");
     expect(at("/blog/hello")).toBe("document");
   });
 });

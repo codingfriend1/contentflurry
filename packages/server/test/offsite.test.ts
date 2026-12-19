@@ -104,7 +104,7 @@ describe("backups off the server", () => {
 
   it("sends nothing until the recovery key is saved, then only locked files", async () => {
     const s = await start();
-    const doc = s.broker.createDraft(ownerPrincipal, "post", { title: "Plain words", slug: "p" });
+    const doc = s.broker.createDraft(ownerPrincipal, "posts", { title: "Plain words", slug: "p" });
     s.broker.publish(ownerPrincipal, doc.id);
     s.broker.addMedia(ownerPrincipal, { filename: "a.png", bytes: png(1) });
     expect(await s.get("/admin/backups")).toContain("Keep a copy off this server");
@@ -177,7 +177,7 @@ describe("backups off the server", () => {
 
   it("brings a backup back with the key, and refuses another key or a swapped file", async () => {
     const s = await start();
-    const doc = s.broker.createDraft(ownerPrincipal, "post", { title: "First", slug: "first" });
+    const doc = s.broker.createDraft(ownerPrincipal, "posts", { title: "First", slug: "first" });
     const image = s.broker.addMedia(ownerPrincipal, { filename: "a.png", bytes: png(1) });
     const key = await s.setUp();
 
@@ -207,7 +207,7 @@ describe("backups off the server", () => {
     const right = s.store.files.get(database ?? "") as Buffer;
     s.store.files.set(database ?? "", s.store.files.get(media ?? "") as Buffer);
     expect((await restore(key)).text).toContain("damaged or was changed");
-    expect(fresh.broker.query(ownerPrincipal, "post", { drafts: true })).toHaveLength(0);
+    expect(fresh.broker.query(ownerPrincipal, "posts", { drafts: true })).toHaveLength(0);
     s.store.files.set(database ?? "", right);
 
     const { to } = await restore(key);

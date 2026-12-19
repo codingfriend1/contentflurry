@@ -18,7 +18,7 @@ it("opens an image only once a live page shows it, and follows another program's
     }).id;
   const [live, draft, unused, redirected] = [add(1), add(2), add(3), add(4)];
   const post = (slug: string, id: string) =>
-    first.createDraft(owner, "post", { title: slug, slug, cover: id });
+    first.createDraft(owner, "posts", { title: slug, slug, cover: id });
   first.publish(owner, post("a", live).id);
   const waiting = post("b", draft);
   first.setRedirect(owner, "/old.jpg", first.media(owner, redirected).url);

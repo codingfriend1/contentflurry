@@ -47,7 +47,7 @@ function site(clock = () => new Date("2026-12-14T12:00:00Z")) {
 describe("backups", () => {
   it("restores the site exactly as it was, after keeping a copy of the state before", async () => {
     const { dir, broker } = site();
-    const a = broker.createDraft(owner, "post", { title: "Kept", slug: "kept" });
+    const a = broker.createDraft(owner, "posts", { title: "Kept", slug: "kept" });
     broker.publish(owner, a.id);
     mkdirSync(join(dir, "media", "m1"), { recursive: true });
     writeFileSync(join(dir, "media", "m1", "a.txt"), "hello");
@@ -63,13 +63,13 @@ describe("backups", () => {
       { baseVersionId: broker.get(owner, a.id).versionId },
     );
     broker.publish(owner, a.id);
-    broker.createDraft(owner, "post", { title: "Later", slug: "later" });
+    broker.createDraft(owner, "posts", { title: "Later", slug: "later" });
     writeFileSync(join(dir, "media", "m1", "a.txt"), "changed");
 
     const safety = await broker.restore(owner, backup.name);
     expect(safety.reason).toBe("before-restore");
     expect(broker.get(owner, a.id).data.title).toBe("Kept");
-    expect(broker.query(owner, "post", { drafts: true }).map((d) => d.data.title)).toEqual([
+    expect(broker.query(owner, "posts", { drafts: true }).map((d) => d.data.title)).toEqual([
       "Kept",
     ]);
     expect(broker.search(owner, "kept")[0]?.doc.id).toBe(a.id);
@@ -114,7 +114,7 @@ describe("the space backups take", () => {
     const { dir, broker } = site();
     // Random letters hardly compress, so this one takes more than one 16 MB piece.
     const text = randomBytes(15 * 1024 * 1024).toString("base64");
-    const a = broker.createDraft(owner, "post", { title: "Long", slug: "long", excerpt: text });
+    const a = broker.createDraft(owner, "posts", { title: "Long", slug: "long", excerpt: text });
     const { name } = broker.backup(owner);
     expect(readdirSync(join(dir, "backups", name)).sort()).toEqual(["backup.json", "site.db.zst"]);
 
@@ -158,9 +158,9 @@ describe("the space backups take", () => {
 
   it("refuses a damaged backup before it changes anything", async () => {
     const { dir, broker } = site();
-    broker.createDraft(owner, "post", { title: "Then", slug: "then" });
+    broker.createDraft(owner, "posts", { title: "Then", slug: "then" });
     const { name } = broker.backup(owner);
-    broker.createDraft(owner, "post", { title: "Now", slug: "now" });
+    broker.createDraft(owner, "posts", { title: "Now", slug: "now" });
     const whole = readFileSync(packed(dir, name));
     const changed = Buffer.from(whole);
     const middle = Math.floor(changed.length / 2);
@@ -169,18 +169,18 @@ describe("the space backups take", () => {
       writeFileSync(packed(dir, name), damaged);
       await expect(broker.restore(owner, name)).rejects.toMatchObject({ code: "CF-BAK005" });
     }
-    expect(broker.query(owner, "post", { drafts: true })).toHaveLength(2);
+    expect(broker.query(owner, "posts", { drafts: true })).toHaveLength(2);
     expect(readdirSync(join(dir, "backups"))).toEqual([name]);
   });
 
   it("does two restores asked for at once after each other", async () => {
     const { broker } = site();
-    broker.createDraft(owner, "post", { title: "One", slug: "one" });
+    broker.createDraft(owner, "posts", { title: "One", slug: "one" });
     const one = broker.backup(owner).name;
-    broker.createDraft(owner, "post", { title: "Two", slug: "two" });
+    broker.createDraft(owner, "posts", { title: "Two", slug: "two" });
     const two = broker.backup(owner).name;
     const [, second] = await Promise.all([broker.restore(owner, one), broker.restore(owner, two)]);
-    expect(broker.query(owner, "post", { drafts: true })).toHaveLength(2);
+    expect(broker.query(owner, "posts", { drafts: true })).toHaveLength(2);
     expect(second.documents).toBe(1);
   });
 
@@ -197,7 +197,7 @@ describe("the space backups take", () => {
 describe("version retention", () => {
   it("keeps the newest versions plus the live one and the draft", () => {
     const { broker } = site();
-    const d = broker.createDraft(owner, "post", { title: "v1", slug: "s" });
+    const d = broker.createDraft(owner, "posts", { title: "v1", slug: "s" });
     broker.publish(owner, d.id);
     const liveVersion = broker.get(owner, d.id).versionId;
     let v = liveVersion;

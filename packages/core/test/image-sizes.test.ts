@@ -104,6 +104,6 @@ describe("resized images", () => {
 
   it("can't be used to change content", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
-    expect(() => broker.createDraft(imageWorker, "post", { title: "x", slug: "x" })).toThrow();
+    expect(() => broker.createDraft(imageWorker, "posts", { title: "x", slug: "x" })).toThrow();
   });
 });

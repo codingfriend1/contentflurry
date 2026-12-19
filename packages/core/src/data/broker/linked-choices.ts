@@ -2,7 +2,6 @@ import type { FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { all } from "../../access/role.ts";
 import { slugify } from "../../content/slugify.ts";
-import { typeName, typeNames } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { PublishStopped } from "../plugin-jobs.ts";
 import type { CustomField } from "./custom-fields.ts";
@@ -35,7 +34,7 @@ export abstract class LinkedChoices extends Documents {
    * Turn the choices of a field into items of another type. The field keeps its name and its place, and
    * links to them from then on, so nothing anyone chose is lost:
    *
-   *     broker.linkChoices(p, "post", "genre", { add: "Genre" }); // { to: "genre", made: 12, waiting: 0 }
+   *     broker.linkChoices(p, "posts", "genre", { add: "Genre" }); // { to: "genre", made: 12, waiting: 0 }
    *
    * `where` can also be a type there is. An item there with the same title is used as it is. `waiting` is
    * how many of the new ones a rule keeps from being published. Those are drafts.
@@ -49,7 +48,7 @@ export abstract class LinkedChoices extends Documents {
     this.allow(p, { can: "write", table: "settings", to: "change the fields", person: true });
     const field = this.choiceField(type, name);
     if (typeof where === "string" && !this.choicesFit(type).includes(where))
-      refuse(`its choices can't become ${typeNames(where).toLowerCase()}`);
+      refuse(`its choices can't become ${this.called(where).many.toLowerCase()}`);
     const used = this.decidesBy(type, name);
     if (used) refuse(`${used} goes by what's chosen in it. Take that out first`);
     this.confirmBefore(
@@ -88,7 +87,7 @@ export abstract class LinkedChoices extends Documents {
       p,
       "link",
       type,
-      `Made the choices of “${field.label}” ${typeNames(to).toLowerCase()}, and linked every ${typeName(type).toLowerCase()} to its own`,
+      `Made the choices of “${field.label}” ${this.called(to).many.toLowerCase()}, and linked every ${this.called(type).one.toLowerCase()} to its own`,
       () => {
         this.db.customFields.find({ type, name }).set({ field: link });
         for (const row of this.db.documents.find({ type }).all())

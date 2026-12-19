@@ -63,7 +63,7 @@ export abstract class Rules extends Search {
     this.allow(p, {
       can: "see",
       table: row.type,
-      to: `see drafts of this ${row.type}`,
+      to: `see drafts of this ${this.one(row.type)}`,
       record: row,
     });
     return row.draftVersionId ? this.unmetIn(row.type, this.versionData(row.draftVersionId)) : [];
@@ -304,7 +304,7 @@ export abstract class Rules extends Search {
     this.allow(p, {
       can: "see",
       table: row.type,
-      to: `see drafts of this ${row.type}`,
+      to: `see drafts of this ${this.one(row.type)}`,
       record: row,
     });
     if (!row.draftVersionId) return [];

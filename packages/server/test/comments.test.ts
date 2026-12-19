@@ -38,8 +38,8 @@ beforeEach(async () => {
     topics: [],
   });
   broker.members.saveSettings(owner, { join: "anyone", helpAddress: "", waitDays: 3 });
-  broker.comments.saveSettings(owner, { types: ["post"], approve: "first" });
-  const doc = broker.createDraft(owner, "post", { title: "Hello", slug: "hello" });
+  broker.comments.saveSettings(owner, { types: ["posts"], approve: "first" });
+  const doc = broker.createDraft(owner, "posts", { title: "Hello", slug: "hello" });
   broker.publish(owner, doc.id);
   post = doc.id;
 });
@@ -310,10 +310,10 @@ describe("comments in the admin", () => {
     expect(wrong.status).toBe(422);
     expect(await wrong.text()).toContain("at least one kind of page");
     await press(b, "/admin/comments", "/admin/comments/settings", {
-      type: "post",
+      type: "posts",
       approve: "every",
     });
-    expect(site.broker.comments.settings()).toEqual({ types: ["post"], approve: "every" });
+    expect(site.broker.comments.settings()).toEqual({ types: ["posts"], approve: "every" });
   });
 
   it("closes comments on one page from its editor", async () => {

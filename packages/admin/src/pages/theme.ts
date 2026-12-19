@@ -68,7 +68,8 @@ const optionQuery = (q: Record<string, string[] | undefined>) =>
 export function missingPages({ broker, me, options }: Admin): ThemeRecommendation[] {
   const wanted = options.site?.recommends?.().pages ?? [];
   return wanted.filter(
-    ({ id }) => !broker.query(me(), "page", { where: { slug: id }, drafts: true, limit: 1 }).length,
+    ({ id }) =>
+      !broker.query(me(), "pages", { where: { slug: id }, drafts: true, limit: 1 }).length,
   );
 }
 
@@ -116,8 +117,8 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/theme/pages/:slug", (c) => {
     const wanted = missingPages(admin).find(({ id }) => id === c.req.param("slug"));
     if (!wanted) return c.redirect("/admin/theme#works-best", 303);
-    broker.confirmBefore(me(), [["publish", "page"]], "publish a page");
-    const { id } = broker.createDraft(me(), "page", { title: wanted.label, slug: wanted.id });
+    broker.confirmBefore(me(), [["publish", "pages"]], "publish a page");
+    const { id } = broker.createDraft(me(), "pages", { title: wanted.label, slug: wanted.id });
     try {
       broker.publish(me(), id);
     } catch (err) {
@@ -210,7 +211,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
       frames: true,
       body: html`${
         c.req.query("done") === "page-made"
-          ? html`<section class="card theme-updated" role="status"><h2>Your page is made</h2><p>It's live at <a href="/${c.req.query("page") ?? ""}" target="_blank" rel="noopener">/${c.req.query("page") ?? ""}</a>. Add it to <a href="/admin/singleton/navigation">your menu</a> so visitors find it.</p></section>`
+          ? html`<section class="card theme-updated" role="status"><h2>Your page is made</h2><p>It's live at <a href="/${c.req.query("page") ?? ""}" target="_blank" rel="noopener">/${c.req.query("page") ?? ""}</a>. Add it to <a href="/admin/singleton/menus">your menu</a> so visitors find it.</p></section>`
           : ""
       }${
         c.req.query("done") === "theme-updated" && live?.replaces

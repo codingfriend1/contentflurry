@@ -159,7 +159,7 @@ describe("import map", () => {
     );
     expect(() => broker.renameMediaFolder(owner, "food and drink", " ")).toThrow(/needs a name/);
 
-    broker.createDraft(owner, "post", { title: "Soup", slug: "soup", cover: a.id });
+    broker.createDraft(owner, "posts", { title: "Soup", slug: "soup", cover: a.id });
     expect(names({ unused: true })).toEqual(["team.jpg"]);
 
     const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", roles: ["reviewer"] };
@@ -228,7 +228,7 @@ describe("import map", () => {
     const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", roles: ["reviewer"] };
     expect(() => broker.updateMedia(viewer, a.id, { alt: "x" })).toThrow();
 
-    const post = broker.createDraft(owner, "post", {
+    const post = broker.createDraft(owner, "posts", {
       title: "Dawn",
       slug: "dawn",
       body: {
@@ -237,7 +237,7 @@ describe("import map", () => {
       },
     });
     expect(broker.mediaUsage(owner, a.id)).toEqual([
-      { id: post.id, type: "post", title: "Dawn", live: false, opens: true },
+      { id: post.id, type: "posts", title: "Dawn", live: false, opens: true },
     ]);
     broker.publish(owner, post.id);
     expect(broker.mediaUsage(owner, a.id)[0]?.live).toBe(true);

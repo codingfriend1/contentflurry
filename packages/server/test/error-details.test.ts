@@ -48,12 +48,12 @@ describe("error details", () => {
     const link = new URL(createLoginLink(s.secret, "http://localhost"));
     const signin = await s.app.request(link.pathname + link.search);
     const cookie = signin.headers.get("set-cookie")?.split(";")[0] ?? "";
-    const post = s.broker.createDraft(ownerPrincipal, "post", { title: "Hi", slug: "hi" });
+    const post = s.broker.createDraft(ownerPrincipal, "posts", { title: "Hi", slug: "hi" });
     const paths = new Set(
       s.app.routes
         .filter((r) => ["GET", "POST", "ALL"].includes(r.method))
         .map((r) => `${r.method === "POST" ? "POST" : "GET"} ${r.path}`)
-        .map((p) => p.replace(/:type/g, "post").replace(/:[a-zA-Z]+(\{[^}]*\})?/g, post.id))
+        .map((p) => p.replace(/:type/g, "posts").replace(/:[a-zA-Z]+(\{[^}]*\})?/g, post.id))
         .map((p) => p.replace(/\*/g, "")),
     );
     // The one page meant to show them, to the owner only (see errors-page.test.ts).
@@ -93,7 +93,7 @@ describe("error details", () => {
   });
 
   const brokenTheme =
-    'export default { layouts: { home: () => { throw new Error("THEME_BOOM"); }, page: () => null, post: () => null, notFound: () => { throw new Error("THEME_BOOM"); } } };\n';
+    'export default { layouts: { home: () => { throw new Error("THEME_BOOM"); }, pages: () => null, posts: () => null, notFound: () => { throw new Error("THEME_BOOM"); } } };\n';
 
   it("show the developer a stack in dev, on their own computer only", async () => {
     const s = await site({ showErrors: true }, {}, brokenTheme);
@@ -135,7 +135,7 @@ describe("error details", () => {
 
   it("keep an unexpected scheduled publishing error out of the Activity page", async () => {
     const s = await site();
-    const doc = s.broker.createDraft(ownerPrincipal, "post", { title: "Later", slug: "later" });
+    const doc = s.broker.createDraft(ownerPrincipal, "posts", { title: "Later", slug: "later" });
     s.broker.schedulePublish(ownerPrincipal, doc.id, new Date(Date.now() + 60_000));
     vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
     vi.spyOn(s.broker, "publish").mockImplementation(() => {

@@ -189,7 +189,7 @@ export interface DocumentProps {
 
 export interface Theme {
   Document: (props: DocumentProps) => VNode;
-  /** By content type, plus `home`, `notFound`, an optional `search` (see `ctx.search`), an optional `list` for pages such as `/books` (`ctx.linked(doc, "items")` gives the books, newest first) and an optional `default` for types without their own layout (one made in the admin uses `post` first). */
+  /** By content type, plus `home`, `notFound`, an optional `search` (see `ctx.search`), an optional `list` for pages such as `/books` (`ctx.linked(doc, "items")` gives the books, newest first) and an optional `default` for types without their own layout (one made in the admin uses `posts` first). */
   layouts: Partial<Record<string, Layout>> & { home: Layout; notFound: Layout };
   /** Title for the <title> tag. */
   title?: (doc: DocData | null, ctx: RenderContext) => string;
@@ -412,10 +412,10 @@ function menuItems(raw: unknown, depth = 0): MenuItem[] {
 
 /** The main menu the owner made under Content, Menus. Without one, the site's first eight pages. */
 export function mainMenu(ctx: RenderContext): MenuItem[] {
-  const nav = ctx.bySlug("navigation", "main");
+  const nav = ctx.bySlug("menus", "main");
   if (nav && Array.isArray(nav.data.items)) return menuItems(nav.data.items);
   return ctx
-    .query("page", { limit: 8 })
+    .query("pages", { limit: 8 })
     .flatMap((p) => (p.url ? [{ label: String(p.data.title), url: p.url }] : []));
 }
 
@@ -820,7 +820,7 @@ const longest = 500;
  * can, so no more are read than are shown:
  *
  *     <ShowMore ctx={ctx} name="latest" step={9} class="cards" items={(limit) =>
- *       ctx.query("post", { orderBy: ["publishedAt", "desc"], limit })}>
+ *       ctx.query("posts", { orderBy: ["publishedAt", "desc"], limit })}>
  *       {(post, id) => <Card post={post} id={id} />}
  *     </ShowMore>
  *

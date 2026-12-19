@@ -18,7 +18,7 @@ const body = (text: string) => ({
 function site() {
   const broker = new Broker({ db: openDatabase(":memory:") });
   const add = (title: string, text: string, publish = true) => {
-    const d = broker.createDraft(owner, "post", {
+    const d = broker.createDraft(owner, "posts", {
       title,
       slug: title.toLowerCase().replace(/\W+/g, "-"),
       body: body(text),
@@ -64,7 +64,7 @@ describe("search", () => {
   it("indexes existing content the first time a database is opened with search", () => {
     const db = openDatabase(":memory:");
     const first = new Broker({ db });
-    const d = first.createDraft(owner, "post", {
+    const d = first.createDraft(owner, "posts", {
       title: "Peace",
       slug: "peace",
       body: body("Peace."),
@@ -104,9 +104,9 @@ describe("search", () => {
 
   it("finds posts by their category's name, also after it's renamed or unpublished", () => {
     const { broker } = site();
-    const category = broker.createDraft(owner, "category", { name: "Recipes", slug: "recipes" });
+    const category = broker.createDraft(owner, "categories", { name: "Recipes", slug: "recipes" });
     broker.publish(owner, category.id);
-    const post = broker.createDraft(owner, "post", {
+    const post = broker.createDraft(owner, "posts", {
       title: "Rye loaf",
       slug: "rye-loaf",
       body: body("Flour and water."),
@@ -129,7 +129,7 @@ describe("search", () => {
 
   it("doesn't give away words from pages the searcher can't read", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
-    const d = broker.createDraft(owner, "post", {
+    const d = broker.createDraft(owner, "posts", {
       title: "Plan",
       slug: "plan",
       body: body("The zeppelin launch."),
@@ -141,7 +141,7 @@ describe("search", () => {
       kind: "plugin",
       name: "A",
       permissions: [
-        { can: ["see"], tables: ["page"], fields: ["all"], whose: "any", if: { published: true } },
+        { can: ["see"], tables: ["pages"], fields: ["all"], whose: "any", if: { published: true } },
       ],
     };
     expect(broker.search(plugin, "zeppelin")).toEqual([]);
@@ -162,7 +162,7 @@ describe("slips", () => {
 describe("search for members with levels (D-212)", () => {
   it("puts a typo right only with words on pages they can open", () => {
     const { broker } = site();
-    const d = broker.createDraft(owner, "post", {
+    const d = broker.createDraft(owner, "posts", {
       title: "Letters",
       slug: "letters",
       body: body("The quokka letter"),

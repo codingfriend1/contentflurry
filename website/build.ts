@@ -56,7 +56,7 @@ const hero = site.broker.addMedia(owner, {
 });
 publish("design", { themeSettings: { website: { hero: hero.id } } });
 
-publish("page", {
+publish("pages", {
   title: "Guides",
   slug: "guides",
   searchDescription: "Every ContentFlurry guide, by section.",
@@ -66,7 +66,7 @@ publish("page", {
 const pagesDir = join(here, "content", "pages");
 for (const file of readdirSync(pagesDir).filter((f) => f.endsWith(".md"))) {
   const { meta, body } = frontMatter(file, readFileSync(join(pagesDir, file), "utf8"));
-  publish("page", {
+  publish("pages", {
     title: meta.title,
     slug: file.replace(/\.md$/, ""),
     searchDescription: meta.summary,

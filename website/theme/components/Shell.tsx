@@ -4,7 +4,8 @@ import { Logo } from "./Logo.tsx";
 import { license } from "./pitch.ts";
 
 export function Shell({ ctx, title, description, children }: DocumentProps) {
-  const here = (p: string) => (ctx.path === p || ctx.path.startsWith(`${p}/`) ? "page" : undefined);
+  const here = (p: string) =>
+    ctx.path === p || ctx.path.startsWith(`${p}/`) ? "pages" : undefined;
   return (
     <html lang={ctx.locale}>
       <head>

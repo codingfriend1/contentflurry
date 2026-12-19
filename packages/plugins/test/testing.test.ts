@@ -37,13 +37,13 @@ describe("testPlugin", () => {
     const site = await testPlugin(
       folder({
         "plugin.ts": plugin(
-          'return el("p", null, input.path, ...ctx.query("post").map((d) => String(d.data.title)));',
-          '\n  permissions: ["content:read:post", "email:send"],',
+          'return el("p", null, input.path, ...ctx.query("posts").map((d) => String(d.data.title)));',
+          '\n  permissions: ["content:read:posts", "email:send"],',
         ),
       }),
       { now: "2030-01-02T03:04:05.000Z" },
     );
-    site.add("post", { title: "First <post>" });
+    site.add("posts", { title: "First <post>" });
     expect(await site.slot("footer", "/about")).toContain("/aboutFirst &lt;post&gt;");
     expect(await site.post("send", { text: "Hi" })).toEqual({
       message: "2030-01-02T03:04:05.000Z",
@@ -142,7 +142,7 @@ describe("errors for the plugin's author", () => {
     ],
     [
       "a misspelled permission",
-      plugin("return 1;", '\n permissions: ["content:raed:post"],'),
+      plugin("return 1;", '\n permissions: ["content:raed:posts"],'),
       /Use one like/,
     ],
   ])("explains %s", async (_, source, message) => {
@@ -159,9 +159,9 @@ describe("errors for the plugin's author", () => {
     await expect(lib.slot("footer")).rejects.toThrow(
       'boom (lib.ts, line 3: throw new Error("boom");)',
     );
-    const query = await testPlugin(folder({ "plugin.ts": plugin('return ctx.query("post");') }));
+    const query = await testPlugin(folder({ "plugin.ts": plugin('return ctx.query("posts");') }));
     await expect(query.slot("footer")).rejects.toThrow(
-      /needs "content:read:post" in its permissions/,
+      /needs "content:read:posts" in its permissions/,
     );
   });
 });

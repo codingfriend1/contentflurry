@@ -138,7 +138,7 @@ export interface PluginInfo {
   hooks: Record<string, { run: string; from: string }>;
   /** Pages it adds to the admin, by the name in their address. */
   admin: Record<string, PluginAdminPage>;
-  /** What it checks before it happens, such as `publish:post` → handler. */
+  /** What it checks before it happens, such as `publish:posts` → handler. */
   before: Record<string, string>;
   /** Event → handler. */
   on: Record<string, string>;
@@ -332,19 +332,19 @@ const manifestSchema = z.strictObject({
     )
     .refine((all) => Object.keys(all).length <= 5, "a plugin can add 5 admin pages at most")
     .default({}),
-  /** What it may stop → handler, e.g. `{ "publish:post": "needsCover" }`. */
+  /** What it may stop → handler, e.g. `{ "publish:posts": "needsCover" }`. */
   before: z
     .record(
       z
         .string()
         .regex(
           /^publish:([a-z][a-z0-9_]*|\*)$/,
-          'use "publish:post", or "publish:*" for all of it',
+          'use "publish:posts", or "publish:*" for all of it',
         ),
       z.string(),
     )
     .default({}),
-  /** Event → handler, e.g. `{ "content.published:post": "announce" }`. */
+  /** Event → handler, e.g. `{ "content.published:posts": "announce" }`. */
   on: z.record(z.string(), z.string()).default({}),
   /** Name → a rule for publishing. The broker checks it against the site's types (D-115). */
   suggests: z
@@ -569,7 +569,7 @@ export async function loadPluginFiles(
   if (unsupported)
     fail(
       dir,
-      `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:post", "content:write:post", "media:read" or "email:send"`,
+      `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:posts", "content:write:posts", "media:read" or "email:send"`,
     );
   const strange = Object.entries(info.hooks).find(([, h]) => !Object.hasOwn(info.services, h.from));
   if (strange)

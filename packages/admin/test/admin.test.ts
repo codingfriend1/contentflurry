@@ -144,14 +144,14 @@ describe("admin", () => {
     expect((await get("/admin/people")).text).toContain("not allowed");
     await post("/admin/claude", { role: "editor" });
     expect(stored(agent).roles).toEqual(["claude"]);
-    await post("/admin/save/post", {
+    await post("/admin/save/posts", {
       _id: "",
       _version: "",
       title: "By Sam",
       slug: "by-sam",
       _then: "publish",
     });
-    expect(broker.bySlug(ownerPrincipal, "post", "by-sam")?.status).toBe("published");
+    expect(broker.bySlug(ownerPrincipal, "posts", "by-sam")?.status).toBe("published");
 
     // The owner removes Sam, which ends Sam's session.
     cookie = ownerCookie;
@@ -213,25 +213,28 @@ describe("admin", () => {
     expect(refused).toMatchObject({ added: [], failed: [{ name: "notes.txt" }] });
     expect(refused.failed[0]?.why).toMatch(/PNG/i);
 
-    const editPage = (await get("/admin/new/post")).text;
+    const editPage = (await get("/admin/new/posts")).text;
 
     // A cover image is chosen from the library, not typed as JSON, and can be removed again.
     expect(editPage).toContain('class="field media-field"');
     expect(editPage).toContain(`<input type="radio" name="cover" value="${id}"`);
-    await post("/admin/save/post", {
+    await post("/admin/save/posts", {
       _id: "",
       _version: "",
       title: "Trip",
       slug: "trip",
       cover: id,
     });
-    const trip = broker.query(ownerPrincipal, "post", { where: { slug: "trip" }, drafts: true })[0];
+    const trip = broker.query(ownerPrincipal, "posts", {
+      where: { slug: "trip" },
+      drafts: true,
+    })[0];
     expect(trip?.data.cover).toBe(id);
     const tripPage = (await get(`/admin/edit/${trip?.id}`)).text;
     expect(tripPage).toContain("field-trip.png");
     expect(tripPage).toContain("Description: Children by a lake");
     expect(tripPage).toMatch(new RegExp(`value="${id}" checked`));
-    await post("/admin/save/post", {
+    await post("/admin/save/posts", {
       _id: trip?.id ?? "",
       _version: trip?.versionId ?? "",
       title: "Trip",
@@ -239,7 +242,7 @@ describe("admin", () => {
       cover: "",
     });
     expect(
-      broker.query(ownerPrincipal, "post", { where: { slug: "trip" }, drafts: true })[0]?.data
+      broker.query(ownerPrincipal, "posts", { where: { slug: "trip" }, drafts: true })[0]?.data
         .cover,
     ).toBeNull();
   });
@@ -248,14 +251,14 @@ describe("admin", () => {
     const image = (src: string) => ({ type: "image", attrs: { src, alt: "" } });
     const body = { type: "doc", content: [image("/media/1/a.webp"), image("/media/2/b.webp")] };
     const fields = { title: "Garlic", slug: "garlic", body__json: JSON.stringify(body) };
-    expect((await get("/admin/new/post")).text).toContain("Save once");
-    const saved = await post("/admin/autosave/post", fields);
+    expect((await get("/admin/new/posts")).text).toContain("Save once");
+    const saved = await post("/admin/autosave/posts", fields);
     const { id, versionId, checks } = (await saved.json()) as Record<string, string>;
     expect(checks?.match(/This picture has no description/g)).toHaveLength(2);
 
     const typed = { "_alt:body:/media/1/a.webp": " Rows of <garlic> " };
     const again = { ...fields, ...typed, _id: id ?? "", _version: versionId ?? "" };
-    await post("/admin/save/post", { ...again, _then: "publish" });
+    await post("/admin/save/posts", { ...again, _then: "publish" });
     const doc = broker.get(broker.principal(ownerPrincipal), id ?? "");
     expect(doc.publishedVersionId).toBeTruthy();
     expect(doc.data.body).toMatchObject({
@@ -270,7 +273,7 @@ describe("admin", () => {
     const owner = broker.principal(ownerPrincipal);
     expect((await get("/admin/fixes")).text).toContain("Nothing is live yet");
     const make = (title: string, href: string) =>
-      broker.createDraft(owner, "page", {
+      broker.createDraft(owner, "pages", {
         title,
         slug: title.toLowerCase(),
         body: markdownToDoc(`[<b>here](${href})`),
@@ -288,9 +291,9 @@ describe("admin", () => {
   });
 
   it("autosaves drafts into one version per writing session", async () => {
-    const page = (await get("/admin/new/post")).text;
-    expect(page).toContain('data-autosave="/admin/autosave/post"');
-    const first = await post("/admin/autosave/post", {
+    const page = (await get("/admin/new/posts")).text;
+    expect(page).toContain('data-autosave="/admin/autosave/posts"');
+    const first = await post("/admin/autosave/posts", {
       _id: "",
       _version: "",
       title: "Draft",
@@ -299,7 +302,7 @@ describe("admin", () => {
     const made = (await first.json()) as { id: string; versionId: string };
     let version = made.versionId;
     for (const title of ["Draft one", "Draft one two"]) {
-      const res = await post("/admin/autosave/post", {
+      const res = await post("/admin/autosave/posts", {
         _id: made.id,
         _version: version,
         title,
@@ -310,17 +313,17 @@ describe("admin", () => {
     expect(version).toBe(made.versionId);
     // An empty address was made from the title.
     expect(
-      broker.query(ownerPrincipal, "post", { where: { slug: "draft" }, drafts: true }),
+      broker.query(ownerPrincipal, "posts", { where: { slug: "draft" }, drafts: true }),
     ).toHaveLength(1);
     expect(broker.history(ownerPrincipal, made.id)).toHaveLength(1);
     // A stale version is refused, so an old tab can't overwrite newer work.
-    await post("/admin/save/post", {
+    await post("/admin/save/posts", {
       _id: made.id,
       _version: version,
       title: "Saved",
       slug: "draft",
     });
-    const stale = await post("/admin/autosave/post", {
+    const stale = await post("/admin/autosave/posts", {
       _id: made.id,
       _version: version,
       title: "Old tab",
@@ -331,7 +334,7 @@ describe("admin", () => {
   });
 
   it("previews a draft at phone width in a frame", async () => {
-    const draft = broker.createDraft(ownerPrincipal, "post", {
+    const draft = broker.createDraft(ownerPrincipal, "posts", {
       title: "Small screens",
       slug: "small",
     });
@@ -345,7 +348,7 @@ describe("admin", () => {
   });
 
   it("compares two versions word by word", async () => {
-    const draft = broker.createDraft(ownerPrincipal, "post", {
+    const draft = broker.createDraft(ownerPrincipal, "posts", {
       title: "Lake trip",
       slug: "lake",
       body: {
@@ -422,7 +425,7 @@ describe("admin", () => {
       { label: "Articles", children: [{ label: "Grace", url: "/tag/grace" }] },
       { label: "About", url: "/about" },
     ];
-    const nav = broker.createDraft(ownerPrincipal, "navigation", {
+    const nav = broker.createDraft(ownerPrincipal, "menus", {
       name: "Main menu",
       slug: "main",
       items,
@@ -444,12 +447,12 @@ describe("admin", () => {
       menu_url: ["", "/tag/grace", "/about", ...extra.map((e) => e.url), ""],
       menu_level: ["0", "1", "0", ...extra.map((e) => e.level), "0"],
     });
-    await post("/admin/save/navigation", rows([]));
+    await post("/admin/save/menus", rows([]));
     expect(broker.get(ownerPrincipal, nav.id, { draft: true }).data.items).toEqual(items);
 
     // A new dropdown link ordered right after Grace joins the Articles dropdown.
     await post(
-      "/admin/save/navigation",
+      "/admin/save/menus",
       rows([{ order: "2.5", label: "Purity", url: "/tag/purity", level: "1" }]),
     );
     expect(broker.get(ownerPrincipal, nav.id, { draft: true }).data.items).toEqual([
@@ -467,14 +470,14 @@ describe("admin", () => {
   it("puts a category's posts in order, and goes back to dates", async () => {
     const live = (type: string, data: Record<string, unknown>) =>
       broker.publish(ownerPrincipal, broker.createDraft(ownerPrincipal, type, data).id).id;
-    const bread = live("category", { name: "Bread making", slug: "bread-making" });
+    const bread = live("categories", { name: "Bread making", slug: "bread-making" });
     const article = (slug: string, date: string) =>
-      live("post", { title: slug, slug, categories: [bread], publishedAt: date });
+      live("posts", { title: slug, slug, categories: [bread], publishedAt: date });
     const knead = article("knead-it", "2026-01-01T00:00:00.000Z");
     const mix = article("mix-it", "2026-01-02T00:00:00.000Z");
     const order = () => broker.get(ownerPrincipal, bread, { draft: true }).data.postOrder;
     const save = (fields: Record<string, string | string[]>) =>
-      post("/admin/save/category", {
+      post("/admin/save/categories", {
         _id: bread,
         _version: broker.get(ownerPrincipal, bread, { draft: true }).versionId,
         name: "Bread making",
@@ -485,7 +488,7 @@ describe("admin", () => {
 
     const before = (await get(`/admin/edit/${bread}`)).text;
     expect(before.indexOf("knead-it")).toBeLessThan(before.indexOf("mix-it"));
-    expect((await get(`/admin/content/post?in_categories=${bread}`)).text).toContain(
+    expect((await get(`/admin/content/posts?in_categories=${bread}`)).text).toContain(
       `/admin/edit/${bread}#order`,
     );
 
@@ -509,17 +512,17 @@ describe("admin", () => {
       broker.query(ownerPrincipal, "site", { limit: 1 })[0]?.id ??
       live("site", { title: "Bakery" });
     const article = (slug: string, date: string) =>
-      live("post", { title: slug, slug, publishedAt: date });
+      live("posts", { title: slug, slug, publishedAt: date });
     const older = article("older-one", "2026-01-01T00:00:00.000Z");
     const newer = article("newer-one", "2026-01-02T00:00:00.000Z");
     const order = () => broker.get(ownerPrincipal, site).data.postOrder;
     const version = () => broker.get(ownerPrincipal, site, { draft: true }).versionId;
 
-    expect((await get("/admin/content/post")).text).toContain("/admin/content/post/order");
-    const before = (await get("/admin/content/post/order")).text;
+    expect((await get("/admin/content/posts")).text).toContain("/admin/content/posts/order");
+    const before = (await get("/admin/content/posts/order")).text;
     // Not placed yet: newest first, as a list shows them.
     expect(before.indexOf("newer-one")).toBeLessThan(before.indexOf("older-one"));
-    await post("/admin/content/post/order", {
+    await post("/admin/content/posts/order", {
       _version: version(),
       post_order: "1",
       order_on: "1",
@@ -527,10 +530,10 @@ describe("admin", () => {
       order_place: ["2", "1"],
     });
     expect(order()).toEqual([older, newer]);
-    const after = (await get("/admin/content/post/order")).text;
+    const after = (await get("/admin/content/posts/order")).text;
     expect(after.indexOf("older-one")).toBeLessThan(after.indexOf("newer-one"));
     expect(
-      broker.query(ownerPrincipal, "post", { orderBy: ["postOrder", "asc"] }).map((d) => d.id),
+      broker.query(ownerPrincipal, "posts", { orderBy: ["postOrder", "asc"] }).map((d) => d.id),
     ).toEqual(expect.arrayContaining([older, newer]));
 
     // The settings don't show it, and saving them keeps it.
@@ -587,46 +590,49 @@ describe("admin", () => {
   });
 
   it("filters lists and confirms bulk actions before running them", async () => {
-    const a = broker.createDraft(ownerPrincipal, "post", { title: "Alpha", slug: "alpha" });
-    const b = broker.createDraft(ownerPrincipal, "post", { title: "Beta", slug: "beta" });
-    const list = (await get("/admin/content/post?q=alp")).text;
+    const a = broker.createDraft(ownerPrincipal, "posts", { title: "Alpha", slug: "alpha" });
+    const b = broker.createDraft(ownerPrincipal, "posts", { title: "Beta", slug: "beta" });
+    const list = (await get("/admin/content/posts?q=alp")).text;
     expect(list).toContain("Alpha");
     expect(list).not.toContain(">Beta<");
     expect(list).toContain("1 item");
 
-    const ask = await post("/admin/bulk/post", { action: "publish", ids: [a.id, b.id] });
+    const ask = await post("/admin/bulk/posts", { action: "publish", ids: [a.id, b.id] });
     expect(await ask.text()).toContain("Publish 2 posts?");
     expect(broker.get(ownerPrincipal, a.id, { draft: true }).status).toBe("draft");
 
-    await post("/admin/bulk/post", { action: "publish", ids: [a.id, b.id], confirm: "yes" });
+    await post("/admin/bulk/posts", { action: "publish", ids: [a.id, b.id], confirm: "yes" });
     expect(broker.get(ownerPrincipal, a.id).status).toBe("published");
     expect(broker.get(ownerPrincipal, b.id).status).toBe("published");
-    expect((await get("/admin/content/post?status=live")).text).toContain("2 items");
+    expect((await get("/admin/content/posts?status=live")).text).toContain("2 items");
     for (let i = 0; i < 55; i++)
-      broker.createDraft(ownerPrincipal, "post", { title: `Many ${i}`, slug: `many-${i}` });
-    const first = (await get("/admin/content/post?q=many")).text;
+      broker.createDraft(ownerPrincipal, "posts", { title: `Many ${i}`, slug: `many-${i}` });
+    const first = (await get("/admin/content/posts?q=many")).text;
     expect(first).toContain("55 items, showing 50");
-    expect(first).toContain('href="/admin/content/post?q=many&amp;shown=100#n51">Load 5 more</a>');
-    const more = (await get("/admin/content/post?q=many&shown=100")).text;
+    expect(first).toContain('href="/admin/content/posts?q=many&amp;shown=100#n51">Load 5 more</a>');
+    const more = (await get("/admin/content/posts?q=many&shown=100")).text;
     expect(more).toContain('id="n55"');
     expect(more).not.toContain("Load");
-    await post("/admin/bulk/post", { action: "trash", ids: [b.id], confirm: "yes" });
-    expect((await get("/admin/content/post?q=beta")).text).toContain("Nothing matches");
+    await post("/admin/bulk/posts", { action: "trash", ids: [b.id], confirm: "yes" });
+    expect((await get("/admin/content/posts?q=beta")).text).toContain("Nothing matches");
   });
 
   it("filters posts by category and keeps the filter in the chips and bulk changes", async () => {
-    const cat = broker.createDraft(ownerPrincipal, "category", { name: "Rivers", slug: "rivers" });
+    const cat = broker.createDraft(ownerPrincipal, "categories", {
+      name: "Rivers",
+      slug: "rivers",
+    });
     const make = (title: string, categories: string[]) =>
-      broker.createDraft(ownerPrincipal, "post", { title, slug: title.toLowerCase(), categories });
+      broker.createDraft(ownerPrincipal, "posts", { title, slug: title.toLowerCase(), categories });
     const wet = make("Wetpost", [cat.id]);
     make("Drypost", []);
-    const { text } = await get(`/admin/content/post?in_categories=${cat.id}`);
+    const { text } = await get(`/admin/content/posts?in_categories=${cat.id}`);
     expect(text).toContain("All categories");
     expect(text).toContain("Wetpost");
     expect(text).not.toContain("Drypost");
-    expect(text).toContain(`href="/admin/content/post?in_categories=${cat.id}&amp;status=draft"`);
-    expect((await get("/admin/content/post?in_categories=none")).text).not.toContain("Wetpost");
-    const done = await post("/admin/bulk/post", {
+    expect(text).toContain(`href="/admin/content/posts?in_categories=${cat.id}&amp;status=draft"`);
+    expect((await get("/admin/content/posts?in_categories=none")).text).not.toContain("Wetpost");
+    const done = await post("/admin/bulk/posts", {
       action: "publish",
       ids: wet.id,
       confirm: "yes",
@@ -636,20 +642,23 @@ describe("admin", () => {
   });
 
   it("changes a title and categories in the list, live at once unless something waits", async () => {
-    const cat = broker.createDraft(ownerPrincipal, "category", { name: "Rivers", slug: "rivers" });
+    const cat = broker.createDraft(ownerPrincipal, "categories", {
+      name: "Rivers",
+      slug: "rivers",
+    });
     broker.publish(ownerPrincipal, cat.id);
-    const doc = broker.createDraft(ownerPrincipal, "post", { title: "Rivrs", slug: "rivers" });
-    const open = async (id = doc.id) => (await get(`/admin/content/post?q=riv&edit=${id}`)).text;
+    const doc = broker.createDraft(ownerPrincipal, "posts", { title: "Rivrs", slug: "rivers" });
+    const open = async (id = doc.id) => (await get(`/admin/content/posts?q=riv&edit=${id}`)).text;
     const save = async (title: string, fields: Record<string, string> = {}) => {
       const version = /name="_version" value="([^"]+)"/.exec(await open())?.[1] ?? "";
       return post(`/admin/quick/${doc.id}`, { title, _version: version, view: "q=riv", ...fields });
     };
-    expect((await get("/admin/content/post")).text).toContain("Quick edit");
+    expect((await get("/admin/content/posts")).text).toContain("Quick edit");
     expect(await open()).toContain(">Save</button>");
     // Only what can be changed here: the long text isn't sent, so it can't be emptied either.
     expect(await open()).not.toContain('name="body"');
     const saved = await save("Rivers", { categories: cat.id });
-    expect(saved.headers.get("location")).toBe("/admin/content/post?q=riv&done=updated");
+    expect(saved.headers.get("location")).toBe("/admin/content/posts?q=riv&done=updated");
     const now = () => broker.get(ownerPrincipal, doc.id, { draft: true });
     expect(now()).toMatchObject({
       status: "draft",
@@ -676,28 +685,28 @@ describe("admin", () => {
   });
 
   it("shows what each item is filed under, and updates after a bulk change", async () => {
-    const cat = broker.createDraft(ownerPrincipal, "category", {
+    const cat = broker.createDraft(ownerPrincipal, "categories", {
       name: "Rivers & lakes",
       slug: "r",
     });
-    const gone = broker.createDraft(ownerPrincipal, "category", { name: "Old", slug: "old" });
-    broker.createDraft(ownerPrincipal, "post", {
+    const gone = broker.createDraft(ownerPrincipal, "categories", { name: "Old", slug: "old" });
+    broker.createDraft(ownerPrincipal, "posts", {
       title: "Filed",
       slug: "filed",
       categories: [cat.id, gone.id],
     });
-    const bare = broker.createDraft(ownerPrincipal, "post", { title: "Bare", slug: "bare" });
+    const bare = broker.createDraft(ownerPrincipal, "posts", { title: "Bare", slug: "bare" });
     const cell = async (title: string) => {
-      const rows = (await get("/admin/content/post")).text.split("<tr ");
+      const rows = (await get("/admin/content/posts")).text.split("<tr ");
       return /<td class="filed.*?<\/td>/s.exec(
         rows.find((r) => r.includes(`>${title}</a>`)) ?? "",
       )?.[0];
     };
-    expect((await get("/admin/content/post")).text).toContain("<th>Categories</th>");
+    expect((await get("/admin/content/posts")).text).toContain("<th>Categories</th>");
     expect(await cell("Filed")).toContain("Rivers &amp; lakes");
     expect(await cell("Filed")).toContain(`in_categories=${cat.id}`);
     expect(await cell("Bare")).toContain("None");
-    await post("/admin/bulk/post", {
+    await post("/admin/bulk/posts", {
       action: "add:categories",
       to_categories: cat.id,
       ids: [bare.id],
@@ -708,11 +717,11 @@ describe("admin", () => {
     broker.publish(ownerPrincipal, cat.id);
     const role = broker.saveRole(ownerPrincipal, {
       name: "Post helper",
-      permissions: [{ can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: true }],
+      permissions: [{ can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true }],
     });
     const invite = broker.createInvite(ownerPrincipal, { name: "Kit", roles: [role] });
     const kit = broker.acceptInvite(invite, { name: "Kit" });
-    const res = await app.request("/admin/content/post", {
+    const res = await app.request("/admin/content/posts", {
       headers: { cookie: `cf_session=${kit.session}` },
     });
     const text = await res.text();
@@ -720,25 +729,25 @@ describe("admin", () => {
     expect(text).toContain("Rivers &amp; lakes");
     expect(text).not.toContain(">Old<");
     // Types that aren't filed under anything get no extra columns.
-    expect((await get("/admin/content/category")).text).not.toContain('class="filed');
+    expect((await get("/admin/content/categories")).text).not.toContain('class="filed');
   });
 
   it("says where an empty list's choices come from", async () => {
-    const empty = (await get("/admin/new/post")).text;
+    const empty = (await get("/admin/new/posts")).text;
     expect(empty).toContain("No tags to pick from yet.");
-    expect(empty).toContain('href="/admin/new/tag"');
-    broker.createDraft(ownerPrincipal, "tag", { name: "Robin", slug: "robin" });
-    const full = (await get("/admin/new/post")).text;
+    expect(empty).toContain('href="/admin/new/tags"');
+    broker.createDraft(ownerPrincipal, "tags", { name: "Robin", slug: "robin" });
+    const full = (await get("/admin/new/posts")).text;
     expect(full).not.toContain("No tags to pick from yet.");
     expect(full).toContain("Robin");
   });
 
   it("changes who a post is by, one at a time or many", async () => {
     const by = broker.addPerson(ownerPrincipal, { name: "Robin" });
-    const { id } = broker.createDraft(ownerPrincipal, "post", { title: "Figs", slug: "figs" });
+    const { id } = broker.createDraft(ownerPrincipal, "posts", { title: "Figs", slug: "figs" });
     const of = () => broker.get(ownerPrincipal, id, { draft: true });
     const save = (path: string, to: string, was: string) =>
-      post(`/admin/${path}/post`, {
+      post(`/admin/${path}/posts`, {
         _id: id,
         _version: of().versionId,
         title: "Figs",
@@ -756,9 +765,9 @@ describe("admin", () => {
     expect(of().createdBy).toBe(by);
 
     const give = { action: "give:author", to_author: ownerPrincipal.id, ids: [id] };
-    const ask = await (await post("/admin/bulk/post", give)).text();
+    const ask = await (await post("/admin/bulk/posts", give)).text();
     expect(ask).toContain("the author of 1 post?");
-    await post("/admin/bulk/post", { ...give, confirm: "yes" });
+    await post("/admin/bulk/posts", { ...give, confirm: "yes" });
     expect(of().createdBy).toBe(ownerPrincipal.id);
 
     broker.setAuthor(ownerPrincipal, id, by);
@@ -767,10 +776,16 @@ describe("admin", () => {
   });
 
   it("adds and removes a category on many posts, without publishing anything else", async () => {
-    const cat = broker.createDraft(ownerPrincipal, "category", { name: "Rivers", slug: "rivers" });
-    const other = broker.createDraft(ownerPrincipal, "category", { name: "Hills", slug: "hills" });
+    const cat = broker.createDraft(ownerPrincipal, "categories", {
+      name: "Rivers",
+      slug: "rivers",
+    });
+    const other = broker.createDraft(ownerPrincipal, "categories", {
+      name: "Hills",
+      slug: "hills",
+    });
     const make = (title: string) =>
-      broker.createDraft(ownerPrincipal, "post", {
+      broker.createDraft(ownerPrincipal, "posts", {
         title,
         slug: title.toLowerCase(),
         categories: [other.id],
@@ -789,15 +804,15 @@ describe("admin", () => {
     const ids = [live.id, changed.id, draft.id];
     const of = (id: string) => broker.get(ownerPrincipal, id, { draft: true });
 
-    expect((await get("/admin/content/post")).text).toContain("Add category");
+    expect((await get("/admin/content/posts")).text).toContain("Add category");
     const ask = await (
-      await post("/admin/bulk/post", { action: "add:categories", to_categories: cat.id, ids })
+      await post("/admin/bulk/posts", { action: "add:categories", to_categories: cat.id, ids })
     ).text();
     expect(ask).toContain("Add Rivers to 3 posts?");
     expect(of(live.id).data.categories).toEqual([other.id]);
 
     const run = (action: string, to: string) =>
-      post("/admin/bulk/post", { action, to_categories: to, ids, confirm: "yes" });
+      post("/admin/bulk/posts", { action, to_categories: to, ids, confirm: "yes" });
     expect((await run("add:categories", cat.id)).headers.get("location")).toContain("bulkWaiting");
     for (const id of ids) expect(of(id).data.categories).toEqual([other.id, cat.id]);
     expect(of(live.id).status).toBe("published");
@@ -818,15 +833,15 @@ describe("admin", () => {
 
   it("names authors in lists and filters by them", async () => {
     const jane = broker.addPerson(ownerPrincipal, { name: "Jane Roe" });
-    broker.createDraft(ownerPrincipal, "post", { title: "Byjane", slug: "bj" }, { by: jane });
-    broker.createDraft(ownerPrincipal, "post", { title: "Byme", slug: "bm" });
-    const all = (await get("/admin/content/post")).text;
+    broker.createDraft(ownerPrincipal, "posts", { title: "Byjane", slug: "bj" }, { by: jane });
+    broker.createDraft(ownerPrincipal, "posts", { title: "Byme", slug: "bm" });
+    const all = (await get("/admin/content/posts")).text;
     expect(all).toContain(">Jane Roe</td>");
-    const { text } = await get(`/admin/content/post?author=${jane}`);
+    const { text } = await get(`/admin/content/posts?author=${jane}`);
     expect(text).toContain("Byjane");
     expect(text).not.toContain("Byme");
     expect(text).toContain(
-      `href="/admin/content/post?author=${encodeURIComponent(jane)}&amp;status=draft"`,
+      `href="/admin/content/posts?author=${encodeURIComponent(jane)}&amp;status=draft"`,
     );
   });
 
@@ -834,18 +849,18 @@ describe("admin", () => {
     const ids = Array.from(
       { length: 230 },
       (_, i) =>
-        broker.createDraft(ownerPrincipal, "post", { title: `Lot ${i}`, slug: `lot-${i}` }).id,
+        broker.createDraft(ownerPrincipal, "posts", { title: `Lot ${i}`, slug: `lot-${i}` }).id,
     );
-    const list = (await get("/admin/content/post?q=lot&shown=250")).text;
+    const list = (await get("/admin/content/posts?q=lot&shown=250")).text;
     expect(list).toContain("Select all 230 shown");
     expect(list).toContain('name="view" value="q=lot&amp;shown=250"');
-    const done = await post("/admin/bulk/post", {
+    const done = await post("/admin/bulk/posts", {
       action: "publish",
       ids,
       confirm: "yes",
       view: "q=lot&shown=250&done=x&evil=1",
     });
-    expect(done.headers.get("location")).toBe("/admin/content/post?q=lot&shown=250&done=bulk");
+    expect(done.headers.get("location")).toBe("/admin/content/posts?q=lot&shown=250&done=bulk");
     expect(ids.every((id) => broker.get(ownerPrincipal, id).status === "published")).toBe(true);
   });
 
@@ -870,15 +885,15 @@ describe("admin", () => {
     const content = (await get("/admin/area/content")).text;
     expect(content).toContain("Posts");
     expect(content).not.toContain("Newsletter");
-    const postsPage = (await get("/admin/content/post")).text;
+    const postsPage = (await get("/admin/content/posts")).text;
     expect(postsPage).toContain('href="/admin/area/content" aria-current="page"');
     expect(postsPage).toContain('<div class="subnav" role="group" aria-label="Content">');
     expect((await get("/admin/plugins")).text).toContain("Newsletter subscribers");
     expect((await get("/admin/claude")).text).not.toContain('value="newsletter_subscriber"');
-    expect(content).toContain('href="/admin/content/navigation"');
+    expect(content).toContain('href="/admin/content/menus"');
     // Design is one Theme page; its settings open from there, not from a menu item of their own.
     expect(postsPage).not.toContain("Theme options");
-    expect((await get("/admin/content/navigation")).text).toContain(
+    expect((await get("/admin/content/menus")).text).toContain(
       'href="/admin/area/content" aria-current="page"',
     );
     expect((await get("/admin/area/nope")).status).toBe(404);
@@ -929,7 +944,7 @@ describe("admin", () => {
     plugin.state.status = "active";
     plugin.state.lastError = null as never;
     broker.backup(ownerPrincipal, "manual");
-    const draft = broker.createDraft(agent, "post", { title: "From Claude", slug: "c" });
+    const draft = broker.createDraft(agent, "posts", { title: "From Claude", slug: "c" });
     const home = (await get("/admin")).text;
     expect(home).not.toContain("turned itself off");
     expect(home).toContain("Waiting for review (1)");
@@ -948,7 +963,7 @@ describe("admin", () => {
     app = new Hono();
     mountAdmin(app, { broker, secret: "s", agentId: agent.id });
     await signIn();
-    const d = broker.createDraft(ownerPrincipal, "post", { title: "Before", slug: "b" });
+    const d = broker.createDraft(ownerPrincipal, "posts", { title: "Before", slug: "b" });
     expect((await post("/admin/backups/now", {})).status).toBe(302);
     const [backup] = broker.backups(ownerPrincipal);
     expect((await get("/admin/backups")).text).toContain("Made by you");
@@ -974,7 +989,7 @@ describe("admin", () => {
     const res = await app.request("/admin");
     expect(res.status).toBe(401);
     expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
-    const fresh = await app.request("/admin/content/post");
+    const fresh = await app.request("/admin/content/posts");
     expect(fresh.status).toBe(401);
   });
 
@@ -1020,7 +1035,7 @@ describe("admin", () => {
     expect(done.status).toBe(200);
     expect(done.text).toContain("1 not finished");
     const made = { where: { slug: "half-done" }, drafts: true };
-    expect(broker.query(ownerPrincipal, "post", made)[0]?.status).toBe("draft");
+    expect(broker.query(ownerPrincipal, "posts", made)[0]?.status).toBe("draft");
   });
 
   it("asks who wrote the old site's posts before copying anything", async () => {
@@ -1048,7 +1063,7 @@ describe("admin", () => {
     expect(text).toContain("2 posts and pages, such as “al 1”");
     expect(text).toContain(`<option value="${jo}" selected>Jo</option>`);
     const find = (slug: string) =>
-      broker.query(ownerPrincipal, "post", { where: { slug }, drafts: true })[0];
+      broker.query(ownerPrincipal, "posts", { where: { slug }, drafts: true })[0];
     expect(find("al-1")).toBeUndefined();
     const send = (kept: string) =>
       post("/admin/import", {
@@ -1146,7 +1161,7 @@ describe("admin", () => {
     expect(report).toContain("1 added");
     expect(report).toContain("“Post hearts” came over: 41 on one item.");
     expect(
-      broker.query(ownerPrincipal, "post", { where: { slug: "one" }, drafts: true })[0]?.data,
+      broker.query(ownerPrincipal, "posts", { where: { slug: "one" }, drafts: true })[0]?.data,
     ).toMatchObject({ pages: 12, excerpt: "Brief", mood: [expect.any(String)] });
   });
 
@@ -1159,7 +1174,7 @@ describe("admin", () => {
   });
 
   it("shows Claude's drafts for review and publishes them", async () => {
-    const d = broker.createDraft(agent, "post", { title: "From Claude", slug: "from-claude" });
+    const d = broker.createDraft(agent, "posts", { title: "From Claude", slug: "from-claude" });
     const home = await get("/admin");
     expect(home.text).toContain("Waiting for review (1)");
     expect(home.text).toContain("Claude");
@@ -1169,7 +1184,7 @@ describe("admin", () => {
   });
 
   it("schedules a draft to publish later and cancels it", async () => {
-    const d = broker.createDraft(ownerPrincipal, "post", { title: "Later", slug: "later" });
+    const d = broker.createDraft(ownerPrincipal, "posts", { title: "Later", slug: "later" });
     expect((await get(`/admin/edit/${d.id}`)).text).toContain('name="publish_at"');
     const at = new Date(Date.now() + 3_600_000);
     const local = new Date(at.getTime() - at.getTimezoneOffset() * 60_000)
@@ -1222,17 +1237,20 @@ describe("admin", () => {
   });
 
   it("marks list fields such as categories for the searchable picker, keeping a plain select", async () => {
-    const cat = broker.createDraft(ownerPrincipal, "category", { name: "Garden", slug: "garden" });
-    const page = (await get("/admin/new/post")).text;
+    const cat = broker.createDraft(ownerPrincipal, "categories", {
+      name: "Garden",
+      slug: "garden",
+    });
+    const page = (await get("/admin/new/posts")).text;
     expect(page).toMatch(/<select id="f-categories" name="categories" data-picker multiple>/);
     expect(page).toContain(`<option value="${cat.id}" >Garden</option>`);
 
     // Chosen categories come first, in the order they were saved.
-    const other = broker.createDraft(ownerPrincipal, "category", {
+    const other = broker.createDraft(ownerPrincipal, "categories", {
       name: "Kitchen",
       slug: "kitchen",
     });
-    const post = broker.createDraft(ownerPrincipal, "post", {
+    const post = broker.createDraft(ownerPrincipal, "posts", {
       title: "Ordered",
       slug: "ordered",
       categories: [other.id, cat.id],
@@ -1258,7 +1276,7 @@ describe("admin", () => {
       expect(page).toContain(`<h2 class="field-group">${heading}</h2>`);
     expect(page).toMatch(/<option value="America\/Chicago" selected>Chicago \(UTC−[56]\)/);
 
-    await post("/admin/save/post", {
+    await post("/admin/save/posts", {
       _id: "",
       _version: "",
       title: "Timed",
@@ -1266,7 +1284,7 @@ describe("admin", () => {
       publishedAt: "2026-07-01T09:30",
       publishedAt__was: "",
     });
-    const timed = broker.query(ownerPrincipal, "post", {
+    const timed = broker.query(ownerPrincipal, "posts", {
       where: { slug: "my-first-post" },
       drafts: true,
     })[0];
@@ -1275,7 +1293,7 @@ describe("admin", () => {
   });
 
   it("lists menus in the command palette", async () => {
-    const menu = broker.createDraft(ownerPrincipal, "navigation", {
+    const menu = broker.createDraft(ownerPrincipal, "menus", {
       name: "Footer links",
       slug: "footer",
     });
@@ -1285,7 +1303,7 @@ describe("admin", () => {
     const menus = found.actions.filter((a) => a.group === "Menus");
     expect(menus).toContainEqual({
       label: "Menus",
-      url: "/admin/content/navigation",
+      url: "/admin/content/menus",
       group: "Menus",
     });
     expect(menus).toContainEqual({
@@ -1295,13 +1313,13 @@ describe("admin", () => {
     });
     expect(menus).toContainEqual({
       label: "New menu",
-      url: "/admin/new/navigation",
+      url: "/admin/new/menus",
       group: "Menus",
     });
   });
 
   it("finds screens' content for the command palette, only when signed in", async () => {
-    broker.createDraft(ownerPrincipal, "post", {
+    broker.createDraft(ownerPrincipal, "posts", {
       title: "Palette findable",
       slug: "palette-findable",
     });
@@ -1319,7 +1337,7 @@ describe("admin", () => {
   });
 
   it("offers the visual editor, accepts its document, and keeps Markdown as an option", async () => {
-    const d = broker.createDraft(ownerPrincipal, "post", { title: "Visual", slug: "visual" });
+    const d = broker.createDraft(ownerPrincipal, "posts", { title: "Visual", slug: "visual" });
     const res = await app.request(`/admin/edit/${d.id}`, { headers: { cookie } });
     expect(res.headers.get("content-security-policy")).toContain("script-src 'self'");
     const page = await res.text();
@@ -1349,7 +1367,7 @@ describe("admin", () => {
         },
       ],
     };
-    await post("/admin/save/post", {
+    await post("/admin/save/posts", {
       _id: d.id,
       _version: d.versionId,
       title: "Visual",
@@ -1362,7 +1380,7 @@ describe("admin", () => {
     expect((saved as typeof body).content[0]).toEqual(body.content[0]);
 
     const latest = broker.get(ownerPrincipal, d.id, { draft: true });
-    const bad = await post("/admin/save/post", {
+    const bad = await post("/admin/save/posts", {
       _id: d.id,
       _version: latest.versionId,
       title: "Visual",
@@ -1373,7 +1391,7 @@ describe("admin", () => {
   });
 
   it("creates, edits with Markdown, and rolls back", async () => {
-    const created = await post("/admin/save/post", {
+    const created = await post("/admin/save/posts", {
       _id: "",
       _version: "",
       title: "Hello",
@@ -1389,7 +1407,7 @@ describe("admin", () => {
     expect(edit.text).toMatch(/href="\/admin\/preview\/[^"]+"[^>]*>Preview</);
     expect(edit.text).toContain(`formaction="/admin/trash/${id}"`);
 
-    await post("/admin/save/post", {
+    await post("/admin/save/posts", {
       _id: id,
       _version: doc.versionId,
       title: "Hello again",
@@ -1404,7 +1422,7 @@ describe("admin", () => {
   });
 
   it("blocks changes without the form token or from another site", async () => {
-    const d = broker.createDraft(agent, "post", { title: "X", slug: "x" });
+    const d = broker.createDraft(agent, "posts", { title: "X", slug: "x" });
     expect((await post(`/admin/publish/${d.id}`, {}, false)).status).toBe(403);
     const token = /name="_csrf" value="([^"]+)"/.exec((await get("/admin/claude")).text)?.[1] ?? "";
     const evil = await app.request(`/admin/publish/${d.id}`, {
@@ -1422,14 +1440,14 @@ describe("admin", () => {
   });
 
   it("escapes content in pages", async () => {
-    broker.createDraft(agent, "post", { title: "<script>alert(1)</script>", slug: "s" });
+    broker.createDraft(agent, "posts", { title: "<script>alert(1)</script>", slug: "s" });
     const home = await get("/admin");
     expect(home.text).not.toContain("<script>alert(1)</script>");
     expect(home.text).toContain("&lt;script&gt;");
   });
 
   it("shows errors with a fix", async () => {
-    const res = await post("/admin/save/post", {
+    const res = await post("/admin/save/posts", {
       _id: "",
       _version: "",
       title: "",
@@ -1439,12 +1457,12 @@ describe("admin", () => {
     expect(await res.text()).toContain("Correct the fields listed above");
   });
   it("changes where posts live, and explains an address it can't use", async () => {
-    const hi = broker.createDraft(ownerPrincipal, "post", { title: "Hi", slug: "hi" });
+    const hi = broker.createDraft(ownerPrincipal, "posts", { title: "Hi", slug: "hi" });
     broker.publish(ownerPrincipal, hi.id);
     const page = await get("/admin/addresses");
     expect(page.text).toContain("/blog/hi</code>");
-    expect(page.text).toContain('<label for="at-category">Categories</label>');
-    const send = (value: string) => post("/admin/addresses", { post: value });
+    expect(page.text).toContain('<label for="at-categories">Categories</label>');
+    const send = (value: string) => post("/admin/addresses", { posts: value });
     const refused = await send("admin");
     expect(refused.status).toBe(400);
     expect(await refused.text()).toContain("ContentFlurry uses that address itself");
@@ -1454,7 +1472,7 @@ describe("admin", () => {
   it("compares a page with the imported site's old address side by side", async () => {
     const empty = await get("/admin/compare");
     expect(empty.text).toContain("Import a site first");
-    const post = broker.createDraft(ownerPrincipal, "post", { title: "Hi", slug: "hi" });
+    const post = broker.createDraft(ownerPrincipal, "posts", { title: "Hi", slug: "hi" });
     broker.publish(ownerPrincipal, post.id);
     broker.recordImport(ownerPrincipal, "wordpress:old.example", "post:1", post.id);
     broker.setRedirect(ownerPrincipal, "/2020/hi/", "/blog/hi");
@@ -1479,7 +1497,7 @@ describe("roles page", () => {
     expect((await get(at)).text).toContain("No content yet.");
     const id = named("Book editor")?.id ?? "";
     await permit(id, {
-      table: ["post", "page"],
+      table: ["posts", "pages"],
       can: ["create", "write"],
       published: "yes",
       whose: "own",
@@ -1492,7 +1510,7 @@ describe("roles page", () => {
     expect(named("Book editor")?.permissions).toEqual([
       {
         can: ["create", "write"],
-        tables: ["post", "page"],
+        tables: ["posts", "pages"],
         fields: ["all", "published"],
         whose: "own",
         if: true,
@@ -1533,8 +1551,8 @@ describe("roles page", () => {
   it("changes and removes one permission, unless the role changed meanwhile", async () => {
     await post("/admin/roles/save", { name: "Sorter" });
     const id = named("Sorter")?.id ?? "";
-    await permit(id, { table: "post", can: "see" });
-    await permit(id, { table: "page", can: "see" });
+    await permit(id, { table: "posts", can: "see" });
+    await permit(id, { table: "pages", can: "see" });
     const links = [
       ...(await get(`/admin/roles?edit=${id}`)).text.matchAll(
         /roles\/permission\?[^"]*n=(\d)&amp;was=(\w+)/g,
@@ -1544,21 +1562,21 @@ describe("roles page", () => {
     await permit(id, {
       n,
       was,
-      table: "post",
+      table: "posts",
       can: ["create", "write"],
       every: "some",
       field: ["tags"],
     });
     expect(named("Sorter")?.permissions).toEqual([
-      { can: ["create", "write"], tables: ["post"], fields: ["tags"], whose: "any", if: true },
-      { can: ["see"], tables: ["page"], fields: ["all"], whose: "any", if: true },
+      { can: ["create", "write"], tables: ["posts"], fields: ["tags"], whose: "any", if: true },
+      { can: ["see"], tables: ["pages"], fields: ["all"], whose: "any", if: true },
     ]);
-    const stale = await permit(id, { n, was, table: "post", can: "delete" });
+    const stale = await permit(id, { n, was, table: "posts", can: "delete" });
     expect(await stale.text()).toContain("changed on another page");
     const second = links.find((l) => l[1] === "1")?.[2] ?? "";
     await post(`/admin/roles/permission/remove?role=${id}&n=1&was=${second}`, {});
     expect(named("Sorter")?.permissions).toHaveLength(1);
-    expect((await permit(id, { table: "post", can: [] })).status).toBeGreaterThanOrEqual(400);
+    expect((await permit(id, { table: "posts", can: [] })).status).toBeGreaterThanOrEqual(400);
   });
 
   it("opens what a team made, and shows it the same way when it's changed", async () => {
@@ -1566,11 +1584,17 @@ describe("roles page", () => {
     broker.saveGroup(ownerPrincipal, { name: "South", kind: "region", roles: [], members: [] });
     await post("/admin/roles/save", { name: "Team lead" });
     const id = named("Team lead")?.id ?? "";
-    const fields = { table: "post", can: ["write"], published: "yes", live: "no", in_team: "News" };
+    const fields = {
+      table: "posts",
+      can: ["write"],
+      published: "yes",
+      live: "no",
+      in_team: "News",
+    };
     const wrong = await permit(id, { ...fields, whose: "groups" });
     const saved = {
       can: ["write"],
-      tables: ["post"],
+      tables: ["posts"],
       fields: ["all", "published"],
       whose: { team: "News" },
       if: { published: false },
@@ -1601,7 +1625,7 @@ describe("roles page", () => {
     const said = async (fields: Record<string, string | string[]>) =>
       (
         await post("/admin/roles/permission/preview", {
-          table: "post",
+          table: "posts",
           can: "write",
           whose: "any",
           ...fields,
@@ -1648,7 +1672,7 @@ describe("seeing what someone can do", () => {
     expect(list).not.toContain(token);
 
     // Its work shows under its own name, not as Claude's.
-    const doc = broker.createDraft(key, "post", { title: "From a form", slug: "from-a-form" });
+    const doc = broker.createDraft(key, "posts", { title: "From a form", slug: "from-a-form" });
     expect((await get(`/admin/access?who=person:${key.id}&item=${doc.id}`)).text).toContain(
       "This key can never delete anything.",
     );
@@ -1728,7 +1752,7 @@ describe("admin stylesheet", () => {
 describe("autosave on an imported post", () => {
   it("changing it and changing it back shows it as live again, keeping the date's seconds", async () => {
     const at = "2020-03-04T05:06:07.000Z";
-    const d = broker.createDraft(ownerPrincipal, "post", {
+    const d = broker.createDraft(ownerPrincipal, "posts", {
       title: "Old",
       slug: "old-post",
       publishedAt: at,
@@ -1739,7 +1763,7 @@ describe("autosave on an imported post", () => {
     );
     const save = async (title: string, version: string) =>
       (await (
-        await post("/admin/autosave/post", {
+        await post("/admin/autosave/posts", {
           _id: d.id,
           _version: version,
           title,
@@ -1779,13 +1803,13 @@ describe("privacy page", () => {
 
 describe("sharing", () => {
   it("opens shared items, offering only what they can do", async () => {
-    const doc = broker.createDraft(ownerPrincipal, "post", { title: "Joint", slug: "joint" });
+    const doc = broker.createDraft(ownerPrincipal, "posts", { title: "Joint", slug: "joint" });
     const author = broker.saveRole(ownerPrincipal, {
       name: "Author",
       permissions: [
         {
           can: ["create", "write", "delete"],
-          tables: ["post"],
+          tables: ["posts"],
           fields: ["all", "published"],
           whose: "own",
           if: true,
@@ -1797,7 +1821,7 @@ describe("sharing", () => {
       permissions: [
         {
           can: ["create", "write"],
-          tables: ["post"],
+          tables: ["posts"],
           fields: ["all", "published"],
           whose: "shared",
           if: true,
@@ -1811,10 +1835,10 @@ describe("sharing", () => {
         const res = await app.request(path, { headers: { cookie: `cf_session=${who.session}` } });
         return { status: res.status, text: await res.text() };
       };
-      expect((await see("/admin/content/post")).text).not.toContain("Joint");
+      expect((await see("/admin/content/posts")).text).not.toContain("Joint");
       expect((await see(`/admin/edit/${doc.id}`)).status).toBe(403);
       broker.share(ownerPrincipal, doc.id, [who.principal.id]);
-      expect((await see("/admin/content/post")).text).toContain("Joint");
+      expect((await see("/admin/content/posts")).text).toContain("Joint");
       const page = await see(`/admin/edit/${doc.id}`);
       expect(page.status).toBe(200);
       expect(page.text.includes("Save and publish now"), role).toBe(role === publisher);
@@ -1826,7 +1850,7 @@ describe("sharing", () => {
     const role = broker.saveRole(ownerPrincipal, {
       name: "Helper",
       permissions: [
-        { can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "shared", if: true },
+        { can: ["create", "write"], tables: ["posts"], fields: ["all"], whose: "shared", if: true },
       ],
     });
 
@@ -1836,16 +1860,19 @@ describe("sharing", () => {
       const res = await app.request(path, { headers: { cookie: `cf_session=${finn.session}` } });
       return { status: res.status, text: await res.text() };
     };
-    const doc = broker.createDraft(ownerPrincipal, "post", { title: "Together", slug: "together" });
-    expect((await asFinn("/admin/content/post")).text).not.toContain("Together");
-    expect((await asFinn("/admin/new/post")).status).toBe(200);
+    const doc = broker.createDraft(ownerPrincipal, "posts", {
+      title: "Together",
+      slug: "together",
+    });
+    expect((await asFinn("/admin/content/posts")).text).not.toContain("Together");
+    expect((await asFinn("/admin/new/posts")).status).toBe(200);
 
     expect((await get(`/admin/edit/${doc.id}`)).text).toContain("Finn (can see, edit)");
     // The field is on every content type, before the first save too.
-    for (const type of ["page", "category", "tag", "navigation"])
+    for (const type of ["pages", "categories", "tags", "menus"])
       expect((await get(`/admin/new/${type}`)).text, type).toContain("Shared with");
     const save = (fields: Record<string, string | string[]>) =>
-      post("/admin/save/post", {
+      post("/admin/save/posts", {
         _id: doc.id,
         _version: broker.get(ownerPrincipal, doc.id, { draft: true }).versionId,
         title: "Together",
@@ -1854,7 +1881,7 @@ describe("sharing", () => {
       });
     const id = finn.principal.id;
     await save({ _share: id, _share_was: "" });
-    expect((await asFinn("/admin/content/post")).text).toContain("Together");
+    expect((await asFinn("/admin/content/posts")).text).toContain("Together");
     const page = await asFinn(`/admin/edit/${doc.id}`);
     expect(page.status).toBe(200);
     expect(page.text).not.toContain("Shared with");
@@ -1868,10 +1895,10 @@ describe("sharing", () => {
     expect(broker.sharing(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(false);
 
     // A new item can be shared as it's made, and content versions never hold who it's shared with.
-    await post("/admin/save/page", { title: "Fresh", slug: "fresh", _share: id, _share_was: "" });
-    const fresh = broker.bySlug(ownerPrincipal, "page", "fresh");
+    await post("/admin/save/pages", { title: "Fresh", slug: "fresh", _share: id, _share_was: "" });
+    const fresh = broker.bySlug(ownerPrincipal, "pages", "fresh");
     expect(fresh).toBeNull();
-    const page2 = broker.browse(ownerPrincipal, "page", { search: "Fresh" }).docs[0];
+    const page2 = broker.browse(ownerPrincipal, "pages", { search: "Fresh" }).docs[0];
     expect(JSON.stringify(page2?.data)).not.toContain(id);
   });
 });
@@ -1880,7 +1907,7 @@ describe("a person's data", () => {
   it("downloads it, and erases someone who was removed with a choice about their work", async () => {
     const token = broker.createInvite(ownerPrincipal, { name: "Wren", roles: ["editor"] });
     const wren = broker.acceptInvite(token, { name: "Wren" }).principal;
-    const draft = broker.createDraft(wren, "post", { title: "Wren's post", slug: "wrens-post" });
+    const draft = broker.createDraft(wren, "posts", { title: "Wren's post", slug: "wrens-post" });
     broker.publish(wren, draft.id);
     const file = await post(`/admin/people/${wren.id}/data`, {});
     expect(file.headers.get("content-disposition")).toContain("attachment");
@@ -1915,7 +1942,7 @@ describe("theme suggestions", () => {
         css: () => "",
         recommends: () => ({
           types: [
-            { id: "post", label: "Posts", why: "" },
+            { id: "posts", label: "Posts", why: "" },
             { id: "book", label: "Books", why: "A shelf on the home page" },
           ],
           pages: [{ id: "shelf", label: "My shelf", why: "Every book on one page" }],
@@ -1952,7 +1979,7 @@ describe("theme suggestions", () => {
     // Once is enough, and only what the theme asked for.
     await send("shelf");
     await send("other");
-    const pages = broker.query(ownerPrincipal, "page", { drafts: true });
+    const pages = broker.query(ownerPrincipal, "pages", { drafts: true });
     expect(pages.filter((x) => /^(shelf|other)/.test(String(x.slug)))).toMatchObject([
       { slug: "shelf", status: "published", data: { title: "My shelf" } },
     ]);
@@ -1963,7 +1990,7 @@ describe("check access", () => {
   it("shows what a person or role can do with an item, and why", async () => {
     const token = broker.createInvite(ownerPrincipal, { name: "Robin", roles: ["writer"] });
     const { principal: robin, session } = broker.acceptInvite(token, { name: "Robin" });
-    const doc = broker.createDraft(ownerPrincipal, "post", {
+    const doc = broker.createDraft(ownerPrincipal, "posts", {
       title: "Winter <soup>",
       slug: "winter-soup",
     });
@@ -2014,8 +2041,8 @@ describe("a new kind of content", () => {
 
     const ask = (await get("/admin/roles/type/recipe")).text;
     expect(ask).toContain("Who works with recipes?");
-    expect(ask).toMatch(/<option value="post" selected/);
-    await post("/admin/roles/type/recipe", { like: "post" });
+    expect(ask).toMatch(/<option value="posts" selected/);
+    await post("/admin/roles/type/recipe", { like: "posts" });
     expect((await get("/admin/roles")).text).not.toContain("Closed for now");
     expect((await asAsh("/admin/area/content")).text).toContain("/admin/content/recipe");
     delete broker.types.recipe;
@@ -2025,16 +2052,16 @@ describe("a new kind of content", () => {
 describe("a role that opens some fields", () => {
   it("is made a field at a time, and the edit page shows only what it opens", async () => {
     const role = broker.saveRole(ownerPrincipal, { name: "Organizer", permissions: [] });
-    const tag = broker.createDraft(ownerPrincipal, "tag", { name: "Harbor", slug: "harbor-some" });
+    const tag = broker.createDraft(ownerPrincipal, "tags", { name: "Harbor", slug: "harbor-some" });
     broker.publish(ownerPrincipal, tag.id);
     const some = `/admin/roles/permission?role=${encodeURIComponent(role)}`;
-    expect((await get(`${some}&type=post`)).text).toMatch(/name="every" value="all" checked/);
+    expect((await get(`${some}&type=posts`)).text).toMatch(/name="every" value="all" checked/);
     const when = {
       op_publishedAt: "between",
       v_publishedAt: "2026-01-01T00:00",
       to_publishedAt: "2026-12-31T00:00",
     };
-    const shared = { role, table: "post", whose: "any", every: "some", ...when };
+    const shared = { role, table: "posts", whose: "any", every: "some", ...when };
     for (const fields of [
       { can: "see", field: ["title", "slug", "excerpt"] },
       { can: ["create", "write"], field: ["tags"] },
@@ -2048,12 +2075,12 @@ describe("a role that opens some fields", () => {
     expect(broker.roles(ownerPrincipal).find((r) => r.id === role)?.permissions).toEqual([
       {
         can: ["see"],
-        tables: ["post"],
+        tables: ["posts"],
         fields: ["title", "slug", "excerpt"],
         whose: "any",
         if: where,
       },
-      { can: ["create", "write"], tables: ["post"], fields: ["tags"], whose: "any", if: where },
+      { can: ["create", "write"], tables: ["posts"], fields: ["tags"], whose: "any", if: where },
     ]);
     const page = (await get(`/admin/roles?edit=${encodeURIComponent(role)}`)).text;
     expect(page).toContain("only these fields: Title, Slug and Excerpt.");
@@ -2062,7 +2089,7 @@ describe("a role that opens some fields", () => {
       'value="2026-12-31T00:00"',
     );
 
-    const doc = broker.createDraft(ownerPrincipal, "post", {
+    const doc = broker.createDraft(ownerPrincipal, "posts", {
       title: "Some fields",
       slug: "some-fields",
       excerpt: "Readable",
@@ -2091,7 +2118,7 @@ describe("a role that opens some fields", () => {
     expect(edit).not.toContain("/_preview/");
     expect(edit).toContain('name="tags"');
     expect((await asLee(`/admin/preview/${doc.id}`)).status).toBe(403);
-    expect((await asLee("/admin/content/post")).text).not.toContain("/admin/new/post");
+    expect((await asLee("/admin/content/posts")).text).not.toContain("/admin/new/posts");
 
     const form = new URLSearchParams({
       _csrf: /name="_csrf" value="([^"]+)"/.exec(edit)?.[1] ?? "",
@@ -2100,7 +2127,7 @@ describe("a role that opens some fields", () => {
       tags: tag.id,
       title: "Sneaky",
     });
-    const saved = await app.request("/admin/save/post", {
+    const saved = await app.request("/admin/save/posts", {
       method: "POST",
       headers: {
         ...headers,
@@ -2129,10 +2156,10 @@ describe("the trash page", () => {
   it("lists what was deleted, brings it back, and asks before deleting forever", async () => {
     await signIn();
     const make = (title: string, slug: string) =>
-      broker.createDraft(ownerPrincipal, "post", { title, slug });
+      broker.createDraft(ownerPrincipal, "posts", { title, slug });
     const [a, b] = [make("First <b>", "first"), make("Second", "second")];
     expect((await get("/admin/trash")).text).toContain("The trash is empty");
-    const moved = await post("/admin/bulk/post", {
+    const moved = await post("/admin/bulk/posts", {
       action: "trash",
       confirm: "yes",
       ids: [a.id, b.id],
@@ -2141,7 +2168,7 @@ describe("the trash page", () => {
     const list = (await get("/admin/trash")).text;
     expect(list).toContain("First &lt;b&gt;");
     expect(list).toContain("30 days left");
-    expect((await get("/admin/content/post")).text).toContain('href="/admin/trash"');
+    expect((await get("/admin/content/posts")).text).toContain('href="/admin/trash"');
 
     const back = await post("/admin/trash", { restore: a.id });
     expect(back.headers.get("location")).toBe(`/admin/edit/${a.id}?done=untrashed`);
@@ -2166,7 +2193,7 @@ describe("the trash page", () => {
 describe("fields of your own", () => {
   it("adds one, shows it in the editor, and removes it again", async () => {
     const add = (fields: Record<string, string>) =>
-      post("/admin/types/field?type=post", { label: "", help: "", ...fields });
+      post("/admin/types/field?type=posts", { label: "", help: "", ...fields });
     const none = await add({ label: "Level", kind: "choice" });
     expect(none.status).toBe(422);
     const again = await none.text();
@@ -2174,39 +2201,39 @@ describe("fields of your own", () => {
     expect(again).toContain('value="Level"');
 
     const made = await add({ label: "Level", kind: "choice", choices: "Easy\nQuite hard\n" });
-    expect(made.headers.get("location")).toBe("/admin/types?done=post%2Flevel");
-    expect((await get("/admin/types?done=post%2Flevel")).text).toContain("“Level” is saved");
-    const writing = (await get("/admin/new/post")).text;
+    expect(made.headers.get("location")).toBe("/admin/types?done=posts%2Flevel");
+    expect((await get("/admin/types?done=posts%2Flevel")).text).toContain("“Level” is saved");
+    const writing = (await get("/admin/new/posts")).text;
     expect(writing).toContain("Your fields");
     expect(writing).toContain('<option value="quite-hard" >Quite hard</option>');
 
-    await post("/admin/types/field?type=post&name=level", {
+    await post("/admin/types/field?type=posts&name=level", {
       label: "Difficulty",
       "choice:easy": "Easy",
       "choice:quite-hard": "Hard",
       choices: "Very hard",
     });
-    expect(broker.types.post?.fields.level).toMatchObject({
+    expect(broker.types.posts?.fields.level).toMatchObject({
       label: "Difficulty",
       choices: { easy: "Easy", "quite-hard": "Hard", "very-hard": "Very hard" },
     });
-    await post("/admin/types/remove?type=post&name=level", {});
-    expect((await get("/admin/new/post")).text).not.toContain("Difficulty");
-    await post("/admin/types/back?type=post&name=level", {});
-    expect((await get("/admin/new/post")).text).toContain("Difficulty");
+    await post("/admin/types/remove?type=posts&name=level", {});
+    expect((await get("/admin/new/posts")).text).not.toContain("Difficulty");
+    await post("/admin/types/back?type=posts&name=level", {});
+    expect((await get("/admin/new/posts")).text).toContain("Difficulty");
   });
 
   it("takes money as people write it, and keeps it in cents", async () => {
-    const wrong = await post("/admin/types/field?type=post", {
+    const wrong = await post("/admin/types/field?type=posts", {
       label: "Price",
       kind: "money",
       currency: "XX",
     });
     expect(wrong.status).toBe(422);
-    await post("/admin/types/field?type=post", { label: "Price", kind: "money", currency: "eur" });
-    expect(broker.types.post?.fields.price).toMatchObject({ kind: "number", currency: "EUR" });
+    await post("/admin/types/field?type=posts", { label: "Price", kind: "money", currency: "eur" });
+    expect(broker.types.posts?.fields.price).toMatchObject({ kind: "number", currency: "EUR" });
     expect((await get("/admin/types")).text).toContain("Money: EUR");
-    await post("/admin/save/post", {
+    await post("/admin/save/posts", {
       _id: "",
       _version: "",
       title: "For sale",
@@ -2214,7 +2241,7 @@ describe("fields of your own", () => {
       price: "€1,012.5",
       _then: "publish",
     });
-    const saved = broker.bySlug(ownerPrincipal, "post", "for-sale");
+    const saved = broker.bySlug(ownerPrincipal, "posts", "for-sale");
     expect(saved?.data.price).toBe(101250);
     const form = (await get(`/admin/edit/${saved?.id}`)).text;
     expect(form).toContain('value="1012.50"');
@@ -2222,8 +2249,8 @@ describe("fields of your own", () => {
   });
 
   it("shows a second formatted text once, next to the text", async () => {
-    await post("/admin/types/field?type=post", { label: "In short", kind: "rich" });
-    const { text } = await get("/admin/new/post");
+    await post("/admin/types/field?type=posts", { label: "In short", kind: "rich" });
+    const { text } = await get("/admin/new/posts");
     expect(text.match(/name="in_short"/g)).toHaveLength(1);
     expect(text.match(/id="focus"/g)).toHaveLength(1);
   });
@@ -2232,23 +2259,23 @@ describe("fields of your own", () => {
 describe("content types of your own", () => {
   it("makes the choices of a field a list of its own", async () => {
     const field = { label: "Flavor", kind: "choice", choices: "Sweet\nSour" };
-    await post("/admin/types/field?type=post", { ...field, help: "", many: "1" });
-    const form = (await get("/admin/types/field?type=post&name=flavor")).text;
+    await post("/admin/types/field?type=posts", { ...field, help: "", many: "1" });
+    const form = (await get("/admin/types/field?type=posts&name=flavor")).text;
     expect(form).toContain("Its 2 choices become items");
-    const refused = await post("/admin/types/link?type=post&name=flavor", { one: "Page" });
+    const refused = await post("/admin/types/link?type=posts&name=flavor", { one: "Page" });
     expect(refused.status).toBe(422);
     expect(await refused.text()).toContain("already one called “Page”");
-    const made = await post("/admin/types/link?type=post&name=flavor", { one: "Flavor" });
-    expect(made.headers.get("location")).toBe("/admin/types?linked=post%2Fflavor");
-    const { text } = await get("/admin/types?linked=post%2Fflavor");
+    const made = await post("/admin/types/link?type=posts&name=flavor", { one: "Flavor" });
+    expect(made.headers.get("location")).toBe("/admin/types?linked=posts%2Fflavor");
+    const { text } = await get("/admin/types?linked=posts%2Fflavor");
     expect(text).toContain("“Flavor” is a list of its own now");
     expect(text).toContain('href="/admin/content/flavor"');
     expect((await get("/admin/content/flavor")).text).toContain("Sour");
     // It has no choices any more, so there's nothing left to turn into a list.
-    expect((await get("/admin/types/field?type=post&name=flavor")).text).not.toContain(
+    expect((await get("/admin/types/field?type=posts&name=flavor")).text).not.toContain(
       "Make it a list",
     );
-    broker.removeField(ownerPrincipal, "post", "flavor");
+    broker.removeField(ownerPrincipal, "posts", "flavor");
   });
 
   it("makes one, lists it under Content, and removes it while it's empty", async () => {
@@ -2271,22 +2298,22 @@ describe("content types of your own", () => {
 
   it("calls categories something else everywhere, with fields of their own", async () => {
     const named = { one: "Book", many: "Books" };
-    const taken = await post("/admin/types/call?type=category", { one: "Post", many: "Posts" });
+    const taken = await post("/admin/types/call?type=categories", { one: "Post", many: "Posts" });
     expect(taken.status).toBe(422);
     expect(await taken.text()).toContain('value="Posts"');
-    const said = await post("/admin/types/call?type=category", named);
-    expect(said.headers.get("location")).toBe("/admin/types?called=category");
-    expect((await get("/admin/types?called=category")).text).toContain("re called books now");
-    await post("/admin/types/field?type=category", { label: "Subtitle", kind: "text" });
-    const form = (await get("/admin/new/category")).text;
+    const said = await post("/admin/types/call?type=categories", named);
+    expect(said.headers.get("location")).toBe("/admin/types?called=categories");
+    expect((await get("/admin/types?called=categories")).text).toContain("re called books now");
+    await post("/admin/types/field?type=categories", { label: "Subtitle", kind: "text" });
+    const form = (await get("/admin/new/categories")).text;
     expect(form).toContain("New book");
     expect(form).toContain('name="subtitle"');
-    const list = (await get("/admin/content/post")).text;
-    expect(list).toContain('href="/admin/content/category"');
+    const list = (await get("/admin/content/posts")).text;
+    expect(list).toContain('href="/admin/content/categories"');
     expect(list).not.toMatch(/categories<|Categories|>Category/);
-    expect((await get("/admin/new/post")).text).toMatch(/Books/);
-    await post("/admin/types/call?type=category", { ...named, first: "1" });
-    expect((await get("/admin/content/category")).text).toContain("New category");
+    expect((await get("/admin/new/posts")).text).toMatch(/Books/);
+    await post("/admin/types/call?type=categories", { ...named, first: "1" });
+    expect((await get("/admin/content/categories")).text).toContain("New category");
   });
 
   it("renames one, moves what's in it, and deletes the rest once someone is sure", async () => {

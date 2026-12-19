@@ -54,22 +54,22 @@ beforeEach(() => {
 });
 
 const post = (slug: string, more: Record<string, unknown> = {}) =>
-  broker.createDraft(owner, "post", { title: slug, slug, ...more }).id;
+  broker.createDraft(owner, "posts", { title: slug, slug, ...more }).id;
 const live = (slug: string, more: Record<string, unknown> = {}, members = false) => {
   const id = post(slug, more);
   if (members) broker.setAudience(owner, id, "members");
   broker.publish(owner, id);
   return id;
 };
-const slugs = (p: Principal) => broker.query(p, "post").map((d) => d.slug);
+const slugs = (p: Principal) => broker.query(p, "posts").map((d) => d.slug);
 const finds = (p: Principal, words: string) => broker.search(p, words).map((r) => r.doc.slug);
 const pathOf = (id: string) => `/blog/${broker.get(owner, id).slug}`;
 
 describe("finding through a link", () => {
   const through = (p: Principal, where: QueryWhere, more = {}) =>
-    broker.query(p, "post", { where, ...more }).map((d) => d.slug);
+    broker.query(p, "posts", { where, ...more }).map((d) => d.slug);
   const category = (slug: string, members = false) => {
-    const { id } = broker.createDraft(owner, "category", { name: slug, slug });
+    const { id } = broker.createDraft(owner, "categories", { name: slug, slug });
     if (members) broker.setAudience(owner, id, "members");
     broker.publish(owner, id);
     return id;
@@ -88,14 +88,14 @@ describe("finding through a link", () => {
 
   it("goes as deep as the links do", () => {
     const page = (slug: string, parent?: string) => {
-      const { id } = broker.createDraft(owner, "page", { title: slug, slug, parent });
+      const { id } = broker.createDraft(owner, "pages", { title: slug, slug, parent });
       broker.publish(owner, id);
       return id;
     };
     page("c", page("b", page("a")));
     const where = { parent: { parent: { slug: "a" } } };
-    expect(broker.query(site, "page", { where }).map((d) => d.slug)).toEqual(["c"]);
-    expect(broker.typesIn("post", { categories: { slug: "x" } })).toEqual(["post", "category"]);
+    expect(broker.query(site, "pages", { where }).map((d) => d.slug)).toEqual(["c"]);
+    expect(broker.typesIn("posts", { categories: { slug: "x" } })).toEqual(["posts", "categories"]);
   });
 
   it("finds nothing through what someone can't open", () => {
@@ -103,14 +103,14 @@ describe("finding through a link", () => {
     const where = { categories: { slug: "club" } };
     expect(through(site, where)).toEqual([]);
     expect(through(member, where)).toEqual(["soup"]);
-    const { id } = broker.createDraft(owner, "category", { name: "Soon", slug: "soon" });
+    const { id } = broker.createDraft(owner, "categories", { name: "Soon", slug: "soon" });
     live("cake", { categories: [id] });
     expect(through(site, { categories: { slug: "soon" } })).toEqual([]);
     expect(through(owner, { categories: { slug: "soon" } }, { drafts: true })).toEqual(["cake"]);
     const onlyPosts: Principal = {
       ...plugin,
       permissions: [
-        { can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: { published: true } },
+        { can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: { published: true } },
       ],
     };
     expect(() => through(onlyPosts, where)).toThrow();
@@ -139,11 +139,11 @@ describe("a page only members can open", () => {
     for (const p of [site, plugin, key]) {
       expect(() => broker.get(p, id)).toThrow(missing);
       expect(slugs(p)).toEqual(["open"]);
-      expect(broker.query(p, "post", { where: { slug: "hidden" } })).toEqual([]);
-      expect(broker.bySlug(p, "post", "hidden")).toBeNull();
+      expect(broker.query(p, "posts", { where: { slug: "hidden" } })).toEqual([]);
+      expect(broker.bySlug(p, "posts", "hidden")).toBeNull();
       expect(broker.resolvePath(p, pathOf(id))).toEqual({ kind: "private" });
       expect(finds(p, "zanzibar")).toEqual([]);
-      expect(broker.choices(p, "post").map((c) => c.name)).toEqual(["open"]);
+      expect(broker.choices(p, "posts").map((c) => c.name)).toEqual(["open"]);
     }
     for (const p of [member, owner, claude]) {
       expect(broker.get(p, id).audience).toBe("members");
@@ -163,7 +163,10 @@ describe("a page only members can open", () => {
   });
 
   it("doesn't give itself away through search, by its name on other pages or how typos are fixed", () => {
-    const category = broker.createDraft(owner, "category", { name: "Zanzibar", slug: "zanzibar" });
+    const category = broker.createDraft(owner, "categories", {
+      name: "Zanzibar",
+      slug: "zanzibar",
+    });
     broker.publish(owner, category.id);
     const article = live("article", { categories: [category.id] });
     expect(broker.get(owner, article).data.categories).toEqual([category.id]);
@@ -181,12 +184,12 @@ describe("a page only members can open", () => {
   });
 
   it("is settled apart from versions, at once, by people who may publish", () => {
-    const id = live("page");
+    const id = live("pages");
     const before = broker.history(owner, id)[0]?.id as string;
     const tags: string[] = [];
     broker.onPublicChange((t) => tags.push(...t));
     broker.setAudience(owner, id, "members");
-    expect(tags).toEqual(expect.arrayContaining([`doc:${id}`, "type:post", "paths", "search"]));
+    expect(tags).toEqual(expect.arrayContaining([`doc:${id}`, "type:posts", "paths", "search"]));
     broker.updateDraft(owner, id, { title: "New" }, { baseVersionId: before });
     broker.publish(owner, id);
     broker.restoreVersion(owner, id, before);
@@ -204,7 +207,7 @@ describe("a page only members can open", () => {
   });
 
   it("is never opened by an agent, whatever it's allowed, nor set on something without a page", () => {
-    const id = live("page", {}, true);
+    const id = live("pages", {}, true);
     const claude = broker.principal({
       id: "agent:claude",
       kind: "agent",
@@ -224,7 +227,7 @@ describe("a page only members can open", () => {
       ],
     };
     expect(() => broker.setAudience(strong, id, "everyone")).toThrow(refused);
-    const menu = broker.createDraft(owner, "navigation", { name: "main", slug: "main", items: [] });
+    const menu = broker.createDraft(owner, "menus", { name: "main", slug: "main", items: [] });
     expect(() => broker.setAudience(owner, menu.id, "members")).toThrow(refused);
   });
 
@@ -233,7 +236,7 @@ describe("a page only members can open", () => {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
       filename: "a.jpg",
     }).id;
-    const id = live("page", { cover }, true);
+    const id = live("pages", { cover }, true);
     const seen = () => [broker.mediaIsPublic(cover), broker.mediaIsForMembers(cover)];
     expect(seen()).toEqual([false, true]);
     const other = live("other", { cover });
@@ -254,7 +257,7 @@ describe("a page only members can open", () => {
         .webhookDeliveries(owner, hook)
         .map((d) => d.event)
         .reverse();
-    const id = live("page", {}, true);
+    const id = live("pages", {}, true);
     expect(told()).toEqual([]);
     broker.setAudience(owner, id, "everyone");
     broker.setAudience(owner, id, "members");
@@ -263,7 +266,7 @@ describe("a page only members can open", () => {
   });
 
   it("stays private when a backup from before that is restored", async () => {
-    const id = live("page");
+    const id = live("pages");
     const kept = live("kept", {}, true);
     const backup = broker.backup(owner);
     broker.setAudience(owner, id, "members");
@@ -271,7 +274,7 @@ describe("a page only members can open", () => {
     await broker.restore(owner, backup.name);
     expect(slugs(site)).toEqual([]);
     expect(broker.get(owner, id).audience).toBe("members");
-    expect(finds(site, "page")).toEqual([]);
+    expect(finds(site, "pages")).toEqual([]);
   });
 });
 
@@ -292,7 +295,7 @@ describe("a page only the team can open", () => {
       expect(broker.resolvePath(p, "/blog/plans")).toEqual({ kind: "none" });
       expect(finds(p, "zanzibar")).toEqual([]);
       expect(finds(p, "zanzibaz")).toEqual([]);
-      expect(broker.choices(p, "post").map((c) => c.name)).toEqual(["open"]);
+      expect(broker.choices(p, "posts").map((c) => c.name)).toEqual(["open"]);
     }
     expect(broker.resolvePath(owner, "/blog/plans").kind).toBe("document");
     expect(finds(owner, "zanzibar")).toEqual(["plans"]);
@@ -311,7 +314,7 @@ describe("a page only the team can open", () => {
   });
 
   it("doesn't share its name with pages for members, or its images", () => {
-    const { id: category } = broker.createDraft(owner, "category", {
+    const { id: category } = broker.createDraft(owner, "categories", {
       name: "Zebra",
       slug: "zebra",
     });

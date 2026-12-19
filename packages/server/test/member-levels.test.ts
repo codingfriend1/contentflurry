@@ -91,7 +91,7 @@ beforeEach(async () => {
 afterEach(() => site.close());
 
 const post = (slug: string, level: string | null, more: Record<string, unknown> = {}) => {
-  const doc = site.broker.createDraft(owner(), "post", { title: `Title ${slug}`, slug, ...more });
+  const doc = site.broker.createDraft(owner(), "posts", { title: `Title ${slug}`, slug, ...more });
   site.broker.setAudience(owner(), doc.id, "members", level);
   site.broker.publish(owner(), doc.id);
   return `/blog/${slug}`;
@@ -165,7 +165,7 @@ describe("member levels", () => {
     const staff = new Visitor();
     const link = new URL(createLoginLink(site.secret, "http://localhost"));
     await staff.get(link.pathname + link.search);
-    const doc = site.broker.createDraft(owner(), "post", { title: "Letters", slug: "letters" });
+    const doc = site.broker.createDraft(owner(), "posts", { title: "Letters", slug: "letters" });
     const editor = await (await staff.get(`/admin/edit/${doc.id}`)).text();
     expect(editor).toContain('<option value="donations/supporter" >Supporters only</option>');
     await give({ email: sam });

@@ -35,7 +35,7 @@ beforeEach(async () => {
   const { permissions } = site.plugins.status("helpful").plugin.info;
   expect(permissions).toEqual(["votes:helped:people it helped", "votes:why:reasons it helped"]);
   site.broker.approvePlugin(owner(), "helpful", permissions);
-  const draft = site.broker.createDraft(owner(), "post", { title: "Soup", slug: "soup" });
+  const draft = site.broker.createDraft(owner(), "posts", { title: "Soup", slug: "soup" });
   site.broker.publish(owner(), draft.id);
 });
 afterEach(() => site.close());

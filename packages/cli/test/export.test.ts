@@ -18,13 +18,13 @@ describe("contentflurry export", () => {
     const { broker } = await createSite(fixture, env, log);
     broker.publish(
       owner,
-      broker.createDraft(owner, "page", { title: "About us", slug: "about" }).id,
+      broker.createDraft(owner, "pages", { title: "About us", slug: "about" }).id,
     );
     broker.publish(
       owner,
-      broker.createDraft(owner, "post", { title: "First post", slug: "first" }).id,
+      broker.createDraft(owner, "posts", { title: "First post", slug: "first" }).id,
     );
-    broker.createDraft(owner, "post", { title: "Not published yet", slug: "draft" });
+    broker.createDraft(owner, "posts", { title: "Not published yet", slug: "draft" });
     const out = mkdtempSync(join(tmpdir(), "cf-export-out-"));
 
     const report = await exportSite(fixture, out, "https://docs.example.com", env, log);

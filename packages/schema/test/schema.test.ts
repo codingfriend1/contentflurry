@@ -14,7 +14,7 @@ describe("schema DSL", () => {
   });
 
   it("builds strict validators for built-in types", () => {
-    const post = typeToZod(builtInTypes.post as NonNullable<typeof builtInTypes.post>);
+    const post = typeToZod(builtInTypes.posts as NonNullable<typeof builtInTypes.posts>);
     expect(post.safeParse({ title: "Hi", slug: "hi" }).success).toBe(true);
     expect(post.safeParse({ title: "Hi", slug: "Not A Slug" }).success).toBe(false);
     expect(post.safeParse({ title: "Hi", slug: "hi", extra: 1 }).success).toBe(false);

@@ -148,8 +148,8 @@ function seenKind(values: string[], old: OldField | undefined, site: WordPressSi
   const chosen = flat ?? (old ? values : []);
   if (chosen.length && chosen.every((v) => numeric.test(v)))
     for (const [to, known] of [
-      ["post", site.posts],
-      ["page", site.pages],
+      ["posts", site.posts],
+      ["pages", site.pages],
       ...site.kinds.map((kind) => [kind.type, kind.items] as const),
     ] as const)
       if (chosen.every(ids(known)))

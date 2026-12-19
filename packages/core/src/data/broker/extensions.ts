@@ -694,7 +694,7 @@ export abstract class Extensions extends Leaving {
         adoptJob,
         "type.adopt",
         `type:${type}`,
-        `A plugin describes the content type “${typeName(type)}” now`,
+        `A plugin describes the content type “${this.called(type).one}” now`,
       );
     });
     this.prefixes = null;

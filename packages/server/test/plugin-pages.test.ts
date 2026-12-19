@@ -14,7 +14,7 @@ it("a plugin's admin page shows its charts to people who may see plugins, and to
     `import { chart, definePlugin, el } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "tally", version: "1.0.0", description: "Counts posts.",
-  permissions: ["content:read:post"],
+  permissions: ["content:read:posts"],
   admin: { counts: { title: "Counts", run: "counts", lede: "How many posts there are." } },
   handlers: {
     counts: ({ query }, ctx) => {
@@ -23,7 +23,7 @@ export default definePlugin({
       return el("section", null,
         el("a", { href: "?days=7" }, "Last 7 days"),
         el("p", null, "Days: " + days),
-        chart.stats(chart.stat({ label: "Posts", value: ctx.query("post").length, previous: 0 })),
+        chart.stats(chart.stat({ label: "Posts", value: ctx.query("posts").length, previous: 0 })),
         chart.line({ label: "Posts a day", x: ["Mon", "Tue"], series: [{ name: "Posts", values: [1, 3] }] }),
       );
     },
@@ -48,8 +48,8 @@ export default definePlugin({
 
   // Until it's approved, it isn't in the menu and its page doesn't run.
   expect(await (await look("/admin")).text()).not.toContain(path);
-  s.broker.approvePlugin(owner, "tally", ["content:read:post"]);
-  s.broker.publish(owner, s.broker.createDraft(owner, "post", { title: "One", slug: "one" }).id);
+  s.broker.approvePlugin(owner, "tally", ["content:read:posts"]);
+  s.broker.publish(owner, s.broker.createDraft(owner, "posts", { title: "One", slug: "one" }).id);
 
   expect(await (await look("/admin")).text()).toContain(`href="${path}"`);
   const page = await (await look(`${path}?days=7`)).text();
@@ -98,7 +98,7 @@ export default definePlugin({
   const open = (p: Principal) => () => s.broker.openPluginPage(p, "tally", "counts");
   expect(open(editor)).not.toThrow();
   expect(s.broker.mayOpenPluginPages(editor, "tally")).toBe(true);
-  s.broker.approvePlugin(owner, "tally", ["content:read:post", "readers:read"]);
+  s.broker.approvePlugin(owner, "tally", ["content:read:posts", "readers:read"]);
   expect(open(editor)).toThrow(/open the page/);
   expect(s.broker.mayOpenPluginPages(editor, "tally")).toBe(false);
   expect(open(manager)).not.toThrow();

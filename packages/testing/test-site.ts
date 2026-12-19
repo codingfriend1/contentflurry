@@ -82,8 +82,8 @@ export async function fill({ site, owner }: Pick<TestSite, "site" | "owner">): P
     width: 1600,
     height: 1000,
   });
-  const category = publish("category", { name: "Garden", slug: "garden" });
-  publish("page", { title: "Contact", slug: "contact", body: markdownToDoc("Say hello.") });
+  const category = publish("categories", { name: "Garden", slug: "garden" });
+  publish("pages", { title: "Contact", slug: "contact", body: markdownToDoc("Say hello.") });
   // As an older ContentFlurry brought it, so there's an update to look at.
   const form = readFileSync(join(repo, "plugins/contact/plugin.ts"), "utf8")
     .replace(/version: "[\d.]+"/, 'version: "0.9.0"')
@@ -106,11 +106,11 @@ export default definePlugin({
   name: "digest",
   version: "1.0.0",
   description: "Sends you a summary of what went live.",
-  on: { "content.published:post": "note" },
-  before: { "publish:post": "check" },
+  on: { "content.published:posts": "note" },
+  before: { "publish:posts": "check" },
   suggests: {
-    short: { type: "page", must: [{ field: "title", op: "shorter", value: 60 }] },
-    topic: { type: "post", must: [{ field: "categories", op: "oneOf" }] },
+    short: { type: "pages", must: [{ field: "title", op: "shorter", value: 60 }] },
+    topic: { type: "posts", must: [{ field: "categories", op: "oneOf" }] },
   },
   services: {
     sender: { host: "api.sender.example", why: "send the summary to your team", key: { url: "https://sender.example/keys" } },
@@ -124,7 +124,7 @@ export default definePlugin({
   });
   await broker.useVersion(owner, "plugin", "digest", digest.id);
   broker.approvePlugin(owner, "digest", site.plugins.status("digest").plugin.info.permissions);
-  broker.causedBy("contact", maxChain, () => publish("post", { title: "Loop", slug: "loop" }));
+  broker.causedBy("contact", maxChain, () => publish("posts", { title: "Loop", slug: "loop" }));
   await site.runPluginJobs?.();
   // As if someone had looked it up, because nothing here asks npm.
   broker.keepPackage("plugin", {
@@ -179,7 +179,7 @@ export default definePlugin({
     email: "someone.with.a.rather.long.address@example.com",
     message: "Do you sell seeds?",
   });
-  publish("page", {
+  publish("pages", {
     title: "About",
     slug: "about",
     body: markdownToDoc(`A page about **us**.
@@ -222,7 +222,7 @@ We're open on Saturdays from nine to noon.
 [Write to us](/contact){.button}
 :::`),
   });
-  const post = publish("post", {
+  const post = publish("posts", {
     title: "Planting garlic",
     slug: "planting-garlic",
     excerpt: "Cloves go in before the ground freezes.",
@@ -238,8 +238,8 @@ We're open on Saturdays from nine to noon.
     { title: "Planting garlic in the fall" },
     { baseVersionId: post.versionId },
   );
-  broker.createDraft(owner, "post", { title: "Not ready yet", slug: "not-ready" });
-  broker.trash(owner, broker.createDraft(owner, "post", { title: "Old idea", slug: "old" }).id);
+  broker.createDraft(owner, "posts", { title: "Not ready yet", slug: "not-ready" });
+  broker.trash(owner, broker.createDraft(owner, "posts", { title: "Old idea", slug: "old" }).id);
   broker.backup(owner);
 
   const editor = broker.acceptInvite(
@@ -260,7 +260,7 @@ We're open on Saturdays from nine to noon.
   });
   broker.members.saveSettings(owner, { join: "anyone", helpAddress: "", waitDays: 3 });
   broker.members.add(owner, "someone.with.a.rather.long.address@example.com");
-  broker.comments.saveSettings(owner, { types: ["post", "page"], approve: "first" });
+  broker.comments.saveSettings(owner, { types: ["posts", "pages"], approve: "first" });
   const reader = (address: string) => {
     const { handle, mail } = broker.members.askToSignIn(address, "local");
     return broker.members.signInWithCode(handle, mail.data.code ?? "", "Chrome", "local").session;

@@ -2,7 +2,7 @@ import type { DocData, MediaData, RenderContext } from "@contentflurry/theme-sdk
 
 /** Posts in the order the owner put them, with new ones first; newest first if they didn't. */
 export function postsInOrder(ctx: RenderContext, limit: number): DocData[] {
-  return ctx.query("post", { orderBy: ["postOrder", "asc"], limit });
+  return ctx.query("posts", { orderBy: ["postOrder", "asc"], limit });
 }
 
 /** The category to show on a post: the most specific one, skipping catch-alls used by every post. */
@@ -18,7 +18,7 @@ export const noCounts: Counts = Object.assign(new Map<string, number>(), { total
 
 /** How many of the latest posts each category has, and how many posts that is. Reads only their categories. */
 export function categoryCounts(ctx: RenderContext): Counts {
-  const posts = ctx.query("post", {
+  const posts = ctx.query("posts", {
     orderBy: ["publishedAt", "desc"],
     limit: 200,
     fields: ["categories"],

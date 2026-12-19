@@ -27,7 +27,7 @@ const pageRole = () =>
     permissions: [
       {
         can: ["create", "write"],
-        tables: ["page"],
+        tables: ["pages"],
         fields: ["all", "published"],
         whose: "any",
         if: true,
@@ -39,8 +39,8 @@ describe("several roles", () => {
   it("adds up what each role allows, and says which one allows it", () => {
     const role = pageRole();
     const sam = person("Sam", ["writer", role]);
-    const page = broker.createDraft(owner, "page", { title: "A", slug: "a" });
-    const post = broker.createDraft(owner, "post", { title: "B", slug: "b" });
+    const page = broker.createDraft(owner, "pages", { title: "A", slug: "a" });
+    const post = broker.createDraft(owner, "posts", { title: "B", slug: "b" });
     broker.publish(sam, page.id);
     expect(() => broker.publish(sam, post.id)).toThrow(refused);
     const publish = broker
@@ -49,7 +49,7 @@ describe("several roles", () => {
     expect(publish).toMatchObject({ allowed: true, permissions: [{ role, applies: true }] });
 
     broker.setAccess(owner, sam.id, { roles: ["writer"] });
-    expect(broker.may(now(sam), "publish", "page")).toBe(false);
+    expect(broker.may(now(sam), "publish", "pages")).toBe(false);
   });
 
   it("needs at least one role or group", () => {
@@ -64,9 +64,9 @@ describe("several roles", () => {
 
   it("asks for a look at drafts by people who can't publish them, whatever their roles", () => {
     const sam = person("Sam", ["writer", pageRole()]);
-    broker.createDraft(sam, "page", { title: "A", slug: "a" });
-    broker.createDraft(sam, "post", { title: "B", slug: "b" });
-    expect(broker.needsReview(owner).docs.map((d) => d.doc.type)).toEqual(["post"]);
+    broker.createDraft(sam, "pages", { title: "A", slug: "a" });
+    broker.createDraft(sam, "posts", { title: "B", slug: "b" });
+    expect(broker.needsReview(owner).docs.map((d) => d.doc.type)).toEqual(["posts"]);
   });
 });
 
@@ -93,7 +93,7 @@ describe("groups", () => {
     broker.deleteGroup(owner, a);
     broker.deleteGroup(owner, b);
     expect(now(sam).roles).toEqual([]);
-    expect(broker.may(now(sam), "see", "post")).toBe(false);
+    expect(broker.may(now(sam), "see", "posts")).toBe(false);
   });
 
   it("leaves managers to the owner, through a group too", () => {

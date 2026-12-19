@@ -232,7 +232,7 @@ export interface VoteKind {
   values?: string[];
   /**
    * Which of `values` say that someone likes the page, such as `["yes"]`. They count for lists of what's
-   * liked most, in themes and plugins: `query("post", { most: "liked" })`.
+   * liked most, in themes and plugins: `query("posts", { most: "liked" })`.
    */
   likes?: string[];
 }
@@ -371,7 +371,7 @@ export interface PluginManifest<S extends Settings = Settings> {
   version: string;
   /** One plain sentence, shown to the owner before they approve the plugin. */
   description: string;
-  /** What the plugin may do, e.g. `content:read:post` or `email:send`. Own types need none. */
+  /** What the plugin may do, e.g. `content:read:posts` or `email:send`. Own types need none. */
   permissions?: string[];
   /**
    * Content types the plugin owns, named after it: `book` and `book_chapter` for a plugin called `book`.
@@ -409,13 +409,13 @@ export interface PluginManifest<S extends Settings = Settings> {
    */
   admin?: Record<string, AdminPage>;
   /**
-   * What the plugin checks before it's published → handler, e.g. `{ "publish:post": "needsCover" }`.
+   * What the plugin checks before it's published → handler, e.g. `{ "publish:posts": "needsCover" }`.
    * Handlers get `PublishCheck` and return what's wrong, as text or a list, or nothing when it's fine.
    * It's a warning: only the site's own rules stop publishing. A check can read, but not change or send.
    */
   before?: Partial<Record<`publish:${string}`, string>>;
   /**
-   * What on the site the plugin reacts to → handler, e.g. `{ "content.published:post": "announce" }`.
+   * What on the site the plugin reacts to → handler, e.g. `{ "content.published:posts": "announce" }`.
    * Use `:*` for every kind of content. Handlers get `SiteEvent`. The owner approves each one.
    */
   on?: Partial<Record<EventName, string>>;

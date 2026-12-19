@@ -48,7 +48,7 @@ This can't be turned back. It also doesn't work while a role or a publishing rul
 
 If your categories are books, courses or albums, let them be that. Under **Content → Content types**, choose **Rename** on Categories, and say what one and several are called, such as "Book" and "Books". Everyone who works on the site sees those words from then on. Then [add fields](#add-a-field) to them, such as a cover and a link to buy it, so everything about a book is in one place, with its posts.
 
-Only the words change: addresses stay as they are, and a theme still calls them `category`. It works for posts, pages and tags too, and you can go back any time.
+Only the words change: addresses stay as they are, and a theme still calls them `categories`. It works for posts, pages and tags too, and you can go back any time.
 
 ## Rename, combine or remove a type
 
@@ -132,7 +132,7 @@ A plugin can bring types too. If you already made a type with the same name in t
 | `f.datetime()` | A date and time |
 | `f.url()` | A checked web address |
 | `f.media()` | An image or file from the media library |
-| `f.reference("category", { many: true })` | Links to other items |
+| `f.reference("categories", { many: true })` | Links to other items |
 
 Every field takes a `label` and a `help` text for the form. Text, numbers, yes/no and choices take a `default`, which new items start with. [Plugins](/guides/build-a-plugin#let-the-owner-change-things) and [themes](/guides/build-a-theme) describe their settings with the same fields.
 

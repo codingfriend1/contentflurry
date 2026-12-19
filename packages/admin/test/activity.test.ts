@@ -103,9 +103,9 @@ describe("activity", () => {
 
   it("filters by person and date, and exports a CSV that a spreadsheet can't run", async () => {
     await signIn();
-    broker.createDraft(agent, "post", { title: '=HYPERLINK("https://evil.test")', slug: "x" });
+    broker.createDraft(agent, "posts", { title: '=HYPERLINK("https://evil.test")', slug: "x" });
     expect(() =>
-      broker.publish(agent, broker.query(ownerPrincipal, "post", { drafts: true })[0]?.id ?? ""),
+      broker.publish(agent, broker.query(ownerPrincipal, "posts", { drafts: true })[0]?.id ?? ""),
     ).toThrow();
 
     const claude = broker.activity(ownerPrincipal, { principalId: agent.id }).entries;

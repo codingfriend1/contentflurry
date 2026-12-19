@@ -43,7 +43,7 @@ beforeAll(async () => {
     broker.query(owner, type, { limit: 1, drafts: true })[0]?.id as string;
   const person = (name: string, role: Role) =>
     broker.acceptInvite(broker.createInvite(owner, { name, roles: [role] }));
-  ids.post = one("post");
+  ids.post = one("posts");
   ids.message = one("contact_message");
   ids.media = broker.listMedia(owner).items[0]?.id as string;
   ids.member = broker.members.list(owner).members[0]?.id as string;
@@ -55,17 +55,17 @@ beforeAll(async () => {
   ids.plugin = broker.extensionVersions(owner, "plugin").find((v) => v.name === "contact")
     ?.id as string;
   broker.addType(owner, "Case study");
-  ids.field = broker.addField(owner, "post", { kind: "text", label: "In short" });
+  ids.field = broker.addField(owner, "posts", { kind: "text", label: "In short" });
   ids.webhook = broker.saveWebhook(owner, {
     name: "Hook",
     url: "https://example.com/hook",
     events: ["content.published"],
   });
-  const garlic = broker.query(owner, "post", { where: { slug: "planting-garlic" } })[0];
+  const garlic = broker.query(owner, "posts", { where: { slug: "planting-garlic" } })[0];
   ids.post = garlic?.id as string;
   ids.version = broker.history(owner, ids.post).at(-1)?.id as string;
   const draft = (slug: string) =>
-    broker.createDraft(owner, "post", { title: `Draft ${slug}`, slug }).id;
+    broker.createDraft(owner, "posts", { title: `Draft ${slug}`, slug }).id;
   ids.draft = draft("draft");
   ids.draftVersion = broker.get(owner, ids.draft, { draft: true }).versionId;
   ids.scheduled = draft("later");
@@ -84,19 +84,19 @@ beforeAll(async () => {
   ids.partRole = broker.saveRole(owner, {
     name: "Parts",
     permissions: [
-      { can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: true },
-      { can: ["create", "write"], tables: ["post"], fields: ["excerpt"], whose: "any", if: true },
+      { can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true },
+      { can: ["create", "write"], tables: ["posts"], fields: ["excerpt"], whose: "any", if: true },
     ],
   });
   ids.role = broker.saveRole(owner, { name: "Helper", permissions: [] });
   ids.rule = broker.saveRule(owner, {
-    type: "post",
+    type: "posts",
     when: [],
     must: [{ field: "title", op: "shorter", value: 60 }],
   });
   ids.backup = broker.backups(owner)[0]?.name as string;
-  broker.saveView(owner, "post", { name: "Garlic", query: "q=garlic", shared: true });
-  ids.view = broker.savedViews(owner, "post")[0]?.id as string;
+  broker.saveView(owner, "posts", { name: "Garlic", query: "q=garlic", shared: true });
+  ids.view = broker.savedViews(owner, "posts")[0]?.id as string;
   broker.publish(
     owner,
     broker.createDraft(owner, "design", { themeSettings: { harbor: { roomy: true } } }).id,
@@ -143,7 +143,7 @@ function address({ path }: Route): string {
     ? "site"
     : path.startsWith("/admin/collected")
       ? "contact_message"
-      : "post";
+      : "posts";
   const action: Record<string, string> = {
     "/admin/people/:id/:action": "remove",
     "/admin/members/:id/:action": "ban",
@@ -174,8 +174,8 @@ const pages: Record<string, () => string> = {
   "/admin/people/:id/erase": () => `/admin/people/${ids.former}/erase`,
   "/admin/roles/permission": () =>
     `/admin/roles/permission?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
-  "/admin/rules/one": () => "/admin/rules/one?type=post",
-  "/admin/types/field": () => "/admin/types/field?type=post",
+  "/admin/rules/one": () => "/admin/rules/one?type=posts",
+  "/admin/types/field": () => "/admin/types/field?type=posts",
   "/admin/backups/restored": () =>
     `/admin/backups/restored?${new URLSearchParams({ name: ids.backup as string, undo: "" })}`,
 };
@@ -184,11 +184,11 @@ const pages: Record<string, () => string> = {
 const forms: Record<string, { to?: string; fields?: Fields }> = {};
 function fillForms(): void {
   const contact = { plugin: "contact", slot: "footer" };
-  const ownField = (what: string) => `/admin/types/${what}?type=post&name=${ids.field}`;
-  const oneRule = { type: "post", must_op_title: "shorter", must_v_title: "60" };
+  const ownField = (what: string) => `/admin/types/${what}?type=posts&name=${ids.field}`;
+  const oneRule = { type: "posts", must_op_title: "shorter", must_v_title: "60" };
   Object.assign(forms, {
     "/admin/account/name": { fields: { publicName: "Riley" } },
-    "/admin/addresses": { fields: { post: "stories" } },
+    "/admin/addresses": { fields: { posts: "stories" } },
     "/admin/autosave/:type": { fields: { title: "New", slug: "new" } },
     "/admin/save/:type": { fields: { title: "New", slug: "new" } },
     "/admin/backups/restore": { fields: { confirm: "yes", name: ids.backup } },
@@ -196,7 +196,7 @@ function fillForms(): void {
     "/admin/cdn": { fields: { zone: "1".repeat(32), token: "y".repeat(40) } },
     "/admin/claude": { fields: { role: "editor" } },
     "/admin/claude/pause": { fields: { paused: "yes" } },
-    "/admin/comments/settings": { fields: { type: "post", approve: "every" } },
+    "/admin/comments/settings": { fields: { type: "posts", approve: "every" } },
     "/admin/discard/:id": { to: `/admin/discard/${ids.post}` },
     "/admin/publish/:id": { to: `/admin/publish/${ids.draft}`, fields: { anyway: "1" } },
     "/admin/schedule/:id": {
@@ -265,16 +265,16 @@ function fillForms(): void {
     "/admin/theme/settings/:theme/erase": { to: "/admin/theme/settings/harbor/erase" },
     "/admin/privacy/notice": { fields: { who: "The garden", contact: "garden@example.com" } },
     "/admin/review": {},
-    "/admin/roles/confirm": { fields: { ask: "publish post" } },
+    "/admin/roles/confirm": { fields: { ask: "publish posts" } },
     "/admin/roles/delete": { to: `/admin/roles/delete?id=${ids.role}` },
     "/admin/roles/save": { fields: { name: "Cook", from: "writer" } },
     "/admin/roles/permission": {
-      fields: { role: ids.role as string, table: "post", can: "write", whose: "own" },
+      fields: { role: ids.role as string, table: "posts", can: "write", whose: "own" },
     },
-    "/admin/roles/permission/preview": { fields: { table: "post", can: "write", whose: "own" } },
-    "/admin/roles/type/:type": { fields: { like: "navigation" } },
+    "/admin/roles/permission/preview": { fields: { table: "posts", can: "write", whose: "own" } },
+    "/admin/roles/type/:type": { fields: { like: "menus" } },
     "/admin/types/field": {
-      to: "/admin/types/field?type=post",
+      to: "/admin/types/field?type=posts",
       fields: { label: "Subtitle", kind: "text" },
     },
     "/admin/types/new": { fields: { name: "Recipe" } },
@@ -282,7 +282,7 @@ function fillForms(): void {
     "/admin/types/move": { to: ownField("move"), fields: { way: "down" } },
     "/admin/types/remove": { to: ownField("remove") },
     "/admin/types/back": { to: ownField("back") },
-    "/admin/rules": { fields: { "ready:post:pictures": "warn" } },
+    "/admin/rules": { fields: { "ready:posts:pictures": "warn" } },
     "/admin/rules/one": { fields: oneRule },
     "/admin/rules/one/preview": { fields: oneRule },
     "/admin/rules/remove": { to: `/admin/rules/remove?id=${ids.rule}` },

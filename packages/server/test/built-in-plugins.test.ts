@@ -124,7 +124,7 @@ async function addNewsletter(s: Awaited<ReturnType<typeof open>>) {
 const contactPage = (s: Awaited<ReturnType<typeof open>>) =>
   s.broker.publish(
     s.owner,
-    s.broker.createDraft(s.owner, "page", { title: "Contact", slug: "contact" }).id,
+    s.broker.createDraft(s.owner, "pages", { title: "Contact", slug: "contact" }).id,
   );
 
 describe("plugins that come with ContentFlurry", () => {
@@ -340,9 +340,9 @@ describe("the related posts plugin", () => {
   const list = (html: string) => [...html.matchAll(/<h3><a [^>]*>([^<]+)/g)].map((m) => m[1]);
   it("puts the closest first, and nothing that has nothing in common", async () => {
     const p = await testPlugin(folder("related-posts"), { settings: { count: 2 } });
-    const tag = (name: string) => p.add("tag", { name }).id;
+    const tag = (name: string) => p.add("tags", { name }).id;
     const [garden, garlic, cars] = [tag("Garden"), tag("Garlic"), tag("Cars")];
-    const post = (title: string, tags: string[]) => p.add("post", { title, tags });
+    const post = (title: string, tags: string[]) => p.add("posts", { title, tags });
     const here = post("Planting garlic", [garden, garlic]);
     post("Roses", [garden]);
     post("Garlic <soup>", [garlic]);
@@ -360,8 +360,8 @@ describe("the related posts plugin", () => {
     const { broker, owner } = s;
     const add = (type: string, data: Record<string, unknown>) =>
       broker.publish(owner, broker.createDraft(owner, type, data).id);
-    const tag = add("tag", { name: "Garlic", slug: "garlic" });
-    const post = (title: string, slug: string) => add("post", { title, slug, tags: [tag.id] });
+    const tag = add("tags", { name: "Garlic", slug: "garlic" });
+    const post = (title: string, slug: string) => add("posts", { title, slug, tags: [tag.id] });
     post("Planting", "planting");
     await s.press("/admin/plugins/add/related-posts", "/admin/plugins/add/related-posts");
     const shown = async () => list(await s.publicPage("/blog/planting"));
@@ -377,19 +377,19 @@ describe("the related posts plugin", () => {
     expect(await shown()).toEqual(["Soup"]);
     broker.publish(owner, draft.id);
     expect(await shown()).toEqual(["Better soup"]);
-    broker.setAddresses(owner, { post: "stories" });
+    broker.setAddresses(owner, { posts: "stories" });
     expect(await s.publicPage("/stories/planting")).toContain('href="/stories/soup"');
     broker.setAudience(owner, soup.id, "members");
     expect(list(await s.publicPage("/stories/planting"))).toEqual([]);
     // What it read is noted, so a saved page never outlives a change to it.
     const { tags } = await s.plugins.renderSlot("article.end", "/stories/planting", {
       id: soup.id,
-      type: "post",
+      type: "posts",
     });
     expect(tags).toContain(`doc:${soup.id}`);
     // A page only members can open isn't an error that turns the plugin off.
     for (let i = 0; i < 4; i++)
-      await s.plugins.renderSlot("article.end", "/stories/soup", { id: soup.id, type: "post" });
+      await s.plugins.renderSlot("article.end", "/stories/soup", { id: soup.id, type: "posts" });
     expect(s.plugins.isActive("related-posts")).toBe(true);
   });
 });
@@ -400,15 +400,15 @@ describe("where plugins show", () => {
     const { broker, owner } = s;
     const add = (type: string, data: Record<string, unknown>) =>
       broker.publish(owner, broker.createDraft(owner, type, data).id);
-    const tag = add("tag", { name: "Garlic", slug: "garlic" });
+    const tag = add("tags", { name: "Garlic", slug: "garlic" });
     for (const slug of ["planting", "soup"])
-      add("post", {
+      add("posts", {
         title: slug,
         slug,
         tags: [tag.id],
         body: markdownToDoc("## Start here\n\nText."),
       });
-    add("page", { title: "Contact", slug: "contact" });
+    add("pages", { title: "Contact", slug: "contact" });
     await addNewsletter(s);
     for (const name of ["contact", "related-posts"])
       await s.press(`/admin/plugins/add/${name}`, `/admin/plugins/add/${name}`);
@@ -508,7 +508,7 @@ describe("where plugins show", () => {
     };
     const count = (html: string, what: string) => html.split(`class="cf-${what}"`).length - 1;
 
-    write("post", "soup", "One\n\n::plugin newsletter\n\nTwo\n\n::plugin newsletter/footer");
+    write("posts", "soup", "One\n\n::plugin newsletter\n\nTwo\n\n::plugin newsletter/footer");
     const soup = await s.publicPage("/blog/soup");
     expect(soup).toMatch(/<p>One<\/p><div class="cf-piece"><section class="cf-newsletter"/);
     expect(count(soup, "newsletter")).toBe(1);
@@ -522,9 +522,9 @@ describe("where plugins show", () => {
     expect(await s.order("/blog/planting")).not.toContain("newsletter");
 
     // The contact form comes by itself only on the contact page, but can be put on any.
-    write("post", "soup", "::plugin contact");
+    write("posts", "soup", "::plugin contact");
     expect(count(await s.publicPage("/blog/soup"), "contact")).toBe(1);
-    const contact = write("page", "contact", "::plugin contact");
+    const contact = write("pages", "contact", "::plugin contact");
     expect(count(await s.publicPage("/contact"), "contact")).toBe(1);
 
     // Turned off, it leaves nothing behind, whoever edits the page is told, and it comes back.
@@ -619,8 +619,8 @@ describe("the Mailchimp plugin", () => {
 
   it("makes a draft for a new post, or sends it, and never two", async () => {
     const draft = await open();
-    const post = draft.add("post", soup);
-    await draft.happen("content.published:post", post);
+    const post = draft.add("posts", soup);
+    await draft.happen("content.published:posts", post);
     expect(asked(draft)).toEqual(makes);
     expect(JSON.parse(draft.requests()[1]?.body ?? "")).toMatchObject({
       recipients: { list_id: "a1b2" },
@@ -636,34 +636,34 @@ describe("the Mailchimp plugin", () => {
     );
     expect(html).toMatch(/href="https:\/\/site\.example\/blog\/[^"]+utm_source=mailchimp"/);
     expect(html).toContain("*|UNSUB|*");
-    await draft.happen("content.published:post", post);
+    await draft.happen("content.published:posts", post);
     expect(asked(draft).filter((a) => a === "POST /3.0/campaigns")).toHaveLength(1);
 
     const send = await open({ posts: "send" });
-    await send.happen("content.published:post", send.add("post", soup));
+    await send.happen("content.published:posts", send.add("posts", soup));
     expect(asked(send)).toEqual([...makes, "POST /3.0/campaigns/c1/actions/send"]);
   });
 
   it("leaves alone what went out, what was deleted there, old posts, and posts when told to", async () => {
     for (const now of [{ body: { status: "sent" } }, { status: 404 }]) {
       const plugin = await open({ posts: "send" }, { "GET /3.0/campaigns/c1": now });
-      await plugin.happen("content.published:post", plugin.add("post", soup));
+      await plugin.happen("content.published:posts", plugin.add("posts", soup));
       expect(asked(plugin)).toEqual(makes.slice(0, 3));
     }
     const old = await open();
     await old.happen(
-      "content.published:post",
-      old.add("post", { ...soup, publishedAt: "2020-01-01T00:00:00.000Z" }),
+      "content.published:posts",
+      old.add("posts", { ...soup, publishedAt: "2020-01-01T00:00:00.000Z" }),
     );
     const off = await open({ posts: "nothing" });
-    await off.happen("content.published:post", off.add("post", soup));
+    await off.happen("content.published:posts", off.add("posts", soup));
     expect([...old.requests(), ...off.requests()]).toEqual([]);
   });
 
   it("says what to fix", async () => {
     const problem = async (answers: Parameters<typeof open>[1], settings = {}) => {
       const plugin = await open({ posts: "send", ...settings }, answers);
-      return plugin.happen("content.published:post", plugin.add("post", soup)).then(
+      return plugin.happen("content.published:posts", plugin.add("posts", soup)).then(
         () => "",
         (err: Error) => err.message,
       );
@@ -697,7 +697,7 @@ describe("the contact form", () => {
     expect(await s.publicPage("/contact")).not.toContain("cf-contact");
     s.broker.publish(
       s.owner,
-      s.broker.createDraft(s.owner, "page", { title: "Contact", slug: "contact" }).id,
+      s.broker.createDraft(s.owner, "pages", { title: "Contact", slug: "contact" }).id,
     );
     expect(await s.look("/admin/plugins")).toContain('It shows on <a href="/contact"');
     const page = await s.publicPage("/contact");
@@ -777,7 +777,7 @@ describe("the contact form", () => {
 describe("the reactions plugin", () => {
   it("counts a heart once, shows who pressed it, and takes it back", async () => {
     const p = await testPlugin(folder("reactions"));
-    const page = p.add("post", { title: "Soup" });
+    const page = p.add("posts", { title: "Soup" });
     const sam = { name: "sam" };
     expect(await p.slot("article.end", page)).not.toContain("cf-count");
     await p.post("give", { value: "yes" }, { page, ...sam });
@@ -785,7 +785,7 @@ describe("the reactions plugin", () => {
     expect(await p.slot("article.end", page, sam)).toMatch(/aria-pressed="true".*2 hearts/);
     // What everyone gets doesn't say who pressed.
     expect(await p.slot("article.end", page)).toMatch(/aria-pressed="false".*2 hearts/);
-    expect(await p.slot("content")).toMatch(/<a href="\/blog\/post-1">Soup<\/a>.*2 hearts/);
+    expect(await p.slot("content")).toMatch(/<a href="\/blog\/posts-1">Soup<\/a>.*2 hearts/);
     await p.post("give", { value: "yes" }, { page, ...sam });
     expect(await p.slot("article.end", page, sam)).toMatch(/aria-pressed="false".*1 heart</);
   });
@@ -797,7 +797,7 @@ describe("the reactions plugin", () => {
       many: "people found this useful",
     };
     const p = await testPlugin(folder("reactions"), { settings });
-    const page = p.add("post", { title: "Soup" });
+    const page = p.add("posts", { title: "Soup" });
     await p.post("give", { value: "yes" }, { page, name: "sam" });
     const one = await p.slot("article.end", page);
     expect(one).toContain("<small> Say &lt;thanks&gt;</small>");
@@ -808,7 +808,7 @@ describe("the reactions plugin", () => {
 
   it("gives stars an average, and puts many good ones before one perfect one", async () => {
     const p = await testPlugin(folder("reactions"), { settings: { kind: "stars" } });
-    const [few, many] = [p.add("post", { title: "Few" }), p.add("post", { title: "Many" })];
+    const [few, many] = [p.add("posts", { title: "Few" }), p.add("posts", { title: "Many" })];
     await p.post("give", { value: "5" }, { page: few });
     for (const name of ["a", "b", "c", "d", "e"])
       await p.post("give", { value: name === "a" ? "5" : "4" }, { page: many, name });
@@ -819,7 +819,7 @@ describe("the reactions plugin", () => {
 
   it("can be for members only, and for pages too", async () => {
     const p = await testPlugin(folder("reactions"), { settings: { members: true, where: "all" } });
-    const page = p.add("page", { title: "About" });
+    const page = p.add("pages", { title: "About" });
     expect(await p.slot("article.end", page, { member: false })).toBe("");
     const no = await p.post("give", { value: "yes" }, { page, member: false });
     expect(no).toEqual({ message: "Sign in to do this." });
@@ -843,26 +843,26 @@ describe("the insights plugin", () => {
       type: "doc",
       content: [{ type: "paragraph", content: [{ type: "text", text: "word ".repeat(100) }] }],
     };
-    const soup = p.add("post", { title: "Garlic soup", body: words });
-    const roses = p.add("post", { title: "Roses", body: words });
+    const soup = p.add("posts", { title: "Garlic soup", body: words });
+    const roses = p.add("posts", { title: "Roses", body: words });
     p.views(
       {
         day: "2026-03-09",
         documentId: soup.id,
-        path: "/blog/post-1",
+        path: "/blog/posts-1",
         source: "search",
         site: "Google",
       },
-      { day: "2026-03-10", documentId: soup.id, path: "/blog/post-1", depth: 20, seconds: 40 },
+      { day: "2026-03-10", documentId: soup.id, path: "/blog/posts-1", depth: 20, seconds: 40 },
       {
         day: "2026-03-10",
         documentId: roses.id,
-        path: "/blog/post-2",
+        path: "/blog/posts-2",
         source: "internal",
-        cameFrom: "/blog/post-1",
+        cameFrom: "/blog/posts-1",
         device: "computer",
       },
-      { day: "2026-01-20", documentId: roses.id, path: "/blog/post-2" },
+      { day: "2026-01-20", documentId: roses.id, path: "/blog/posts-2" },
     );
     const html = await p.adminPage("insights");
     expect(html).toContain(

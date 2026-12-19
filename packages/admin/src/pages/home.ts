@@ -15,7 +15,6 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     broker,
     now,
     manages,
-    typeName,
     areas,
     page,
     missingServices,
@@ -81,7 +80,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
           problem,
           items: n,
           example,
-        }) => html`<li><strong>${typeName(type)}${field ? html`: <code>${field}</code>` : ""}</strong><br />
+        }) => html`<li><strong>${broker.called(type).one}${field ? html`: <code>${field}</code>` : ""}</strong><br />
           ${
             problem === "no type"
               ? html`${n === 1 ? "1 item is" : `${n} items are`} of a type the site doesn't have. To get ${n === 1 ? "it" : "them"} back, add the type <code>${type}</code> again, or turn on the plugin it belongs to.`
@@ -263,8 +262,8 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       html`<a class="stat ${kind}" href="${href}"><span class="stat-label">${label}</span><strong>${value}</strong><span class="muted">${note}</span></a>`;
     const stats: Html[] = [];
     for (const [type, name] of [
-      ["post", "Posts"],
-      ["page", "Pages"],
+      ["posts", "Posts"],
+      ["pages", "Pages"],
     ] as const) {
       const all = count(type);
       if (all === null) continue;
@@ -312,8 +311,8 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       title: "Home",
       heading: "Your site",
       actions:
-        count("post") !== null && broker.mayCreate(p, "post")
-          ? html`<a class="button primary" href="/admin/new/post">${icon("Add")}New post</a>`
+        count("posts") !== null && broker.mayCreate(p, "posts")
+          ? html`<a class="button primary" href="/admin/new/posts">${icon("Add")}New post</a>`
           : "",
       body: html`${stats.length ? html`<div class="stats">${stats}</div>` : ""}
         <section class="card">

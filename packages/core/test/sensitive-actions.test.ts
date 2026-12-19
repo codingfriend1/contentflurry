@@ -12,8 +12,8 @@ const claude: Principal = {
   kind: "agent",
   name: "Claude",
   permissions: [
-    { can: ["write"], tables: ["page"], fields: ["published"], whose: "any", if: true },
-    { can: ["write"], tables: ["post"], fields: ["published"], whose: "any", if: true },
+    { can: ["write"], tables: ["pages"], fields: ["published"], whose: "any", if: true },
+    { can: ["write"], tables: ["posts"], fields: ["published"], whose: "any", if: true },
   ],
 };
 const asks = expect.objectContaining({ code: "CF-AUTH008" });
@@ -31,14 +31,14 @@ beforeEach(() => {
   broker.principal(owner);
 });
 
-const draft = (type: "page" | "post", slug: string) =>
+const draft = (type: "pages" | "posts", slug: string) =>
   broker.createDraft(owner, type, { title: slug, slug });
 
 describe("actions that ask for a passkey", () => {
   it("asks only before the chosen ones, however they're reached", async () => {
-    const [a, b, post] = [draft("page", "a"), draft("page", "b"), draft("post", "c")];
+    const [a, b, post] = [draft("pages", "a"), draft("pages", "b"), draft("posts", "c")];
     broker.publish(stale, a.id);
-    broker.setSensitiveActions(owner, ["publish page", "publish themes"]);
+    broker.setSensitiveActions(owner, ["publish pages", "publish themes"]);
     expect(() => broker.publish(stale, b.id)).toThrow(asks);
     expect(() => broker.unpublish(stale, a.id)).toThrow(asks);
     expect(() => broker.schedulePublish(stale, b.id, new Date(time + 60_000))).toThrow(asks);
@@ -52,18 +52,18 @@ describe("actions that ask for a passkey", () => {
   });
 
   it("leaves them to people, whatever Claude was granted", () => {
-    const page = draft("page", "a");
-    broker.setSensitiveActions(owner, ["publish page"]);
+    const page = draft("pages", "a");
+    broker.setSensitiveActions(owner, ["publish pages"]);
     expect(() => broker.publish(claude, page.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH009" }),
     );
     expect(broker.may(claude, "publish", { id: page.id })).toBe(false);
-    broker.publish(claude, draft("post", "b").id);
+    broker.publish(claude, draft("posts", "b").id);
   });
 
   it("doesn't let an unconfirmed edit ride along with a schedule, and a confirmed schedule still runs", () => {
-    broker.setSensitiveActions(owner, ["publish page"]);
-    const [a, b] = [draft("page", "a"), draft("page", "b")];
+    broker.setSensitiveActions(owner, ["publish pages"]);
+    const [a, b] = [draft("pages", "a"), draft("pages", "b")];
     for (const d of [a, b]) broker.schedulePublish(owner, d.id, new Date(time + 60_000));
     broker.updateDraft(stale, a.id, { title: "Changed" }, { baseVersionId: a.versionId });
     expect(broker.scheduleOf(owner, a.id)).toBeNull();
@@ -82,10 +82,10 @@ describe("actions that ask for a passkey", () => {
 
   it("keeps today's choices through a restore", async () => {
     const before = broker.backup(owner);
-    broker.setSensitiveActions(owner, ["delete page"]);
+    broker.setSensitiveActions(owner, ["delete pages"]);
     await broker.restore(owner, before.name);
     expect(broker.sensitiveActions(owner).filter((a) => a.asks)).toEqual([
-      { verb: "delete", on: "page", asks: true },
+      { verb: "delete", on: "pages", asks: true },
     ]);
   });
 });

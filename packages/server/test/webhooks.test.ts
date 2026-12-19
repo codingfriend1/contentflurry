@@ -138,7 +138,7 @@ it("sends what's waiting in order, stops at a failure, and one slow tool doesn't
     },
   });
   for (const slug of ["a", "b"])
-    broker.publish(owner, broker.createDraft(owner, "post", { title: slug, slug }).id);
+    broker.publish(owner, broker.createDraft(owner, "posts", { title: slug, slug }).id);
   const waiting = sender.send(slow);
   await sender.send(quick);
   expect(broker.webhookDeliveries(owner, quick).map((d) => d.status)).toEqual(["sent", "sent"]);

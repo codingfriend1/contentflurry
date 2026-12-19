@@ -133,6 +133,7 @@ export {
   type BackupInfo,
   type BackupReason,
   backupDatabase,
+  createBackup,
   oldBackups,
   putBackDatabase,
   readBackupName,

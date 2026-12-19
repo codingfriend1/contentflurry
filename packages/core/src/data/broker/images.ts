@@ -318,7 +318,7 @@ export abstract class Images extends People {
         type: row.type,
         title: opens
           ? textOf(data[this.titleOf(row.type)] ?? data.title ?? data.name) || "(untitled)"
-          : `A ${row.type} you can't open`,
+          : `A ${this.one(row.type)} you can't open`,
         live: Boolean(
           row.publishedVersionId && namesImage(this.versionData(row.publishedVersionId), m.id),
         ),

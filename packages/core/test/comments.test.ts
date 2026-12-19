@@ -13,7 +13,7 @@ const author: Principal = {
   permissions: [
     {
       can: ["create", "write"],
-      tables: ["post"],
+      tables: ["posts"],
       fields: ["all", "published"],
       whose: "own",
       if: true,
@@ -62,7 +62,7 @@ const open = () => {
   });
   return b;
 };
-const page = (by: Principal, title: string, type = "post") => {
+const page = (by: Principal, title: string, type = "posts") => {
   const slug = title.toLowerCase().replaceAll(" ", "-");
   const doc = broker.createDraft(by, type, { title, slug });
   broker.publish(by, doc.id);
@@ -90,7 +90,7 @@ beforeEach(() => {
   tags = [];
   broker.onPublicChange((t) => tags.push(...t));
   broker.members.saveSettings(owner, { join: "anyone", helpAddress: "", waitDays: 3 });
-  broker.comments.saveSettings(owner, { types: ["post"], approve: "first" });
+  broker.comments.saveSettings(owner, { types: ["posts"], approve: "first" });
   post = page(owner, "Hello");
   tags = [];
 });
@@ -99,7 +99,7 @@ describe("turning comments on", () => {
   it("is off until the owner turns it on, and needs members", () => {
     const b = open();
     expect(b.comments.settings()).toBeNull();
-    expect(() => b.comments.saveSettings(owner, { types: ["post"], approve: "first" })).toThrow(
+    expect(() => b.comments.saveSettings(owner, { types: ["posts"], approve: "first" })).toThrow(
       /turn members on first/,
     );
   });
@@ -107,7 +107,7 @@ describe("turning comments on", () => {
   it("is for people who manage the site, and never for Claude", () => {
     for (const p of [editor, claude])
       expect(() =>
-        broker.comments.saveSettings(p, { types: ["post"], approve: "first" }),
+        broker.comments.saveSettings(p, { types: ["posts"], approve: "first" }),
       ).toThrow();
   });
 
@@ -115,7 +115,7 @@ describe("turning comments on", () => {
     expect(() =>
       broker.comments.saveSettings(owner, { types: ["site"], approve: "first" }),
     ).toThrow(/at least one kind/);
-    expect(broker.comments.forPage(page(owner, "About", "page"))).toBeNull();
+    expect(broker.comments.forPage(page(owner, "About", "pages"))).toBeNull();
     expect(broker.comments.forPage(post)).toEqual({ count: 0, open: true, threads: [] });
   });
 
@@ -130,7 +130,7 @@ describe("turning comments on", () => {
     broker.comments.approve(owner, say(join_("a@example.com"), "Hi").id);
     broker.comments.turnOff(owner);
     expect(broker.comments.forPage(post)).toBeNull();
-    broker.comments.saveSettings(owner, { types: ["post"], approve: "first" });
+    broker.comments.saveSettings(owner, { types: ["posts"], approve: "first" });
     expect(texts()).toEqual([["Hi"]]);
   });
 });
@@ -146,7 +146,7 @@ describe("writing a comment", () => {
     expect(tags).toEqual([`comments:${post}`]);
     expect(say(a, "Second").status).toBe("shown");
     expect(say(a, "Look at www.example.com").status).toBe("waiting");
-    broker.comments.saveSettings(owner, { types: ["post"], approve: "every" });
+    broker.comments.saveSettings(owner, { types: ["posts"], approve: "every" });
     expect(say(a, "Third").status).toBe("waiting");
   });
 
@@ -221,7 +221,7 @@ describe("writing a comment", () => {
     broker.comments.setClosed(owner, post, false);
     broker.unpublish(owner, post);
     expect(() => say(a, "Hi")).toThrow(/doesn't take comments/);
-    expect(() => say(a, "Hi", { on: page(owner, "About", "page") })).toThrow(
+    expect(() => say(a, "Hi", { on: page(owner, "About", "pages") })).toThrow(
       /doesn't take comments/,
     );
   });
@@ -463,7 +463,7 @@ describe("changing your own", () => {
     expect(broker.comments.editOwn(ann, id, sold).status).toBe("waiting");
     expect(broker.comments.forPage(post)?.threads).toEqual([]);
     broker.comments.approve(owner, id);
-    broker.comments.saveSettings(owner, { types: ["post"], approve: "every" });
+    broker.comments.saveSettings(owner, { types: ["posts"], approve: "every" });
     expect(broker.comments.editOwn(ann, id, { name: "", text: "Hi" }).status).toBe("waiting");
   });
 

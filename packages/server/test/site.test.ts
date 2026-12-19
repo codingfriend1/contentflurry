@@ -65,7 +65,7 @@ describe("site server", () => {
     expect(sermon.status).toBe(200);
     expect(await sermon.text()).toContain("<h1>Grace</h1>");
     expect((await app.request("/missing")).status).toBe(404);
-    const draft = broker.createDraft(owner, "post", { title: "Unpublished", slug: "u" });
+    const draft = broker.createDraft(owner, "posts", { title: "Unpublished", slug: "u" });
     const preview = await app.request(previewPath(secret, draft.id, owner.id, Date.now() + 60_000));
     expect(preview.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
     expect(preview.status).toBe(200);
@@ -74,7 +74,7 @@ describe("site server", () => {
     // Preview mode: any page can be browsed with the draft in place, and links stay in preview.
     const page = broker.publish(
       owner,
-      broker.createDraft(owner, "page", { title: "Old page name", slug: "info" }).id,
+      broker.createDraft(owner, "pages", { title: "Old page name", slug: "info" }).id,
     );
     const renamed = broker.updateDraft(
       owner,
@@ -188,7 +188,7 @@ describe("site server", () => {
       `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "good", version: "1.0.0", description: "Counts things.",
-  permissions: ["content:read:post"],
+  permissions: ["content:read:posts"],
   types: { good_count: type.collection({ fields: { n: f.int() } }) },
   handlers: { ping: () => "pong" },
 });`,
@@ -279,7 +279,7 @@ export default definePlugin({
     const join_ = (role: string) =>
       broker.acceptInvite(broker.createInvite(owner, { name: role, roles: [role] })).principal;
     const eve = join_("editor");
-    const draft = broker.createDraft(owner, "post", { title: "Embargoed", slug: "e" });
+    const draft = broker.createDraft(owner, "posts", { title: "Embargoed", slug: "e" });
     const status = async (path: string) => (await app.request(path)).status;
     const link = previewPath(secret, draft.id, eve.id, Date.now() + 60_000);
     expect(await status(link)).toBe(200);
@@ -310,7 +310,7 @@ export default definePlugin({
       filename: "secret.jpg",
     });
     const visit = (path: string, cookie = "") => app.request(path, { headers: { cookie } });
-    const post = broker.createDraft(owner, "post", {
+    const post = broker.createDraft(owner, "posts", {
       title: "Soon",
       slug: "soon",
       body: { type: "doc", content: [{ type: "image", attrs: { src: m.url, mediaId: m.id } }] },
@@ -381,7 +381,7 @@ export default definePlugin({
     expect(small.status).toBe(200);
     expect(small.headers.get("content-type")).toBe("image/webp");
     expect((await app.request(`/media/${m.id}/w960.webp`)).status).toBe(404);
-    const post = broker.createDraft(owner, "post", {
+    const post = broker.createDraft(owner, "posts", {
       title: "Coins",
       slug: "coins",
       body: {

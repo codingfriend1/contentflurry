@@ -104,14 +104,14 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
   // The same entries as a spreadsheet, for keeping or for investigating a problem elsewhere.
   // Needs a page type with a rich text body, which a site can leave out of its config.
   const canStartNotice = () =>
-    broker.types.page?.fields.body?.kind === "richText" && broker.may(me(), "write", "page");
+    broker.types.pages?.fields.body?.kind === "richText" && broker.may(me(), "write", "pages");
 
   app.post("/admin/privacy/notice", (c) => {
     if (!canStartNotice()) return c.notFound();
     const site = broker.query(me(), "site", { limit: 1 })[0]?.data;
     const draft = broker.createDraft(
       me(),
-      "page",
+      "pages",
       {
         title: "Privacy",
         body: markdownToDoc(

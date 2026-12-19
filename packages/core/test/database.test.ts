@@ -13,7 +13,7 @@ const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 it("opens a site again with everything in it", () => {
   const path = file();
   const first = openDatabase(path);
-  first.exec("INSERT INTO addresses (type, prefix) VALUES ('post', 'articles')");
+  first.exec("INSERT INTO addresses (type, prefix) VALUES ('posts', 'articles')");
   first.close();
   const again = openDatabase(path);
   expect(again.prepare("SELECT prefix FROM addresses").get()).toEqual({ prefix: "articles" });
@@ -29,14 +29,14 @@ it("waits for another program writing to the same site instead of failing at onc
     `const { DatabaseSync } = require("node:sqlite");
      const db = new DatabaseSync(process.argv[1]);
      db.exec("BEGIN IMMEDIATE");
-     db.exec("INSERT INTO addresses (type, prefix) VALUES ('page', 'p')");
+     db.exec("INSERT INTO addresses (type, prefix) VALUES ('pages', 'p')");
      console.log("holding");
      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
      db.exec("COMMIT");`,
     path,
   ]);
   await once(other.stdout, "data");
-  db.exec("INSERT INTO addresses (type, prefix) VALUES ('post', 'articles')");
+  db.exec("INSERT INTO addresses (type, prefix) VALUES ('posts', 'articles')");
   await once(other, "exit");
   expect(db.prepare("SELECT count(*) AS n FROM addresses").get()).toEqual({ n: 2 });
   db.close();
@@ -87,7 +87,7 @@ it("brings a site from 0.6.0 up to date, so it's the same as a new one, with eve
   const old = openDatabase(path);
   const wanted = all(old);
   old.exec(`
-    INSERT INTO addresses (type, prefix) VALUES ('post', 'articles');
+    INSERT INTO addresses (type, prefix) VALUES ('posts', 'articles');
     DROP TABLE view_settings; DROP TABLE views; DROP TABLE views_left_out; DROP TABLE popularity;
     DROP TABLE subscriber_settings; DROP TABLE subscribers; DROP TABLE mailings;
     DROP TABLE subscriber_mail; DROP TABLE subscriber_hours; DROP TABLE type_called;
@@ -110,12 +110,12 @@ it("keeps the list and its settings when their emails get a look and a time", ()
     DROP TABLE subscriber_settings; DROP TABLE mailings; DROP TABLE subscriber_mail;
     DROP TABLE type_called; ALTER TABLE versions DROP COLUMN edited_at;
     ALTER TABLE plugin_services DROP COLUMN signing_key; DROP TABLE plugin_counts; DROP TABLE plugin_remembered; DROP TABLE plugin_mail; DROP TABLE member_levels; DROP TABLE held_for_tax; DROP TABLE record_settings; ALTER TABLE documents DROP COLUMN level;
-    ${upgrades[1]
-      ?.split("CREATE TABLE")
+    ${String(upgrades[1])
+      .split("CREATE TABLE")
       .filter((sql) => /^ (subscriber_settings|mailings|subscriber_mail) /.test(sql))
       .map((sql) => `CREATE TABLE${sql}`)
       .join("")}
-    INSERT INTO subscriber_settings VALUES (1, '["post"]', 'footer', 100, 'News', '', 'Bye');
+    INSERT INTO subscriber_settings VALUES (1, '["posts"]', 'footer', 100, 'News', '', 'Bye');
     INSERT INTO mailings VALUES ('a', 'sent', '2026-01-01', 3, 2);
     PRAGMA user_version = ${firstVersion + 2};
   `);
@@ -140,5 +140,92 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"87 c3cc4c4d0670"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"88 c3cc4c4d0670"`);
+});
+
+it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
+  const path = file();
+  const old = openDatabase(path);
+  const json = (value: unknown) => JSON.stringify(value).replaceAll("'", "''");
+  const at = "2026-01-01T00:00:00.000Z";
+  old.exec(`
+    INSERT INTO documents (id, type, locale, slug, status, created_by, created_at, updated_at)
+      VALUES ('a', 'post', 'en', 'hello', 'draft', 'p', '${at}', '${at}'), ('b', 'navigation', 'en', 'main', 'draft', 'p', '${at}', '${at}'),
+        ('c', 'menus', 'en', 'lunch', 'draft', 'p', '${at}', '${at}'), ('d', 'book', 'en', 'post', 'draft', 'p', '${at}', '${at}');
+    INSERT INTO addresses (type, prefix) VALUES ('post', 'articles');
+    INSERT INTO type_called (type, one, many) VALUES ('category', 'Book', 'Books');
+    INSERT INTO custom_types (type, position) VALUES ('menus', 1), ('book', 2);
+    INSERT INTO custom_fields (type, name, field, position)
+      VALUES ('page', 'next', '${json({ kind: "reference", to: "post", label: "Next post" })}', 1);
+    INSERT INTO rules (id, rule, level) VALUES ('ready:post:summary', '${json({ type: "post", when: [], must: [] })}', 'stop');
+    INSERT INTO roles (id, name, description, permissions, created_at, updated_at) VALUES ('mine', 'Mine', 'For a post',
+      '${json([{ can: ["see"], tables: ["post", "menus", "images"], fields: ["tag"], if: true }])}', '${at}', '${at}');
+    INSERT INTO sensitive_actions (action, decided_at) VALUES ('publish post', '${at}'), ('change design', '${at}');
+    INSERT INTO plugins (name, status, approved, updated_at) VALUES ('digest', 'active',
+      '${json(["content:read:post", "check:publish:page", "event:content.published:*", "event:content.published:post", "votes:post:post"])}', '${at}');
+    INSERT INTO imports (source, external_id, local_id) VALUES ('w', 'post:1', 'a'), ('w', 'chosen:tag:2', 'b');
+    INSERT INTO search (doc_id, type, locale, title, body, names) VALUES ('a', 'post', 'en', 'A post', 'post', '');
+    PRAGMA user_version = ${latestVersion - 1};
+  `);
+  old.close();
+  const seen: unknown[] = [];
+  const now = openDatabase(path, (before) => {
+    seen.push(before.documents.find({ id: "a" }).first()?.type);
+  });
+  expect(seen).toEqual(["post"]);
+  const all = (sql: string) =>
+    now
+      .prepare(sql)
+      .all()
+      .map((row) => Object.values(row).join(" "));
+  expect(all("SELECT type, slug FROM documents ORDER BY id")).toEqual([
+    "posts hello",
+    "menus main",
+    "other_menus lunch",
+    "book post",
+  ]);
+  expect(all("SELECT type, prefix FROM addresses")).toEqual(["posts articles"]);
+  expect(all("SELECT type, many FROM type_called")).toEqual(["categories Books"]);
+  expect(all("SELECT type FROM custom_types ORDER BY position")).toEqual(["other_menus", "book"]);
+  expect(now.customFields.all()).toMatchObject([
+    { type: "pages", field: { to: "posts", label: "Next post" } },
+  ]);
+  expect(now.rules.all()).toMatchObject([{ id: "ready:posts:summary", rule: { type: "posts" } }]);
+  expect(now.roles.find({ id: "mine" }).first()).toMatchObject({
+    description: "For a post",
+    permissions: [{ tables: ["posts", "other_menus", "images"], fields: ["tag"] }],
+  });
+  expect(all("SELECT action FROM sensitive_actions ORDER BY action")).toEqual([
+    "change design",
+    "publish posts",
+  ]);
+  expect(now.plugins.find({ name: "digest" }).first()?.approved).toEqual([
+    "content:read:posts",
+    "check:publish:pages",
+    "event:content.published:*",
+    "event:content.published:posts",
+    "votes:post:post",
+  ]);
+  expect(all("SELECT external_id FROM imports ORDER BY external_id")).toEqual([
+    "chosen:tags:2",
+    "post:1",
+  ]);
+  expect(all("SELECT type, title, body FROM search")).toEqual(["posts A post post"]);
+  now.close();
+});
+
+it("leaves a site as it was when it can't be backed up before an update", () => {
+  const path = file();
+  const old = openDatabase(path);
+  old.exec(`INSERT INTO addresses (type, prefix) VALUES ('post', 'articles');
+    PRAGMA user_version = ${latestVersion - 1}`);
+  old.close();
+  expect(() =>
+    openDatabase(path, () => {
+      throw new Error("the disk is full");
+    }),
+  ).toThrow("the disk is full");
+  const now = openDatabase(path);
+  expect(now.prepare("SELECT type FROM addresses").all()).toEqual([{ type: "posts" }]);
+  now.close();
 });

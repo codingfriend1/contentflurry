@@ -15,7 +15,7 @@ const types = {
       stage: f.choice(["idea", "ready"], { indexed: true }),
       days: f.choice({ mon: "Monday", tue: "Tuesday" }, { many: true, indexed: true }),
       format: f.choice({ paper: "Paper", ebook: "E-book" }, { default: "paper" }),
-      tags: f.reference("tag", { many: true }),
+      tags: f.reference("tags", { many: true }),
       signed: f.boolean(),
     },
   }),
@@ -101,7 +101,7 @@ describe("fields a role opens", () => {
   });
 
   it("gives nothing away through filters or sorting", () => {
-    const tag = broker.createDraft(owner, "tag", { name: "T", slug: "t" });
+    const tag = broker.createDraft(owner, "tags", { name: "T", slug: "t" });
     book({ stage: "ready", out: "2026-01-01T00:00:00Z", tags: [tag.id] });
     book({ stage: "idea", out: "2027-01-01T00:00:00Z" });
     const p = holder(rule({ see: ["price"] }));
@@ -116,13 +116,13 @@ describe("fields a role opens", () => {
   });
 
   it("finds a page by its title only, with no text from hidden fields", () => {
-    const post = broker.createDraft(owner, "post", {
+    const post = broker.createDraft(owner, "posts", {
       title: "Lighthouse",
       slug: "l",
       excerpt: "Hidden keeper",
     });
     broker.publish(owner, post.id);
-    const p = holder(rule({ table: "post", write: ["tags"] }));
+    const p = holder(rule({ table: "posts", write: ["tags"] }));
     expect(broker.search(owner, "keeper")).toHaveLength(1);
     expect(broker.search(p, "keeper")).toEqual([]);
     expect(broker.search(p, "lighthouse")[0]).toMatchObject({

@@ -501,7 +501,7 @@ export abstract class Access extends Store {
       action: "request.denied",
       principalId: p.id,
       forId: p.for?.id,
-      target: `write ${type}`,
+      target: `write ${this.one(type)}`,
       summary: `Not allowed to ${action}`,
     });
     throw new ContentFlurryError("CF-AUTH007", { principal: p.name, action, reason });
@@ -518,7 +518,8 @@ export abstract class Access extends Store {
     after: Data,
     sent: readonly string[] = [],
   ): void {
-    const refuse = (reason: string) => this.refuse(p, row.type, `save this ${row.type}`, reason);
+    const refuse = (reason: string) =>
+      this.refuse(p, row.type, `save this ${this.one(row.type)}`, reason);
     const label = (field: string) => `“${this.types[row.type]?.fields[field]?.label ?? field}”`;
     const now = this.fieldsOf(p, row);
     const then = this.fieldsOf(p, row, after);
@@ -544,7 +545,8 @@ export abstract class Access extends Store {
 
   /** A new item. Without a title nobody could tell it apart, so a role that can't write one can't start items. */
   protected checkCreate(p: Principal, type: string, data: Data): void {
-    const refuse = (reason: string) => this.refuse(p, type, `create this ${type}`, reason);
+    const refuse = (reason: string) =>
+      this.refuse(p, type, `create this ${this.one(type)}`, reason);
     const item = { type, ...originOf(p) };
     const { edit } = this.fieldsOf(p, item, data);
     const making = this.makes(type);
@@ -588,7 +590,7 @@ export abstract class Access extends Store {
 
   protected checkWaiting(p: Principal, row: DocRow): void {
     const reason = this.othersWaiting(p, row);
-    if (reason) this.refuse(p, row.type, `publish this ${row.type}`, reason);
+    if (reason) this.refuse(p, row.type, `publish this ${this.one(row.type)}`, reason);
   }
 
   /**
@@ -652,7 +654,7 @@ export abstract class Access extends Store {
   /** `draftScope`, refusing someone who may see none. */
   protected requireDrafts(p: Principal, type: string): { sql: string; params: string[] } {
     const scope = this.draftScope(p, type);
-    if (!scope) this.allow(p, { can: "see", table: type, to: `see ${type} drafts` });
+    if (!scope) this.allow(p, { can: "see", table: type, to: `see ${this.one(type)} drafts` });
     return scope ?? { sql: "1 = 0", params: [] };
   }
 

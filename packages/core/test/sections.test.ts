@@ -151,7 +151,7 @@ it("points out a button that goes nowhere", () => {
   const body = markdownToDoc(
     "::: banner\n[Join](){.button}\n\n[Read](/nowhere){.button}\n\n[Away](https://example.com){.button}\n:::",
   );
-  const found = checkContent(broker, owner, { type: "post", data: { title: "A", body } });
+  const found = checkContent(broker, owner, { type: "posts", data: { title: "A", body } });
   expect(found.filter((k) => k.what === "button" || k.what === "link")).toEqual([
     { what: "button", field: "body", text: "Join" },
     { what: "link", field: "body", href: "/nowhere", text: "Read", leads: "nowhere" },

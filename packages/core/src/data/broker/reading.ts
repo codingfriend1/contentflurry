@@ -70,7 +70,7 @@ export abstract class Reading extends Images {
     this.allow(p, {
       can: "delete",
       table: row.type,
-      to: `${action} this ${row.type}`,
+      to: `${action} this ${this.one(row.type)}`,
       record: row,
     });
     return row;
@@ -110,12 +110,12 @@ export abstract class Reading extends Images {
       this.allow(p, {
         can: "see",
         table: row.type,
-        to: `see drafts of this ${row.type}`,
+        to: `see drafts of this ${this.one(row.type)}`,
         record: row,
       });
       return this.view(p, this.load(id, "head"));
     }
-    this.allow(p, { can: "read", table: row.type, to: `read ${row.type}`, record: row });
+    this.allow(p, { can: "read", table: row.type, to: `read ${this.one(row.type)}`, record: row });
     // The same answer for one that isn't live and one that only members can open.
     if (!row.publishedVersionId || !this.opens(p, row))
       throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
@@ -127,7 +127,7 @@ export abstract class Reading extends Images {
     this.allow(p, {
       can: "see",
       table: row.type,
-      to: `see the history of this ${row.type}`,
+      to: `see the history of this ${this.one(row.type)}`,
       record: row,
     });
     const head = row.draftVersionId ?? row.publishedVersionId;
@@ -156,7 +156,7 @@ export abstract class Reading extends Images {
     this.allow(p, {
       can: "see",
       table: row.type,
-      to: `see the history of this ${row.type}`,
+      to: `see the history of this ${this.one(row.type)}`,
       record: row,
     });
     return this.visible(
@@ -177,7 +177,7 @@ export abstract class Reading extends Images {
       order = `COALESCE((SELECT ${mostColumn(options.most)} FROM popularity WHERE document_id = d.id), 0) DESC, ${newest} DESC, d.id DESC`;
     } else if (
       options.orderBy?.[0] === sitePostOrder &&
-      type === "post" &&
+      type === "posts" &&
       options.after === undefined
     ) {
       // The order the site gives all its posts (D-197). What has no place yet comes first, newest
@@ -271,7 +271,7 @@ export abstract class Reading extends Images {
   private matching(p: Principal, type: string, options: QueryOptions) {
     const def = this.typeDef(type);
     const scope = options.drafts ? this.requireDrafts(p, type) : null;
-    if (!scope) this.allow(p, { can: "read", table: type, to: `read ${type}` });
+    if (!scope) this.allow(p, { can: "read", table: type, to: `read ${this.one(type)}` });
     const version = options.drafts
       ? "COALESCE(d.draft_version_id, d.published_version_id)"
       : "d.published_version_id";
@@ -315,7 +315,7 @@ export abstract class Reading extends Images {
 
   /** The types a query looks at: its own, and those it looks through. A page is drawn again when one changes. */
   typesIn(type: string, where?: QueryWhere | null, orderBy?: QueryOptions["orderBy"]): string[] {
-    if (orderBy?.[0] === sitePostOrder && type === "post")
+    if (orderBy?.[0] === sitePostOrder && type === "posts")
       return [...new Set([...this.typesIn(type, where), "site"])];
     const by = this.types[type]?.fields[orderBy?.[0] ?? ""];
     const through = Object.entries(where ?? {}).flatMap(([name, value]) => {
@@ -431,8 +431,8 @@ export abstract class Reading extends Images {
     if (!options)
       throw new ContentFlurryError("CF-AUTH001", {
         principal: p.name,
-        action: `share this ${row.type}`,
-        permission: `share ${row.type}`,
+        action: `share this ${this.one(row.type)}`,
+        permission: `share ${this.one(row.type)}`,
       });
     const wanted = new Set(people);
     this.change(() => {
@@ -457,8 +457,8 @@ export abstract class Reading extends Images {
         "content.share",
         id,
         n
-          ? `Shared this ${row.type} with ${n} ${n === 1 ? "person" : "people"}`
-          : `Stopped sharing this ${row.type}`,
+          ? `Shared this ${this.one(row.type)} with ${n} ${n === 1 ? "person" : "people"}`
+          : `Stopped sharing this ${this.one(row.type)}`,
       );
     });
   }

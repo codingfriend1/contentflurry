@@ -49,7 +49,7 @@ Besides `posts` and `pages`, `old.kinds` has each content type a plugin or theme
 await importWordPress(broker, me, old, {
   types: new Map([
     ["books", { add: "Book" }], // a new one, from what one of them is called
-    ["news", { into: "post" }], // one there is
+    ["news", { into: "posts" }], // one there is
   ]),
 });
 ```

@@ -13,7 +13,7 @@ function site() {
 describe("scheduled publishing", () => {
   it("publishes a draft when it's due, not before", () => {
     const { broker, tick } = site();
-    const d = broker.createDraft(owner, "post", { title: "Soon", slug: "soon" });
+    const d = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon" });
     broker.schedulePublish(owner, d.id, new Date(start.getTime() + 60_000));
     expect(broker.scheduleOf(owner, d.id)?.publishAt).toBe("2026-12-14T10:01:00.000Z");
     tick(59_000);
@@ -34,7 +34,7 @@ describe("scheduled publishing", () => {
       name: "Claude",
       roles: ["claude"],
     };
-    const d = broker.createDraft(owner, "post", { title: "Soon", slug: "soon" });
+    const d = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon" });
     broker.schedulePublish(owner, d.id, new Date(start.getTime() + 60_000));
     const edited = broker.updateDraft(
       owner,
@@ -54,7 +54,7 @@ describe("scheduled publishing", () => {
     const db = openDatabase(":memory:");
     let now = start.getTime();
     const broker = new Broker({ db, clock: () => new Date(now) });
-    const d = broker.createDraft(owner, "post", { title: "Soon", slug: "soon" });
+    const d = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon" });
     broker.schedulePublish(owner, d.id, new Date(start.getTime() + 60_000));
     db.prepare("UPDATE schedules SET version_id = 'other'").run();
     now += 60_000;
@@ -71,7 +71,7 @@ describe("scheduled publishing", () => {
       name: "Claude",
       roles: ["claude"],
     };
-    const d = broker.createDraft(owner, "post", { title: "Soon", slug: "soon" });
+    const d = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon" });
     const later = new Date(start.getTime() + 60_000);
     expect(() => broker.schedulePublish(agent, d.id, later)).toThrow(/can't/);
     expect(() => broker.schedulePublish(owner, d.id, start)).toThrow(/CF-DOC008|future/);
@@ -90,12 +90,12 @@ describe("scheduled publishing", () => {
     const role = {
       name: "Claude's posts",
       permissions: [
-        { can: ["write"], tables: ["post"], fields: ["published"], whose: "any", if: true },
+        { can: ["write"], tables: ["posts"], fields: ["published"], whose: "any", if: true },
       ],
     } as const;
     const id = broker.saveRole(owner, role);
     broker.setAgentRoles(owner, "agent:claude", ["claude", id]);
-    const draft = (slug: string) => broker.createDraft(owner, "post", { title: slug, slug });
+    const draft = (slug: string) => broker.createDraft(owner, "posts", { title: slug, slug });
     const [a, b] = [draft("a"), draft("b")];
     broker.schedulePublish(claude(), a.id, new Date(start.getTime() + 60_000));
     broker.schedulePublish(claude(), b.id, new Date(start.getTime() + 120_000));
@@ -104,7 +104,7 @@ describe("scheduled publishing", () => {
     broker.saveRole(owner, {
       ...role,
       id,
-      permissions: [{ can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: true }],
+      permissions: [{ can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true }],
     });
     tick(60_000);
     expect(broker.publishDue()).toMatchObject([

@@ -7,9 +7,9 @@ function site() {
   const broker = new Broker({ db: openDatabase(":memory:") });
   const live = (type: string, data: Record<string, unknown>) =>
     broker.publish(owner, broker.createDraft(owner, type, data).id);
-  const book = live("category", { name: "Bread", slug: "bread" });
+  const book = live("categories", { name: "Bread", slug: "bread" });
   const post = (slug: string, day: number) =>
-    live("post", {
+    live("posts", {
       title: slug,
       slug,
       categories: [book.id],
@@ -17,7 +17,7 @@ function site() {
     }).id;
   const list = (way: "asc" | "desc") =>
     broker
-      .query(owner, "post", { where: { categories: book.id }, orderBy: ["categories", way] })
+      .query(owner, "posts", { where: { categories: book.id }, orderBy: ["categories", way] })
       .map((d) => d.slug);
   const arrange = (postOrder: unknown) => {
     const { versionId } = broker.get(owner, book.id);
@@ -57,18 +57,18 @@ it("goes by date when what was saved isn't an order", () => {
 
 it("needs to know which one's order to follow", () => {
   const { broker } = site();
-  expect(() => broker.query(owner, "post", { orderBy: ["categories", "asc"] })).toThrow(
+  expect(() => broker.query(owner, "posts", { orderBy: ["categories", "asc"] })).toThrow(
     expect.objectContaining({ code: "CF-QRY004" }),
   );
 });
 
 it("says that a list in such an order also changes with the category", () => {
   const { broker } = site();
-  expect(broker.typesIn("post", { categories: "x" }, ["categories", "asc"])).toEqual([
-    "post",
-    "category",
+  expect(broker.typesIn("posts", { categories: "x" }, ["categories", "asc"])).toEqual([
+    "posts",
+    "categories",
   ]);
-  expect(broker.typesIn("post", {}, ["publishedAt", "asc"])).toEqual(["post"]);
+  expect(broker.typesIn("posts", {}, ["publishedAt", "asc"])).toEqual(["posts"]);
 });
 
 describe("the order of all posts", () => {
@@ -79,7 +79,7 @@ describe("the order of all posts", () => {
       broker.createDraft(owner, "site", { title: "Bakery" }).id,
     );
     const list = (way: "asc" | "desc" = "asc") =>
-      broker.query(owner, "post", { orderBy: ["postOrder", way] }).map((d) => d.slug);
+      broker.query(owner, "posts", { orderBy: ["postOrder", way] }).map((d) => d.slug);
     const arrange = (postOrder: unknown) => {
       const { versionId } = broker.get(owner, settings.id);
       broker.updateDraft(owner, settings.id, { postOrder }, { baseVersionId: versionId });
@@ -104,12 +104,12 @@ describe("the order of all posts", () => {
     post("first", 1);
     post("second", 2);
     expect(
-      broker.query(owner, "post", { orderBy: ["postOrder", "asc"] }).map((d) => d.slug),
+      broker.query(owner, "posts", { orderBy: ["postOrder", "asc"] }).map((d) => d.slug),
     ).toEqual(["second", "first"]);
   });
 
   it("says that such a list also changes with the site's settings", () => {
     const { broker } = blog();
-    expect(broker.typesIn("post", {}, ["postOrder", "asc"])).toEqual(["post", "site"]);
+    expect(broker.typesIn("posts", {}, ["postOrder", "asc"])).toEqual(["posts", "site"]);
   });
 });

@@ -8,11 +8,11 @@ export function Page({ ctx, doc }: LayoutProps) {
         <h1 class="article-title">{String(doc.data.title ?? doc.data.name ?? "")}</h1>
       </header>
       {/* Content a plugin brings, such as a book, has the same places as an article. */}
-      {doc.type !== "page" ? <Slot name="article.start" /> : null}
+      {doc.type !== "pages" ? <Slot name="article.start" /> : null}
       <div class="wrap narrow article-body">
         <RichText value={doc.data.body} />
       </div>
-      {doc.type !== "page" ? <Slot name="article.end" /> : null}
+      {doc.type !== "pages" ? <Slot name="article.end" /> : null}
       <div class="wrap narrow">
         <Comments ctx={ctx} doc={doc} />
       </div>

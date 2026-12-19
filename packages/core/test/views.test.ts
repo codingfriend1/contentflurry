@@ -25,7 +25,7 @@ const words = (count: number) => ({
 const post = (slug: string, day: number, count = 100) =>
   broker.publish(
     owner,
-    broker.createDraft(owner, "post", {
+    broker.createDraft(owner, "posts", {
       title: slug,
       slug,
       body: words(count),
@@ -46,7 +46,7 @@ const view = (documentId: string | null, more: Partial<View> = {}): View => ({
   ...more,
 });
 const order = (options: object) =>
-  broker.query(render, "post", options).map((d) => d.data.slug as string);
+  broker.query(render, "posts", options).map((d) => d.data.slug as string);
 
 beforeEach(() => {
   now = new Date("2026-03-01T12:00:00Z");

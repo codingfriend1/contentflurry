@@ -43,10 +43,10 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     const design = broker.query(me(), "design", { drafts: true, limit: 1 })[0] ?? null;
     // One that everyone can open, since the preview shows what a visitor gets.
     const newest = broker
-      .query(me(), "post", { orderBy: ["publishedAt", "desc"], limit: 20 })
+      .query(me(), "posts", { orderBy: ["publishedAt", "desc"], limit: 20 })
       .find((d) => d.audience === "everyone");
     const article =
-      (newest?.slug && broker.types.post?.route?.replace(":slug", newest.slug)) || null;
+      (newest?.slug && broker.types.posts?.route?.replace(":slug", newest.slug)) || null;
     const see = c.req.query("see") === "home" || !article ? "home" : "article";
     const at = see === "home" ? "/" : (article ?? "/");
     return page(c, {

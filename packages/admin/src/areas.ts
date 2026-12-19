@@ -38,7 +38,7 @@ const imagesPage = {
 };
 const menusPage = {
   label: "Menus",
-  href: "/admin/content/navigation",
+  href: "/admin/content/menus",
   blurb: "The links in your site's header and footer.",
 };
 const typesPage = {
@@ -74,7 +74,7 @@ export function adminAreas(admin: Session) {
 
   const contentTypes = () =>
     Object.entries(broker.types).filter(
-      ([t, d]) => d.kind === "collection" && t !== "navigation" && !broker.isCollected(t),
+      ([t, d]) => d.kind === "collection" && t !== "menus" && !broker.isCollected(t),
     );
   // The ones this person works with: a kind of content kept to chosen roles stays out of sight.
   const workTypes = () => contentTypes().filter(([t]) => opens("see", t));
@@ -140,7 +140,7 @@ export function adminAreas(admin: Session) {
         })),
         ...(opens("see", "images") ? [imagesPage] : []),
         ...(seesComments() ? [commentsPage] : []),
-        ...(opens("see", "navigation") ? [menusPage] : []),
+        ...(opens("see", "menus") ? [menusPage] : []),
         ...(manages() ? [typesPage] : []),
         ...(workTypes().length ? [fixesPage] : []),
         ...(deletes() ? [trashPage] : []),

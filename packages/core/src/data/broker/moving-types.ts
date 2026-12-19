@@ -2,7 +2,7 @@ import { type FieldDef, fieldToZod, routeParams, startingData } from "@contentfl
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
 import { slugify } from "../../content/slugify.ts";
-import { typeName, typeNames } from "../../content/type-names.ts";
+import { typeName } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { purgeDocuments } from "../erase.ts";
 import { converted, followType, renameType } from "../fit-content.ts";
@@ -101,7 +101,7 @@ export abstract class MovingTypes extends Backups {
   fieldsToPlace(p: Principal, from: string, to: string): FieldToPlace[] {
     this.allow(p, { can: "write", table: "settings", to: "move content", person: true });
     if (!this.movesTo(from).includes(to))
-      refuse(`${typeNames(from)} can't move to ${typeNames(to)}`);
+      refuse(`${this.called(from).many} can't move to ${this.called(to).many}`);
     const [source, target] = [this.typeDef(from), this.typeDef(to)];
     const items = this.versionsOf(from);
     return Object.entries(source.fields).flatMap(([name, field]) => {
@@ -156,7 +156,7 @@ export abstract class MovingTypes extends Backups {
     options: { remove?: boolean } = {},
   ): { moved: number } {
     const asked = this.fieldsToPlace(p, from, to);
-    this.confirmBefore(p, [["publish", to]], `move ${typeNames(from).toLowerCase()}`);
+    this.confirmBefore(p, [["publish", to]], `move ${this.called(from).many.toLowerCase()}`);
     if (options.remove) this.knowMade(from);
     this.checkPlaces(to, asked, places, this.titleOf(from));
     const source = this.typeDef(from);
@@ -212,7 +212,7 @@ export abstract class MovingTypes extends Backups {
           p,
           "type.move",
           `type:${to}`,
-          `Moved ${items.length} ${items.length === 1 ? "item" : "items"} from ${typeNames(from)} to ${typeNames(to)}`,
+          `Moved ${items.length} ${items.length === 1 ? "item" : "items"} from ${this.called(from).many} to ${this.called(to).many}`,
         );
       });
     } finally {
@@ -371,7 +371,7 @@ export abstract class MovingTypes extends Backups {
         p,
         "type.rename",
         `type:${name}`,
-        `Renamed the content type “${typeName(type)}” to “${typeName(name)}”`,
+        `Renamed the content type “${this.called(type).one}” to “${this.called(name).one}”`,
       );
     });
     this.typesChanged();
@@ -393,7 +393,7 @@ export abstract class MovingTypes extends Backups {
   /** A link in code can't follow. */
   private freeToGo(type: string): void {
     if (this.linkedInCode(type))
-      refuse(`a plugin or your settings file links to ${typeNames(type).toLowerCase()}`);
+      refuse(`a plugin or your settings file links to ${this.called(type).many.toLowerCase()}`);
   }
 
   /** What removing a kind this site made would take with it. */
@@ -436,7 +436,7 @@ export abstract class MovingTypes extends Backups {
     if (ids.length) {
       if (!options.everything)
         refuse(
-          `${ids.length} ${ids.length === 1 ? `${typeName(type).toLowerCase()} is` : `${typeNames(type).toLowerCase()} are`} still here or in the trash`,
+          `${ids.length} ${ids.length === 1 ? `${this.called(type).one.toLowerCase()} is` : `${this.called(type).many.toLowerCase()} are`} still here or in the trash`,
         );
       this.allow(p, { can: "anyone", to: "delete these forever", person: true, confirm: true });
       if (this.backupDir) this.backup(p, "before-change");
@@ -458,7 +458,7 @@ export abstract class MovingTypes extends Backups {
         p,
         "type.remove",
         `type:${type}`,
-        `Removed the content type “${typeName(type)}”${ids.length ? ` and the ${ids.length} ${ids.length === 1 ? "item" : "items"} in it, forever` : ""}`,
+        `Removed the content type “${this.called(type).one}”${ids.length ? ` and the ${ids.length} ${ids.length === 1 ? "item" : "items"} in it, forever` : ""}`,
       );
     });
     this.typesChanged();

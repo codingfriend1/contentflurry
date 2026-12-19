@@ -7,7 +7,7 @@ import { ContentFlurryError } from "../errors/content-flurry-error.ts";
  * (D-109). Each waits in a queue, saved together with the change that caused it.
  */
 
-/** Events about content are asked for by type, such as `content.published:post`, or `:*` for every type. */
+/** Events about content are asked for by type, such as `content.published:posts`, or `:*` for every type. */
 export const pluginEvents = {
   "content.published": { typed: true, words: "go live" },
   "content.updated": { typed: true, words: "change while they're live" },

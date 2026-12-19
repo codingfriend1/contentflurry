@@ -4,7 +4,7 @@ What has to be right before something is published. A rule is data:
 
 ```ts
 broker.saveRule(me, {
-  type: "post",
+  type: "posts",
   when: [{ field: "categories", op: "oneOf", value: [news.id] }],
   must: [{ field: "cover", op: "filled" }],
 });
@@ -38,7 +38,7 @@ A pattern in `looks` is never a regular expression, so no rule can make the site
 Some things no comparison could say, such as "every link works". A rule asks for them by name:
 
 ```ts
-{ type: "post", when: [], must: [{ check: "links" }] }
+{ type: "posts", when: [], must: [{ check: "links" }] }
 ```
 
 There are five: `pictures`, `links`, `headings`, `title` and `summary`. Each kind of content with pages starts with a rule for each one that fits it, set to off. They're found by `checkContent` in [`advice.ts`](advice.ts), which also shows them as advice while someone writes, whether or not a rule asks.

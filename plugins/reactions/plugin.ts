@@ -78,8 +78,8 @@ export default definePlugin({
   routes: { give: "give" },
   handlers: {
     ask: ({ page, visitor }: FragmentRequest, { settings, votes }) => {
-      if (!page || (page.type === "page" && settings.where !== "all")) return "";
-      if (page.type !== "post" && settings.where === "post") return "";
+      if (!page || (page.type === "pages" && settings.where !== "all")) return "";
+      if (page.type !== "posts" && settings.where === "post") return "";
       const { kind } = settings;
       const now = votes(kind, page.id);
       const closed = settings.members && visitor !== "member";

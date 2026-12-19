@@ -21,7 +21,7 @@ export const fixedRoles: Readonly<Record<string, RoleDef & { description: string
 };
 export const isFixed = (role: string): boolean => Object.hasOwn(fixedRoles, role);
 
-const writing = ["post", "page", "category", "tag"];
+const writing = ["posts", "pages", "categories", "tags"];
 
 /** What a new site starts with. They're saved like any other role, and can be changed or removed. */
 export const startingRoles: Readonly<Record<string, RoleDef & { description: string }>> = {
@@ -45,12 +45,12 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
     ...role("Writer", [
       {
         can: ["see", "create", "write"],
-        tables: ["post"],
+        tables: ["posts"],
         fields: ["all"],
         whose: "shared",
         if: true,
       },
-      { can: ["share"], tables: ["post"], whose: "own", if: true },
+      { can: ["share"], tables: ["posts"], whose: "own", if: true },
       {
         can: ["see", "create", "write"],
         tables: ["images"],
@@ -66,7 +66,7 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
     ...role("Designer", [
       {
         can: ["see", "create", "write"],
-        tables: ["design", "navigation"],
+        tables: ["design", "menus"],
         fields: ["all", "published"],
         whose: "any",
         if: true,
@@ -104,7 +104,13 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
   reviewer: {
     description: "Reads drafts without changing them",
     ...role("Reviewer", [
-      { can: ["see"], tables: ["post", "page", "images"], fields: ["all"], whose: "any", if: true },
+      {
+        can: ["see"],
+        tables: ["posts", "pages", "images"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
     ]),
   },
   claude: {
@@ -112,7 +118,7 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
     ...role("Claude", [
       {
         can: ["see", "create", "write"],
-        tables: [...writing, "design", "navigation", "images"],
+        tables: [...writing, "design", "menus", "images"],
         fields: ["all"],
         whose: "any",
         if: true,

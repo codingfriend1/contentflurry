@@ -135,10 +135,10 @@ describe("HTML blocks in documents", () => {
     broker.principal(owner);
     broker.principal(author);
     const body = doc(block("<b>old</b>"));
-    expect(() => broker.createDraft(author, "post", { title: "a", slug: "a", body })).toThrow(
+    expect(() => broker.createDraft(author, "posts", { title: "a", slug: "a", body })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
-    const post = broker.createDraft(author, "post", { title: "a", slug: "a" });
+    const post = broker.createDraft(author, "posts", { title: "a", slug: "a" });
     const byOwner = broker.updateDraft(owner, post.id, { body }, { baseVersionId: post.versionId });
     const text: PMNode = { type: "paragraph", content: [{ type: "text", text: "new" }] };
     const moved = broker.updateDraft(

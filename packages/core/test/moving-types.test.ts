@@ -38,14 +38,14 @@ function site(types = {}) {
   broker.addField(owner, "book", f.text({ label: "Printed" }));
   broker.addField(owner, "book", f.choice({ m1: "Sad", m2: "Funny" }, { label: "Mood" }));
   broker.addField(owner, "book", f.reference("book", { label: "Part of" }));
-  broker.addField(owner, "post", f.reference("book", { label: "About" }));
+  broker.addField(owner, "posts", f.reference("book", { label: "About" }));
   const make = (data: object) => broker.createDraft(owner, "book", data as never).id;
   const gone = make({ title: "Gone", slug: "gone" });
   const one = make({ title: "One", slug: "one", printed: "1999", mood: "m1", part_of: gone });
   broker.publish(owner, one);
   const draft = broker.get(owner, one, { draft: true });
   broker.updateDraft(owner, one, { title: "One, again" }, { baseVersionId: draft.versionId });
-  const post = broker.createDraft(owner, "post", { title: "P", slug: "p", about: one }).id;
+  const post = broker.createDraft(owner, "posts", { title: "P", slug: "p", about: one }).id;
   broker.publish(owner, post);
   db.documents.find({ id: gone }).set({ deletedAt: new Date().toISOString() });
   const backups = () => readdirSync(join(dir, "backups")).length;
@@ -70,7 +70,7 @@ describe("renaming a content type", () => {
     const { broker, db, open, one, post } = site();
     db.roles.add({
       id: "librarian",
-      ...role(["book", "post"]),
+      ...role(["book", "posts"]),
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     } as never);
@@ -90,7 +90,7 @@ describe("renaming a content type", () => {
         kind: "document",
         doc: { type: "publication", data: { title: "One", printed: "1999" } },
       });
-      expect(b.types.post?.fields.about).toMatchObject({ to: "publication" });
+      expect(b.types.posts?.fields.about).toMatchObject({ to: "publication" });
       expect(b.types.publication?.fields.part_of).toMatchObject({ to: "publication" });
       expect(b.get(visitor, post).data.about).toBe(one);
       expect(b.may(reader, "write", "publication")).toBe(true);
@@ -102,7 +102,7 @@ describe("renaming a content type", () => {
   it("refuses a name that's taken, and types it didn't make", () => {
     const { broker } = site();
     expect(why(() => broker.renameType(owner, "book", "Post"))).toContain("already one called");
-    expect(() => broker.renameType(owner, "post", "Article")).toThrow();
+    expect(() => broker.renameType(owner, "posts", "Article")).toThrow();
     expect(() => broker.renameType(editor, "book", "Publication")).toThrow();
     expect(broker.renameType(owner, "book", "BOOK")).toBe("book");
   });
@@ -156,7 +156,7 @@ describe("moving everything to another content type", () => {
         doc: { id: one, data: { title: "One", printed: "1999", mood: "m1", part_of: gone } },
       });
       expect(b.get(owner, one, { draft: true }).data.title).toBe("One, again");
-      expect(b.types.post?.fields.about).toMatchObject({ to: "novel" });
+      expect(b.types.posts?.fields.about).toMatchObject({ to: "novel" });
       expect(b.types.novel?.fields.part_of).toMatchObject({ to: "novel" });
       expect(b.whereUsed(one)).toEqual([post]);
     }
@@ -238,9 +238,9 @@ describe("moving everything to another content type", () => {
 
   it("leaves alone what code links to, such as categories and pages", () => {
     const { broker } = site();
-    expect(broker.movesTo("category")).toEqual([]);
-    expect(broker.movesTo("page")).toEqual([]);
-    expect(broker.movesTo("book")).toEqual(["page", "post", "category", "tag"]);
+    expect(broker.movesTo("categories")).toEqual([]);
+    expect(broker.movesTo("pages")).toEqual([]);
+    expect(broker.movesTo("book")).toEqual(["pages", "posts", "categories", "tags"]);
   });
 });
 
@@ -251,7 +251,7 @@ describe("removing a content type with everything in it", () => {
       items: 2,
       live: 1,
       trashed: 1,
-      linkedFrom: [{ type: "post", label: "About" }],
+      linkedFrom: [{ type: "posts", label: "About" }],
     });
     expect(why(() => broker.removeType(owner, "book"))).toContain("2 books are still here");
     expect(() => broker.removeType(editor, "book", { everything: true })).toThrow();
@@ -268,7 +268,7 @@ describe("removing a content type with everything in it", () => {
     expect(db.versions.find({ documentId: post }).first()?.data).not.toHaveProperty("about");
     for (const b of [broker, open()]) {
       expect(b.types).not.toHaveProperty("book");
-      expect(b.types.post?.fields).not.toHaveProperty("about");
+      expect(b.types.posts?.fields).not.toHaveProperty("about");
       expect(b.resolvePath(visitor, "/books/one")).toEqual({ kind: "none" });
       expect(b.get(visitor, post).data.title).toBe("P");
     }

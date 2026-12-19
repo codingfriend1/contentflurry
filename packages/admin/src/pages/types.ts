@@ -81,7 +81,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
       actions: html`<a class="button primary" href="/admin/types/new">Add a content type</a>`,
       body: html`${
         linked && list
-          ? html`<section class="card theme-updated" role="status"><h2>“${linked.field.label}” is a list of its own now</h2><p>You find it under Content, as <a href="/admin/content/${list}">${plural(list)}</a>. Each has a page at <code>${address(list)}</code>${linked.type === "post" ? " that lists its posts" : ""}, and every ${singular(linked.type)} still has what was chosen.</p>${Number(c.req.query("waiting")) ? html`<p>${countOf(Number(c.req.query("waiting")), "item")} can't go live yet, because of <a href="/admin/rules">a rule you made</a>. You find them there as drafts.</p>` : ""}<p>Only the owner and managers can work with them, until you <a href="/admin/roles/type/${list}">choose who else</a>.</p></section>`
+          ? html`<section class="card theme-updated" role="status"><h2>“${linked.field.label}” is a list of its own now</h2><p>You find it under Content, as <a href="/admin/content/${list}">${plural(list)}</a>. Each has a page at <code>${address(list)}</code>${linked.type === "posts" ? " that lists its posts" : ""}, and every ${singular(linked.type)} still has what was chosen.</p>${Number(c.req.query("waiting")) ? html`<p>${countOf(Number(c.req.query("waiting")), "item")} can't go live yet, because of <a href="/admin/rules">a rule you made</a>. You find them there as drafts.</p>` : ""}<p>Only the owner and managers can work with them, until you <a href="/admin/roles/type/${list}">choose who else</a>.</p></section>`
           : ""
       }${
         made
@@ -133,7 +133,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     sent: Record<string, unknown>,
   ) => {
     const n = field.kind === "choice" ? Object.keys(field.choices).length : 0;
-    const fits = broker.choicesFit(type).filter((to) => to !== "post" && to !== "page");
+    const fits = broker.choicesFit(type).filter((to) => to !== "posts" && to !== "pages");
     const into = String(sent.into ?? "new");
     return html`<section class="card"><h2>Make it a list of its own</h2>
       <p>Its ${countOf(n, "choice")} ${n === 1 ? "becomes an item" : "become items"} you manage under <strong>Content</strong>, the way you manage categories. Each gets a page and room for a description. Every ${singular(type)} keeps what was chosen. This can't be turned back.</p>
@@ -164,7 +164,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
         : "text";
     const choices = saved?.field.kind === "choice" ? saved.field.choices : {};
     const links = Object.entries(broker.types).filter(
-      ([t, def]) => def.kind === "collection" && t !== "navigation" && !broker.isCollected(t),
+      ([t, def]) => def.kind === "collection" && t !== "menus" && !broker.isCollected(t),
     );
     return page(c, {
       title: saved ? saved.field.label : `Add a field to ${plural(type).toLowerCase()}`,
@@ -193,7 +193,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
           ${
             saved
               ? ""
-              : html`<div class="field for-reference"><label for="to">What it links to</label><select id="to" name="to">${links.map(([t]) => html`<option value="${t}" ${t === text("to", "post") ? "selected" : ""}>${plural(t)}</option>`)}</select></div>
+              : html`<div class="field for-reference"><label for="to">What it links to</label><select id="to" name="to">${links.map(([t]) => html`<option value="${t}" ${t === text("to", "posts") ? "selected" : ""}>${plural(t)}</option>`)}</select></div>
           <div class="field for-money"><label for="currency">Currency</label><input id="currency" name="currency" value="${text("currency", "USD")}" maxlength="3" size="4" autocapitalize="characters" pattern="[A-Za-z]{3}" aria-describedby="currency-about" /><small id="currency-about" class="muted">Three letters, such as USD, EUR or GBP. It can't change later.</small></div>
           <label class="check for-many"><input type="checkbox" name="many" value="1" ${sent.many ? "checked" : ""} /> More than one can be chosen</label>`
           }
