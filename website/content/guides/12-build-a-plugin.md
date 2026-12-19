@@ -93,9 +93,9 @@ sign: async ({ req, content, options }) => { /* … */ }
 | `event` | What happened, in [events](#react-to-what-happens) and schedules: its `id`, `name`, `at` and `data` |
 | `widget.area` | The place on the page a widget is drawn for, such as `footer` |
 | `path` | The address of the page, such as `/about` |
-| `events`, `services`, `insights`, `counts` | Each is described below |
+| `events`, `services`, `insights`, `counts`, `storage` | Each is described below |
 | `email` | [Email someone](#email-people) who gave you their address |
-| `now`, `today`, `siteUrl`, `money`, `log` | The time, the day where the site is, its address, an amount written for people, and a line in the site's log |
+| `now`, `today`, `locale`, `siteUrl`, `money`, `log` | The time, the day where the site is, the language of `doc` such as `en`, the site's address, an amount written for people, and a line in the site's log |
 
 `doc` has all its fields when your plugin may read that kind of content, with `content:read:posts` for a post. Without that permission it has only its `id`, `type`, `url` and `status`, which is enough for a heart or a form.
 
@@ -424,6 +424,28 @@ actions: {
 - **`counts.stock.get(id)`** reads one, and `get(ids)` several by their ids, 0 for one never set. A page that shows them is cached like any other, so give the widget `fresh` if it should keep up.
 - **Name** each count with lowercase letters, digits and dashes, except `add`. Ids are for things, not people.
 - Counts are the plugin's own, need no permission, and stay if the plugin is removed and added again. `add` and `set` work in actions, webhooks, events and schedules, not while a page or a check waits.
+
+## Keep small things for yourself
+
+To remember something between calls, such as when you last asked a service, use `storage`. It needs no permission:
+
+```ts
+schedules: {
+  sync: {
+    every: "hour",
+    run: async ({ storage, services, now }) => {
+      const since = storage.get("last-sync") ?? "2026-01-01";
+      await services.fetch("shop", `/v1/orders?since=${since}`);
+      storage.set("last-sync", now);
+    },
+  },
+},
+```
+
+- **`storage.get(key)`** gives back what you kept, or null. A widget that reads it is drawn again when it changes.
+- **`storage.set(key, value)`** keeps anything that can be JSON, up to 100,000 characters for a key and 200 keys. `null` forgets it. It doesn't work while a page or a check waits.
+- **Longer lists are content.** Give them a type in `types`, so the owner can see them and you can search them.
+- **Nothing about a person goes here**, because it wouldn't go when they ask to be erased. Use [a type about people](#keep-things-about-people-such-as-orders), or [`user.set`](#keep-something-for-a-visitor-such-as-a-cart) for a visitor's cart.
 
 ## Send buyers to pay, and email them a receipt
 

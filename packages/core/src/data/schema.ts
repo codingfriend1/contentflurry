@@ -341,6 +341,15 @@ UPDATE plugins SET approved = replace(replace(replace(approved,
   '"votes:like:likes"', '"votes:likes:Likes"'),
   '"votes:stars:stars"', '"polls:stars:Stars"') WHERE name = 'reactions';
 `,
+  // 0.15.0: small things a plugin keeps for itself.
+  `
+CREATE TABLE plugin_storage (
+  plugin TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (plugin, key)
+);
+`,
 ];
 
 /** The version of a database that has everything. */

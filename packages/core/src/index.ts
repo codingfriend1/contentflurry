@@ -262,6 +262,7 @@ export {
   pluginEvents,
   weekdays,
 } from "./data/plugin-jobs.ts";
+export { PluginStorage, storageTag } from "./data/plugin-storage.ts";
 export { prefixProblem } from "./data/prefix.ts";
 export { mostRemembered, mostRememberedDays } from "./data/remembered.ts";
 export {

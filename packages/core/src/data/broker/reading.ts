@@ -167,6 +167,12 @@ export abstract class Reading extends Images {
     );
   }
 
+  /** The language an item is in, or the site's own for what isn't there. */
+  localeOf(id: string | undefined): string {
+    const row = id === undefined ? null : this.db.documents.find({ id }).first();
+    return row?.locale ?? this.defaultLocale;
+  }
+
   /** Every item of a type, such as to add up what's counted about them. */
   idsOfType(type: string): string[] {
     return this.db.documents

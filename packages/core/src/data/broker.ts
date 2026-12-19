@@ -34,6 +34,7 @@ const keeping: Principal = {
 import { Groups } from "./groups.ts";
 import { Insights } from "./insights.ts";
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
+import { PluginStorage } from "./plugin-storage.ts";
 import { prefixProblem } from "./prefix.ts";
 import { Remembered } from "./remembered.ts";
 import { Subscribers } from "./subscribers.ts";
@@ -102,6 +103,12 @@ export class Broker extends Services {
 
   /** Numbers plugins keep, such as stock, changed all or nothing (D-207). */
   readonly counts = new Counts(this.lent());
+
+  /** Small things plugins keep for themselves (D-225). */
+  readonly storage = new PluginStorage({
+    ...this.lent(),
+    changed: (tags) => this.emitTags(tags),
+  });
 
   /** What plugins keep for visitors who haven't signed in, such as a cart (D-208). */
   readonly remembered = new Remembered(this.lent());

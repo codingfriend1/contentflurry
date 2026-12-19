@@ -192,6 +192,17 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
      */
     add(changes: CountChange[]): number[] | null;
   } & { [name: string]: Count };
+  /**
+   * Small things you keep for yourself between calls, such as `storage.set("last-sync", now)`: up to 200
+   * keys of 100,000 characters as JSON. Never keep anything about a person here: use a `personal` type,
+   * so it goes when they're erased.
+   */
+  storage: {
+    // biome-ignore lint/suspicious/noExplicitAny: the plugin knows what it kept
+    get(key: string): any;
+    /** Keep it, or forget it with null. Not while a page or a check waits. */
+    set(key: string, value: unknown): void;
+  };
   services: {
     /**
      * Contact an outside service from your `services`, such as `await services.fetch("mailer",
@@ -209,6 +220,8 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
    * Not while a page or a check waits.
    */
   email(message: { to: string; subject: string; text: string }): Promise<boolean>;
+  /** The language of `doc`, such as `en`, or the site's own when it's about nothing in particular. */
+  locale: string;
   /** The time the call started (ISO 8601). Plugins have no clock of their own. */
   now: string;
   /** The day it is by the site's clock, such as `2026-12-01`. `now` can be a day ahead or behind. */
