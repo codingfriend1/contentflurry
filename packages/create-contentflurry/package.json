@@ -1,8 +1,8 @@
 {
   "name": "create-contentflurry",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "description": "Make a ContentFlurry site with one command.",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "bin": {
     "create-contentflurry": "index.js"

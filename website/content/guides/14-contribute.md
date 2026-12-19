@@ -51,6 +51,6 @@ The last one uses a real site in Chrome, which needs to be installed, and checks
 
 Read [how the code fits together](https://github.com/codingfriend1/contentflurry/blob/main/docs/README.md) and `AGENTS.md`. The [roadmap](https://github.com/codingfriend1/contentflurry/blob/main/docs/roadmap.md) has ideas for where to start. A few rules matter most: only the broker talks to the database, permissions are checked there for everyone, plugins and themes stay sandboxed, AI proposes by default, and nothing contacts another company unless the owner asks.
 
-## Licenses
+## License
 
-The core is AGPL-3.0: use it, change it and host it freely; if you offer a changed version to others over a network, share your changes. The plugin SDK, theme SDK, built-in themes and example plugins are Apache-2.0, so your own plugins and themes can use any license.
+ContentFlurry is MIT: use it, change it, host it and sell what you build with it. What you contribute is under the same license. Your own plugins and themes can use any license.
