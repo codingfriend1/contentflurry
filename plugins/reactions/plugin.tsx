@@ -1,37 +1,51 @@
-import { definePlugin, f, type Votes } from "@contentflurry/plugin-sdk";
+import { definePlugin, f, type Insights } from "@contentflurry/plugin-sdk";
 
 // A heart, a thumbs up or stars under what's written. It's an example of a widget that answers: its
 // form changes the widget itself, and the site counts without knowing who pressed.
 
 const kinds = {
-  heart: { signs: ["♡", "♥"], ask: "Give this a heart", one: "heart", many: "hearts" },
-  like: { signs: ["👍", "👍"], ask: "Like this", one: "like", many: "likes" },
+  heart: {
+    vote: "hearts",
+    signs: ["♡", "♥"],
+    ask: "Give this a heart",
+    one: "heart",
+    many: "hearts",
+  },
+  like: { vote: "likes", signs: ["👍", "👍"], ask: "Like this", one: "like", many: "likes" },
 } as const;
 const stars = ["1", "2", "3", "4", "5"];
 
-const average = ({ total, by }: Omit<Votes, "mine">) =>
+type Kind = keyof typeof kinds | "stars";
+interface Given {
+  total: number;
+  /** How many gave each number of stars. */
+  by: Record<string, number>;
+}
+const givenOf = (kind: Kind, { votes, polls }: Insights): Given => {
+  if (kind !== "stars") return { total: votes[kinds[kind].vote] ?? 0, by: {} };
+  const by = polls.stars ?? {};
+  return { total: Object.values(by).reduce((sum, n) => sum + n, 0), by };
+};
+const average = ({ total, by }: Given) =>
   total ? stars.reduce((sum, n) => sum + Number(n) * (by[n] ?? 0), 0) / total : 0;
 
 /** “12 hearts”, or “4.3 of 5, from 12 ratings”. */
 const said = (
-  { kind, one, many }: { kind: keyof typeof kinds | "stars"; one?: string; many?: string },
-  votes: Omit<Votes, "mine">,
+  { kind, one, many }: { kind: Kind; one?: string; many?: string },
+  given: Given,
 ): string => {
-  const { total } = votes;
+  const { total } = given;
   const usual = kind === "stars" ? { one: "rating", many: "ratings" } : kinds[kind];
   const count = `${total} ${total === 1 ? one || usual.one : many || usual.many}`;
-  return kind === "stars" ? `${average(votes).toFixed(1)} of 5, from ${count}` : count;
+  return kind === "stars" ? `${average(given).toFixed(1)} of 5, from ${count}` : count;
 };
 
 export default definePlugin({
   name: "reactions",
   version: "1.2.0",
   description: "Lets visitors give a heart, a thumbs up or stars to what you write.",
-  votes: {
-    heart: { what: "hearts", likes: ["yes"] },
-    like: { what: "likes", likes: ["yes"] },
-    stars: { what: "stars", values: stars, likes: ["4", "5"] },
-  },
+  votes: { hearts: {}, likes: {} },
+  polls: { stars: { choices: stars, likes: ["4", "5"] } },
   settings: {
     kind: f.choice(
       { heart: "A heart", like: "A thumbs up", stars: "One to five stars" },
@@ -64,11 +78,15 @@ export default definePlugin({
       label: "Hearts, likes or stars",
       areas: ["article.end", "article.start", "content"],
       answers: true,
-      render: ({ doc, user, options, votes, actions }) => {
+      render: async ({ doc, user, options, insights, actions }) => {
         if (!doc || (doc.type === "pages" && options.where !== "all")) return null;
         if (doc.type !== "posts" && options.where === "post") return null;
         const { kind } = options;
-        const now = votes.get(kind, doc.id);
+        const now = givenOf(kind, await insights.get(doc.id));
+        const mine =
+          kind === "stars"
+            ? await user.polled(doc.id)
+            : (await user.voted(doc.id, kinds[kind].vote)) && "yes";
         const closed = options.members && !user.isSignedIn;
         const count = options.count && now.total > 0 && (
           <p class="cf-count">{said(options, now)}</p>
@@ -89,7 +107,7 @@ export default definePlugin({
             name="value"
             value={value}
             class={pressed ? "cf-on" : ""}
-            aria-pressed={now.mine === value}
+            aria-pressed={mine === value}
             aria-label={label}
             title={label}
           >
@@ -105,16 +123,16 @@ export default definePlugin({
                   ? stars.map((n) =>
                       button(
                         n,
-                        Number(n) <= Number(now.mine),
+                        Number(n) <= Number(mine),
                         n === "1" ? "1 star" : `${n} stars`,
                         "★",
                       ),
                     )
                   : button(
                       "yes",
-                      now.mine === "yes",
+                      mine === "yes",
                       options.ask || kinds[kind].ask,
-                      kinds[kind].signs[now.mine ? 1 : 0],
+                      kinds[kind].signs[mine ? 1 : 0],
                       options.ask,
                     )}
               </form>
@@ -129,9 +147,14 @@ export default definePlugin({
       label: "List of the best liked",
       areas: ["content"],
       fresh: 600,
-      render: ({ votes, options }) => {
+      render: async ({ insights, options }) => {
         const { kind } = options;
-        const all = votes.top(kind, { limit: kind === "stars" ? 100 : 10 });
+        const by = kind === "stars" ? "polls.stars" : `votes.${kinds[kind].vote}`;
+        const most = await insights.find({
+          sort: { [by]: -1 },
+          limit: kind === "stars" ? 100 : 10,
+        });
+        const all = most.map((page) => ({ ...page, ...givenOf(kind, page) }));
         // By stars, five from one person shouldn't beat many fours: each starts with five threes.
         const fair = (v: (typeof all)[number]) => (average(v) * v.total + 15) / (v.total + 5);
         const best = kind === "stars" ? all.sort((a, b) => fair(b) - fair(a)).slice(0, 10) : all;
@@ -140,7 +163,7 @@ export default definePlugin({
             <ol class="cf-best">
               {best.map((page) => (
                 <li key={page.id}>
-                  <a href={page.url ?? ""}>{page.title}</a>
+                  <a href={page.url}>{page.title}</a>
                   {options.count && <small> {said(options, page)}</small>}
                 </li>
               ))}
@@ -152,12 +175,18 @@ export default definePlugin({
   },
   actions: {
     // Pressing the same one again takes it back. The widget then draws itself again.
-    give: ({ req, doc, user, options, votes }) => {
+    give: async ({ req, doc, user, options }) => {
       if (!doc) return;
       if (options.members && !user.isSignedIn) return { message: "Sign in to do this." };
-      const { value } = req.form();
-      const { mine } = votes.get(options.kind, doc.id);
-      votes.set(options.kind, doc.id, value === mine ? null : value);
+      if (options.kind === "stars") {
+        const { value } = req.form();
+        if (value === (await user.polled(doc.id))) await user.unpoll(doc.id);
+        else await user.poll(doc.id, value);
+        return;
+      }
+      const { vote } = kinds[options.kind];
+      if (await user.voted(doc.id, vote)) await user.unvote(doc.id, vote);
+      else await user.vote(doc.id, vote);
     },
   },
 });

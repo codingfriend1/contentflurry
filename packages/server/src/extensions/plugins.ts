@@ -180,7 +180,7 @@ export class SitePlugins extends SiteExtensions {
       asks.filter((x) => shown.includes(x)),
     );
     // What people chose before, such as hearts from an old site, shows at once.
-    this.broker.views.rank();
+    this.broker.insights.rank();
   }
 
   /**

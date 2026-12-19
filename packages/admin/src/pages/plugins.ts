@@ -409,7 +409,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       back: ["Plugins", "/admin/plugins"],
       lede: "Changes show on your site as soon as you save.",
       status: problems.length || service ? 400 : 200,
-      body: html`${done ? html`<section class="card theme-updated" role="status"><h2>${done === "original" ? "Back to the original settings" : done === "service" ? "Saved" : "Settings saved"}</h2>${done === "service" ? html`<p>${missingServices(name).length ? `It still needs ${missingServices(name)[0]}.` : `${label} has what it needs to contact its services.`}</p>` : pluginPlace(name) || html`<p>Your site uses them now.</p>`}</section>` : ""}
+      body: html`${done ? html`<section class="card theme-updated" role="status"><h2>${done === "original" ? "Back to the original settings" : done === "cleared" ? "Cleared" : done === "service" ? "Saved" : "Settings saved"}</h2>${done === "cleared" ? html`<p>It starts again at 0.</p>` : done === "service" ? html`<p>${missingServices(name).length ? `It still needs ${missingServices(name)[0]}.` : `${label} has what it needs to contact its services.`}</p>` : pluginPlace(name) || html`<p>Your site uses them now.</p>`}</section>` : ""}
         ${problems.length ? html`<section class="card error" role="alert"><h2>Nothing is saved yet</h2><ul>${problems.map((x) => html`<li>${x}</li>`)}</ul></section>` : ""}
         ${
           hasSettings(name)
@@ -418,7 +418,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
           <div class="actions"><button class="primary">Save settings</button><a class="button" href="/admin/plugins">Cancel</a></div></form></section>`
             : ""
         }
-        ${votesCard(name)}
+        ${votesCard(c, name)}
         ${servicesCards(c, name, service)}
         ${
           Object.keys(saved).length
@@ -428,10 +428,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     });
   };
   /** What visitors pressed, for the pages with the most (D-167). */
-  const votesCard = (name: string) => {
-    const asked = Object.entries(votesOf(name)).map(([vote, { what, values }]) => ({
-      what,
-      several: values.length > 1,
+  const votesCard = (c: Context, name: string) => {
+    const asked = Object.entries(votesOf(name)).map(([vote, { label, choices }]) => ({
+      vote,
+      label,
+      several: choices !== undefined,
       top: broker.votes.forOwner(me(), name, vote),
     }));
     if (!asked.length) return "";
@@ -440,7 +441,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       <p class="muted">Each browser counts once. Nobody can see who it was.</p>
       ${pressed.length ? "" : html`<p>Nothing yet. It shows here when someone presses something.</p>`}
       ${pressed.map(
-        ({ what, several, top }) => html`<h3>The most ${what}</h3>
+        ({ vote, label, several, top }) => html`<h3>${label}</h3>
         <div class="table-wrap"><table><thead><tr><th>Page</th><th>How many</th>${several ? html`<th>Which</th>` : ""}</tr></thead><tbody>${top.map(
           ({ id, title, total, by }) =>
             html`<tr><td><a href="/admin/edit/${id}">${title}</a></td><td>${total}</td>${
@@ -451,11 +452,23 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
                     .join(", ")}</td>`
                 : ""
             }</tr>`,
-        )}</tbody></table></div>`,
+        )}</tbody></table></div>
+        <form method="post" action="/admin/plugins/${name}/votes" data-confirm="Clear “${label}” on every page? It starts again at 0, and can't be undone." data-confirm-action="Clear">${hidden(c)}<input type="hidden" name="vote" value="${vote}" /><button class="quiet">Clear “${label}”</button></form>`,
       )}</section>`;
   };
-  const votesOf = (name: string) =>
-    options.plugins?.has(name) ? options.plugins.status(name).plugin.info.votes : {};
+  const votesOf = (name: string): Record<string, { label: string; choices?: string[] }> => {
+    if (!options.plugins?.has(name)) return {};
+    const { votes, polls } = options.plugins.status(name).plugin.info;
+    return { ...votes, ...polls };
+  };
+  app.post("/admin/plugins/:name/votes", (c) => {
+    const name = c.req.param("name");
+    const vote = String(formData(c).vote ?? "");
+    if (!Object.hasOwn(votesOf(name), vote)) return c.notFound();
+    broker.votes.clear(me(), name, vote);
+    broker.insights.rank();
+    return c.redirect(`/admin/plugins/${name}/settings?done=cleared#votes`, 303);
+  });
   const hasSettings = (name: string) =>
     Boolean(options.plugins?.has(name)) &&
     Object.keys(options.plugins?.status(name).plugin.info.settings ?? {}).length > 0;
@@ -535,8 +548,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     if (action === "approve") {
       broker.approvePlugin(me(), status.plugin.info.name, status.plugin.info.permissions);
       // What people chose before, such as hearts from an old site, shows at once.
-      broker.views.rank();
-    } else if (action === "off") broker.disablePlugin(me(), status.plugin.info.name);
+      broker.insights.rank();
+    } else if (action === "off") {
+      broker.disablePlugin(me(), status.plugin.info.name);
+      broker.insights.rank();
+    }
     return c.redirect("/admin/plugins");
   });
 }

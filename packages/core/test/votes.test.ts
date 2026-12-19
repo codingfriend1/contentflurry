@@ -15,6 +15,9 @@ const post = (slug: string) =>
 beforeEach(() => {
   db = openDatabase(":memory:");
   broker = new Broker({ db });
+  broker.insights.counted = () => [
+    { plugin: "hearts", votes: ["heart"], polls: { stars: ["5"], why: [] }, tallies: ["shares"] },
+  ];
   a = post("a");
   b = post("b");
 });
@@ -24,15 +27,14 @@ describe("votes", () => {
     const { votes } = broker;
     for (const who of ["one", "two", "one"]) votes.cast(hearts, "stars", a, "4", who);
     votes.cast(hearts, "stars", a, "5", "two");
-    expect(votes.count(hearts, "stars", a, "two")).toEqual({
-      total: 2,
-      by: { 4: 1, 5: 1 },
-      mine: "5",
-    });
+    const all = () => broker.insights.now([a], "hearts").get(a);
+    expect(all()).toMatchObject({ likes: 1, polls: { "hearts:stars": { 4: 1, 5: 1 } } });
+    expect(votes.mine(hearts, "stars", a, "two")).toBe("5");
     votes.cast(hearts, "stars", a, null, "two");
-    expect(votes.count(hearts, "stars", a)).toEqual({ total: 1, by: { 4: 1 }, mine: null });
+    expect(all()).toMatchObject({ likes: 0, polls: { "hearts:stars": { 4: 1 } } });
+    expect(votes.mine(hearts, "stars", a, "two")).toBeNull();
     // Another plugin's are its own.
-    expect(votes.count(plugin("other"), "stars", a).total).toBe(0);
+    expect(votes.mine(plugin("other"), "stars", a, "one")).toBeNull();
   });
 
   it("can't tell that two are from the same visitor, and keeps nothing else about them", () => {
@@ -56,19 +58,24 @@ describe("votes", () => {
     expect(broker.votes.cast(hearts, "heart", draft, "yes", "one")).toBe(false);
     for (const who of ["one", "two"]) broker.votes.cast(hearts, "heart", b, "yes", who);
     broker.votes.cast(hearts, "heart", a, "yes", "one");
-    expect(broker.votes.most(hearts, "heart", 5).map((x) => [x.id, x.total])).toEqual([
+    expect(broker.votes.forOwner(owner, "hearts", "heart", 5).map((x) => [x.id, x.total])).toEqual([
       [b, 2],
       [a, 1],
     ]);
     broker.trash(owner, b);
-    expect(broker.votes.most(hearts, "heart", 5)).toHaveLength(1);
+    expect(broker.votes.forOwner(owner, "hearts", "heart", 5)).toHaveLength(1);
     broker.purge(owner, [b]);
-    expect(broker.votes.count(hearts, "heart", b).total).toBe(0);
+    expect(broker.insights.now([b]).size).toBe(0);
   });
 
   it("is the plugin's, so nobody else can press or count", () => {
     expect(() => broker.votes.cast(owner, "heart", a, "yes", "one")).toThrow();
     const claude: Principal = { id: "agent:c", kind: "agent", name: "Claude", roles: ["claude"] };
     expect(() => broker.votes.forOwner(claude, "hearts", "heart")).toThrow();
+    broker.votes.cast(hearts, "heart", a, "yes", "one");
+    expect(() => broker.votes.clear(claude, "hearts", "heart")).toThrow();
+    expect(() => broker.votes.clear(hearts, "hearts", "heart")).toThrow();
+    broker.votes.clear(owner, "hearts", "heart");
+    expect(broker.votes.forOwner(owner, "hearts", "heart")).toEqual([]);
   });
 });

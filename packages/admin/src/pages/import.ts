@@ -53,7 +53,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
         ...Object.keys(info.types)
           .filter((type) => info.types[type]?.route)
           .map((type) => wordsFor(type, info.types[type]).many.toLowerCase()),
-        ...Object.values(info.votes).map(({ what }) => what.toLowerCase()),
+        ...Object.values(info.votes).map(({ label }) => label.toLowerCase()),
       ];
       return brings.length ? [{ name: info.name, brings }] : [];
     });

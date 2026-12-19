@@ -27,26 +27,25 @@ export default definePlugin({
   name: "helpful",
   version: "1.0.0",
   description: "Asks whether a post helped, and why.",
-  votes: {
-    helped: { what: "people it helped" },
-    why: { what: "reasons it helped", values: ["clear", "new"] },
-  },
+  votes: { helped: { label: "People it helped" } },
+  polls: { why: { label: "What did you like?", choices: ["clear", "new"] } },
   widgets: {
     ask: {
       areas: ["article.end"],
       answers: true,
-      render: ({ doc, votes, actions }) => {
+      render: async ({ doc, user, insights, actions }) => {
         if (!doc) return null;
-        const helped = votes.get("helped", doc.id);
         const to = actions.answer;
-        if (!helped.mine)
+        if (!(await user.voted(doc.id))) {
+          const { votes } = await insights.get(doc.id);
           return (
             <>
               <Ask text="Did this help?" name="helped" to={to} answers={{ yes: "Yes" }} />
-              <p>It helped {helped.total} people</p>
+              <p>It helped {votes.helped} people</p>
             </>
           );
-        if (!votes.get("why", doc.id).mine)
+        }
+        if (!(await user.polled(doc.id)))
           return (
             <Ask
               text="What did you like?"
@@ -60,10 +59,11 @@ export default definePlugin({
     },
   },
   actions: {
-    answer: ({ req, doc, votes }) => {
-      const form = req.form();
-      for (const name of ["helped", "why"])
-        if (form[name]) votes.set(name, String(doc?.id), form[name]);
+    answer: async ({ req, doc, user }) => {
+      const { helped, why } = req.form();
+      if (!doc) return;
+      if (helped) await user.vote(doc.id);
+      if (why) await user.poll(doc.id, why);
     },
     hello: () => ({ message: "Hi <there>" }),
     // What's typed is only ever text.

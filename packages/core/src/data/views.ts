@@ -1,9 +1,7 @@
-import { isDeepStrictEqual } from "node:util";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { VisitDevice, VisitSource } from "../net/visit.ts";
 import type { BrokerHost } from "./members.ts";
-import type { VoteCount } from "./votes.ts";
 
 /**
  * How often pages are read (D-176), once the owner turns that on. Each view is one row: the day, the
@@ -38,18 +36,6 @@ export interface View {
 /** Why one wasn't counted: a program, or too many from one place. */
 export type LeftOut = "robot" | "many";
 
-/** The orders a list can have besides its fields: what's read most, and what's liked most. */
-export const mostOrders = { read: "most_read", liked: "most_liked" } as const;
-export type Most = keyof typeof mostOrders;
-
-/** Something visitors can choose on a page, from a plugin that's on. */
-export interface VoteKind {
-  plugin: string;
-  name: string;
-  /** The answers that say someone liked the page. */
-  likes: readonly string[];
-}
-
 interface ViewHost extends BrokerHost {
   /** Today, where the site is. */
   today(): string;
@@ -60,11 +46,12 @@ interface ViewHost extends BrokerHost {
   /** Whether it's live and anyone may open it. */
   isOpen(documentId: string): boolean;
   changed(tags: string[]): void;
+  /** Work out again what pages show. */
+  rank(): void;
 }
 
 export class Views {
   private readonly host: ViewHost;
-  private kinds: () => VoteKind[] = () => [];
 
   constructor(host: ViewHost) {
     this.host = host;
@@ -107,7 +94,7 @@ export class Views {
       this.db.popularity.every().set({ views: 0, reads: 0 });
       this.host.audit(p, "views.clear", "views", "Deleted the counts of how often pages were read");
     });
-    this.rank();
+    this.host.rank();
   }
 
   private mayChange(p: Principal): void {
@@ -170,62 +157,6 @@ export class Views {
     this.db.viewsLeftOut.put({ ...here, count: (now?.count ?? 0) + 1 });
   }
 
-  /** What visitors can choose now. The plugin host knows. */
-  setVoteKinds(kinds: () => VoteKind[]): void {
-    this.kinds = kinds;
-  }
-
-  /**
-   * How often each answer was chosen on a page, as of the last `rank`, or null when no plugin that's on
-   * asks for it. For whoever may open the page: it doesn't check.
-   */
-  votesOn(documentId: string, plugin: string, name: string): VoteCount | null {
-    if (!this.kinds().some((kind) => kind.plugin === plugin && kind.name === name)) return null;
-    const by = this.db.popularity.find({ documentId }).first()?.votes[`${plugin}/${name}`] ?? {};
-    return { total: Object.values(by).reduce((sum, n) => sum + n, 0), by };
-  }
-
-  /**
-   * Work out the order of lists by what's read or liked most, and the totals themes show. Now and then
-   * instead of after each one: a page is the same for everyone until then, and drawn again only if
-   * something changed.
-   */
-  rank(): void {
-    const likes = new Map<string, number>();
-    const votes = new Map<string, Record<string, Record<string, number>>>();
-    for (const { plugin, name, likes: liked } of this.kinds())
-      for (const { id, value, n } of this.db.ask<{ id: string; value: string; n: number }>(
-        "SELECT document_id AS id, value, COUNT(*) AS n FROM votes WHERE plugin = ? AND name = ? GROUP BY document_id, value ORDER BY value",
-        `plugin:${plugin}`,
-        name,
-      )) {
-        const on = votes.get(id) ?? {};
-        on[`${plugin}/${name}`] = { ...on[`${plugin}/${name}`], [value]: n };
-        votes.set(id, on);
-        if (liked.includes(value)) likes.set(id, (likes.get(id) ?? 0) + n);
-      }
-    const rows = new Map(this.db.popularity.all().map((row) => [row.documentId, row]));
-    const changed = new Set<string>();
-    this.host.tx(() => {
-      for (const documentId of new Set([...rows.keys(), ...votes.keys()])) {
-        const row = rows.get(documentId);
-        const now = {
-          mostRead: row?.reads ?? 0,
-          mostLiked: likes.get(documentId) ?? 0,
-          votes: votes.get(documentId) ?? {},
-        };
-        const sameOrder = row?.mostRead === now.mostRead && row.mostLiked === now.mostLiked;
-        const sameVotes = isDeepStrictEqual(row?.votes ?? {}, now.votes);
-        if (sameOrder && sameVotes) continue;
-        if (!sameOrder) changed.add("popularity");
-        if (!sameVotes) changed.add(`votes:${documentId}`);
-        if (row) this.db.popularity.find({ documentId }).set(now);
-        else this.db.popularity.add({ documentId, ...now });
-      }
-    });
-    if (changed.size) this.host.changed([...changed]);
-  }
-
   /** Views older than `viewDays` go. How often a page was read in all stays. */
   prune(): number {
     const day = new Date(Date.parse(this.host.now()) - viewDays * 86_400_000)
@@ -238,9 +169,9 @@ export class Views {
   /**
    * Views grouped one way, for a plugin's charts. Nothing in a row is about one person, since no row
    * is. A page that isn't open to everyone goes by its address, since a plugin that may see readers
-   * may not see drafts or private pages. Rows in order for `day`, `depth` and `time`, and the most viewed first otherwise.
+   * may not see drafts or private pages. Rows in order for `day` and the two ranges, and the most viewed first otherwise.
    */
-  stats(p: Principal, q: StatsQuestion): StatsRow[] {
+  group(p: Principal, q: ViewsQuestion): ViewsRow[] {
     this.host.allow(p, { can: "see", table: "readers", to: "see how often pages are read" });
     const wrong = (reason: string): never => {
       throw new ContentFlurryError("CF-READ001", { reason });
@@ -251,9 +182,9 @@ export class Views {
     // Written this way round so a day that doesn't exist is refused too.
     if (!(Date.parse(q.to) - Date.parse(q.from) <= viewDays * 86_400_000))
       wrong(`views are kept for ${viewDays} days`);
-    if (q.by !== undefined && !(statsGroups as readonly string[]).includes(q.by))
+    if (q.by !== undefined && !(viewGroups as readonly string[]).includes(q.by))
       wrong(`there's no \`by: "${String(q.by)}"\``);
-    const inOrder = q.by === "day" || q.by === "depth" || q.by === "time";
+    const inOrder = q.by === "day" || q.by === "depthRange" || q.by === "timeRange";
     // A chart of days would lose its last ones without a word.
     const limit = Math.min(
       Math.max(Math.floor(Number(q.limit) || (inOrder ? mostRows : 50)), 1),
@@ -270,7 +201,6 @@ export class Views {
     const where = ["day BETWEEN ? AND ?"];
     const args: string[] = [q.from, q.to];
     for (const [column, value] of [
-      ["document_id", q.page],
       ["came_from", q.cameFrom],
       ["source", q.source],
     ] as const)
@@ -278,6 +208,10 @@ export class Views {
         where.push(`${column} = ?`);
         args.push(value);
       }
+    if (q.ids) {
+      where.push("document_id IN (SELECT value FROM json_each(?))");
+      args.push(JSON.stringify(q.ids));
+    }
     const key = q.by ? groupBy[q.by] : "'all'";
     const rows = this.db.ask<{
       key: string;
@@ -304,6 +238,22 @@ export class Views {
           : { title: path, url: path }
         : {}),
     }));
+  }
+
+  /** Whether someone may see how often pages are read, and everything else that's counted. */
+  mayRead(p: Principal): boolean {
+    try {
+      this.host.allow(p, { can: "see", table: "readers", to: "see how often pages are read" });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** What an item is called and its address, when anyone may open it. */
+  openPage(id: string): { id: string; title: string; url: string } | null {
+    const url = this.host.isOpen(id) ? this.host.pathOf(id) : null;
+    return url === null ? null : { id, title: this.host.titleOf(id), url };
   }
 
   /** The last `days` days in short, for whoever runs the site. */
@@ -339,7 +289,7 @@ export class Views {
 }
 
 /** What a reader question can group by. */
-export const statsGroups = [
+export const viewGroups = [
   "day",
   "page",
   "source",
@@ -347,29 +297,29 @@ export const statsGroups = [
   "campaign",
   "device",
   "cameFrom",
-  "depth",
-  "time",
+  "depthRange",
+  "timeRange",
   "leftOut",
 ] as const;
-export type StatsBy = (typeof statsGroups)[number];
+export type ViewsBy = (typeof viewGroups)[number];
 
-export interface StatsQuestion {
+export interface ViewsQuestion {
   /** The first and last day, such as `2026-12-01`, by the site's clock. */
   from: string;
   to: string;
   /** Leave it out for the totals in one row. */
-  by?: StatsBy;
-  /** Only views of this item. */
-  page?: string;
+  by?: ViewsBy;
+  /** Only views of these items. */
+  ids?: readonly string[];
   /** Only views that came from this path of the site, to see what people read next. */
   cameFrom?: string;
   /** Only views that came this way, such as `search`. */
   source?: VisitSource;
-  /** The most rows. Default every one there is for `day`, `depth` and `time`, and 50 otherwise. */
+  /** The most rows. Default every one there is for `day` and the two ranges, and 50 otherwise. */
   limit?: number;
 }
 
-export interface StatsRow {
+export interface ViewsRow {
   /** What the row is about: a day, a source, a path, `75-99` for how far, `1-3` minutes for time. */
   key: string;
   views: number;
@@ -390,7 +340,7 @@ const depthKey =
   "CASE WHEN depth >= 100 THEN '100' WHEN depth >= 75 THEN '75-99' WHEN depth >= 50 THEN '50-74' WHEN depth >= 25 THEN '25-49' ELSE '0-24' END";
 const timeKey =
   "CASE WHEN seconds >= 600 THEN '10+' WHEN seconds >= 180 THEN '3-10' WHEN seconds >= 60 THEN '1-3' ELSE '0-1' END";
-const groupBy: Record<Exclude<StatsBy, "leftOut">, string> = {
+const groupBy: Record<Exclude<ViewsBy, "leftOut">, string> = {
   day: "day",
   page: "COALESCE(document_id, path)",
   source: "source",
@@ -398,8 +348,8 @@ const groupBy: Record<Exclude<StatsBy, "leftOut">, string> = {
   campaign: "campaign",
   device: "device",
   cameFrom: "came_from",
-  depth: depthKey,
-  time: timeKey,
+  depthRange: depthKey,
+  timeRange: timeKey,
 };
 
 export interface ViewSummary {
@@ -407,10 +357,4 @@ export interface ViewSummary {
   reads: number;
   leftOut: number;
   pages: { title: string; url: string; views: number; reads: number }[];
-}
-
-/** The column a list is put in order by. */
-export function mostColumn(most: unknown): string {
-  if (typeof most === "string" && Object.hasOwn(mostOrders, most)) return mostOrders[most as Most];
-  throw new ContentFlurryError("CF-QRY003", { most: String(most) });
 }

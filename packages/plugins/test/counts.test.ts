@@ -9,20 +9,21 @@ const shop = `import { definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
   widgets: {
-    left: { render: ({ counts }) => JSON.stringify(counts.get("stock", ["mug", "cup", "plate"])) },
-    sneak: { render: ({ counts }) => { counts.add([{ name: "stock", key: "mug", by: -1 }]); } },
+    left: { render: ({ counts }) => JSON.stringify(counts.stock.get(["mug", "cup", "plate"])) },
+    sneak: { render: ({ counts }) => { counts.stock.add("mug", -1); } },
   },
   actions: {
     stock: ({ req, counts }) => {
       const { id, n } = req.form();
-      counts.set("stock", id, Number(n));
+      counts.stock.set(id, Number(n));
     },
     buy: ({ req, counts }) => {
       const cart = req.form().ids.split(",");
-      const left = counts.add(cart.map((id) => ({ name: "stock", key: id, by: -1, min: 0 })));
+      const left = counts.add(cart.map((id) => ({ name: "stock", id, by: -1 })));
       return { message: left ? "Bought, " + left.join(" and ") + " left" : "Sold out" };
     },
-    one: ({ counts }) => counts.get("stock", "cup"),
+    one: ({ counts }) => counts.stock.get("cup"),
+    last: ({ counts }) => [counts.stock.add("cup", -1), counts.stock.add("cup", -1), counts.stock.add("cup", 5, { max: 4 }), counts.stock.add("cup")],
   },
 });
 `;
@@ -44,10 +45,12 @@ describe("a plugin's counts", () => {
       "{&quot;mug&quot;:0,&quot;cup&quot;:1,&quot;plate&quot;:0}",
     );
     expect(await p.call("actions/one")).toBe(1);
+    expect(await p.call("actions/last")).toEqual([0, null, null, 1]);
     // Two in one cart count as two.
     await p.action("stock", { id: "plate", n: "1" });
     expect(await p.action("buy", { ids: "plate,plate" })).toEqual({ message: "Sold out" });
     await expect(p.action("stock", { id: "mug", n: "1.5" })).rejects.toThrow(/whole numbers/);
+    await expect(p.action("stock", { id: "mug", n: "-1" })).rejects.toThrow(/below 0/);
     await expect(p.widget("sneak")).rejects.toThrow(/doesn't work while a page/);
   });
 });

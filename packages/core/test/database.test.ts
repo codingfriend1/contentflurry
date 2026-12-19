@@ -11,8 +11,10 @@ import { openDatabase } from "../src/index.ts";
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 
 /** The last version before 0.15.0, and what undoes the changes since. Staff teams were called groups until 0.15.0. */
-const version0143 = latestVersion - 6;
+const version0143 = latestVersion - 7;
 const before0150 = `
+  DROP TABLE tallies; ALTER TABLE popularity DROP COLUMN shown; ALTER TABLE popularity ADD COLUMN most_read INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE popularity ADD COLUMN most_liked INTEGER NOT NULL DEFAULT 0; ALTER TABLE popularity ADD COLUMN votes TEXT NOT NULL DEFAULT '{}';
   DROP TABLE placed_widgets; CREATE TABLE plugin_places (plugin TEXT NOT NULL, slot TEXT NOT NULL, place TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY (plugin, slot));
   DROP TABLE mail_stops; ALTER TABLE plugin_mail DROP COLUMN person; DROP TABLE users; DROP TABLE "groups"; ALTER TABLE group_members RENAME TO member_levels;
   ALTER TABLE member_levels RENAME COLUMN in_group TO level; ALTER TABLE documents RENAME COLUMN for_group TO level;
@@ -158,7 +160,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"93 5b2153d33288"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"94 5cb719272242"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
@@ -172,6 +174,7 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
         ('c', 'menus', 'en', 'lunch', 'draft', 'p', '${at}', '${at}'), ('d', 'book', 'en', 'post', 'draft', 'p', '${at}', '${at}');
     INSERT INTO addresses (type, prefix) VALUES ('post', 'articles');
     INSERT INTO type_called (type, one, many) VALUES ('category', 'Book', 'Books');
+    INSERT INTO popularity (document_id, views, reads) VALUES ('a', 5, 3);
     DROP TABLE custom_types;
     CREATE TABLE custom_types (type TEXT NOT NULL PRIMARY KEY, position INTEGER NOT NULL);
     INSERT INTO custom_types (type, position) VALUES ('menus', 1), ('book', 2), ('news', 3), ('film', 4), ('case_study', 5);
@@ -184,6 +187,10 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
     INSERT INTO sensitive_actions (action, decided_at) VALUES ('publish post', '${at}'), ('change design', '${at}');
     INSERT INTO plugins (name, status, approved, updated_at) VALUES ('digest', 'active',
       '${json(["content:read:post", "check:publish:page", "event:content.published:*", "event:content.published:post", "votes:post:post", "email:send"])}', '${at}');
+    INSERT INTO plugins (name, status, approved, updated_at) VALUES ('reactions', 'active',
+      '${json(["votes:heart:hearts", "votes:like:likes", "votes:stars:stars"])}', '${at}');
+    INSERT INTO votes (plugin, name, document_id, voter, value) VALUES ('plugin:reactions', 'heart', 'a', 'x', 'yes'),
+      ('plugin:reactions', 'stars', 'a', 'x', '5'), ('plugin:other', 'heart', 'a', 'x', 'yes');
     INSERT INTO imports (source, external_id, local_id) VALUES ('w', 'post:1', 'a'), ('w', 'chosen:tag:2', 'b');
     INSERT INTO search (doc_id, type, locale, title, body, names) VALUES ('a', 'post', 'en', 'A post', 'post', '');
     ${before0150}
@@ -241,6 +248,17 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
     "votes:post:post",
     "people:email:owner",
   ]);
+  expect(now.plugins.find({ name: "reactions" }).first()?.approved).toEqual([
+    "votes:hearts:Hearts",
+    "votes:likes:Likes",
+    "polls:stars:Stars",
+  ]);
+  expect(all("SELECT plugin, name FROM votes ORDER BY plugin, name")).toEqual([
+    "plugin:other heart",
+    "plugin:reactions hearts",
+    "plugin:reactions stars",
+  ]);
+  expect(now.popularity.all()).toEqual([{ documentId: "a", views: 5, reads: 3, shown: {} }]);
   expect(all("SELECT external_id FROM imports ORDER BY external_id")).toEqual([
     "chosen:tags:2",
     "post:1",

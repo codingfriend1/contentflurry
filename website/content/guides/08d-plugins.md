@@ -104,7 +104,7 @@ Under **Settings** you choose:
 - **Show visitors how many there are.**
 - **The words** beside the heart or thumbs up, and after the number, such as “12 people found this useful”.
 
-The same page lists what people like most. To show that list on your site, open a page, press **+ Block** and choose the list under Reactions.
+The same page lists what people like most, and can clear it to start again. To show that list on your site, open a page, press **+ Block** and choose the list under Reactions.
 
 Pressing again takes it back. Each browser counts once, so someone with a phone and a computer can give two. Nobody has to say who they are, and your site can't tell either: it keeps the page, the answer and a scrambled number, with no name, address or time. The number comes from a cookie that's set when someone presses, and your pages never get it.
 

@@ -13,6 +13,7 @@ import {
   mostComments,
   namesIn,
 } from "./comments.ts";
+import { InsightsService } from "./insights.ts";
 
 export interface ContentServiceOptions {
   locale?: string;
@@ -24,6 +25,8 @@ export interface ContentServiceOptions {
   says?: string;
   /** Stands in for what's live wherever it's read: the draft someone is looking at. */
   preview?: Doc | undefined;
+  /** Where what's counted about an item comes from, when that isn't just up to who asks. */
+  insights?: InsightsService;
   /** The last word on the fields of one, such as to give its images their sizes. */
   fields?: (doc: Doc, wanted: readonly string[] | null) => Data;
 }
@@ -72,6 +75,11 @@ export class ContentService {
     if (!isRecord(options)) return wrong("its options aren't an object");
     const data = () => (isRecord(ask.data) ? ask.data : wrong("there are no fields to save"));
     if (ask.every) {
+      if (verb === "insights") {
+        const ids = this.ids(type, options, mostAtOnce);
+        const found = this.insights().of(ids);
+        return ids.map((id) => ({ id, ...found.get(id) }));
+      }
       if (verb === "count") return this.ids(type, options, Number.POSITIVE_INFINITY).length;
       const change = { update: () => data(), publish: () => null, remove: () => null }[verb];
       if (!change) return wrong("it can't be done to every match");
@@ -199,11 +207,8 @@ export class ContentService {
     const [field, way] = by[0] ?? [];
     if (by.length > 1) return wrong("it can sort by one field");
     if (field && way !== 1 && way !== -1) return wrong(`\`sort.${field}\` is 1 or -1`);
-    const most =
-      field && !Object.hasOwn(this.broker.types[type]?.fields ?? {}, field)
-        ? ({ reads: "read", likes: "liked" } as const)[field as "reads" | "likes"]
-        : undefined;
-    if (most && way !== -1) return wrong(`\`sort.${field}\` is -1, for the most first`);
+    const most = field?.startsWith("insights.") ? this.insights().order(field.slice(9)) : undefined;
+    if (most && way !== -1) return wrong(`\`sort["${field}"]\` is -1, for the most first`);
     const drafts = this.seesDrafts(type, options);
     const asked: QueryOptions = {
       where: where as QueryWhere,
@@ -215,8 +220,24 @@ export class ContentService {
     };
     for (const t of this.broker.typesIn(type, asked.where, asked.orderBy))
       this.options.onRead?.(`type:${t}`);
-    if (most) this.options.onRead?.("popularity");
+    if (most) this.options.onRead?.(`insights:by:${most}`);
     return asked;
+  }
+
+  /** Every item that matches, by its id. */
+  idsOf(type: string, query: Data): string[] {
+    return this.ids(type, { query }, Number.POSITIVE_INFINITY);
+  }
+
+  private insights(): InsightsService {
+    const { onRead, live, insights } = this.options;
+    return (
+      insights ??
+      new InsightsService(this.broker, this.p, {
+        ...(onRead ? { onRead } : {}),
+        page: live === true,
+      })
+    );
   }
 
   private ids(type: string, options: Ask, most: number): string[] {
@@ -377,6 +398,11 @@ export class ContentService {
         const ids = items.map((i) => String(i.id));
         const under = this.comments.under(ids, shape, mostComments);
         for (const item of items) item.comments = under.get(String(item.id)) ?? [];
+        continue;
+      }
+      if (name === "insights") {
+        const found = this.insights().of(items.map((i) => String(i.id)));
+        for (const item of items) item.insights = found.get(String(item.id));
         continue;
       }
       const field = this.broker.types[type]?.fields[name];

@@ -12,6 +12,7 @@ import {
   fieldNameProblem,
   type Group,
   GroupService,
+  InsightsService,
   inTheText,
   isContentFlurryError,
   kindNameProblem,
@@ -36,12 +37,12 @@ import {
   ruleConditionSchema,
   type SettingField,
   type SettingValue,
-  type StatsQuestion,
   settingField,
   settingName,
   settingValues,
   siteKinds,
   type ThemePlace,
+  typeName,
   type UserKind,
   type VoterKey,
   weekdays,
@@ -168,7 +169,9 @@ export interface PluginInfo {
   /** What it tells other plugins. */
   sends: Record<string, SentEvent>;
   /** What visitors can choose on a page, each once. */
-  votes: Record<string, { what: string; values: string[]; likes: string[] }>;
+  insights: Record<string, { label: string }>;
+  votes: Record<string, { label: string }>;
+  polls: Record<string, { label: string; choices: string[]; likes: string[] }>;
   /** Why it emails people who give it their address. */
   emails?: { what: string } | undefined;
   /** Kinds of people it keeps by address, such as customers. */
@@ -223,6 +226,37 @@ const handlerName = z
     /^[a-z][a-zA-Z0-9-]{0,39}$/,
     "use letters, digits and dashes, starting with a small letter",
   );
+const label = z.string().min(1).max(120);
+/** What the site counts itself, beside a plugin's tallies. */
+const ownWords = [
+  "id",
+  "views",
+  "reads",
+  "likes",
+  "votes",
+  "polls",
+  "seconds",
+  "depth",
+  "day",
+  "page",
+  "title",
+  "url",
+];
+/** Things a plugin counts, by name. Without a label, the owner reads the name. */
+const named = <T extends z.ZodType<{ label?: string | undefined }>>(one: T) =>
+  z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
+      one,
+    )
+    .default({})
+    .transform(
+      (all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([name, it]) => [name, { label: typeName(name), ...it }]),
+        ) as Record<string, z.output<T> & { label: string }>,
+    );
+
 const manifestSchema = z.strictObject({
   name,
   version: z.string().regex(/^\d+\.\d+\.\d+$/, "use a version like 1.0.0"),
@@ -422,23 +456,24 @@ const manifestSchema = z.strictObject({
       }),
     )
     .default({}),
-  /** Name → what visitors can choose on a page, each once (D-167). */
-  votes: z
-    .record(
-      z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
-      z.strictObject({
-        what: z.string().min(1).max(120),
-        // Only these can be stored, so nothing a visitor types can end up among them.
-        values: z
-          .array(z.string().regex(/^[\w-]{1,40}$/, "use letters, digits, dashes and underscores"))
-          .min(1)
-          .max(50)
-          .default(["yes"]),
-        /** Which of them say that someone likes the page, for lists of what's liked most. */
-        likes: z.array(z.string()).max(50).default([]),
-      }),
-    )
-    .default({}),
+  /** What it adds up on each item, what visitors give once each, and what they answer (D-167, D-224). */
+  insights: named(z.strictObject({ label: label.optional() })).refine(
+    (all) => !Object.keys(all).some((name) => ownWords.includes(name)),
+    `a tally can't be called ${ownWords.join(", ")}`,
+  ),
+  votes: named(z.strictObject({ label: label.optional() })),
+  polls: named(
+    z.strictObject({
+      label: label.optional(),
+      // Only these can be stored, so nothing a visitor types can end up among them.
+      choices: z
+        .array(z.string().regex(/^[\w-]{1,40}$/, "use letters, digits, dashes and underscores"))
+        .min(2)
+        .max(50),
+      /** Which of them say that someone likes the page, for lists of what's liked most. */
+      likes: z.array(z.string()).max(50).default([]),
+    }),
+  ),
   /** Name → what it keeps for each visitor, such as a cart, and for how long (D-208). */
   remembers: z
     .record(
@@ -486,6 +521,7 @@ const callEntry = (start: string) => `
 import plugin from "plugin:${start}";
 import { draw } from "preact/jsx-runtime";
 import { contentFor, itemsFor } from "@contentflurry/schema/content";
+import { insightsFor } from "@contentflurry/schema/insights";
 import { groupsFor, peopleFor } from "@contentflurry/schema/people";
 const { handler, doc = null, signedIn, settings, req = {}, ...about } = JSON.parse(globalThis.__cf_input);
 const call = (name, args) => {
@@ -530,6 +566,12 @@ const value = await run(Object.freeze({
     get: (name) => call("recall", { name }),
     set: (name, value) => call("remember", { name, value }),
     joinGroup: async (name, { until } = {}) => call("joinGroup", { verb: "addMembers", name, until }),
+    vote: async (id, name) => call("vote", { verb: "vote", id, name }),
+    unvote: async (id, name) => call("vote", { verb: "unvote", id, name }),
+    voted: async (id, name) => call("vote", { verb: "voted", id, name }),
+    poll: async (id, choice, name) => call("vote", { verb: "poll", id, choice, name }),
+    unpoll: async (id, name) => call("vote", { verb: "unpoll", id, name }),
+    polled: async (id, name) => call("vote", { verb: "polled", id, name }),
     email: async (message) => call("emailUser", message),
     subscribe: async (email) => call("subscribe", { email }),
     leaveGroup: async (name) => call("joinGroup", { verb: "removeMembers", name }),
@@ -548,18 +590,19 @@ const value = await run(Object.freeze({
     json: () => { try { return JSON.parse(req.body); } catch { return null; } },
     signed: req.signed === true,
   }),
-  votes: Object.freeze({
-    get: (name, id) => call("votes", { name, id }),
-    set: (name, id, value) => call("vote", { name, id, value }),
-    top: (name, { limit = 10 } = {}) => call("mostVoted", { name, limit }),
-  }),
-  counts: Object.freeze({
-    get: (name, key) => {
-      const all = call("counts", { name, keys: [key].flat() });
-      return Array.isArray(key) ? all : all[key];
-    },
-    set: (name, key, to) => call("adjust", { changes: [{ name, key, to }] })[0],
-    add: (changes) => call("adjust", { changes }),
+  insights: Object.freeze(insightsFor((verb, ask) => call("insights", { verb, ask }))),
+  counts: new Proxy({}, {
+    get: (_, name) =>
+      name === "add"
+        ? (changes) => call("adjust", { changes })
+        : {
+            get: (id) => {
+              const all = call("counts", { name, ids: [id].flat() });
+              return Array.isArray(id) ? all : all[id];
+            },
+            set: (id, to) => call("adjust", { changes: [{ name, id, to }] })[0],
+            add: (id, by = 1, { max } = {}) => call("adjust", { changes: [{ name, id, by, max }] })?.[0] ?? null,
+          },
   }),
   services: Object.freeze({
     connected: (service) => call("connected", { service }),
@@ -568,7 +611,6 @@ const value = await run(Object.freeze({
       return { ...answer, text: () => body, json: () => JSON.parse(body) };
     },
   }),
-  stats: Object.freeze({ views: (question) => call("stats", question) }),
   email: async (message) => call("email", message),
   money: (amount, currency) => call("money", { amount, currency }),
   log: (message) => call("log", { message: String(message) }),
@@ -702,6 +744,8 @@ export async function loadPluginFiles(
       dir,
       `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:posts", "content:write:posts", "media:read" or "people:email:owner"`,
     );
+  const both = Object.keys(info.votes).find((name) => Object.hasOwn(info.polls, name));
+  if (both) fail(dir, `"${both}" is in both \`votes\` and \`polls\`. Give one another name`);
   const strange = Object.entries(info.webhooks).find(
     ([, h]) => !Object.hasOwn(info.services, h.from),
   );
@@ -799,6 +843,7 @@ function sdkModules(): Record<string, string> {
     "preact/jsx-runtime": read("@contentflurry/plugin-sdk", "jsx-runtime"),
     "@contentflurry/schema/f": read("@contentflurry/schema", "f"),
     "@contentflurry/schema/content": read("@contentflurry/schema", "content"),
+    "@contentflurry/schema/insights": read("@contentflurry/schema", "insights"),
     "@contentflurry/schema/people": read("@contentflurry/schema", "people"),
   };
   return sdk;
@@ -947,11 +992,15 @@ export class PluginHost {
         Object.entries(info.suggests).map(([name, rule]) => ({ plugin: info.name, name, rule })),
       ),
     );
-    this.broker.views.setVoteKinds(() =>
-      this.active().flatMap(({ info }) =>
-        Object.entries(info.votes).map(([name, { likes }]) => ({ plugin: info.name, name, likes })),
-      ),
-    );
+    this.broker.insights.counted = () =>
+      this.active().map(({ info }) => ({
+        plugin: info.name,
+        votes: Object.keys(info.votes),
+        polls: Object.fromEntries(
+          Object.entries(info.polls).map(([name, { likes }]) => [name, likes]),
+        ),
+        tallies: Object.keys(info.insights),
+      }));
     this.broker.setPluginsHearing((event, type) =>
       [...this.plugins.values()]
         .filter(({ info }) => handlerFor(info, event, type) && this.isActive(info.name))
@@ -1340,11 +1389,6 @@ export class PluginHost {
       const out = await runInSandbox({
         ...this.setup(plugin, handler, { ...given, doc }, (principal, fn, args) => {
           stillOn();
-          if (tags && fn === "stats")
-            throw new SandboxError(
-              "error",
-              "stats.views changes with every reader, so a widget can't use it. Use it on an admin page, or order a list with `sort: { reads: -1 }`.",
-            );
           if (fn === "adjust" && (still || tags))
             throw new SandboxError(
               "error",
@@ -1375,8 +1419,16 @@ export class PluginHost {
                   ? { read: "A page that's being drawn", ...(tags ? { tags } : {}) }
                   : {},
               );
-            if (fn === "votes" || fn === "vote" || fn === "mostVoted")
-              return this.voting(principal, plugin.info, fn, args, voter, still);
+            if (fn === "vote") return this.voting(principal, plugin.info, args, voter, still);
+            if (fn === "insights") {
+              const { verb, ask } = isRecord(args) ? args : {};
+              if (verb === "add" && (still || tags))
+                throw new SandboxError(
+                  "error",
+                  "insights.add and subtract don't work while a page or a check waits. Use them in an action, a webhook, an event or a schedule.",
+                );
+              return this.insights(principal, tags).call(String(verb), isRecord(ask) ? ask : {});
+            }
             if (fn === "email") return this.emailSomeone(principal, plugin.info, args, still);
             if (fn === "emailUser") {
               if (!member && !still) return false;
@@ -1916,39 +1968,52 @@ export class PluginHost {
       : null;
   }
 
-  /** What visitors chose, and choosing for the one who's asking (D-167). */
+  /** Voting and answering a poll for the one who's asking, and what they chose (D-167). */
   private voting(
     p: Principal,
     info: PluginInfo,
-    fn: "votes" | "vote" | "mostVoted",
     args: unknown,
     voter: Voter | undefined,
     still: boolean,
   ): unknown {
-    const { name, id, value, limit } = (isRecord(args) ? args : {}) as Record<string, unknown>;
+    const { verb, id, choice, name: asked } = isRecord(args) ? args : {};
     const stop = (why: string): never => {
-      throw new SandboxError("error", `${saidAs(fn)}: ${why}`);
+      throw new SandboxError("error", `user.${verb}: ${why}`);
     };
-    const known = typeof name === "string" && Object.hasOwn(info.votes, name) && info.votes[name];
-    if (typeof name !== "string" || !known)
-      return stop(`"${String(name)}" isn't in the plugin's \`votes\`.`);
-    if (fn === "mostVoted")
-      return this.broker.votes.most(p, name, Math.min(Math.max(Number(limit) || 10, 1), 100));
-    if (typeof id !== "string") return stop("it needs the id of a page, such as `page.id`.");
-    if (fn === "votes") return this.broker.votes.count(p, name, id, voter?.key);
+    const kind = /poll/.test(String(verb)) ? "polls" : "votes";
+    const names = Object.keys(info[kind]);
+    if (asked === undefined && names.length > 1)
+      return stop(`say which, such as "${names[0]}", since the plugin has several \`${kind}\`.`);
+    const name = String(asked ?? names[0]);
+    if (!names.includes(name))
+      return stop(
+        names.length
+          ? `"${name}" isn't in the plugin's \`${kind}\`.`
+          : `the plugin has no \`${kind}\`.`,
+      );
+    if (typeof id !== "string") return stop("it needs the id of an item, such as `doc.id`.");
+    // A page everyone gets is the same for everyone, so it never knows who's looking.
+    const mine = () => (voter ? this.broker.votes.mine(p, name, id, voter.key) : null);
+    if (verb === "voted") return mine() !== null;
+    if (verb === "polled") return mine();
     if (still || !voter)
       return stop("it only works in an action, when a visitor presses something.");
-    if (value !== null && !known.values.includes(String(value)))
-      return stop(`"${String(value)}" isn't one of its \`values\`.`);
-    const done = this.broker.votes.cast(
-      p,
-      name,
-      id,
-      value === null ? null : String(value),
-      voter.key,
-    );
+    const choices = info.polls[name]?.choices ?? [];
+    if (verb === "poll" && !choices.includes(String(choice)))
+      return stop(`"${String(choice)}" isn't one of its \`choices\`.`);
+    const value = verb === "vote" ? "yes" : verb === "poll" ? String(choice) : null;
+    const done = this.broker.votes.cast(p, name, id, value, voter.key);
     if (done && value !== null) voter.voted = true;
-    return this.broker.votes.count(p, name, id, voter.key);
+    return done;
+  }
+
+  /** What's counted, for a plugin. With `tags`, for a page that's kept. */
+  private insights(p: Principal, tags?: Set<string>): InsightsService {
+    return new InsightsService(
+      this.broker,
+      p,
+      tags ? { page: true, onRead: (tag) => tags.add(tag) } : {},
+    );
   }
 
   /** Email someone who gave the plugin their address, such as a receipt (D-209). */
@@ -2183,6 +2248,7 @@ export class PluginHost {
     const { tags, preview } = options;
     return new ContentService(this.broker, p, {
       says: `the ${p.name} plugin`,
+      insights: this.insights(p, tags),
       ...(tags ? { onRead: (tag: string) => tags.add(tag) } : {}),
       ...(preview ? { preview } : {}),
     }).call(String(type), String(verb), isRecord(ask) ? ask : {});
@@ -2209,8 +2275,6 @@ export class PluginHost {
           if (isContentFlurryError(err, "CF-AUTH001")) throw err;
           return null;
         }
-      case "stats":
-        return this.broker.views.stats(p, a as unknown as StatsQuestion);
       case "money": {
         const currency = str(a.currency);
         if (currencyProblem(currency) || !Number.isSafeInteger(a.amount))
@@ -2221,15 +2285,9 @@ export class PluginHost {
         return formatMoney(a.amount as number, currency);
       }
       case "counts":
-        return this.broker.counts.read(p, str(a.name), Array.isArray(a.keys) ? a.keys : []);
+        return this.broker.counts.read(p, str(a.name), Array.isArray(a.ids) ? a.ids : []);
       case "adjust":
-        return this.broker.counts.change(
-          p,
-          (Array.isArray(a.changes) ? a.changes : []).map(({ name, ...c }) => ({
-            ...c,
-            count: name,
-          })),
-        );
+        return this.broker.counts.change(p, Array.isArray(a.changes) ? a.changes : []);
       case "log":
         this.log?.info("Plugin log", { plugin: p.name, message: str(a.message).slice(0, 1000) });
         return null;
@@ -2271,21 +2329,17 @@ function handlerFor(info: PluginInfo, event: string, type: string | null): strin
 }
 
 /** What only looks at content. */
-const readVerbs = ["get", "find", "related", "count", "authors"];
+const readVerbs = ["get", "find", "related", "count", "insights", "authors"];
 
 /** What a plugin calls what it asks the site for. */
 const saidAs = (fn: string): string =>
   ({
-    votes: "votes.get",
-    vote: "votes.set",
-    mostVoted: "votes.top",
     recall: "user.get",
     remember: "user.set",
     member: "user.me",
     counts: "counts.get",
     adjust: "changing counts",
     connected: "services.connected",
-    stats: "stats.views",
     send: "events.send",
   })[fn] ?? fn;
 

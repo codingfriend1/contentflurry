@@ -246,7 +246,7 @@ describe("content", () => {
         `doc:${soup?.tags[0].id}`,
       ]),
     );
-    await posts?.find({ sort: { reads: -1 } });
-    expect(seen).toContain("popularity");
+    await posts?.find({ sort: { "insights.reads": -1 } });
+    expect(seen).toContain("insights:by:reads");
   });
 });

@@ -3,6 +3,7 @@
 import type { Field, Holds, TypeDef } from "@contentflurry/schema";
 
 import type { Content, ContentOf, Item } from "@contentflurry/schema/content";
+import type { InsightsApi } from "@contentflurry/schema/insights";
 import type { GroupsApi, People } from "@contentflurry/schema/people";
 import type { ComponentChildren, VNode } from "preact";
 import { jsx } from "preact/jsx-runtime";
@@ -10,6 +11,14 @@ import { jsx } from "preact/jsx-runtime";
 export type { Field, FieldDef, TypeDef } from "@contentflurry/schema";
 export type { Content, ContentOf, Fields, FindOptions, Item } from "@contentflurry/schema/content";
 export { f } from "@contentflurry/schema/f";
+export type {
+  Days,
+  GroupBy,
+  GroupOptions,
+  Insights,
+  InsightsOfDays,
+  InsightsRow,
+} from "@contentflurry/schema/insights";
 
 /**
  * What a handler is about, with its fields on it: `doc.title`. Without permission to read that kind of
@@ -94,6 +103,23 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
      */
     set(name: string, value: unknown): void;
     /**
+     * Give an item one of your `votes`: `await user.vote(doc.id)`, or `user.vote(doc.id, "hearts")` when
+     * you have several. Each browser counts once. In actions, like `unvote`, `poll` and `unpoll`, and false
+     * when the item isn't live.
+     */
+    vote(id: string, name?: string): Promise<boolean>;
+    unvote(id: string, name?: string): Promise<boolean>;
+    /**
+     * Whether they gave it. False in a page everyone gets: a widget that `answers` draws itself again for
+     * whoever pressed something.
+     */
+    voted(id: string, name?: string): Promise<boolean>;
+    /** Answer one of your `polls`. Answering again changes it. `name` is for when you have several. */
+    poll(id: string, choice: string, name?: string): Promise<boolean>;
+    unpoll(id: string, name?: string): Promise<boolean>;
+    /** What they answered, or null, and always null in a page everyone gets. */
+    polled(id: string, name?: string): Promise<string | null>;
+    /**
      * Put whoever sent this form in one of your groups, such as `await user.joinGroup("supporters",
      * { until: "2027-12-19" })`. False when they aren't signed in. In actions. You aren't told who it was.
      */
@@ -147,38 +173,25 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
   texts: string[];
   /** What was missing, in your own words. Only in `prepare`. */
   missing: string[];
-  votes: {
-    /**
-     * What visitors chose on a page, such as `votes.get("heart", doc.id)`. `mine` is what the visitor
-     * who's asking chose, once they've pressed something. It's null in a page everyone gets.
-     */
-    get(name: string, id: string): Votes;
-    /**
-     * Choose for the visitor who pressed something, or take it back with null. It works in actions, on a
-     * page that's live. A second choice replaces the first.
-     */
-    set(name: string, id: string, value: string | null): Votes;
-    /** The pages everyone can open with the most of these, the most first. It needs no permission. */
-    top(
-      name: string,
-      options?: { limit?: number },
-    ): (Omit<Votes, "mine"> & { id: string; title: string; url: string | null })[];
-  };
-  /** The plugin's own numbers, such as how many of each thing are in stock. One never set is 0. */
+  /**
+   * What's counted about the site's items: `(await insights.get(doc.id)).votes.hearts`. Your own votes,
+   * polls and tallies need no permission. Views, reads and what other plugins count need `readers:read`,
+   * and aren't there without it. In a widget those are as of the last ten minutes.
+   */
+  insights: InsightsApi;
+  /**
+   * The plugin's own numbers, such as how many of each thing are in stock: `counts.stock.get(id)`. One
+   * never set is 0, and none goes below 0.
+   */
   counts: {
-    get(name: string, key: string): number;
-    /** Several at once, by their keys. */
-    get(name: string, keys: string[]): Record<string, number>;
-    /** Returns what it became. Like `add`, not while a page or a check waits. */
-    set(name: string, key: string, value: number): number;
     /**
-     * Change some of them, all or nothing, such as taking one of each thing in a cart out of stock with
-     * `counts.add(cart.map((id) => ({ name: "stock", key: id, by: -1, min: 0 })))`. Returns what each
-     * became, or null when one would go past its `min` or `max`, and then nothing changed. Two people
-     * can't both get the last one.
+     * Change several, all or nothing, such as taking everything in a cart out of stock with
+     * `counts.add(cart.map((id) => ({ name: "stock", id, by: -1 })))`. Returns what each became, or null
+     * when one would go below 0 or past its `max`, and then nothing changed. Two people can't both get
+     * the last one.
      */
     add(changes: CountChange[]): number[] | null;
-  };
+  } & { [name: string]: Count };
   services: {
     /**
      * Contact an outside service from your `services`, such as `await services.fetch("mailer",
@@ -188,14 +201,6 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
     fetch(service: string, path: string, options?: FetchOptions): Promise<ServiceAnswer>;
     /** Whether the owner has filled in what a service needs. For one that's `optional`. Not in a widget. */
     connected(service: string): boolean;
-  };
-  stats: {
-    /**
-     * How often pages were read, grouped one way, such as `stats.views({ from, to, by: "day" })`. Needs
-     * `readers:read`. Nothing in it is about one person. It works on admin pages, in actions, events and
-     * schedules, but not in a widget, which would be out of date after every reader.
-     */
-    views(question: StatsQuestion): StatsRow[];
   };
   /**
    * Email someone who gave you their address, or that a service sent you, such as a receipt. Say why
@@ -250,74 +255,6 @@ export interface PluginEvent {
   /** What another plugin sent with its event. It may come from a visitor, so check it. */
   // biome-ignore lint/suspicious/noExplicitAny: the other plugin says what's in it
   data: Record<string, any>;
-}
-
-/** A question about readers, once the owner counts them under **Readers**. */
-export interface StatsQuestion {
-  /** The first and last day, such as `2026-12-01`, at most 400 days apart. */
-  from: string;
-  to: string;
-  /**
-   * Leave it out for the totals in one row. `depth` groups how far down they got (`0-24` … `100`),
-   * `time` how many minutes they stayed (`0-1`, `1-3`, `3-10`, `10+`), and `leftOut` what wasn't
-   * counted (`robot`, or `many` from one place), in `views`.
-   */
-  by?:
-    | "day"
-    | "page"
-    | "source"
-    | "site"
-    | "campaign"
-    | "device"
-    | "cameFrom"
-    | "depth"
-    | "time"
-    | "leftOut";
-  /** Only views of this item, by its id. */
-  page?: string;
-  /** Only views that came from this path of the site: what people read next. */
-  cameFrom?: string;
-  /** Only views that came this way. */
-  source?: "direct" | "internal" | "search" | "social" | "ai" | "email" | "referral";
-  /** The most rows. Default every one there is for `day`, `depth` and `time`, and 50 otherwise. */
-  limit?: number;
-}
-
-/** One group of views. Days, `depth` and `time` come in order, the rest the most viewed first. */
-export interface StatsRow {
-  /** What it's about, such as `2026-12-01`, `search`, `Google`, `phone` or a path. */
-  key: string;
-  views: number;
-  /** Views where they got most of the way down, in a time that fits how long the text is. */
-  reads: number;
-  /** Seconds they were really there, on average. */
-  seconds: number;
-  /** How far down, from 0 to 100, on average. */
-  depth: number;
-  /** With `by: "page"`: the title and address, and the id of an item that's open to everyone. */
-  id?: string;
-  title?: string;
-  url?: string;
-}
-
-export interface Votes {
-  total: number;
-  /** How many chose each value, such as `{ yes: 12 }`. A value nobody chose isn't there. */
-  by: Record<string, number>;
-  mine: string | null;
-}
-
-/** Something visitors can choose on a page. Each browser counts once. */
-export interface VoteKind {
-  /** Finishes the sentence "Count …" for the owner, e.g. `hearts on your posts`. */
-  what: string;
-  /** What can be chosen, e.g. `["1", "2", "3", "4", "5"]`. Default `["yes"]`. Nothing else is stored. */
-  values?: string[];
-  /**
-   * Which of `values` say that someone likes the page, such as `["yes"]`. They count for lists of what's
-   * liked most, in themes and plugins: `content.posts.find({ sort: { likes: -1 } })`.
-   */
-  likes?: string[];
 }
 
 export interface FetchOptions {
@@ -527,10 +464,18 @@ export interface PluginDefinition<
    */
   sends?: Record<string, SentEvent>;
   /**
-   * What visitors can choose on a page → in words for the owner, e.g. `{ heart: { what: "hearts on
-   * your posts" } }`. The site counts each browser once and never knows whose it is.
+   * Tallies you keep for each item, e.g. `{ shares: {} }`, with `insights.add(doc.id, "shares")`. The
+   * owner approves each by its `label`, or its name without one.
    */
-  votes?: Record<string, VoteKind>;
+  insights?: Record<string, { label?: string }>;
+  /** What visitors can give an item once each, e.g. `{ hearts: {} }`, with `user.vote(doc.id)`. */
+  votes?: Record<string, { label?: string }>;
+  /**
+   * Questions visitors answer about an item, e.g. `{ helped: { choices: ["clear", "more"] } }`, with
+   * `user.poll(doc.id, "clear")`. Only a choice can be stored. `likes` names those that say someone likes
+   * the item, such as four and five stars. They count in `insights.likes`, as votes do.
+   */
+  polls?: Record<string, { label?: string; choices: string[]; likes?: string[] }>;
   /**
    * What you keep for each visitor who hasn't signed in → in words for the owner, and for how many
    * days after it last changed, at most 90, e.g. `{ cart: { what: "what's in their cart", days: 30 } }`.
@@ -639,17 +584,26 @@ export interface FoundNotes {
   missing?: string[];
 }
 
-/** A change to one of a plugin's numbers, for `counts.add`. */
+/** One kind of number a plugin keeps, by the id of what it's about, such as a product. Never a person. */
+export interface Count {
+  get(id: string): number;
+  get(ids: string[]): Record<string, number>;
+  /** Returns what it became. Like `add`, not while a page or a check waits. */
+  set(id: string, value: number): number;
+  /**
+   * Add to it, or take away with a number below 0. Returns what it became, or null when that's below 0 or
+   * past `max`, such as how many fit in a class. Then nothing changed.
+   */
+  add(id: string, by?: number, options?: { max?: number }): number | null;
+}
+
+/** One of the changes in `counts.add`. */
 export interface CountChange {
-  /** Which count, such as `stock`: lowercase letters, digits and dashes. */
+  /** Which number, such as `stock`: lowercase letters, digits and dashes. */
   name: string;
-  /** Which one of it, such as a product's id. Keys are for things, never people. */
-  key: string;
+  id: string;
   /** Add this whole number, or take it away when it's below 0. */
   by: number;
-  /** The least it may become, such as 0 for stock. */
-  min?: number;
-  /** The most it may become, such as how many fit in a class. */
   max?: number;
 }
 

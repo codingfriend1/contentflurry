@@ -130,7 +130,7 @@ export interface TestPlugin {
   stored(type: string): Record<string, unknown>[];
   /** What the plugin emailed, oldest first: staff, or `to` an address or a kind of people. */
   emails(): { to?: string; subject: string; text: string }[];
-  /** Count these views, for `stats.views`. A read is worked out as on a site. */
+  /** Count these views, for `insights`. A read is worked out as on a site. */
   views(...views: TestView[]): void;
   /** The HTML of one of its admin pages, with what's after `?` in its address. */
   adminPage(name: string, query?: Record<string, string>): Promise<string>;
@@ -369,6 +369,8 @@ export async function testPlugin(
         });
         if (day) db.views.find({ id }).set({ day });
       }
+      // What a widget shows, which a site works out every ten minutes.
+      broker.insights.rank();
     },
     adminPage: (page, query = {}) =>
       explained(async () => (await host.adminPage(name, page, query)).html),

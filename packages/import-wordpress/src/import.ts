@@ -842,7 +842,7 @@ export async function importWordPress(
 
   // So lists and themes know of the old hearts at once.
   if ([...(options.fields?.values() ?? [])].some((choice) => "votes" in choice))
-    broker.views.rank();
+    broker.insights.rank();
 
   // ---- Publish, then send old addresses to the new ones. Redirects to drafts start working once
   // they're published.

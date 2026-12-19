@@ -1,7 +1,9 @@
 import type { Content, Item } from "@contentflurry/schema/content";
+import type { Insights } from "@contentflurry/schema/insights";
 import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/schema/video";
 
 export type { Content, ContentOf, FindOptions, Item } from "@contentflurry/schema/content";
+export type { Insights } from "@contentflurry/schema/insights";
 /** An amount from a money field for people to read: `formatMoney(1250, "USD")` → `$12.50`. */
 export { formatMoney } from "@contentflurry/schema/money";
 
@@ -56,12 +58,6 @@ export interface EmailProps extends PageContext {
   stopUrl: string;
 }
 
-/** How often something was chosen on a page: in all, and each answer, such as `{ total: 3, by: { yes: 3 } }`. */
-export interface VotesData {
-  total: number;
-  by: Record<string, number>;
-}
-
 /** What the owner wrote about the site. A plugin or the settings file can add to it. */
 export interface SiteSettings {
   title?: string;
@@ -97,12 +93,13 @@ export interface PageContext {
      */
     isSignedIn: boolean | null;
   };
-  votes: {
+  insights: {
     /**
-     * What visitors chose on a page with a plugin, such as `votes.get("reactions:heart", doc.id)`, to
-     * show a total beside a title. It's worked out every ten minutes. Null when that plugin isn't on.
+     * What's counted about an item, such as `(await insights.get(doc.id))?.votes["reactions:hearts"]`, as
+     * of the last ten minutes. Null when this visitor can't open it. For each item of a list, add
+     * `with: { insights: true }` to `find` instead.
      */
-    get(name: string, id: string): VotesData | null;
+    get(id: string): Promise<Insights | null>;
   };
   path: string;
   locale: string;

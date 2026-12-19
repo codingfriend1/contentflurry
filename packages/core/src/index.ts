@@ -207,6 +207,7 @@ export {
 } from "./data/comments.ts";
 export { openDatabase } from "./data/database.ts";
 export { type Group, Groups, type GroupWords, type InGroup, isGroupName } from "./data/groups.ts";
+export { type Counted, Insights, type Totals } from "./data/insights.ts";
 export {
   isMailAddress,
   keepMailDays,
@@ -295,14 +296,8 @@ export {
 export { type PeopleVerb, siteKinds, type User, type UserKind, Users } from "./data/users.ts";
 export {
   type LeftOut,
-  type Most,
-  type StatsBy,
-  type StatsQuestion,
-  type StatsRow,
-  statsGroups,
   type View,
   type ViewSummary,
-  type VoteKind,
   viewAfterSeconds,
   viewDays,
 } from "./data/views.ts";
@@ -370,4 +365,5 @@ export {
 } from "./security/signing.ts";
 export { ContentService, type ContentServiceOptions } from "./services/content.ts";
 export { GroupService } from "./services/groups.ts";
+export { InsightsService, type InsightsServiceOptions } from "./services/insights.ts";
 export { PeopleService } from "./services/people.ts";
