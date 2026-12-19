@@ -28,7 +28,7 @@ The first time, the admin walks you through three short steps. You can leave any
 
 **Settings → Site** has the rest:
 
-- **Site name**, **tagline**, **logo** and **browser icon**.
+- **Site name**, **tagline**, **logo** and **browser icon**. Until you choose an icon, browsers show ContentFlurry's.
 - **Time zone** and **how dates look**. The time zone decides the day shown on a post, and the times you see in the admin.
 - **Show this page first** puts a page of yours at your site's address instead of the theme's home page. Your posts are then listed where their addresses start, such as `/blog`.
 - **Search engines**: a title, description and picture for your home page in search results and shared links, and a switch that asks search engines not to list your site while you build it.

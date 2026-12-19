@@ -4,6 +4,7 @@ import {
   isContentFlurryError,
   isOwner,
   typeName as label,
+  logoMark,
   typeNames,
 } from "@contentflurry/core";
 import {
@@ -17,7 +18,7 @@ import {
 } from "@contentflurry/import-wordpress";
 import type { FieldDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
-import { html } from "hono/html";
+import { html, raw } from "hono/html";
 import { deviceOf as device } from "../device.ts";
 import { zonePicker } from "../form-fields.ts";
 import { heldMinutes } from "../frame.ts";
@@ -206,7 +207,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       script: step === 1 ? "passkey" : false,
       menu: false,
       body: html`<div class="welcome">
-        <p class="welcome-mark"><span class="mark" aria-hidden="true"></span>ContentFlurry</p>
+        <p class="welcome-mark">${raw(logoMark)}ContentFlurry</p>
         <ol class="welcome-steps" aria-label="Setting up">${welcomeSteps.map((s, i) => html`<li ${i + 1 === step ? html`aria-current="step"` : ""} class="${i + 1 < step ? "done" : ""}">${s}</li>`)}</ol>
         ${body}
       </div>`,

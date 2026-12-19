@@ -268,7 +268,9 @@ describe("public-site basics", () => {
 
   it("serves a sitemap, an RSS feed and robots.txt, without drafts", async () => {
     const { app } = await site();
-    expect((await app.request("http://localhost/favicon.ico")).status).toBe(204);
+    // No icon was chosen, so browsers get ContentFlurry's.
+    const icon = await app.request("http://localhost/favicon.ico");
+    expect([icon.status, icon.headers.get("content-type")]).toEqual([200, "image/svg+xml"]);
     const map = await (await app.request("http://localhost/sitemap.xml")).text();
     expect(map).toContain("<loc>http://localhost/blog/grace</loc>");
     expect(map).not.toContain("secret");
