@@ -4,8 +4,8 @@ import { comparison, pillars } from "../components/pitch.ts";
 
 const patchstack = "https://patchstack.com/whitepaper/state-of-wordpress-security-in-2026/";
 
-export function Home({ ctx }: LayoutProps) {
-  const hero = typeof ctx.options.hero === "string" ? ctx.media(ctx.options.hero) : null;
+export function Home({ options, media }: LayoutProps) {
+  const hero = media.get(options.hero);
   return (
     <>
       <section class="hero">

@@ -15,9 +15,9 @@ export default defineTheme({
     list: List,
     search: Search,
   },
-  title: (doc, ctx) => {
-    const site = String(ctx.site.title ?? "My site");
-    const own = doc ? String(doc.data.title ?? doc.data.name ?? "") : "";
+  title: ({ doc, settings }) => {
+    const site = settings.site.title ?? "My site";
+    const own = doc?.title ?? doc?.name;
     return own ? `${own} · ${site}` : site;
   },
 });

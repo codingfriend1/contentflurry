@@ -1,4 +1,4 @@
-import type { Content } from "@contentflurry/schema/content";
+import type { Content, Item } from "@contentflurry/schema/content";
 import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/schema/video";
 
 export type { Content, ContentOf, FindOptions, Item } from "@contentflurry/schema/content";
@@ -8,25 +8,6 @@ export { formatMoney } from "@contentflurry/schema/money";
 import { type ComponentChildren, h, type VNode } from "preact";
 
 // Runs inside the theme sandbox: no Node APIs, and only imports the renderer puts there.
-
-export interface DocData {
-  id: string;
-  type: string;
-  slug: string | null;
-  url: string | null;
-  /**
-   * When what it says last changed, as an ISO time, such as for “Updated 3 May”. Publishing alone
-   * doesn't change it. An import keeps the old site's.
-   */
-  editedAt: string;
-  data: Record<string, unknown>;
-  /** How many words its rich text has. Only when a query's `fields` asks for `"words"`. */
-  words?: number;
-  /** Its first words as plain text, about 300 characters. Only when `fields` asks for `"summary"`. */
-  summary?: string;
-  /** The addresses of its embeds, such as videos, in order. Only when `fields` asks for `"embeds"`. */
-  embeds?: string[];
-}
 
 export interface MediaData {
   id: string;
@@ -64,46 +45,10 @@ export interface CommentsData {
   threads: (CommentData & { replies: CommentData[] })[];
 }
 
-/**
- * What items have to have: a value in an indexed field, the id of an item they link to, or what that
- * item has to have, such as `{ categories: { slug: "dinner" } }`.
- */
-export interface QueryWhere {
-  [field: string]: string | number | boolean | QueryWhere;
-}
-
-export interface QueryOptions {
-  where?: QueryWhere;
-  /**
-   * By an indexed field, such as `publishedAt`. Or by what they're filed under, in the order the owner
-   * put them: `where: { categories: doc.id }, orderBy: ["categories", "asc"]`, and `"desc"` for the
-   * reverse. What has no place in that order yet comes after it, oldest first. Posts by `"postOrder"`
-   * follow the order the owner gave all posts on the Posts page, with those not placed yet first,
-   * newest first.
-   */
-  orderBy?: [string, "asc" | "desc"];
-  /**
-   * What's read most or liked most first, instead of by a field. Those with the same go newest first. It's
-   * worked out every ten minutes. Reads are counted once the owner turns that on.
-   */
-  most?: "read" | "liked";
-  limit?: number;
-  /**
-   * Only these fields in each item's `data`, such as `["categories"]` to count the posts in each. A long
-   * list without its texts is much quicker to read. Leave it out for every field.
-   *
-   * It can also ask for what core works out from the text, so the text needn't come along: `"words"`
-   * (for a reading time), `"summary"` (the start as plain text, for when there's no excerpt) and
-   * `"embeds"` (the addresses of its videos). They're on the item itself, not in `data`.
-   */
-  fields?: string[];
-}
-
 /** What the theme's `email.tsx` gets, for the email to subscribers about new pages. */
-export interface EmailProps {
-  ctx: RenderContext;
+export interface EmailProps extends PageContext {
   /** What's new. Often one, and more when several go out together. */
-  posts: DocData[];
+  posts: Item[];
   /** The owner's words for the start and the end, or "". */
   opening: string;
   footer: string;
@@ -117,57 +62,64 @@ export interface VotesData {
   by: Record<string, number>;
 }
 
-export interface RenderContext {
-  path: string;
-  locale: string;
-  /** Fixed for the whole render; themes can't read the real clock. */
-  now: string;
-  site: Record<string, unknown>;
-  /** The owner's choices for the options this theme declares in theme.json, or their defaults. */
-  options: Record<string, string | number | boolean | string[]>;
+/** What the owner wrote about the site. A plugin or the settings file can add to it. */
+export interface SiteSettings {
+  title?: string;
+  tagline?: string;
+  /** The id of an image, for `media.get`. */
+  logo?: string;
+  // biome-ignore lint/suspicious/noExplicitAny: each field has a type of its own
+  [field: string]: any;
+}
+
+/** What every layout gets, beside its `doc`: take what you need, such as `({ doc, content, media })`. */
+export interface PageContext {
   /**
-   * The site's content, by the name of each kind: `await ctx.content.posts.find({ limit: 5 })`. A verb on
-   * a kind acts on one item, and the same verb after `find` on every match.
+   * The site's content, by the name of each kind: `await content.posts.find({ limit: 5 })`. A theme only
+   * reads, and only what's live.
    */
   content: Content;
-  query(type: string, options?: QueryOptions): DocData[];
-  get(id: string): DocData | null;
-  bySlug(type: string, slug: string): DocData | null;
-  /** The items a field links to, such as `ctx.linked(doc, "categories")`, without those that aren't live. */
-  linked(doc: DocData, field: string): DocData[];
-  /** An image from a media field, e.g. `ctx.media(doc.data.cover)`. */
-  media(id: unknown): MediaData | null;
-  /** Who a page is by, as they want to be shown, or null to say nothing. */
-  author(id: string): { name: string } | null;
-  /** The comments under a page, or null when it doesn't take any. `<Comments>` shows them. */
-  comments(id: string): CommentsData | null;
-  /**
-   * What visitors chose on a page with a plugin, such as `ctx.votes(doc.id, "reactions", "heart")`, to show
-   * a total beside a title. It's worked out every ten minutes. Null when that plugin isn't on.
-   */
-  votes(id: string, plugin: string, name: string): VotesData | null;
-  /** On the search page (layout `search`): the visitor's words and the matching pages, best first. */
-  search?: {
-    query: string;
-    results: SearchResult[];
-    /** No page has every word, so these are the nearest: typos forgiven, or only some of the words. */
-    close?: boolean;
-    /** The address that shows more results, or null. Give each result the id `result-1`, `result-2`… so it opens at the first new one. */
-    more?: string | null;
+  media: {
+    /** An image by its id, such as `media.get(doc.cover)`, or null when there's none. */
+    get(id: unknown): MediaData | null;
   };
+  /** The owner's choices for the options this theme declares in theme.json, or their defaults. */
+  options: Readonly<Record<string, string | number | boolean | string[]>>;
+  settings: {
+    site: Readonly<SiteSettings>;
+    /** The same as `options`. */
+    theme: PageContext["options"];
+  };
+  user: {
+    /**
+     * Whether the visitor is signed in as a member, never who they are. Null when the site has no
+     * members, so there's nothing to sign in to. `/account` is the place to link to either way.
+     */
+    isSignedIn: boolean | null;
+  };
+  votes: {
+    /**
+     * What visitors chose on a page with a plugin, such as `votes.get("reactions:heart", doc.id)`, to
+     * show a total beside a title. It's worked out every ten minutes. Null when that plugin isn't on.
+     */
+    get(name: string, id: string): VotesData | null;
+  };
+  path: string;
+  locale: string;
+  /** Fixed for the whole drawing; themes can't read the real clock. */
+  now: string;
+  /** The day it is in the site's time zone, such as "2026-12-19". */
+  today: string;
+  /** On the search page (layout `search`): the visitor's words and the matching pages, best first. */
+  search: Search | null;
   /**
    * True when the site is exported as plain files (`contentflurry export`): there's no server, so
    * leave out the search box and forms.
    */
   static: boolean;
   /**
-   * Whether the visitor is signed in as a member, never who they are. Null when the site has no
-   * members, so there's nothing to sign in to. `/account` is the place to link to either way.
-   */
-  member: "member" | "guest" | null;
-  /**
    * Which of the page's own views was asked for, such as "oldest" at `?view=oldest`, or "". Link to
-   * one with `<a href={`${ctx.path}?view=oldest`}>`. It's whatever someone typed, so treat one you
+   * one with `<a href={`${path}?view=oldest`}>`. It's whatever someone typed, so treat one you
    * don't know like "". There's only "" when `static`.
    */
   view: string;
@@ -175,37 +127,56 @@ export interface RenderContext {
   more: Record<string, number>;
 }
 
-export interface SearchResult extends DocData {
-  /** A few words around the match. Show it with <Highlight text={…} />. */
-  snippet: string;
+export interface Search {
+  query: string;
+  results: SearchResult[];
+  /** No page has every word, so these are the nearest: typos forgiven, or only some of the words. */
+  close: boolean;
+  /** The address that shows more results, or null. Give each result the id `result-1`, `result-2`… so it opens at the first new one. */
+  more: string | null;
 }
 
-export interface LayoutProps {
-  ctx: RenderContext;
-  doc: DocData | null;
+/** One result, with a few words around the match. Show those with `<Highlight text={snippet} />`. */
+export type SearchResult = Item & { snippet: string };
+
+/** An item with any fields. `contentflurry types` describes the site's own: `LayoutProps<Posts>`. */
+// biome-ignore lint/suspicious/noExplicitAny: what a page is about has fields of any kind
+export type Doc = Item<any>;
+
+export interface LayoutProps<D = Doc> extends PageContext {
+  /** What the page is about, with its fields on it: `doc.title`. Null on pages such as `home` and `notFound`. */
+  doc: D | null;
 }
 
-export type Layout = (props: LayoutProps) => VNode | Promise<VNode>;
+/** It can be `async`, and so can every component in it. */
+export type Layout = (props: LayoutProps) => ComponentChildren | Promise<ComponentChildren>;
 
-export interface DocumentProps {
-  ctx: RenderContext;
+export interface DocumentProps extends LayoutProps {
   title: string;
-  description?: string;
-  children: ComponentChildren;
+  children?: ComponentChildren;
 }
 
 export interface Theme {
-  Document: (props: DocumentProps) => VNode;
-  /** By content type, plus `home`, `notFound`, an optional `search` (see `ctx.search`), an optional `list` for pages such as `/books` (`ctx.linked(doc, "items")` gives the books, newest first) and an optional `default` for types without their own layout (one made in the admin uses `posts` first). */
+  /** The whole HTML page around a layout. */
+  Document: (props: DocumentProps) => VNode | Promise<VNode>;
+  /** By content type, plus `home`, `notFound`, an optional `search` (see `search`), an optional `list` for pages such as `/books` (`await doc.related("items")` gives the books, newest first) and an optional `default` for types without their own layout (one made in the admin uses `posts` first). */
   layouts: Partial<Record<string, Layout>> & { home: Layout; notFound: Layout };
   /** Title for the <title> tag. */
-  title?: (doc: DocData | null, ctx: RenderContext) => string;
+  title?: (props: LayoutProps) => string | Promise<string>;
   /**
    * How `<RichText>` draws the blocks `theme.json` declares under `blocks`, by name. One that isn't
    * here is a `<div class="block block-name">`, so a block can be styles alone.
    */
   blocks?: Record<string, ThemeBlockView>;
 }
+
+/** The page being drawn, for what this package draws itself. The site draws one at a time. */
+const page = () =>
+  (
+    globalThis as unknown as {
+      __cf_page: { ctx: PageContext; call: (name: string, ask: unknown) => unknown };
+    }
+  ).__cf_page;
 
 /** Draws one of the theme's own blocks. `children` is a list: one for each thing in the block. */
 export type ThemeBlockView = (props: { children: ComponentChildren[] }) => ComponentChildren;
@@ -418,17 +389,17 @@ function menuItems(raw: unknown, depth = 0): MenuItem[] {
 }
 
 /** The main menu the owner made under Content, Menus. Without one, the site's first eight pages. */
-export function mainMenu(ctx: RenderContext): MenuItem[] {
-  const nav = ctx.bySlug("menus", "main");
-  if (nav && Array.isArray(nav.data.items)) return menuItems(nav.data.items);
-  return ctx
-    .query("pages", { limit: 8 })
-    .flatMap((p) => (p.url ? [{ label: String(p.data.title), url: p.url }] : []));
+export async function mainMenu(): Promise<MenuItem[]> {
+  const { content } = page().ctx;
+  const menu = await content.menus.get({ query: { slug: "main" } });
+  if (Array.isArray(menu?.items)) return menuItems(menu.items);
+  const pages = await content.pages.find({ limit: 8, fields: { title: true } });
+  return pages.flatMap((p) => (p.url ? [{ label: String(p.title), url: p.url }] : []));
 }
 
 /**
- * Minutes to read a rich text value, at 230 words a minute. In a list, ask the query for `"words"`
- * and give that instead, so the text needn't be read.
+ * Minutes to read a rich text value, at 230 words a minute. In a list, ask for `fields:
+ * { words: true }` and give that instead, so the text needn't be read.
  */
 export function readingTime(value: unknown): number {
   const words =
@@ -713,22 +684,29 @@ const badges = { author: "Author", editor: "Editor", team: "Site team" };
 const commentStep = 25;
 
 /**
+ * The comments under a page in their threads, to draw them yourself. Null when it doesn't take any.
+ * `<Comments>` shows them, and `doc.comments()` gives them as a plain list.
+ */
+export function commentsOf(doc: { id: string }): CommentsData | null {
+  return page().call("comments", { id: doc.id }) as CommentsData | null;
+}
+
+/**
  * The comments under a page and the form to write one, or nothing where the owner has them off. Put
  * it at the end of a layout, and style `.comments` and what's in it. The form works without scripts:
  * whoever isn't signed in writes first, then confirms their email address.
  */
 export function Comments({
-  ctx,
   doc,
   title = "Comments",
 }: {
-  ctx: RenderContext;
-  doc: DocData | null;
+  doc: { id: string } | null;
   title?: string;
 }): VNode | null {
-  const all = doc ? ctx.comments(doc.id) : null;
+  const all = doc ? commentsOf(doc) : null;
   if (!doc || !all || (!all.open && !all.count)) return null;
-  const site = String(ctx.site.title ?? "") || "This site";
+  const { settings, user } = page().ctx;
+  const site = settings.site.title || "This site";
   const one = (c: CommentData, replies: CommentData[] = []): VNode => {
     const name = c.name || (c.staff ? site : "Reader");
     return (
@@ -805,7 +783,7 @@ export function Comments({
           <input id="comment-name" name="name" maxLength={60} autocomplete="nickname" />
           <button type="submit">Post comment</button>
           <p class="comment-hint">
-            {ctx.member === "member"
+            {user.isSignedIn
               ? "Your email address is never shown."
               : "We'll ask for your email address to send you a code. It's never shown."}
           </p>
@@ -823,18 +801,17 @@ const longest = 500;
 /**
  * A list that starts with `step` items, and a "Show more" button that adds as many each time. The
  * button is a link to the same page with a longer list, so it works without scripts and in any
- * `ctx.view`. With them, the new items are put under the others. Give `items` as a function when you
- * can, so no more are read than are shown:
+ * `view`. With them, the new items are put under the others. Give `items` as a function when you can, so
+ * no more are read than are shown:
  *
- *     <ShowMore ctx={ctx} name="latest" step={9} class="cards" items={(limit) =>
- *       ctx.query("posts", { orderBy: ["publishedAt", "desc"], limit })}>
+ *     <ShowMore name="latest" step={9} class="cards" items={(limit) =>
+ *       content.posts.find({ sort: { publishedAt: -1 }, limit })}>
  *       {(post, id) => <Card post={post} id={id} />}
  *     </ShowMore>
  *
  * Draw one element for each item, with `id` on it: a visitor without scripts lands on the first new one.
  */
-export function ShowMore<T>({
-  ctx,
+export async function ShowMore<T>({
   name,
   step = 10,
   items,
@@ -843,17 +820,17 @@ export function ShowMore<T>({
   class: className,
   label = "Show more",
 }: {
-  ctx: RenderContext;
   /** Lowercase letters, digits and dashes, different for each list on a page. It's the list's id too. */
   name: string;
   step?: number;
-  items: T[] | ((limit: number) => T[]);
+  items: T[] | ((limit: number) => T[] | PromiseLike<T[]>);
   children: (item: T, id: string) => ComponentChildren;
   /** What the list is. Default `div`. */
   as?: "div" | "ul" | "ol";
   class?: string;
   label?: string;
-}): VNode {
+}): Promise<VNode> {
+  const { ctx } = page();
   if (!/^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(name))
     throw new Error(
       `<ShowMore name="${name}">: use lowercase letters, digits and dashes, such as "latest"`,
@@ -862,7 +839,7 @@ export function ShowMore<T>({
   const shown = step * steps;
   const all =
     typeof items === "function"
-      ? items(ctx.static ? longest : Math.min(shown + 1, longest))
+      ? await items(ctx.static ? longest : Math.min(shown + 1, longest))
       : items;
   const draw = (from: number, to: number) =>
     all.slice(from, to).map((item, i) => children(item, `${name}-${from + i + 1}`));
@@ -955,7 +932,7 @@ export function Interactive({
 
 /**
  * A part of a page that changes by itself, such as "Open now": the component that `fresh/<part>.tsx`
- * exports by default, which gets `props` and `ctx`. The page around it stays cached, and this is
+ * exports by default, which gets `props` beside what a layout gets. The page around it stays cached, and this is
  * drawn again once it's `seconds` old. Everyone sees the same one. It's drawn on the server, so the
  * page needs no script. What's inside shows if it can't be drawn, and in an exported site.
  */

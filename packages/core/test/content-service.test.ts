@@ -124,6 +124,39 @@ describe("content", () => {
     expect(JSON.parse(JSON.stringify(soup))).not.toHaveProperty("related");
   });
 
+  it("has none of what a kind can't link to, so one layout can draw several", async () => {
+    const { pages } = content();
+    const { id } = (await pages?.create({ title: "About", slug: "about" })) ?? { id: "" };
+    const about = await pages?.get(id, { drafts: true, with: { categories: true } });
+    expect(about?.categories).toEqual([]);
+    expect(await about?.related("tags")).toEqual([]);
+    await expect(about?.related("tagz")).rejects.toThrow("tagz");
+    await expect(pages?.find({ with: { tagz: true } })).rejects.toThrow("tagz");
+  });
+
+  it("works out words, a summary and embeds without giving the text", async () => {
+    const { posts } = content();
+    const text = { type: "paragraph", content: [{ type: "text", text: "Hot lentil soup." }] };
+    await posts?.update({ query: { slug: "soup" } }, { body: { type: "doc", content: [text] } });
+    const [soup] =
+      (await posts?.find({
+        query: { slug: "soup" },
+        drafts: true,
+        fields: { words: true, summary: true },
+      })) ?? [];
+    expect(soup).toMatchObject({ words: 3, summary: "Hot lentil soup." });
+    expect(soup).not.toHaveProperty("body");
+    expect(await posts?.get({ query: { slug: "soup" } })).not.toHaveProperty("words");
+  });
+
+  it("says who made it and what's said about it", async () => {
+    const by = broker.addPerson(owner, { name: "ada", publicName: "Ada", role: "editor" });
+    const { id } = broker.createDraft(owner, "posts", { title: "Hers", slug: "hers" }, { by });
+    const post = await content().posts?.get(id, { drafts: true });
+    expect(await post?.authors()).toEqual([{ name: "Ada" }]);
+    expect(await post?.comments()).toEqual([]);
+  });
+
   it("changes one, or everything that matches", async () => {
     const { posts } = content();
     const soup = await posts?.update({ query: { slug: "soup" } }, { title: "Broth" });

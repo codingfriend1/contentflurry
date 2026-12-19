@@ -3,16 +3,14 @@ import { repo } from "./data.ts";
 import { Logo } from "./Logo.tsx";
 import { license } from "./pitch.ts";
 
-export function Shell({ ctx, title, description, children }: DocumentProps) {
-  const here = (p: string) =>
-    ctx.path === p || ctx.path.startsWith(`${p}/`) ? "pages" : undefined;
+export function Shell({ title, children, path, locale }: DocumentProps) {
+  const here = (p: string) => (path === p || path.startsWith(`${p}/`) ? "pages" : undefined);
   return (
-    <html lang={ctx.locale}>
+    <html lang={locale}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
-        {description ? <meta name="description" content={description} /> : null}
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="stylesheet" href="/_theme/styles.css" />
         <link rel="alternate" type="application/rss+xml" title="ContentFlurry" href="/feed.xml" />

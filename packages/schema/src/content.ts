@@ -83,10 +83,30 @@ export interface ItemBase {
   editedAt: string;
   /** What's linked to it: the items in one of its fields, or those that link to it, such as a category's `posts`. */
   related(to: string, options?: FindOptions): Promise<Item[]>;
+  /** The comments on it, newest first. On a comment, the answers to it. */
+  comments(options?: FindOptions<CommentKind>): Promise<Item<CommentKind>[]>;
+  /** Who it's by, as they want to be shown. Empty when there's nobody to name. */
+  authors(): Promise<{ name: string }[]>;
+}
+
+/**
+ * What the site works out from an item's formatted text, for a list that needn't read the text itself.
+ * They only come when `fields` asks for them: `{ title: true, words: true }`.
+ */
+export interface TextFacts {
+  /** How many words it has, such as for a reading time. */
+  words?: number;
+  /** Its first words as plain text, about 300 characters, for when there's no excerpt. */
+  summary?: string;
+  /** The addresses of its embeds, such as videos, in order. */
+  embeds?: string[];
 }
 
 /** One item, such as a post. Its fields are on it: `post.title`. With `W`, links hold the items themselves. */
-export type Item<K extends Kind = AnyKind, W = unknown> = ItemBase &
+export type Item<K extends Kind = AnyKind, W = unknown> = (W extends { comments: unknown }
+  ? Omit<ItemBase, "comments"> & { comments: Item<CommentKind>[] }
+  : ItemBase) &
+  Omit<TextFacts, keyof K["fields"]> &
   Omit<K["fields"], keyof ItemBase | (keyof W & keyof K["links"])> &
   Pick<K["links"], keyof W & keyof K["links"]>;
 
@@ -137,12 +157,22 @@ export interface CommentKind extends Kind {
   links: { doc: Item | null };
 }
 
-/** Every kind of content by its name: `content.posts`. `contentflurry types` adds the site's own to it. */
-export interface Content {
-  comments: ContentOf<CommentKind>;
-  // biome-ignore lint/suspicious/noExplicitAny: each kind has fields of its own
+/** The site's own kinds, by name. `contentflurry types` fills it in. */
+// biome-ignore lint/suspicious/noEmptyInterface: other files add to it
+export interface Kinds {}
+
+type BuiltIn = "posts" | "pages" | "categories" | "tags" | "menus";
+
+/** Every kind of content by its name: `content.posts`. */
+export type Content = { comments: ContentOf<CommentKind> } & {
+  [K in keyof Kinds]: Kinds[K] extends Kind ? ContentOf<Kinds[K]> : never;
+} & {
+  // biome-ignore lint/suspicious/noExplicitAny: nobody described its fields
+  [K in Exclude<BuiltIn, keyof Kinds>]: ContentOf<any>;
+} & {
+  // biome-ignore lint/suspicious/noExplicitAny: as above
   [type: string]: ContentOf<any>;
-}
+};
 
 /** What the site is asked. It answers with items, one, a number or nothing. */
 export type ContentCall = (type: string, verb: string, ask: Record<string, unknown>) => unknown;
@@ -159,21 +189,36 @@ export const itemWords = [
   "related",
 ];
 
-export function contentFor(call: ContentCall): Content {
+/** Gives items as the site sends them what they can do, such as `doc.related("categories")`. */
+export function itemsFor(call: ContentCall) {
   // biome-ignore lint/suspicious/noExplicitAny: what comes back is the site's own JSON
-  const item = (found: any): any => {
+  return function item(found: any): any {
     if (Array.isArray(found)) return found.map(item);
     if (found === null || typeof found !== "object") return found;
     // Linked items that came along are items too.
     for (const value of Object.values(found))
       for (const one of Array.isArray(value) ? value : [value])
         if (one?.id && one.type && "editedAt" in one) item(one);
-    return Object.defineProperty(found, "related", {
-      value: async (to: string, options?: FindOptions) =>
-        item(call(found.type, "related", { id: found.id, to, options })),
-      configurable: true,
-    });
+    const { id, type, status } = found;
+    // One that was read with its changes is asked about with them too.
+    const drafts = status !== "published";
+    const related = async (to: string, options?: FindOptions) =>
+      item(call(type, "related", { id, to, options, drafts }));
+    const can = {
+      related,
+      comments: (options?: FindOptions) => related("comments", options),
+      authors: async () => call(type, "authors", { id, drafts }),
+    };
+    // `with: { comments: true }` already put them there.
+    for (const [name, value] of Object.entries(can))
+      if (!Object.hasOwn(found, name))
+        Object.defineProperty(found, name, { value, configurable: true, writable: true });
+    return found;
   };
+}
+
+export function contentFor(call: ContentCall): Content {
+  const item = itemsFor(call);
   const kinds = new Map<string, ContentOf>();
   const kind = (type: string): ContentOf => ({
     get: async (which, options) =>

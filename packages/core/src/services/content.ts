@@ -1,5 +1,6 @@
 import { type Content, contentFor, type With } from "@contentflurry/schema/content";
 import type { Principal } from "../access/principal.ts";
+import { factsOf, textFacts } from "../content/about.ts";
 import { buildPath } from "../data/broker/documents.ts";
 import type { Data, Doc, QueryOptions, QueryWhere } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
@@ -21,9 +22,14 @@ export interface ContentServiceOptions {
   live?: boolean;
   /** Who a change is by, in the history: “Changed by the shop plugin”. */
   says?: string;
+  /** Stands in for what's live wherever it's read: the draft someone is looking at. */
+  preview?: Doc | undefined;
   /** The last word on the fields of one, such as to give its images their sizes. */
   fields?: (doc: Doc, wanted: readonly string[] | null) => Data;
 }
+
+/** Whether the item that's asked about was read with its changes. */
+const asRead = (changed: unknown): Ask => (changed === true ? { drafts: true } : {});
 
 type Shape = { fields?: unknown; with?: unknown; drafts?: boolean };
 
@@ -88,7 +94,14 @@ export class ContentService {
       case "related":
         if (typeof ask.id !== "string" || typeof ask.to !== "string")
           return wrong("it needs an id, and the field or type to follow");
-        return this.related(type, ask.id, ask.to, options);
+        return this.related(type, ask.id, ask.to, options, ask.drafts);
+      case "authors": {
+        this.options.onRead?.("names");
+        this.options.onRead?.(`doc:${ask.id}`);
+        const doc = this.read(type, String(ask.id), this.seesDrafts(type, asRead(ask.drafts)));
+        const name = doc && this.broker.byline(doc.createdBy);
+        return name ? [{ name }] : [];
+      }
       case "create":
         return this.one(
           this.broker.createDraft(this.p, type, data(), {
@@ -141,6 +154,8 @@ export class ContentService {
   }
 
   private read(type: string, id: string, drafts: boolean): Doc | null {
+    const { preview } = this.options;
+    if (preview?.id === id && preview.type === type) return preview;
     try {
       const doc = this.broker.get(this.p, id, { draft: drafts });
       return doc.type === type ? doc : null;
@@ -241,10 +256,23 @@ export class ContentService {
     const asked = this.asked(type, options);
     if (asked.limit === 0) return [];
     const wanted = this.wanted(type, options);
-    // The address is made of the slug.
-    const fields = wanted && [...new Set([...wanted, "slug"])];
+    // The address is made of the slug, and what's worked out from the texts needs them.
+    const texts = wanted && this.facts(type, wanted).length ? this.texts(type) : [];
+    const fields = wanted && [...new Set([...wanted, ...texts, "slug"])];
     const docs = this.broker.query(this.p, type, { ...asked, ...(fields ? { fields } : {}) });
     return this.shown(type, docs, { ...options, drafts: asked.drafts === true });
+  }
+
+  /** Which of these names are worked out from its texts. A field of its own with such a name comes first. */
+  private facts(type: string, wanted: readonly string[]) {
+    const own = this.broker.types[type]?.fields ?? {};
+    return textFacts.filter((f) => wanted.includes(f) && !Object.hasOwn(own, f));
+  }
+
+  private texts(type: string): string[] {
+    return Object.entries(this.broker.types[type]?.fields ?? {}).flatMap(([name, f]) =>
+      f.kind === "richText" ? [name] : [],
+    );
   }
 
   /** The fields that come along, or null for all of them. */
@@ -255,16 +283,17 @@ export class ContentService {
     return only && isRecord(along) ? [...wanted, ...Object.keys(along)] : wanted;
   }
 
-  private related(type: string, id: string, to: string, options: Ask): Data[] {
+  private related(type: string, id: string, to: string, options: Ask, changed: unknown): Data[] {
+    const drafts = this.seesDrafts(type, asRead(changed));
     if (to === "comments") {
-      const open = this.read(type, id, this.seesDrafts(type, {}));
+      const open = this.read(type, id, drafts);
       return open ? this.comments.of(id, options) : [];
     }
     const def = this.broker.types[type];
     const field = def?.fields[to];
     if (field?.kind === "reference") {
       this.options.onRead?.(`doc:${id}`);
-      const doc = this.read(type, id, this.seesDrafts(type, {}));
+      const doc = this.read(type, id, drafts);
       const ids = [doc?.data[to] ?? []].flat().map(String);
       return this.inOrder(field.to, ids, options);
     }
@@ -273,6 +302,8 @@ export class ContentService {
       ([, f]) => f.kind === "reference" && f.to === type,
     );
     const name = links[0]?.[0];
+    // A layout can be for several types, so one that can't link to categories just has none.
+    if (!name && Object.hasOwn(this.broker.types, to)) return [];
     if (!name || links.length > 1)
       throw new ContentFlurryError("CF-QRY006", {
         type,
@@ -300,7 +331,11 @@ export class ContentService {
     return this.item(doc, null, doc.status);
   }
 
-  private item(doc: Doc, wanted: readonly string[] | null, status: string): Data {
+  private item(read: Doc, wanted: readonly string[] | null, status: string): Data {
+    const { preview } = this.options;
+    const doc = preview?.id === read.id ? preview : read;
+    const facts = wanted ? this.facts(doc.type, wanted) : [];
+    const worked = facts.length ? factsOf(this.broker.types[doc.type], doc.data) : null;
     const route = this.broker.types[doc.type]?.route;
     const data = this.options.fields?.(doc, wanted) ?? doc.data;
     const own = wanted
@@ -308,6 +343,7 @@ export class ContentService {
       : data;
     return {
       ...own,
+      ...(worked && Object.fromEntries(facts.map((f) => [f, worked[f]]))),
       id: doc.id,
       type: doc.type,
       slug: doc.slug,
@@ -344,6 +380,11 @@ export class ContentService {
         continue;
       }
       const field = this.broker.types[type]?.fields[name];
+      // As with `related`: what can't link to categories has none.
+      if (!field && Object.hasOwn(this.broker.types, name)) {
+        for (const item of items) item[name] = [];
+        continue;
+      }
       if (field?.kind !== "reference")
         throw wrong(`\`with.${name}\` isn't a field that links to other content`);
       const ids = [...new Set(items.flatMap((i) => [i[name] ?? []].flat().map(String)))];

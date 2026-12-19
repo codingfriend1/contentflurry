@@ -74,8 +74,8 @@ import "@contentflurry/schema/content";
 
 declare module "@contentflurry/schema/content" {
 ${kinds.join("\n")}
-  interface Content {
-${names.map((type) => `    ${key(type)}: ContentOf<${used.get(type)}>;\n`).join("")}  }
+  interface Kinds {
+${names.map((type) => `    ${key(type)}: ${used.get(type)};\n`).join("")}  }
 }
 `;
 }

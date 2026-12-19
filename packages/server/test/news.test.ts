@@ -70,9 +70,9 @@ afterEach(() => {
 
 it("lets the theme draw the email, and gives each person their own link to stop", async () => {
   await siteWith(`import type { EmailProps } from "@contentflurry/theme-sdk";
-export default ({ ctx, posts, opening, stopUrl }: EmailProps) => (
-  <html><body><b>{opening}</b>{posts.map((p) => <a href={p.url}>{String(p.data.title)}</a>)}
-  <i>{ctx.query("posts").length}</i><a href={stopUrl}>Enough</a></body></html>
+export default async ({ content, posts, opening, stopUrl }: EmailProps) => (
+  <html><body><b>{opening}</b>{posts.map((p) => <a href={p.url}>{p.title}</a>)}
+  <i>{await content.posts.find().count()}</i><a href={stopUrl}>Enough</a></body></html>
 );`);
   await vi.advanceTimersByTimeAsync(11 * 60_000);
   // The page is drawn in its own thread, which fake time doesn't hurry.

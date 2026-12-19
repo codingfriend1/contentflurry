@@ -23,17 +23,27 @@ function MenuEntry({ item, path }: { item: MenuItem; path: string }) {
   );
 }
 
-export function Shell({ ctx, title, description, children }: DocumentProps) {
-  const siteTitle = String(ctx.site.title ?? "My site");
-  const tagline = ctx.site.tagline ? String(ctx.site.tagline) : "";
-  const logo = ctx.site.logo ? ctx.media(ctx.site.logo) : null;
+export async function Shell({
+  title,
+  children,
+  settings,
+  options,
+  media,
+  user,
+  path,
+  locale,
+  now,
+  static: isStatic,
+}: DocumentProps) {
+  const siteTitle = settings.site.title ?? "My site";
+  const tagline = settings.site.tagline;
+  const logo = media.get(settings.site.logo);
   return (
-    <html lang={ctx.locale}>
+    <html lang={locale}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
-        {description ? <meta name="description" content={description} /> : null}
         <link rel="stylesheet" href="/_theme/styles.css" />
         <link rel="stylesheet" href="/_theme/tokens.css" />
       </head>
@@ -41,9 +51,9 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
       <body
         class={
           [
-            ctx.options.darkToo === true ? "opt-dark-too" : "",
-            ctx.options.showSummaries === false ? "opt-no-summaries" : "",
-            ctx.options.showDates === false ? "opt-no-dates" : "",
+            options.darkToo === true ? "opt-dark-too" : "",
+            options.showSummaries === false ? "opt-no-summaries" : "",
+            options.showDates === false ? "opt-no-dates" : "",
           ]
             .filter(Boolean)
             .join(" ") || undefined
@@ -61,18 +71,18 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
             {tagline ? <p class="tagline">{tagline}</p> : null}
             <nav class="site-nav" aria-label="Main">
               <ul>
-                {mainMenu(ctx).map((i) => (
-                  <MenuEntry key={`${i.label}${i.url}`} item={i} path={ctx.path} />
+                {(await mainMenu()).map((i) => (
+                  <MenuEntry key={`${i.label}${i.url}`} item={i} path={path} />
                 ))}
                 {/* An exported site has no server to search with. */}
-                {ctx.static ? null : (
+                {isStatic ? null : (
                   <li>
                     <a href="/search">Search</a>
                   </li>
                 )}
-                {ctx.member ? (
+                {user.isSignedIn !== null ? (
                   <li>
-                    <a href="/account">{ctx.member === "member" ? "Your account" : "Sign in"}</a>
+                    <a href="/account">{user.isSignedIn ? "Your account" : "Sign in"}</a>
                   </li>
                 ) : null}
               </ul>
@@ -86,7 +96,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <Slot name="footer" />
         <footer class="site-footer">
           <div class="wrap">
-            © {ctx.now.slice(0, 4)} {siteTitle}
+            © {now.slice(0, 4)} {siteTitle}
           </div>
         </footer>
       </body>

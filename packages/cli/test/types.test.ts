@@ -93,9 +93,7 @@ it("is written by a command, and only when something changed", async () => {
   writeFileSync(join(dir, "tsconfig.json"), '{ "include": ["plugins"] }');
   const lines: string[] = [];
   expect(await main(["types", dir], {}, "v24.23.0", (l) => lines.push(l))).toBe(0);
-  expect(readFileSync(join(dir, "contentflurry-types.d.ts"), "utf8")).toContain(
-    "posts: ContentOf<Posts>;",
-  );
+  expect(readFileSync(join(dir, "contentflurry-types.d.ts"), "utf8")).toContain("posts: Posts;");
   expect(lines.join("\n")).toContain('Add "contentflurry-types.d.ts" to "include"');
   expect(writeTypes(dir, shop)).toBe(true);
   expect(writeTypes(dir, shop)).toBe(false);

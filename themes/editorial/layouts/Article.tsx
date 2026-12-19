@@ -3,33 +3,33 @@ import { CardGrid, Meta } from "../components/Card.tsx";
 import { categoryCounts, mainCategory } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
-export function Article({ ctx, doc }: LayoutProps) {
-  if (!doc) return NotFound({ ctx, doc });
-  const counts = categoryCounts(ctx);
-  const category = mainCategory(ctx, doc, counts);
-  const cover = doc.data.cover ? ctx.media(doc.data.cover) : null;
-  const toc = headings(doc.data.body);
+export async function Article({ doc, ...page }: LayoutProps) {
+  if (!doc) return NotFound();
+  const counts = await categoryCounts(page);
+  const categories = await doc.related("categories");
+  const category = mainCategory({ ...doc, categories }, counts);
+  const cover = page.media.get(doc.cover);
+  const toc = headings(doc.body);
   const related = category
-    ? ctx
-        .query("posts", {
-          where: { categories: category.id },
-          orderBy: ["publishedAt", "desc"],
-          limit: 4,
-        })
-        .filter((p) => p.id !== doc.id)
-        .slice(0, 3)
+    ? await page.content.posts.find({
+        query: { categories: category.id, id: { $ne: doc.id } },
+        sort: { publishedAt: -1 },
+        limit: 3,
+        with: { categories: true },
+      })
     : [];
-  const topics = [...ctx.linked(doc, "categories"), ...ctx.linked(doc, "tags")];
+  const topics = [...categories, ...(await doc.related("tags"))];
+  const by = (await doc.authors()).map((a) => a.name).join(", ");
   return (
     <article class="article">
       <header class="wrap narrow article-head">
         {category ? (
           <p class="eyebrow">
-            <a href={category.url ?? "#"}>{String(category.data.name)}</a>
+            <a href={category.url ?? "#"}>{category.name}</a>
           </p>
         ) : null}
-        <h1 class="article-title">{String(doc.data.title)}</h1>
-        <Meta post={doc} by={ctx.author(doc.id)?.name} />
+        <h1 class="article-title">{doc.title}</h1>
+        <Meta post={doc} by={by} />
       </header>
       {cover ? (
         <figure class="wrap article-cover">
@@ -57,13 +57,13 @@ export function Article({ ctx, doc }: LayoutProps) {
       ) : null}
       <Slot name="article.start" />
       <div class="wrap narrow article-body">
-        <RichText value={doc.data.body} />
+        <RichText value={doc.body} />
       </div>
       {topics.length ? (
         <footer class="wrap narrow article-foot">
           {topics.map((t) => (
             <a key={t.id} class="chip" href={t.url ?? "#"}>
-              {String(t.data.name)}
+              {t.name}
             </a>
           ))}
         </footer>
@@ -73,14 +73,14 @@ export function Article({ ctx, doc }: LayoutProps) {
         {related.length ? (
           <section class="wrap section" aria-labelledby="more-in">
             <h2 class="section-title" id="more-in">
-              More in {String(category?.data.name)}
+              More in {category?.name}
             </h2>
-            <CardGrid ctx={ctx} posts={related} counts={counts} step={3} />
+            <CardGrid find={async () => related} counts={counts} step={3} media={page.media} />
           </section>
         ) : null}
       </Slot>
       <div class="wrap narrow">
-        <Comments ctx={ctx} doc={doc} />
+        <Comments doc={doc} />
       </div>
     </article>
   );
