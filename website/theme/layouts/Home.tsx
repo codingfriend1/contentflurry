@@ -112,8 +112,9 @@ export function Home(_: LayoutProps) {
           <div>
             <dt>100</dt>
             <dd>
-              on Google PageSpeed for phone and desktop, on a real blog moved off WordPress in
-              December 2026.
+              on Google PageSpeed for phone and desktop, on{" "}
+              <a href="https://revelationsingrace.com">revelationsingrace.com</a>, a blog moved off
+              WordPress in December 2026.
             </dd>
           </div>
         </dl>
