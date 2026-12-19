@@ -67,7 +67,7 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
     teams,
   } = admin;
 
-  app.post("/admin/people/preview", (c) => {
+  app.post("/admin/staff/preview", (c) => {
     const body = formData(c);
     const summary = broker.accessSummary(me(), {
       roles: listOf(body.role),
@@ -101,20 +101,20 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
       }`;
   };
 
-  app.get("/admin/people/:id/access", (c) => {
+  app.get("/admin/staff/:id/access", (c) => {
     const person = broker.people(me()).find((p) => p.id === c.req.param("id"));
     if (!person) return c.notFound();
     return page(c, {
       title: "Change access",
       heading: html`Change what ${person.name} can do`,
-      back: [person.name, `/admin/people/${person.id}`],
-      body: html`<form method="post" action="/admin/people/${person.id}/role" class="access-form with-preview" data-access-form><div class="card">
+      back: [person.name, `/admin/staff/${person.id}`],
+      body: html`<form method="post" action="/admin/staff/${person.id}/role" class="access-form with-preview" data-access-form><div class="card">
             ${hidden(c)}
             ${accessFields({ roles: person.roles, teams: person.teams.map((g) => g.id) })}
             ${endField(person.endsAt)}
 </div>
 ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles, teams: person.teams.map((g) => g.id) })}
-<div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/people/${person.id}">Cancel</a></div>
+<div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/staff/${person.id}">Cancel</a></div>
 </form>`,
     });
   });
@@ -168,7 +168,7 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
                       <label class="grow">What it's for <input name="what" maxlength="200" value="${editing?.description ?? ""}" placeholder="Writes and checks the news" /></label>
                     </div>
                     <fieldset class="checks people-checks"><legend>Who's in it</legend>
-                      ${people.length ? people.map((p) => html`<label class="check"><input type="checkbox" name="member" value="${p.id}" ${inIt.has(p.id) ? "checked" : ""} /> ${p.name}</label>`) : html`<p class="muted">Nobody to add yet. <a href="/admin/people/invite">Invite someone</a></p>`}
+                      ${people.length ? people.map((p) => html`<label class="check"><input type="checkbox" name="member" value="${p.id}" ${inIt.has(p.id) ? "checked" : ""} /> ${p.name}</label>`) : html`<p class="muted">Nobody to add yet. <a href="/admin/staff/invite">Invite someone</a></p>`}
                     </fieldset>
                     ${roleChecks(editing?.roles ?? [])}
                     <p class="muted">People keep their own roles too, and can be in several teams. A team without roles is fine: it can stand for a region or a department that roles are about.</p>
@@ -225,14 +225,14 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       name: "Claude (desktop app)",
     });
     const line = (p: (typeof people)[number]) => html`<li>
-        <div><strong><a href="/admin/people/${p.id}">${p.name}</a></strong>${p.id === me().id ? " (you)" : ""} ${badgesOf(p)}
+        <div><strong><a href="/admin/staff/${p.id}">${p.name}</a></strong>${p.id === me().id ? " (you)" : ""} ${badgesOf(p)}
           <div class="muted">${p.lastActiveAt ? `Last active ${shortDate(p.lastActiveAt).replace("Today", "today")}` : `No sign of them in the last ${broker.keepActivityDays} days`}${p.quiet ? ". Do they still need this?" : ""}</div></div>
         ${
           p.id === me().id ||
           p.held.includes("owner") ||
           (p.held.includes("manager") && !isOwner(me()))
             ? ""
-            : html`<div class="row-actions"><a class="button" href="/admin/people/${p.id}/access">Change access</a></div>`
+            : html`<div class="row-actions"><a class="button" href="/admin/staff/${p.id}/access">Change access</a></div>`
         }
       </li>`;
     const list = (title: string, help: string, who: typeof people) =>
@@ -246,7 +246,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       body: html`<p>${last ? html`Last reviewed <strong>${shortDate(last.at)}</strong> by ${who(last.by)}.` : `Not reviewed in the last ${broker.keepActivityDays} days.`}</p>
           ${list("Worth a look", `Not active for ${quietDays} days, ending within 30 days, or without a role.`, look)}
           ${list("Everyone else with access", "Is each role still the right one?", rest)}
-          ${list("Can't get in now", "Paused, or past their last day. Remove anyone who isn't coming back on the People page.", closed)}
+          ${list("Can't get in now", "Paused, or past their last day. Remove anyone who isn't coming back on the Staff page.", closed)}
           <section class="card"><h2>Claude</h2>
             <p>${claude.paused ? "Paused." : describeRole(claude.permissions ?? [])} <a href="/admin/claude">Change what Claude can do</a></p></section>
           <form method="post" action="/admin/review">${hidden(c)}<button class="primary">I've checked everyone</button>
@@ -299,7 +299,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       ? `Active ${shortDate(at).replace("Today", "today")}`
       : `Not seen in the last ${broker.keepActivityDays} days`;
 
-  app.get("/admin/people", (c) => {
+  app.get("/admin/staff", (c) => {
     const all = broker.accessReview(me()).people;
     const former = broker.formerPeople(me());
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
@@ -309,20 +309,20 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       html`<ul class="rows people-rows">${list.map(
         (
           p,
-        ) => html`<li><a href="/admin/people/${p.id}"><span class="avatar" aria-hidden="true">${initials(p.name)}</span>
+        ) => html`<li><a href="/admin/staff/${p.id}"><span class="avatar" aria-hidden="true">${initials(p.name)}</span>
             <span class="grow"><strong>${p.name}${p.id === me().id ? " (you)" : ""}</strong><span>${badgesOf(p)}</span></span>
             <span class="muted seen">${lastSeen(p.lastActiveAt)}</span></a></li>`,
       )}</ul>`;
     const open = people.filter((p) => !p.stopped);
     const closed = people.filter((p) => p.stopped);
     return page(c, {
-      title: "People",
+      title: "Staff",
       lede: "Choose someone to see or change what they can do.",
-      actions: html`<a class="button primary" href="/admin/people/invite">Invite someone</a>`,
+      actions: html`<a class="button primary" href="/admin/staff/invite">Invite someone</a>`,
       body: html`${quiet ? html`<p class="notice">${quiet === 1 ? "1 person hasn't" : `${quiet} people haven't`} been active for a while. <a href="/admin/review">Check who still needs access</a></p>` : ""}
           ${
             all.length > 8
-              ? html`<form method="get" action="/admin/people" class="toolbar" data-instant><label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" value="${q}" placeholder="Find someone" aria-label="Find someone" /></label><button data-autosubmit-button>Search</button></form>`
+              ? html`<form method="get" action="/admin/staff" class="toolbar" data-instant><label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" value="${q}" placeholder="Find someone" aria-label="Find someone" /></label><button data-autosubmit-button>Search</button></form>`
               : ""
           }
           <div data-results>
@@ -337,8 +337,8 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
                   (
                     p,
                   ) => html`<li><div><strong>${p.name}</strong><div class="muted">Removed ${shortDate(p.removedAt).replace("Today", "today")}</div></div>
-                    <div class="row-actions">${button(c, `/admin/people/${p.id}/data`, "Download their data")}
-                      <a class="button" href="/admin/people/${p.id}/erase">Erase their data</a></div></li>`,
+                    <div class="row-actions">${button(c, `/admin/staff/${p.id}/data`, "Download their data")}
+                      <a class="button" href="/admin/staff/${p.id}/erase">Erase their data</a></div></li>`,
                 )}</ul>
               </details>`
               : ""
@@ -346,15 +346,15 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
     });
   });
 
-  app.get("/admin/people/invite", (c) => {
+  app.get("/admin/staff/invite", (c) => {
     const start = { roles: ["editor"], teams: [] };
     return page(c, {
       title: "Invite someone",
-      back: ["People", "/admin/people"],
+      back: ["Staff", "/admin/staff"],
       lede: mailOn()
         ? "We can email them a link, or you can send it yourself."
         : "You get a link to send them. Nothing is emailed.",
-      body: html`<form method="post" action="/admin/people/invite" class="access-form with-preview" data-access-form><div class="card">
+      body: html`<form method="post" action="/admin/staff/invite" class="access-form with-preview" data-access-form><div class="card">
             ${hidden(c)}
             <label>Who is it for? <input name="name" required maxlength="100" placeholder="A username, name or email" /></label>
             ${
@@ -366,12 +366,12 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
             ${endField(null)}
 </div>
 ${accessPreview("What they'll be able to do", start)}
-<div class="actions"><button class="primary">${mailOn() ? "Invite" : "Make invite link"}</button><a class="button quiet" href="/admin/people">Cancel</a></div>
+<div class="actions"><button class="primary">${mailOn() ? "Invite" : "Make invite link"}</button><a class="button quiet" href="/admin/staff">Cancel</a></div>
 </form>`,
     });
   });
 
-  app.get("/admin/people/:id", (c) => personPage(c, c.req.param("id")));
+  app.get("/admin/staff/:id", (c) => personPage(c, c.req.param("id")));
   // Everything about one person: what they can do, how they sign in, and stopping them.
   function personPage(c: Context, id: string, fresh?: string, mailed?: Mailed) {
     const person = broker.accessReview(me()).people.find((p) => p.id === id);
@@ -392,7 +392,7 @@ ${accessPreview("What they'll be able to do", start)}
     return page(c, {
       title: person.name,
       heading: `${person.name}${self ? " (you)" : ""}`,
-      back: ["People", "/admin/people"],
+      back: ["Staff", "/admin/staff"],
       avatar: initials(person.name),
       lede: html`${badgesOf(person)} ${lastSeen(person.lastActiveAt)}`,
       body: html`${fresh ? freshLink(c, fresh, person.name, mailed) : ""}
@@ -404,7 +404,7 @@ ${accessPreview("What they'll be able to do", start)}
         <section class="card">
           <div class="card-head"><h2>What they can do</h2>
             <div class="row-actions">${self ? "" : html`<a class="button" href="${addressOf(`person:${id}`)}">Check one item</a>`}
-              ${fixed ? "" : html`<a class="button primary" href="/admin/people/${id}/access">Change access</a>`}</div></div>
+              ${fixed ? "" : html`<a class="button primary" href="/admin/staff/${id}/access">Change access</a>`}</div></div>
           ${accessTable(broker.accessSummary(me(), { roles: person.roles, teams: person.teams.map((g) => g.id) }))}
           ${sources.length > 1 ? html`<p class="muted">Added together from ${andList(sources)}.</p>` : ""}
           ${locked ? html`<p class="muted">${person.held.includes("owner") ? "The owner's access can't be changed." : "Only the owner can change a manager."}</p>` : ""}
@@ -424,12 +424,12 @@ ${accessPreview("What they'll be able to do", start)}
             locked
               ? ""
               : html`<div class="row-actions">
-                  ${self ? "" : button(c, `/admin/people/${id}/link`, "New sign-in link")}
-                  ${person.sessions.length ? button(c, `/admin/people/${id}/signout`, "Sign out everywhere") : ""}</div>
+                  ${self ? "" : button(c, `/admin/staff/${id}/link`, "New sign-in link")}
+                  ${person.sessions.length ? button(c, `/admin/staff/${id}/signout`, "Sign out everywhere") : ""}</div>
                 ${
                   self || !mailOn()
                     ? ""
-                    : html`<form method="post" action="/admin/people/${id}/link" class="mail-link">${hidden(c)}<label>Or email them a new link <input name="email" type="email" required maxlength="254" autocomplete="off" placeholder="Their email address" value="${isMailAddress(person.name) ? person.name : ""}" /></label><button>Email it</button></form>`
+                    : html`<form method="post" action="/admin/staff/${id}/link" class="mail-link">${hidden(c)}<label>Or email them a new link <input name="email" type="email" required maxlength="254" autocomplete="off" placeholder="Their email address" value="${isMailAddress(person.name) ? person.name : ""}" /></label><button>Email it</button></form>`
                 }
                 ${self ? "" : html`<p class="muted">If they lost their passkey, make sure it's really them before you send a new link${mailOn() ? ", and that the address is theirs. It isn't kept" : ""}.</p>`}`
           }
@@ -444,17 +444,17 @@ ${accessPreview("What they'll be able to do", start)}
                   fixed
                     ? ""
                     : person.stopped === "paused"
-                      ? html`<li><div><strong>Let them back in</strong><span class="muted">They get the same access as before and sign in again.</span></div>${button(c, `/admin/people/${id}/unpause`, "Let them back in")}</li>`
-                      : html`<li><div><strong>Pause</strong><span class="muted">Signs them out now and keeps them out until you let them back in. Their roles and work stay.</span></div>${button(c, `/admin/people/${id}/pause`, "Pause", "", "Pause this person? They're signed out now and can't sign in until you let them back in. Their roles and work stay.")}</li>`
+                      ? html`<li><div><strong>Let them back in</strong><span class="muted">They get the same access as before and sign in again.</span></div>${button(c, `/admin/staff/${id}/unpause`, "Let them back in")}</li>`
+                      : html`<li><div><strong>Pause</strong><span class="muted">Signs them out now and keeps them out until you let them back in. Their roles and work stay.</span></div>${button(c, `/admin/staff/${id}/pause`, "Pause", "", "Pause this person? They're signed out now and can't sign in until you let them back in. Their roles and work stay.")}</li>`
                 }
-                <li><div><strong>${self ? "Download your data" : "Download their data"}</strong><span class="muted">A file with everything this site keeps about ${self ? "you" : "them"}.</span></div>${button(c, `/admin/people/${id}/data`, "Download")}</li>
-                ${fixed ? "" : html`<li><div><strong>Remove</strong><span class="muted">They can't sign in again. What they wrote stays.</span></div>${button(c, `/admin/people/${id}/remove`, "Remove", "danger", "Remove this person? They're signed out and can't sign in again. What they wrote stays.")}</li>`}
+                <li><div><strong>${self ? "Download your data" : "Download their data"}</strong><span class="muted">A file with everything this site keeps about ${self ? "you" : "them"}.</span></div>${button(c, `/admin/staff/${id}/data`, "Download")}</li>
+                ${fixed ? "" : html`<li><div><strong>Remove</strong><span class="muted">They can't sign in again. What they wrote stays.</span></div>${button(c, `/admin/staff/${id}/remove`, "Remove", "danger", "Remove this person? They're signed out and can't sign in again. What they wrote stays.")}</li>`}
               </ul></section>`
         }`,
     });
   }
 
-  app.post("/admin/people/invite", async (c) => {
+  app.post("/admin/staff/invite", async (c) => {
     const body = formData(c);
     const to = mailTo(body);
     const token = broker.createInvite(me(), {
@@ -466,10 +466,10 @@ ${accessPreview("What they'll be able to do", start)}
     return page(c, {
       title: "Invite ready",
       heading: mailed && !mailed.problem ? "Invite sent" : "Invite ready",
-      back: ["People", "/admin/people"],
+      back: ["Staff", "/admin/staff"],
       body: html`${freshLink(c, token, name, mailed)}
-          <p class="muted">${name} appears under People once they open it.</p>
-          <div class="row-actions"><a class="button" href="/admin/people/invite">Invite someone else</a><a class="button quiet" href="/admin/people">Done</a></div>`,
+          <p class="muted">${name} appears under Staff once they open it.</p>
+          <div class="row-actions"><a class="button" href="/admin/staff/invite">Invite someone else</a><a class="button quiet" href="/admin/staff">Done</a></div>`,
     });
   });
 
@@ -483,9 +483,9 @@ ${accessPreview("What they'll be able to do", start)}
     });
   };
   app.post("/admin/account/data", (c) => sendData(c, me().id));
-  app.post("/admin/people/:id/data", (c) => sendData(c, c.req.param("id")));
+  app.post("/admin/staff/:id/data", (c) => sendData(c, c.req.param("id")));
 
-  app.get("/admin/people/:id/erase", (c) => {
+  app.get("/admin/staff/:id/erase", (c) => {
     const id = c.req.param("id");
     const person = broker.formerPeople(me()).find((p) => p.id === id);
     if (!person) return c.notFound();
@@ -495,8 +495,8 @@ ${accessPreview("What they'll be able to do", start)}
     return page(c, {
       title: "Erase a person",
       heading: html`Erase ${person.name}`,
-      back: ["People", "/admin/people"],
-      body: html`<form method="post" action="/admin/people/${id}/erase" class="card">
+      back: ["Staff", "/admin/staff"],
+      body: html`<form method="post" action="/admin/staff/${id}/erase" class="card">
             ${hidden(c)}
             <p>Their name, passkeys, sign-ins and addresses are deleted. The activity log keeps what happened, under a name like “Former member 1”.</p>
             <fieldset class="checks">
@@ -522,18 +522,18 @@ ${accessPreview("What they'll be able to do", start)}
     });
   });
 
-  app.post("/admin/people/:id/erase", (c) => {
+  app.post("/admin/staff/:id/erase", (c) => {
     const body = formData(c);
     const id = c.req.param("id");
-    if (body.confirm !== "yes") return c.redirect(`/admin/people/${id}/erase`, 303);
+    if (body.confirm !== "yes") return c.redirect(`/admin/staff/${id}/erase`, 303);
     broker.erasePerson(me(), id, {
       choice: String(body.choice) as EraseChoice,
       deleteDocuments: [body.delete ?? []].flat().map(String),
     });
-    return c.redirect("/admin/people?done=person-erased", 303);
+    return c.redirect("/admin/staff?done=person-erased", 303);
   });
 
-  app.post("/admin/people/:id/:action", async (c) => {
+  app.post("/admin/staff/:id/:action", async (c) => {
     const id = c.req.param("id");
     const body = formData(c);
     switch (c.req.param("action")) {
@@ -561,10 +561,10 @@ ${accessPreview("What they'll be able to do", start)}
         return c.notFound();
     }
     const action = c.req.param("action");
-    if (action === "remove") return c.redirect("/admin/people?done=removed", 303);
+    if (action === "remove") return c.redirect("/admin/staff?done=removed", 303);
     const done = { role: "role", pause: "paused", unpause: "unpaused", signout: "signedout" }[
       action
     ];
-    return c.redirect(`/admin/people/${id}${done ? `?done=${done}` : ""}`, 303);
+    return c.redirect(`/admin/staff/${id}${done ? `?done=${done}` : ""}`, 303);
   });
 }

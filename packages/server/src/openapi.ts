@@ -417,7 +417,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
     paths,
     components: {
       securitySchemes: {
-        key: { type: "http", scheme: "bearer", description: "A key from People → Outside tools." },
+        key: { type: "http", scheme: "bearer", description: "A key from Staff → Outside tools." },
       },
       schemas,
     },

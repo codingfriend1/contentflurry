@@ -47,7 +47,7 @@ role("Organizer", [
 - **`published` is a field.** Writing it puts a record live or takes it down. `["all"]` never includes it, so publishing is always named.
 - **Creating starts an empty record.** Which fields can be filled in is up to `write`.
 - **`shared`** is their own and those shared with them.
-- **A team** has a kind: `team`, `region`, or another you type under People. `{ team: { $in: ["Team A", "Team B"] } }` is either, and two kinds in one `whose` must both be so. Their own records aren't added by themselves.
+- **A team** has a kind: `team`, `region`, or another you type under Staff. `{ team: { $in: ["Team A", "Team B"] } }` is either, and two kinds in one `whose` must both be so. Their own records aren't added by themselves.
 - **`if`** takes the same comparisons as a [query](../query/README.md), apart from `$ne`, which would open what nobody named. Several conditions must all be so. `{ published: true }` opens only what's live, never a change that waits.
 
 The parts of the site, such as `images`, `themes` and `comments`, are in `areas` in [`role.ts`](role.ts), with what can be opened on each.

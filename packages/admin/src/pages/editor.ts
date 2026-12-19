@@ -913,7 +913,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const people = broker.sharing(me(), doc ? { id: doc.id } : type);
     if (!people) return "";
     if (!people.length)
-      return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet. People whose role opens what’s shared with them, such as writers, will show up here. ${manages() ? html`<a href="/admin/people">Invite someone</a>` : ""}</small></div>`;
+      return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet. People whose role opens what’s shared with them, such as writers, will show up here. ${manages() ? html`<a href="/admin/staff">Invite someone</a>` : ""}</small></div>`;
     const words: Record<string, string> = {
       see: "see",
       write: "edit",

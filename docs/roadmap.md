@@ -37,7 +37,7 @@ What ContentFlurry does since **0.14.3**, and what comes next.
 - Five to start with: contact form, related posts, reactions, insights with Google search, and Mailchimp
 - More from npm, if npm signed it, with updates and undo
 
-**People**
+**Staff and members**
 - Passkeys, sign-in links, and signing in by email if you want it
 - Roles made of permissions, down to single fields, and for a team or region
 - Teams, sharing, access that ends, and an activity log that shows when something else changed it

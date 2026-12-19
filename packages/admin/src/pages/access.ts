@@ -97,7 +97,7 @@ export function accessRoutes(app: Hono, admin: Admin): void {
               <input type="hidden" name="item" value="${itemId}" /><input type="hidden" name="q" value="${q}" />
               <label>Who <select name="who" data-autosubmit>
                 <option value="">Choose a person, team or role</option>
-                <optgroup label="People">${people.map((p) => html`<option value="person:${p.id}" ${who === `person:${p.id}` ? "selected" : ""}>${p.kind === "agent" ? (p.id.startsWith(keyIdPrefix) ? `${p.name} (outside tool)` : "Claude") : p.name}${p.roles.length ? ` (${p.roles.map(roleName).join(", ")})` : ""}</option>`)}</optgroup>
+                <optgroup label="Staff">${people.map((p) => html`<option value="person:${p.id}" ${who === `person:${p.id}` ? "selected" : ""}>${p.kind === "agent" ? (p.id.startsWith(keyIdPrefix) ? `${p.name} (outside tool)` : "Claude") : p.name}${p.roles.length ? ` (${p.roles.map(roleName).join(", ")})` : ""}</option>`)}</optgroup>
                 ${teams.length ? html`<optgroup label="Anyone in the team">${teams.map((g) => html`<option value="team:${g.id}" ${who === `team:${g.id}` ? "selected" : ""}>${g.name}</option>`)}</optgroup>` : ""}
                 <optgroup label="Anyone with the role">${roles.map((r) => html`<option value="role:${r}" ${who === `role:${r}` ? "selected" : ""}>${roleName(r)}</option>`)}</optgroup>
               </select></label>

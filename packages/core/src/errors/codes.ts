@@ -76,11 +76,11 @@ export const errorCodes = {
   },
   "CF-AUTH011": {
     message: "{principal} can't {action}: {reason}.",
-    fix: "Tell the person you're working for, and don't look for another way to do it. The owner or a manager can give Claude another role in the admin, under People and then Claude.",
+    fix: "Tell the person you're working for, and don't look for another way to do it. The owner or a manager can give Claude another role in the admin, under Staff and then Claude.",
   },
   "CF-AUTH012": {
     message: "{name} can't sign in: {reason}.",
-    fix: "Ask the site owner or a manager to open the account again on the People page.",
+    fix: "Ask the site owner or a manager to open the account again on the Staff page.",
   },
   "CF-AUTH013": {
     message: "Someone else here already signs in with that address.",
@@ -101,11 +101,11 @@ export const errorCodes = {
   },
   "CF-API002": {
     message: "The key “{principal}” can't {action}: {reason}.",
-    fix: "Someone who manages the site can make a key that allows more, in the admin under People and then Outside tools.",
+    fix: "Someone who manages the site can make a key that allows more, in the admin under Staff and then Outside tools.",
   },
   "CF-API003": {
     message: "This request needs a key that works. The one sent is missing, unknown or has ended.",
-    fix: "Send `Authorization: Bearer <key>`. The owner or a manager makes keys in the admin, under People and then Outside tools.",
+    fix: "Send `Authorization: Bearer <key>`. The owner or a manager makes keys in the admin, under Staff and then Outside tools.",
   },
   "CF-API004": {
     message: "Keys only work over a secure (https) address, so nobody on the way can copy them.",
@@ -179,7 +179,7 @@ export const errorCodes = {
   },
   "CF-AUTH003": {
     message: "{name}'s access can't be changed: {reason}.",
-    fix: "Choose from the roles and teams on the People page. The owner's role can't be changed here.",
+    fix: "Choose from the roles and teams on the Staff page. The owner's role can't be changed here.",
   },
   "CF-DOC001": {
     message: "No {what} with id {id} was found.",

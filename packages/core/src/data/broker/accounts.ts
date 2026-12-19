@@ -336,8 +336,8 @@ export abstract class Accounts extends Notices {
         );
         this.tellOwner("access", {
           subject: "Someone joined your site",
-          text: "An invite was accepted, so someone new can sign in. Open People to see who, and what they can do.",
-          path: "/admin/people",
+          text: "An invite was accepted, so someone new can sign in. Open Staff to see who, and what they can do.",
+          path: "/admin/staff",
         });
       }
       session = this.insertSession(id, input.device ?? "");

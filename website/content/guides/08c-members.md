@@ -4,7 +4,7 @@ section: Use your site
 order: 15
 summary: Give visitors an account and keep pages just for them, with no passwords and as little personal information as possible.
 ---
-Members are visitors with an account on your public site. They're separate from the people under **People**, who help run it: a member can never open the admin.
+Members are visitors with an account on your public site. They're separate from your [staff](/guides/people-and-sign-in), who run it: a member can never open the admin.
 
 Your site keeps one personal detail about a member, their email address. It never asks for a password. If you turn on [comments](/guides/comments), members can also write under your posts, with a name if they want to show one.
 
@@ -32,7 +32,7 @@ Once there's a group, **Who can open it** also asks **Which members**: choose **
 
 Each member's page under **Members** lists their groups, until when, and which plugin put them there. You can take them out or put them in another. Someone who hasn't joined your site yet is in the group once they do. When you delete a member, they leave their groups too. You can delete a group you made once no page is kept for it.
 
-Groups are for members. People who work on your site are in [teams](/guides/people-and-sign-in) instead.
+Groups are for members. Staff are in [teams](/guides/people-and-sign-in) instead.
 
 A page for members is left out of everything a visitor can see: lists and menus your theme makes, search, the sitemap, the feed and an exported copy of your site. Images that only such pages use open for members only.
 
@@ -90,7 +90,7 @@ Choose someone under **Members** to:
 
 They get an email about each change you make, and when someone [answers their comment](/guides/comments#when-someone-answers).
 
-You can give this job to someone else without letting them run the site. Under **People → Roles**, make a role with **Look after members of the public site** and nothing else. Claude, plugins and other tools can never see or change members.
+You can give this job to someone else without letting them run the site. Under **Staff → Roles**, make a role with **Look after members of the public site** and nothing else. Claude, plugins and other tools can never see or change members.
 
 ## What's kept about members
 

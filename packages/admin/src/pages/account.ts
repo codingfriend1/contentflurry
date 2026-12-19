@@ -96,7 +96,7 @@ export function accountRoutes(app: Hono, admin: Admin): void {
         </section>
         <section class="card">
           <h2>Signed in</h2>
-          <p>${button(c, `/admin/people/${encodeURIComponent(me().id)}/signout`, "Sign out everywhere")}</p>
+          <p>${button(c, `/admin/staff/${encodeURIComponent(me().id)}/signout`, "Sign out everywhere")}</p>
         </section>`,
     });
   });

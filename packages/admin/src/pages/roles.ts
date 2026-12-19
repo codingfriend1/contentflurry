@@ -177,11 +177,11 @@ export function roleRoutes(app: Hono, admin: Admin): void {
           ${role.agents.length ? html`<p>${role.agents.map((a, i) => html`${i ? ", " : ""}${agentLink(a)}`)}</p>` : ""}
           ${
             holders.length || teams.length
-              ? html`<p>${holders.map((p, i) => html`${i ? ", " : ""}<a href="/admin/people/${p.id}">${p.name}</a>`)}${teams.length ? html`${holders.length ? ". " : ""}Given by ${teams.map((g, i) => html`${i ? ", " : ""}<a href="/admin/teams?edit=${encodeURIComponent(codeName(g))}">${g.name}</a>`)}` : ""}</p>
+              ? html`<p>${holders.map((p, i) => html`${i ? ", " : ""}<a href="/admin/staff/${p.id}">${p.name}</a>`)}${teams.length ? html`${holders.length ? ". " : ""}Given by ${teams.map((g, i) => html`${i ? ", " : ""}<a href="/admin/teams?edit=${encodeURIComponent(codeName(g))}">${g.name}</a>`)}` : ""}</p>
                 <p class="muted">You can delete this role once nobody has it.</p>`
               : role.agents.length
                 ? ""
-                : html`<p class="muted">No person or team. Give it to someone on their page under <a href="/admin/people">People</a>.</p>
+                : html`<p class="muted">No person or team. Give it to someone on their page under <a href="/admin/staff">Staff</a>.</p>
                 ${button(c, `/admin/roles/delete?id=${encodeURIComponent(role.id)}`, "Delete role", "danger", `Delete the role ${role.name}?`)}`
           }
         </section>`,

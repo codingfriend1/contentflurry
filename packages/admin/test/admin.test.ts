@@ -96,7 +96,7 @@ describe("admin", () => {
     const res = await proxied.request(`http://internal:3000${link.pathname}${link.search}`);
     expect(res.headers.get("set-cookie")).toMatch(/; Secure/);
     const signedInCookie = res.headers.get("set-cookie")?.split(";")[0] ?? "";
-    const invite = await proxied.request("http://internal:3000/admin/people", {
+    const invite = await proxied.request("http://internal:3000/admin/staff", {
       headers: { cookie: signedInCookie },
     });
     expect(invite.status).toBe(200);
@@ -108,12 +108,12 @@ describe("admin", () => {
 
   it("invites an editor who can publish but can't manage people or Claude", async () => {
     const invite = await (
-      await post("/admin/people/invite", { name: "sam@example.com", role: ["editor"] })
+      await post("/admin/staff/invite", { name: "sam@example.com", role: ["editor"] })
     ).text();
     expect(invite).toContain("Copy this link");
     const token = /\/admin\/invite\/([\w-]+)/.exec(invite)?.[1] ?? "";
     expect(token).not.toBe("");
-    expect((await get("/admin/people")).text).not.toContain(token);
+    expect((await get("/admin/staff")).text).not.toContain(token);
 
     const ownerCookie = cookie;
     const welcome = await app.request(`/admin/invite/${token}`);
@@ -140,8 +140,8 @@ describe("admin", () => {
 
     const home = (await get("/admin")).text;
     expect(home).toContain("sam@example.com");
-    expect(home).not.toContain('href="/admin/area/people"');
-    expect((await get("/admin/people")).text).toContain("not allowed");
+    expect(home).not.toContain('href="/admin/area/staff"');
+    expect((await get("/admin/staff")).text).toContain("not allowed");
     await post("/admin/claude", { role: "editor" });
     expect(stored(agent).roles).toEqual(["claude"]);
     await post("/admin/save/posts", {
@@ -156,7 +156,7 @@ describe("admin", () => {
     // The owner removes Sam, which ends Sam's session.
     cookie = ownerCookie;
     const sam = broker.people(ownerPrincipal).find((p) => p.name === "sam@example.com");
-    await post(`/admin/people/${sam?.id}/remove`, {});
+    await post(`/admin/staff/${sam?.id}/remove`, {});
     expect(broker.people(ownerPrincipal).map((p) => p.name)).not.toContain("sam@example.com");
   });
 
@@ -571,16 +571,16 @@ describe("admin", () => {
     const { principal: sam } = broker.acceptInvite(
       broker.createInvite(ownerPrincipal, { name: "Sam", roles: ["editor"] }),
     );
-    const page = `/admin/people/${sam.id}`;
+    const page = `/admin/staff/${sam.id}`;
     const year = new Date().getFullYear() + 1;
     await post(`${page}/role`, { role: ["editor"], ends: `${year}-03-31` });
     const ends = () => broker.people(ownerPrincipal).find((p) => p.id === sam.id)?.endsAt;
     // They can work to the end of that day, where the site is.
     expect(ends()).toBe(new Date(`${year}-03-31T23:59:59.999`).toISOString());
     expect((await get(`${page}/access`)).text).toContain(`value="${year}-03-31"`);
-    expect((await get("/admin/people")).text).toContain(`Until Mar 31, ${year}`);
+    expect((await get("/admin/staff")).text).toContain(`Until Mar 31, ${year}`);
     await post(`${page}/pause`, {});
-    expect((await get("/admin/people")).text).toContain("Paused");
+    expect((await get("/admin/staff")).text).toContain("Paused");
     expect((await get("/admin/review")).text).toMatch(/Can.{1,6}t get in now/);
     await post(`${page}/unpause`, {});
     await post(`${page}/role`, { role: ["editor"], ends: "" });
@@ -875,7 +875,7 @@ describe("admin", () => {
       "Content",
       "Design",
       "Plugins",
-      "People",
+      "Staff",
       "Settings",
       "Site health",
     ]) {
@@ -1533,7 +1533,7 @@ describe("roles page", () => {
     expect(shown).not.toMatch(/value="delete-images" checked/);
     expect(shown).not.toMatch(/value="themes" checked/);
     expect((await get("/admin/roles")).text).toContain("Look after comments");
-    expect((await get("/admin/people/invite")).text).toContain(`value="${id}"`);
+    expect((await get("/admin/staff/invite")).text).toContain(`value="${id}"`);
   });
 
   it("starts from another role, and never from or with what only the owner opens", async () => {
@@ -1713,25 +1713,25 @@ describe("seeing what someone can do", () => {
   });
 
   it("shows what the ticked roles add up to, only to people who manage people", async () => {
-    const all = await (await post("/admin/people/preview", { role: ["editor"] })).text();
+    const all = await (await post("/admin/staff/preview", { role: ["editor"] })).text();
     expect(all).toContain("Create, write, publish, delete and share posts, pages");
     expect(all).toContain("Everything else is closed.");
-    expect(await (await post("/admin/people/preview", { role: ["manager"] })).text()).toContain(
+    expect(await (await post("/admin/staff/preview", { role: ["manager"] })).text()).toContain(
       "Everything.",
     );
-    expect(await (await post("/admin/people/preview", {})).text()).toContain("Nothing yet.");
+    expect(await (await post("/admin/staff/preview", {})).text()).toContain("Nothing yet.");
 
     const { principal: kai, session } = broker.acceptInvite(
       broker.createInvite(ownerPrincipal, { name: "Kai <b>", roles: ["writer"] }),
     );
-    const page = await get(`/admin/people/${kai.id}`);
+    const page = await get(`/admin/staff/${kai.id}`);
     expect(page.text).toContain("Kai &lt;b&gt;");
     expect(page.text).toContain("Create and write posts they made or that are shared with them.");
-    expect(page.text).toContain(`/admin/people/${kai.id}/access`);
+    expect(page.text).toContain(`/admin/staff/${kai.id}/access`);
     // Nobody changes the owner from here, the owner included.
-    expect((await get(`/admin/people/${ownerPrincipal.id}`)).text).not.toContain("/pause");
-    expect((await get("/admin/people/user:nobody")).status).toBe(404);
-    const res = await app.request(`/admin/people/${kai.id}`, {
+    expect((await get(`/admin/staff/${ownerPrincipal.id}`)).text).not.toContain("/pause");
+    expect((await get("/admin/staff/user:nobody")).status).toBe(404);
+    const res = await app.request(`/admin/staff/${kai.id}`, {
       headers: { cookie: `cf_session=${session}` },
     });
     expect(res.status).toBe(403);
@@ -1909,24 +1909,24 @@ describe("a person's data", () => {
     const wren = broker.acceptInvite(token, { name: "Wren" }).principal;
     const draft = broker.createDraft(wren, "posts", { title: "Wren's post", slug: "wrens-post" });
     broker.publish(wren, draft.id);
-    const file = await post(`/admin/people/${wren.id}/data`, {});
+    const file = await post(`/admin/staff/${wren.id}/data`, {});
     expect(file.headers.get("content-disposition")).toContain("attachment");
     expect(JSON.parse(await file.text()).account.name).toBe("Wren");
 
-    await post(`/admin/people/${wren.id}/remove`, {});
-    const ask = await get(`/admin/people/${wren.id}/erase`);
+    await post(`/admin/staff/${wren.id}/remove`, {});
+    const ask = await get(`/admin/staff/${wren.id}/erase`);
     expect(ask.text).toContain("What happens to their work?");
     expect(ask.text).toContain(draft.id);
     // Without the confirmation, nothing happens.
-    await post(`/admin/people/${wren.id}/erase`, { choice: "asked", delete: draft.id });
+    await post(`/admin/staff/${wren.id}/erase`, { choice: "asked", delete: draft.id });
     expect(broker.get(ownerPrincipal, draft.id).data.title).toBe("Wren's post");
-    await post(`/admin/people/${wren.id}/erase`, {
+    await post(`/admin/staff/${wren.id}/erase`, {
       choice: "asked",
       delete: draft.id,
       confirm: "yes",
     });
     expect(() => broker.get(ownerPrincipal, draft.id)).toThrow();
-    expect((await get("/admin/people")).text).not.toContain("Wren");
+    expect((await get("/admin/staff")).text).not.toContain("Wren");
   });
 });
 

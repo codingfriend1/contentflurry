@@ -325,7 +325,7 @@ async function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: strin
 
 export default definePlugin({
   name: "insights",
-  version: "1.2.0",
+  version: "1.2.1",
   description:
     "Adds a page of charts to the admin: what's read, where readers came from, how far they got and on what, and how people find you in Google if you connect Search Console.",
   permissions: ["readers:read"],

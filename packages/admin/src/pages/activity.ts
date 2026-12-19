@@ -118,7 +118,7 @@ export function activityRoutes(app: Hono, admin: Admin): void {
       ? html`<section class="card notice" role="alert" id="changed"><h2>Something changed this log</h2>
           <p>${broken.at ? html`An entry from <strong>${when(broken.at)}</strong>, or one just before it, isn't as your site wrote it.` : "Entries are missing at the end."} Only your site should ever change this log, so someone may have opened its database another way.</p>
           <p>It can also happen after you change the secret of your site (<code>CONTENTFLURRY_SECRET</code>), or restore a backup from before that. If that's it, nothing is wrong.</p>
-          <p>If it isn't: change the passwords of your server and your host, <a href="/admin/people">check who has access</a>, and compare this list with your server's log, which has a copy of each entry.</p>
+          <p>If it isn't: change the passwords of your server and your host, <a href="/admin/staff">check who has access</a>, and compare this list with your server's log, which has a copy of each entry.</p>
           ${isOwner(me()) ? button(c, "/admin/activity/accept", "I've looked into it", "", "Take the log as it is now? This warning goes away, and the log keeps a line that says you saw it.") : html`<p>Tell the owner of this site.</p>`}</section>`
       : "";
     return page(c, {

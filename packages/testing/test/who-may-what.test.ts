@@ -147,7 +147,7 @@ function address({ path }: Route): string {
       ? "contact_message"
       : "posts";
   const action: Record<string, string> = {
-    "/admin/people/:id/:action": "remove",
+    "/admin/staff/:id/:action": "remove",
     "/admin/members/:id/:action": "ban",
     "/admin/comments/:id/:action": "approve",
     "/admin/webhooks/:id/:action": "delete",
@@ -174,7 +174,7 @@ type Fields = Record<string, string | string[] | File>;
 /** Pages that need more than an id in their address. */
 const pages: Record<string, () => string> = {
   "/admin/places/:plugin/:id": () => "/admin/places/digest/latest",
-  "/admin/people/:id/erase": () => `/admin/people/${ids.former}/erase`,
+  "/admin/staff/:id/erase": () => `/admin/staff/${ids.former}/erase`,
   "/admin/roles/permission": () =>
     `/admin/roles/permission?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
   "/admin/rules/one": () => "/admin/rules/one?type=posts",
@@ -254,12 +254,12 @@ function fillForms(): void {
     "/admin/media/folder": { fields: { from: "Old", to: "New" } },
     "/admin/members/add": { fields: { email: "new@example.com" } },
     "/admin/members/settings": { fields: { join: "added", wait: "7" } },
-    "/admin/people/:id/erase": {
-      to: `/admin/people/${ids.former}/erase`,
+    "/admin/staff/:id/erase": {
+      to: `/admin/staff/${ids.former}/erase`,
       fields: { confirm: "yes", choice: "agreed" },
     },
-    "/admin/people/invite": { fields: { name: "New", role: "writer" } },
-    "/admin/people/preview": { fields: { role: "writer" } },
+    "/admin/staff/invite": { fields: { name: "New", role: "writer" } },
+    "/admin/staff/preview": { fields: { role: "writer" } },
     "/admin/places": { fields: { ...contact, go: "move", area: "" } },
     "/admin/places/:plugin/:id": {
       to: "/admin/places/digest/latest",

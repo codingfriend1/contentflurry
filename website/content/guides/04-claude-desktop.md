@@ -32,7 +32,7 @@ Then double-click `dist/contentflurry.mcpb` (or drag it into Claude's window) an
 
 ## What Claude can and can't do
 
-Claude works through its own account, and what it may do is listed on the admin's **People → Claude** page. By default it can:
+Claude works through its own account, and what it may do is listed on the admin's **Staff → Claude** page. By default it can:
 
 - read published content and drafts,
 - search the site,
@@ -48,7 +48,7 @@ Claude works for whoever is asking. It's checked twice, once as Claude and once 
 
 What Claude itself can do is a role, like a person's. It holds even when you're the one asking: if you ask for something its role doesn't open, Claude is refused and tells you so.
 
-- **People → Claude** shows which roles it has. A new site gives it one called **Claude**, which drafts your usual content, adds images, and suggests changes to your theme and plugins.
+- **Staff → Claude** shows which roles it has. A new site gives it one called **Claude**, which drafts your usual content, adds images, and suggests changes to your theme and plugins.
 - **Change the Claude role** to open more or less. To let it publish posts, add a permission that writes posts with **Published** ticked. To keep it to one kind of content, some items or some fields, see [your own roles](/guides/people-and-sign-in#your-own-roles). A new kind of content is closed to Claude until you open it.
 - **Pause Claude** stops it at once and cancels anything it had scheduled.
 
@@ -56,7 +56,7 @@ Whatever its role says, Claude can't delete anything, manage people, choose whic
 
 Claude can't change its own limits with the tools it has here. Two things are outside them:
 
-- The admin opens signed in as you. If Claude can also control your browser, it could use the admin as you. Add a passkey so changing its role asks for your touch, and choose **Stop Claude opening it** under **People → Claude**.
+- The admin opens signed in as you. If Claude can also control your browser, it could use the admin as you. Add a passkey so changing its role asks for your touch, and choose **Stop Claude opening it** under **Staff → Claude**.
 - If you let Claude run commands on the computer your site is on, it can reach the site's files directly. Only do that when you trust it with the whole site.
 
 Anything Claude makes for someone belongs to that person, so they can keep working on it. The history still shows that Claude wrote it.

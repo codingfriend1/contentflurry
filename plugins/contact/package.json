@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.3.3",
+      "changes": [
+        "Written in the new, shorter way. Nothing looks different."
+      ]
+    },
+    {
       "version": "1.3.2",
       "changes": [
         "Its settings are described in the new, shorter way. Nothing looks different."

@@ -181,7 +181,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             (d) =>
               html`<li><div><strong>${d.what}</strong><div>${d.why}</div><div class="muted">Kept: ${kept(d.kept)}</div></div></li>`,
           )}</ul>
-          <p class="muted">There are no passwords. ${broker.may(me(), "write", "settings") ? html`Download or erase someone's data in <a href="/admin/people">People</a>.` : html`Download your own data on <a href="/admin/account">your account page</a>.`}</p>
+          <p class="muted">There are no passwords. ${broker.may(me(), "write", "settings") ? html`Download or erase someone's data in <a href="/admin/staff">Staff</a>.` : html`Download your own data on <a href="/admin/account">your account page</a>.`}</p>
         </section>
         ${recordsCard(c)}
         <section class="card">
