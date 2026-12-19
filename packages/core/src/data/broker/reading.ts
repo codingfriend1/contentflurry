@@ -93,7 +93,12 @@ export abstract class Reading extends Images {
       name: "",
       ...(forId ? { for: { id: forId } } : {}),
     });
-    return this.may(p, "see", { id }) && this.fieldAccess(p, { id }).read === "all";
+    return this.may(p, "see", { id }) && this.showsPage(p, id);
+  }
+
+  /** Whether `p` can see everything a page shows. Nothing sensitive is ever on one. */
+  showsPage(p: Principal, id: string): boolean {
+    return this.opensAPage(this.fieldAccess(p, { id }).read, this.row(id).type);
   }
 
   /** Who a preview link is made by. One an agent makes for someone stops working when either loses access. */
@@ -209,7 +214,7 @@ export abstract class Reading extends Images {
     } else if (
       options.orderBy &&
       options.after === undefined &&
-      this.sees(p, type, options.orderBy[0])
+      this.sees(p, type, options.orderBy[0], !options.drafts)
     ) {
       const [field, dir] = options.orderBy;
       const way = dir === "asc" ? "ASC" : "DESC";
@@ -372,7 +377,7 @@ export abstract class Reading extends Images {
           }
         if (own) continue;
       }
-      if (!this.sees(p, type, name)) clauses.push("0");
+      if (!this.sees(p, type, name, !options.drafts)) clauses.push("0");
     }
     return { version, clauses, params };
   }
@@ -445,7 +450,10 @@ export abstract class Reading extends Images {
     );
     return rows.map((r) => {
       const data = JSON.parse(r.data) as Data;
-      return { id: r.id, name: String(data[def.title ?? "title"] ?? data.name ?? r.id) };
+      return {
+        id: r.id,
+        name: String(data[def.title ?? "title"] ?? this.withoutSensitive(type, data).name ?? r.id),
+      };
     });
   }
 

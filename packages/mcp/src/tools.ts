@@ -290,7 +290,14 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
               fields: Object.fromEntries(
                 Object.entries(def.fields).map(([f, d]) => [
                   f,
-                  { kind: d.kind, required: Boolean(d.required) },
+                  {
+                    kind: d.kind,
+                    required: Boolean(d.required),
+                    // So Claude can say why it gets nothing, and that a role can name the field.
+                    ...(d.sensitive
+                      ? { sensitive: true, open: broker.sees(agent(), name, f) }
+                      : {}),
+                  },
                 ]),
               ),
             },

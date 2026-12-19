@@ -190,11 +190,11 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   // no script is needed.
   app.get("/admin/preview/:id", (c) => {
     const doc = broker.get(me(), c.req.param("id"), { draft: true });
-    if (broker.fieldAccess(me(), { id: doc.id }).read !== "all")
+    if (!broker.showsPage(me(), doc.id))
       throw new ContentFlurryError("CF-AUTH007", {
         principal: me().name,
         action: `preview this ${doc.type}`,
-        reason: "a preview shows every field, and your role opens only some",
+        reason: "a preview shows fields that your role doesn't open",
       });
     const src = previewPath(secret, doc.id, me().id, now() + 86_400_000);
     const sizes = [
@@ -386,7 +386,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const live = doc?.publishedVersionId ? broker.get(me(), doc.id) : null;
     const access = broker.fieldAccess(me(), doc ? { id: doc.id } : type);
     const previewUrl =
-      doc && access.read === "all"
+      doc && broker.showsPage(me(), doc.id)
         ? previewPath(secret, doc.id, me().id, now() + 86_400_000)
         : null;
     // Writing fields stay in the main column; settings such as the address, dates, categories and

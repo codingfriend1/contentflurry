@@ -13,6 +13,7 @@ export {
   type Permission,
   problem as permissionProblem,
   published,
+  sensitiveProblem,
   type Whose,
   within,
 } from "./access/role.ts";

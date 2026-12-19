@@ -61,6 +61,9 @@ export abstract class CustomFields extends CustomTypes {
       this.removedFields.set(type, new Set(added.filter((f) => f.removed).map((f) => f.name)));
       this.validators.delete(type);
     }
+    // One may have become sensitive since its words could be searched for, such as in the settings file.
+    this.indexAll(Object.keys(this.types).filter((type) => this.sensitiveIn(type).length));
+    this.liveMedia = null;
   }
 
   /** A field that links to something this site calls something else is called that too. */
@@ -104,7 +107,11 @@ export abstract class CustomFields extends CustomTypes {
   private cleanField(field: FieldDef): CustomField["field"] {
     const label = oneLine(field.label ?? "", 60) || refuse("it needs a name");
     const help = oneLine(field.help ?? "", 200);
-    const about = { label, ...(help ? { help } : {}) };
+    const about = {
+      label,
+      ...(help ? { help } : {}),
+      ...(field.sensitive ? { sensitive: true } : {}),
+    };
     switch (field.kind) {
       case "text":
         return field.multiline
@@ -225,12 +232,12 @@ export abstract class CustomFields extends CustomTypes {
     return name;
   }
 
-  /** Change what a field is called, its hint or its choices. What kind it is stays, since it has values. */
+  /** Change what a field is called, its hint, its choices or who it's for. What kind it is stays, since it has values. */
   changeField(
     p: Principal,
     type: string,
     name: string,
-    to: { label?: string; help?: string; choices?: Record<string, string> },
+    to: { label?: string; help?: string; choices?: Record<string, string>; sensitive?: boolean },
   ): void {
     this.allowFields(p, type);
     const { field } = this.oneField(type, name);
@@ -247,7 +254,9 @@ export abstract class CustomFields extends CustomTypes {
       p,
       "change",
       type,
-      `Changed the field “${clean.label}” of every ${this.one(type)}`,
+      clean.sensitive === field.sensitive
+        ? `Changed the field “${clean.label}” of every ${this.one(type)}`
+        : `${clean.sensitive ? "Made" : "Stopped keeping"} the field “${clean.label}” of every ${this.one(type)} sensitive`,
       () => this.db.customFields.find({ type, name }).set({ field: clean }),
     );
   }

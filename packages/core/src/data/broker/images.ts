@@ -381,7 +381,14 @@ export abstract class Images extends People {
         `SELECT d.type, d.for_group AS forGroup, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.deleted_at IS NULL AND d.audience = ?`,
       )
       .iterate(audience) as Iterable<{ type: string; forGroup: string | null; data: string }>;
-    for (const row of rows) if (!this.collectedTypes.has(row.type)) add(row.data, row.forGroup);
+    for (const row of rows) {
+      if (this.collectedTypes.has(row.type)) continue;
+      // An image in a sensitive field isn't on the page, so being live doesn't open it.
+      const data = this.sensitiveIn(row.type).length
+        ? JSON.stringify(this.withoutSensitive(row.type, JSON.parse(row.data)))
+        : row.data;
+      add(data, row.forGroup);
+    }
     if (which === "live") {
       for (const { toPath } of this.db.ask<{ toPath: string }>(
         "SELECT to_path FROM redirects WHERE to_path LIKE '/media/%'",

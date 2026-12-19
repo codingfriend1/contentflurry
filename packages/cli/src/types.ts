@@ -53,7 +53,7 @@ export function typesFile(types: Readonly<Record<string, TypeDef>>): string {
     const def = types[type] as TypeDef;
     const fields = Object.entries(def.fields).map(
       ([name, field]) =>
-        `${note(field.label)}      ${key(name)}${field.required ? "" : "?"}: ${holds(field)};\n`,
+        `${note([field.label, field.sensitive ? "Sensitive: themes never get it, and a plugin needs permission for it." : ""].filter(Boolean).join(". ") || undefined)}      ${key(name)}${field.required ? "" : "?"}: ${holds(field)};\n`,
     );
     const links = Object.entries(def.fields).flatMap(([name, field]) =>
       field.kind === "reference" && used.has(field.to)

@@ -28,7 +28,9 @@ Posts and pages come with a title, a text, a cover and a few more. Categories an
 
 It's a field like any other from then on: it has drafts and history, Claude and the [web API](/guides/web-api) can read it, and a [rule](/guides/writing-and-publishing#make-it-a-rule) can ask for it before publishing. What's in it is public once the post is, like its title. Only the owner and managers add and change fields.
 
-**To show it on your site, your theme needs to know about it.** The Content types page shows the name a theme uses, such as `in_short`. Ask Claude to put it where you want it, or [do it yourself](/guides/build-a-theme#fields-the-owner-added).
+**For something like a phone number, tick Sensitive.** It's then only for people whose role opens the item. Visitors, your theme, search and feeds never get it, and an image in it doesn't open to anyone. Claude, keys and plugins get it only when you allow that one field by name: in a role for Claude or a key, and on the **Plugins** page for a plugin. You can tick or clear it later. The title and the address can't be sensitive, because they're how people tell items apart.
+
+**To show a field on your site, your theme needs to know about it.** The Content types page shows the name a theme uses, such as `in_short`. Ask Claude to put it where you want it, or [do it yourself](/guides/build-a-theme#fields-the-owner-added).
 
 You can change a field's name, hint and choices later, but not its kind. If you remove one, it leaves the editor and your site, and what was written in it is kept. **Bring back** under **Removed** shows it again.
 
@@ -137,6 +139,8 @@ A plugin can bring types too. If you already made a type with the same name in t
 Every field takes a `label` and a `help` text for the form. Text, numbers, yes/no and choices take a `default`, which new items start with. [Plugins](/guides/build-a-plugin#let-the-owner-change-things) and [themes](/guides/build-a-theme) describe their settings with the same fields.
 
 Add `{ indexed: true }` to fields you sort or filter by, and `{ required: true }` or `{ unique: true }` where needed.
+
+Add `{ sensitive: true }` to what visitors must never see, such as `phone: f.text({ sensitive: true })`. A theme doesn't get it, so a page can't show it by mistake. A plugin needs [a permission for that field](/guides/build-a-plugin#sensitive-fields).
 
 ## Change a type later
 

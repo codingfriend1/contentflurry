@@ -1030,7 +1030,7 @@ export class Renderer {
         slug: doc.slug,
         url: this.urlOf(doc),
         editedAt: doc.editedAt,
-        data: this.sized(doc.data, tags) as Doc["data"],
+        data: this.sized(this.broker.withoutSensitive(doc.type, doc.data), tags) as Doc["data"],
       };
     };
     /** As a theme gets it: its fields on it, beside what the site says about it. */
@@ -1174,15 +1174,18 @@ export class Renderer {
       onRead: (tag) => tags.add(tag),
       live: true,
       preview,
-      fields: ({ data }, wanted) =>
-        this.sized(
+      fields: (doc, wanted) => {
+        // A preview brings what's being written, which the broker hasn't looked at.
+        const data = this.broker.withoutSensitive(doc.type, doc.data);
+        return this.sized(
           wanted
             ? Object.fromEntries(
                 wanted.filter((f) => Object.hasOwn(data, f)).map((f) => [f, data[f]]),
               )
             : data,
           tags,
-        ) as Doc["data"],
+        ) as Doc["data"];
+      },
     });
     const host = (name: string, args: unknown): unknown => {
       const a = (args ?? {}) as {

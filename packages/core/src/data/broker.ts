@@ -136,7 +136,7 @@ export class Broker extends Services {
       if (!this.livePath(id)) return 0;
       const { type, data } = this.load(id, "published");
       const text = Object.entries(this.typeDef(type).fields).map(([name, field]) =>
-        field.kind === "richText" ? textOf(data[name]) : "",
+        field.kind === "richText" && !field.sensitive ? textOf(data[name]) : "",
       );
       return text.join(" ").split(/\s+/).filter(Boolean).length;
     },

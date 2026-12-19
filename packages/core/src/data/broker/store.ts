@@ -1,7 +1,13 @@
 import { builtInTypes, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
-import { type Conditions, fieldNameProblem, kindNameProblem, matches } from "../../access/role.ts";
+import {
+  type Conditions,
+  fieldNameProblem,
+  kindNameProblem,
+  matches,
+  sensitiveProblem,
+} from "../../access/role.ts";
 import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
@@ -146,7 +152,9 @@ export abstract class Store {
   /** Configs and plugins are checked with a kinder message before they get here. */
   protected checkNames(type: string, def: TypeDef): void {
     const problem =
-      kindNameProblem(type) ?? Object.keys(def.fields).map(fieldNameProblem).find(Boolean);
+      kindNameProblem(type) ??
+      Object.keys(def.fields).map(fieldNameProblem).find(Boolean) ??
+      sensitiveProblem(def);
     if (problem) throw new Error(`A name in the type ${type} can't be used: ${problem}.`);
   }
 

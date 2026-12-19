@@ -39,7 +39,9 @@ export abstract class Search extends Reading {
     const body = Object.entries(def.fields)
       .filter(
         ([name, f]) =>
-          (f.kind === "text" || f.kind === "richText") && name !== (def.title ?? "title"),
+          (f.kind === "text" || f.kind === "richText") &&
+          name !== (def.title ?? "title") &&
+          !f.sensitive,
       )
       .map(([name]) => textOf(doc.data[name]))
       .join("\n");
@@ -141,14 +143,20 @@ export abstract class Search extends Reading {
     return words.map((word, at) => put.get(at) ?? word);
   }
 
-  /** Index everything published. Runs when the index is empty, e.g. after the upgrade that adds it. */
-  protected indexAll(): void {
+  /** Index everything published, or only these types. Runs when the index is empty, e.g. after the upgrade that adds it. */
+  protected indexAll(types = Object.keys(this.types)): void {
     const ids = this.db.documents
-      .find({ deletedAt: { $exists: false }, publishedVersionId: { $exists: true } })
+      .find({
+        type: { $in: types },
+        deletedAt: { $exists: false },
+        publishedVersionId: { $exists: true },
+      })
       .all();
-    this.tx(() => {
+    const run = () => {
       for (const { id } of ids) this.index(id);
-    });
+    };
+    if (this.db.isTransaction) run();
+    else if (ids.length) this.tx(run);
   }
 
   /**
@@ -195,8 +203,9 @@ export abstract class Search extends Reading {
       );
       return rows.flatMap((r) => {
         const doc = this.load(r.docId, "published");
-        if (this.readable(p, this.row(r.docId), true) === "all")
-          return [{ doc, snippet: r.snippet.trim(), close }];
+        const read = this.readable(p, this.row(r.docId), true);
+        if (this.opensAPage(read, doc.type))
+          return [{ doc: this.view(p, doc), snippet: r.snippet.trim(), close }];
         // The match could be in a field they can't see, so only a match in the title counts.
         const title = String(doc.data[this.titleOf(doc.type)] ?? "").toLowerCase();
         return words.every((word) => title.includes(word.toLowerCase()))
