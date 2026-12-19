@@ -4,7 +4,8 @@ import { comparison, pillars } from "../components/pitch.ts";
 
 const patchstack = "https://patchstack.com/whitepaper/state-of-wordpress-security-in-2026/";
 
-export function Home(_: LayoutProps) {
+export function Home({ ctx }: LayoutProps) {
+  const hero = typeof ctx.options.hero === "string" ? ctx.media(ctx.options.hero) : null;
   return (
     <>
       <section class="hero">
@@ -27,6 +28,18 @@ export function Home(_: LayoutProps) {
               View on GitHub
             </a>
           </p>
+          {hero ? (
+            <figure class="hero-shot">
+              <img
+                src={hero.url}
+                srcset={hero.srcset || undefined}
+                sizes="(max-width: 72rem) 100vw, 69rem"
+                width={hero.width}
+                height={hero.height}
+                alt={hero.alt}
+              />
+            </figure>
+          ) : null}
         </div>
       </section>
 
@@ -73,19 +86,19 @@ export function Home(_: LayoutProps) {
             <article key={p.title} class={p.wide ? "pillar wide" : "pillar"}>
               <h3>{p.title}</h3>
               <p>{p.text}</p>
-              {p.wide ? (
-                <p class="muted">
-                  In 2025, 91% of the 11,334 new WordPress vulnerabilities were in plugins, and the
-                  worst were attacked within about 5 hours (
-                  <a href={patchstack}>Patchstack, State of WordPress Security in 2026</a>).
-                </p>
-              ) : null}
               {p.points ? (
                 <ul>
                   {p.points.map((x) => (
                     <li key={x}>{x}</li>
                   ))}
                 </ul>
+              ) : null}
+              {p.wide ? (
+                <p class="muted">
+                  In 2025, 91% of the 11,334 new WordPress vulnerabilities were in plugins, and the
+                  worst were attacked within about 5 hours (
+                  <a href={patchstack}>Patchstack, State of WordPress Security in 2026</a>).
+                </p>
               ) : null}
               <a href={p.link}>
                 How it works<span class="visually-hidden">: {p.title}</span>
@@ -99,28 +112,38 @@ export function Home(_: LayoutProps) {
         <h2 id="proof-title">Proof, not promises</h2>
         <dl>
           <div>
-            <dt>1–2 ms</dt>
+            <dt>3 ms</dt>
             <dd>
-              for a cached page on one CPU core. WordPress without a cache plugin took 50–80 ms on
-              the same machine.
+              to serve an article with 58 comments, on one CPU core. WordPress took 136 ms on the
+              same machine.
             </dd>
           </div>
           <div>
-            <dt>95 KB</dt>
-            <dd>for an article with no JavaScript. The same article on WordPress was 445 KB.</dd>
+            <dt>61 times</dt>
+            <dd>as many pages a second: 428 against WordPress's 7, with ten visitors at once.</dd>
           </div>
           <div>
-            <dt>100</dt>
+            <dt>71 KB</dt>
             <dd>
-              on Google PageSpeed for phone and desktop, on{" "}
-              <a href="https://revelationsingrace.com">revelationsingrace.com</a>, a blog moved off
-              WordPress in December 2026.
+              for that article, with no JavaScript and no outside requests. On WordPress it was 453
+              KB, and it asked Gravatar for pictures.
+            </dd>
+          </div>
+          <div>
+            <dt>100 vs 83</dt>
+            <dd>
+              on Google's Lighthouse speed test for a phone, the test behind PageSpeed. The article
+              appeared in 0.9 s, and in 4.8 s on WordPress.
             </dd>
           </div>
         </dl>
         <p class="muted">
-          Speed and size were measured on a test site with 500 posts and 1,245 comments, the same in
-          both. This website is built with ContentFlurry too.
+          Measured on December 19, 2026 with the same made-up blog in both: 500 posts and 1,245
+          comments, WordPress 7.2 with its default theme and no cache plugin, and ContentFlurry with
+          Editorial. <a href={`${repo}/tree/main/scripts/compare-wordpress`}>Run it yourself</a>. A
+          real blog, <a href="https://revelationsingrace.com">revelationsingrace.com</a>, scores 100
+          on PageSpeed for phone and desktop since it moved off WordPress, and this website is built
+          with ContentFlurry too.
         </p>
       </section>
 

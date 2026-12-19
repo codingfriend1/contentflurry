@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Builds the same made-up blog in WordPress and in ContentFlurry, then measures both.
+# Needs Node.js 24, Docker with Compose, `taskset` (Linux) and 4 CPU cores. See README.md.
+#
+#   scripts/compare-wordpress/run.sh [work-folder]
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$here/../.." && pwd)"
+work="$(mkdir -p "${1:-/tmp/cf-compare}" && cd "${1:-/tmp/cf-compare}" && pwd)"
+export SEED_DIR="$work"
+compose=(docker compose -f "$here/compose.yaml")
+wp=("${compose[@]}" run --rm -T cli wp)
+
+echo "1. Writing the seed file"
+node "$repo/scripts/compare-wordpress/seed.ts" "$work/seed.xml"
+
+echo "2. ContentFlurry: importing it"
+rm -rf "$work/contentflurry" && mkdir -p "$work/contentflurry"
+cat > "$work/contentflurry/contentflurry.config.ts" <<'EOF'
+export default {
+  site: { defaultLocale: "en", locales: ["en"] },
+  theme: "@contentflurry/theme-editorial",
+  plugins: [],
+  types: {},
+};
+EOF
+node "$repo/packages/cli/src/bin.ts" import "$work/seed.xml" "$work/contentflurry" > "$work/import.log" 2>&1
+node "$repo/scripts/compare-wordpress/prepare-contentflurry.ts" "$work/contentflurry"
+
+echo "3. WordPress: installing it and loading the same file"
+"${compose[@]}" down -v --remove-orphans > /dev/null 2>&1 || true
+"${compose[@]}" up -d --wait wordpress
+until "${wp[@]}" core version > /dev/null 2>&1; do sleep 2; done
+"${wp[@]}" core install --url=http://127.0.0.1:8081 --title="Seed Journal" --admin_user=admin \
+  --admin_password="$(openssl rand -hex 16)" --admin_email=admin@seed.example --skip-email
+"${wp[@]}" post delete 1 2 --force
+"${wp[@]}" rewrite structure '/%postname%/'
+"${wp[@]}" eval-file /compare/load-wordpress.php /seed/seed.xml
+
+echo "4. Starting ContentFlurry on CPU core 0"
+# The secret the import made, so the activity log's seals still fit.
+start_contentflurry() {
+  CONTENTFLURRY_SECRET="$(cat "$work/contentflurry/data/secret.key")" \
+    CONTENTFLURRY_DATA_DIR="$work/contentflurry/data" CONTENTFLURRY_PUBLIC_URL=http://127.0.0.1:8082 \
+    CONTENTFLURRY_HOST=127.0.0.1 PORT=8082 taskset -c 0 \
+    node "$repo/packages/cli/src/bin.ts" start "$work/contentflurry" > "$work/contentflurry.log" 2>&1 &
+  cf=$!
+  until curl -s -o /dev/null http://127.0.0.1:8082/robots.txt; do
+    kill -0 $cf 2> /dev/null || { cat "$work/contentflurry.log"; exit 1; }
+    sleep 1
+  done
+}
+start_contentflurry
+trap 'kill $cf 2> /dev/null || true' EXIT
+
+echo "5. Measuring, from CPU cores 2 and 3"
+taskset -c 2,3 node "$repo/scripts/compare-wordpress/measure.ts" "$work/seed.xml" \
+  http://127.0.0.1:8081 http://127.0.0.1:8082 | tee "$work/results.md"
+
+echo "Results are in $work/results.md. Stop WordPress with: docker compose -f $here/compose.yaml down -v"

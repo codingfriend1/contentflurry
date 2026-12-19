@@ -3,6 +3,6 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "description": "The theme of ContentFlurry's own website: a landing page and guides with a sidebar."
 }

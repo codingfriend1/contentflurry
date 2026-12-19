@@ -3,9 +3,9 @@
 
 /** The license, said once so the home page and the footer can't disagree. */
 export const license = {
-  promise: "Free to use, change and host",
+  promise: "MIT licensed: free to use, change and host",
   detail:
-    "The core is under AGPL-3.0. The SDKs, built-in themes and example plugins are under Apache-2.0, so your own themes and plugins can use any license.",
+    "Everything, from the core to the built-in themes and plugins, is under the MIT license, so you can use it for anything, including paid work.",
 };
 
 export const pillars = [
@@ -65,7 +65,11 @@ export const comparison = [
     "Run with full access to your database, files and passwords",
     "Run in a sandbox and only get what you approve",
   ],
-  ["Signing in", "Passwords", "Passkeys, with sign-in links and email codes if you want them"],
+  [
+    "Signing in",
+    "Passwords",
+    "Passkey first, with email checks and email sign-in if you want them",
+  ],
   ["Updates", "Can break the site", "Back up first and go back by themselves if something breaks"],
   ["AI", "Added by plugins", "Built in, with its own permissions, and drafts you approve"],
   [

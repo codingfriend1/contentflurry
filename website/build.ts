@@ -34,6 +34,15 @@ publish("site", {
   timezone: "UTC",
 });
 
+// The admin with a made-up blog in it (the seed site from scripts/compare-wordpress), shown at
+// the top of the home page.
+const hero = site.broker.addMedia(owner, {
+  bytes: readFileSync(join(here, "content", "admin-posts.png")),
+  filename: "admin-posts.png",
+  alt: "The ContentFlurry admin showing a list of 500 posts, with search, filters by category and tag, and a New post button.",
+});
+publish("design", { themeSettings: { website: { hero: hero.id } } });
+
 publish("page", {
   title: "Guides",
   slug: "guides",
