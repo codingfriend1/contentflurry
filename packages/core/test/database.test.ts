@@ -1,4 +1,6 @@
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +18,51 @@ it("opens a site again with everything in it", () => {
   const again = openDatabase(path);
   expect(again.prepare("SELECT prefix FROM addresses").get()).toEqual({ prefix: "articles" });
   again.close();
+});
+
+it("waits for another program writing to the same site instead of failing at once", async () => {
+  const path = file();
+  const db = openDatabase(path);
+  // A second program, such as another copy of the site the host started, holds the write lock briefly.
+  const other = spawn(process.execPath, [
+    "-e",
+    `const { DatabaseSync } = require("node:sqlite");
+     const db = new DatabaseSync(process.argv[1]);
+     db.exec("BEGIN IMMEDIATE");
+     db.exec("INSERT INTO addresses (type, prefix) VALUES ('page', 'p')");
+     console.log("holding");
+     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+     db.exec("COMMIT");`,
+    path,
+  ]);
+  await once(other.stdout, "data");
+  db.exec("INSERT INTO addresses (type, prefix) VALUES ('post', 'articles')");
+  await once(other, "exit");
+  expect(db.prepare("SELECT count(*) AS n FROM addresses").get()).toEqual({ n: 2 });
+  db.close();
+});
+
+it("makes a new site once when two programs open it at the same moment", async () => {
+  const path = file();
+  // Makes the whole site while this one waits, as another copy that started first would.
+  const other = spawn(process.execPath, [
+    "-e",
+    `const { DatabaseSync } = require("node:sqlite");
+     const db = new DatabaseSync(process.argv[1]);
+     db.exec("PRAGMA journal_mode = WAL; BEGIN IMMEDIATE");
+     db.exec(process.argv[2]);
+     db.exec("PRAGMA user_version = " + process.argv[3]);
+     console.log("holding");
+     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+     db.exec("COMMIT");`,
+    path,
+    schema,
+    String(latestVersion),
+  ]);
+  await once(other.stdout, "data");
+  const db = openDatabase(path);
+  expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: latestVersion });
+  db.close();
 });
 
 it.each([

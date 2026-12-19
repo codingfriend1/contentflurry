@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "contentflurry",
   "display_name": "ContentFlurry",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Your website, built and edited with Claude. Runs on your computer; nothing goes live until you publish.",
   "long_description": "ContentFlurry runs a website on your computer while Claude is open. Ask Claude to write pages and posts, change the design or import an existing WordPress site. Claude writes drafts and gives you preview links; you publish and roll back in the admin. Themes and plugins run in a sandbox, so a mistake can't reach your files or the internet.",
   "author": {
