@@ -1678,4 +1678,47 @@ describe("widgets that answer", () => {
     await admin.goto("/admin/places");
     await shot(admin, "answer-places");
   });
+
+  it("shows a list of posts in two places, each with its own options", async () => {
+    const { broker } = s.site;
+    for (const title of ["Tea", "Soup"])
+      broker.publish(
+        s.owner,
+        broker.createDraft(s.owner, "posts", { title, slug: title.toLowerCase() }).id,
+      );
+    const made = broker.proposeVersion(s.owner, "plugin", {
+      name: "latest",
+      note: "Added",
+      files: {
+        "plugin.tsx": readFileSync(
+          new URL("../plugins/latest/plugin.tsx", import.meta.url),
+          "utf8",
+        ),
+      },
+    });
+    await broker.useVersion(s.owner, "plugin", "latest", made.id);
+    broker.approvePlugin(
+      s.owner,
+      "latest",
+      s.site.plugins.status("latest").plugin.info.permissions,
+    );
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/places");
+    await page.getByRole("button", { name: /^Show latest: list once more/i }).click();
+    await page.getByLabel("Heading").fill("Just one");
+    await page.getByLabel("How many posts").fill("1");
+    await shot(page, "widget-options");
+    await page.getByRole("button", { name: "Save options" }).click();
+    await page.getByRole("heading", { name: "Options saved" }).waitFor();
+    await page.getByText("latest: List 2", { exact: true }).last().scrollIntoViewIfNeeded();
+    await shot(page, "widget-places");
+    const narrow = await (await s.signedIn({ viewport: { width: 390, height: 800 } })).newPage();
+    await narrow.goto("/admin/places");
+    await narrow.getByText("latest: List 2", { exact: true }).scrollIntoViewIfNeeded();
+    await shot(narrow, "widget-places-phone");
+    await page.goto("/");
+    expect(await page.locator(".cf-latest h2").allTextContents()).toEqual(["New here", "Just one"]);
+    const links = page.locator(".cf-latest").getByRole("link");
+    expect(await links.allTextContents()).toHaveLength(3);
+  });
 });

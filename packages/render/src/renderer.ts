@@ -110,16 +110,16 @@ export const previewPrincipal: Principal = {
   permissions: [{ can: ["see"], tables: [all], fields: ["all"], whose: "any", if: true }],
 };
 
-/** Draws what a plugin shows where someone put it in the text. `piece` says which it was, if any. */
+/** Draws what a plugin shows where someone put it in the text. `widget` says which it was, if any. */
 type PieceFiller = (
   plugin: string,
   slot: string | null,
   path: string | null,
   page: { id: string; type: string } | null,
   visitor: "guest" | "member" | null,
-) => Promise<{ html: string; tags: string[]; piece: string | null; fresh?: FreshPart }>;
+) => Promise<{ html: string; tags: string[]; widget: string | null; fresh?: FreshPart }>;
 
-/** Most different plugin pieces in the text of one page. */
+/** Most different widgets in the text of one page. */
 const mostPieces = 20;
 
 export type SlotFiller = (
@@ -127,7 +127,7 @@ export type SlotFiller = (
   path: string | null,
   /** The item whose page it is, if it's one. */
   page: { id: string; type: string } | null,
-  /** Pieces already shown in the text, as `plugin/slot`. */
+  /** Widgets already shown in the text, as `plugin/name`. */
   inText: ReadonlySet<string>,
   /** Who the page is for. Null on a site without members. */
   visitor: "guest" | "member" | null,
@@ -832,7 +832,7 @@ export class Renderer {
   }
 
   /**
-   * Swap each `<cf-piece name="plugin/slot">` for what the plugin shows. Only the first of the same
+   * Swap each `<cf-piece name="plugin/name">` for what the plugin shows. Only the first of the same
    * piece is drawn: two forms with the same ids would confuse browsers and screen readers.
    */
   private async fillPieces(
@@ -853,10 +853,10 @@ export class Renderer {
         if (filled.has(key) || filled.size >= mostPieces) continue;
         const result = await this.pieces(plugin, slot ?? null, path, page, visitor);
         for (const t of result.tags) tags.add(t);
-        const again = result.piece === null || inText.has(result.piece);
+        const again = result.widget === null || inText.has(result.widget);
         const drawn = result.fresh ? fresh.add(result.fresh) : result.html;
         filled.set(key, again ? "" : `<div class="cf-piece">${drawn}</div>`);
-        if (result.piece !== null) inText.add(result.piece);
+        if (result.widget !== null) inText.add(result.widget);
       }
     return {
       html: html.replace(marker, (_, plugin: string, slot?: string) => {

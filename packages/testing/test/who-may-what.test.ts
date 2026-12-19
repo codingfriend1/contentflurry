@@ -173,6 +173,7 @@ type Fields = Record<string, string | string[] | File>;
 
 /** Pages that need more than an id in their address. */
 const pages: Record<string, () => string> = {
+  "/admin/places/:plugin/:id": () => "/admin/places/digest/latest",
   "/admin/people/:id/erase": () => `/admin/people/${ids.former}/erase`,
   "/admin/roles/permission": () =>
     `/admin/roles/permission?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
@@ -185,7 +186,7 @@ const pages: Record<string, () => string> = {
 /** Each form filled in, so what comes back is about who sent it and not about what's missing. */
 const forms: Record<string, { to?: string; fields?: Fields }> = {};
 function fillForms(): void {
-  const contact = { plugin: "contact", slot: "form" };
+  const contact = { plugin: "contact", id: "form" };
   const ownField = (what: string) => `/admin/types/${what}?type=posts&name=${ids.field}`;
   const oneRule = { type: "posts", must_op_title: "shorter", must_v_title: "60" };
   Object.assign(forms, {
@@ -259,7 +260,11 @@ function fillForms(): void {
     },
     "/admin/people/invite": { fields: { name: "New", role: "writer" } },
     "/admin/people/preview": { fields: { role: "writer" } },
-    "/admin/places": { fields: { ...contact, go: "move", place: "" } },
+    "/admin/places": { fields: { ...contact, go: "move", area: "" } },
+    "/admin/places/:plugin/:id": {
+      to: "/admin/places/digest/latest",
+      fields: { opt_heading: "Last week" },
+    },
     "/admin/plugins/:name": { fields: { action: "off" } },
     "/admin/plugins/:name/problems": { to: "/admin/plugins/digest/problems" },
     "/admin/plugins/:name/services/:service": {

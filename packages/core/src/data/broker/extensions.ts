@@ -14,7 +14,7 @@ import type {
   ExtensionKind,
   ExtensionVersion,
   NewVersion,
-  PluginPlace,
+  PlacementRow,
   PluginState,
   VersionListener,
 } from "./types.ts";
@@ -383,20 +383,26 @@ export abstract class Extensions extends Leaving {
     this.emitTags([`plugin:${name}`]);
   }
 
-  /** Where the owner put plugins' pieces. One that isn't here is where its plugin puts it. */
-  pluginPlaces(): PluginPlace[] {
-    return this.db.ask<PluginPlace>(
-      "SELECT plugin, slot, place, position FROM plugin_places ORDER BY position, plugin, slot",
-    );
+  /** Where the owner put plugins' widgets. One that isn't here is where its plugin puts it. */
+  placedWidgets(): PlacementRow[] {
+    return this.db.placedWidgets.oldest("position").all();
   }
 
-  /** Put pieces somewhere, checked by the plugin host. It shows on the site straight away. */
-  setPluginPlaces(p: Principal, pieces: readonly PluginPlace[], summary: string): void {
+  /** Put widgets somewhere, checked by the plugin host. It shows on the site straight away. */
+  placeWidgets(
+    p: Principal,
+    {
+      put = [],
+      remove,
+    }: { put?: readonly PlacementRow[]; remove?: { plugin: string; id: string } },
+    summary: string,
+  ): void {
     this.allow(p, { can: "publish", table: "themes", to: "choose where plugins show" });
     this.confirmBefore(p, [["publish", "themes"]], "choose where plugins show");
     this.change(() => {
-      for (const piece of pieces) this.db.pluginPlaces.put(piece);
-      this.audit(p, "plugin.places", "plugin-places", summary);
+      for (const row of put) this.db.placedWidgets.put(row);
+      if (remove) this.db.placedWidgets.find(remove).remove();
+      this.audit(p, "plugin.places", "placed-widgets", summary);
     });
     this.emitTags(["plugins"]);
   }

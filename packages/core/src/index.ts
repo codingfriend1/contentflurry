@@ -177,7 +177,7 @@ export type {
   Person,
   PersonExport,
   PersonWork,
-  PluginPlace,
+  PlacementRow,
   PluginState,
   QueryOptions,
   QueryWhere,

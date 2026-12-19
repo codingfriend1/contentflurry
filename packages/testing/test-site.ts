@@ -101,12 +101,18 @@ export async function fill({ site, owner }: Pick<TestSite, "site" | "owner">): P
     name: "digest",
     note: "Added Digest",
     files: {
-      "plugin.ts": `import { definePlugin } from "@contentflurry/plugin-sdk";
+      "plugin.ts": `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "digest",
   version: "1.0.0",
   description: "Sends you a summary of what went live.",
   events: { "posts.published": () => {} },
+  widgets: {
+    latest: {
+      options: { heading: f.text({ label: "Heading", default: "The last summary" }) },
+      render: ({ widget }) => widget.heading,
+    },
+  },
   before: { "publish:posts": ({ doc }) => doc.title === "Unready" ? "Give it a better title." : null },
   suggests: {
     short: { type: "pages", must: [{ field: "title", op: "shorter", value: 60 }] },

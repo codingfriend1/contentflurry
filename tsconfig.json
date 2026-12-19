@@ -21,6 +21,7 @@
     "packages/admin/editor",
     "packages/admin/client",
     "packages/testing/fixtures",
+    "packages/testing/plugins",
     "packages/testing/e2e",
     "themes",
     "plugins",

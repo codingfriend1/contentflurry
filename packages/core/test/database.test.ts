@@ -11,8 +11,9 @@ import { openDatabase } from "../src/index.ts";
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 
 /** The last version before 0.15.0, and what undoes the changes since. Staff teams were called groups until 0.15.0. */
-const version0143 = latestVersion - 5;
+const version0143 = latestVersion - 6;
 const before0150 = `
+  DROP TABLE placed_widgets; CREATE TABLE plugin_places (plugin TEXT NOT NULL, slot TEXT NOT NULL, place TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY (plugin, slot));
   DROP TABLE mail_stops; ALTER TABLE plugin_mail DROP COLUMN person; DROP TABLE users; DROP TABLE "groups"; ALTER TABLE group_members RENAME TO member_levels;
   ALTER TABLE member_levels RENAME COLUMN in_group TO level; ALTER TABLE documents RENAME COLUMN for_group TO level;
   ALTER TABLE teams RENAME TO "groups"; DROP INDEX team_members_by_principal_id;
@@ -157,7 +158,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"92 29ddf82375f3"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"93 5b2153d33288"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
@@ -186,6 +187,8 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
     INSERT INTO imports (source, external_id, local_id) VALUES ('w', 'post:1', 'a'), ('w', 'chosen:tag:2', 'b');
     INSERT INTO search (doc_id, type, locale, title, body, names) VALUES ('a', 'post', 'en', 'A post', 'post', '');
     ${before0150}
+    INSERT INTO plugin_places VALUES ('reactions', 'content', '', 0), ('contact', 'footer', 'top', 1), ('shop', 'cart', 'footer', 0);
+    INSERT INTO versions (id, document_id, data, created_by, created_at) VALUES ('va', 'a', '${json({ title: "A", body: { type: "plugin", attrs: { plugin: "reactions", piece: "content" } } })}', 'p', '${at}');
     PRAGMA user_version = ${version0143};
   `);
   old.close();
@@ -243,6 +246,14 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
     "post:1",
   ]);
   expect(all("SELECT type, title, body FROM search")).toEqual(["posts A post post"]);
+  expect(now.placedWidgets.oldest("position").all()).toMatchObject([
+    { plugin: "reactions", id: "best", widget: "best", area: "", position: 0, options: {} },
+    { plugin: "shop", id: "cart", widget: "cart", area: "footer", position: 0 },
+    { plugin: "contact", id: "form", widget: "form", area: "top", position: 1 },
+  ]);
+  expect(now.versions.find({ documentId: "a" }).first()?.data.body).toMatchObject({
+    attrs: { plugin: "reactions", piece: "best" },
+  });
   now.close();
 });
 

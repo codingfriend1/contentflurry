@@ -1,0 +1,10 @@
+{
+  "name": "@contentflurry/test-plugin-latest",
+  "version": "0.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "preact": "11.3.0"
+  }
+}

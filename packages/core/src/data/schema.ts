@@ -289,6 +289,38 @@ CREATE TABLE mail_stops (
 );
 UPDATE plugins SET approved = replace(approved, '"email:send"', '"people:email:owner"');
 `,
+  // 0.15.0: widgets go by their names, which for our own plugins aren't where they start any more, and
+  // the owner chooses options for each.
+  `
+CREATE TABLE placed_widgets (
+  plugin TEXT NOT NULL,
+  id TEXT NOT NULL,
+  widget TEXT NOT NULL,
+  area TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  options TEXT NOT NULL DEFAULT '{}',
+  PRIMARY KEY (plugin, id)
+);
+INSERT INTO placed_widgets (plugin, id, widget, area, position)
+  SELECT plugin, name, name, place, position FROM (SELECT *, CASE plugin || '/' || slot
+    WHEN 'contact/footer' THEN 'form'
+    WHEN 'mailchimp/footer' THEN 'form'
+    WHEN 'reactions/article.end' THEN 'ask'
+    WHEN 'reactions/content' THEN 'best'
+    WHEN 'related-posts/article.end' THEN 'related'
+    ELSE slot END AS name FROM plugin_places);
+DROP TABLE plugin_places;
+UPDATE versions SET data = replace(data, '"plugin":"contact","piece":"footer"', '"plugin":"contact","piece":"form"')
+  WHERE instr(data, '"plugin":"contact","piece":"footer"');
+UPDATE versions SET data = replace(data, '"plugin":"mailchimp","piece":"footer"', '"plugin":"mailchimp","piece":"form"')
+  WHERE instr(data, '"plugin":"mailchimp","piece":"footer"');
+UPDATE versions SET data = replace(data, '"plugin":"reactions","piece":"article.end"', '"plugin":"reactions","piece":"ask"')
+  WHERE instr(data, '"plugin":"reactions","piece":"article.end"');
+UPDATE versions SET data = replace(data, '"plugin":"reactions","piece":"content"', '"plugin":"reactions","piece":"best"')
+  WHERE instr(data, '"plugin":"reactions","piece":"content"');
+UPDATE versions SET data = replace(data, '"plugin":"related-posts","piece":"article.end"', '"plugin":"related-posts","piece":"related"')
+  WHERE instr(data, '"plugin":"related-posts","piece":"article.end"');
+`,
 ];
 
 /** The version of a database that has everything. */

@@ -49,30 +49,38 @@ export function siteWords(admin: Session & Areas & Frame) {
   const pluginLabel = (name: string) => options.pluginShelf?.entry(name)?.label ?? name;
 
   const themePlaces = () => options.site?.places?.() ?? [];
-  /** The pieces of plugins that are on, each with its name and whether visitors can see it. */
+  /** The widgets of plugins that are on, each with its name and whether visitors can see it. */
   const placed = () => {
     const places = themePlaces();
-    return (options.plugins?.pieces() ?? [])
+    return (options.plugins?.placements() ?? [])
       .filter((x) => options.plugins?.isActive(x.plugin))
       .map((x) => ({
         ...x,
-        label: [pluginLabel(x.plugin), x.piece.label].filter(Boolean).join(": "),
+        // The second of one that shows more than once is `recent.2`, so its name ends with a 2.
+        label: [
+          [pluginLabel(x.plugin), x.widget.label].filter(Boolean).join(": "),
+          x.id.slice(x.name.length + 1),
+        ]
+          .filter(Boolean)
+          .join(" "),
         // One in the text shows where whoever writes it puts it, in any theme.
-        shows: x.place === inTheText || places.some((p) => p.id === x.place),
+        shows: x.area === inTheText || places.some((p) => p.id === x.area),
       }));
   };
-  /** Pieces the owner didn't hide, that the theme has no place for. */
-  const homeless = () => placed().filter((x) => x.place !== null && !x.shows);
-  const missingPlaces = (pieces: ReturnType<typeof placed>) => {
-    const names = [...new Set(pieces.map((x) => `“${placeLabel(x.place ?? "")}”`))];
+  /** Widgets the owner didn't hide, that the theme has no place for. */
+  const homeless = () => placed().filter((x) => x.area !== null && !x.shows);
+  const missingPlaces = (widgets: ReturnType<typeof placed>) => {
+    const names = [...new Set(widgets.map((x) => `“${placeLabel(x.area ?? "")}”`))];
     return `Your theme has no place called ${andList(names)}.`;
   };
   /** Where a plugin shows, in a sentence, with a link to change it. */
   const whereItShows = (name: string) => {
     const mine = placed().filter((x) => x.plugin === name);
     if (!mine.length) return "";
-    const at = mine.filter((x) => x.shows).map((x) => placeLabel(x.place ?? "", themePlaces()));
-    const lost = mine.find((x) => x.place !== null && !x.shows);
+    const at = [
+      ...new Set(mine.filter((x) => x.shows).map((x) => placeLabel(x.area ?? "", themePlaces()))),
+    ];
+    const lost = mine.find((x) => x.area !== null && !x.shows);
     return html`<p${lost ? html` class="warning"` : ""}>${
       at.length
         ? html`Its place is <strong>${andList(at)}</strong>.`

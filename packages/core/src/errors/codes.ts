@@ -492,6 +492,10 @@ export const errorCodes = {
     message: "A plugin can't send that email: {reason}.",
     fix: "Change the plugin's code. It emails one address at a time, that someone gave it.",
   },
+  "CF-PLG021": {
+    message: "“{name}” can't show once more: {reason}.",
+    fix: "Change the options of one that's there, under Design → Plugin places, or take one away first.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

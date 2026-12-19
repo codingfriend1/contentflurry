@@ -106,18 +106,18 @@ async function withOlder(s: Awaited<ReturnType<typeof open>>, change = (t: strin
   return id;
 }
 
-/** One that shows on every page, which none that comes with ContentFlurry does. */
-async function addNewsletter(s: Awaited<ReturnType<typeof open>>) {
+/** One made for tests: `newsletter` shows on every page, and `latest` has options where it shows. */
+async function addOurs(s: Awaited<ReturnType<typeof open>>, name = "newsletter") {
   const { id } = s.broker.proposeVersion(s.owner, "plugin", {
-    name: "newsletter",
+    name,
     files: readPluginSources(
-      fileURLToPath(new URL("../../testing/plugins/newsletter", import.meta.url)),
+      fileURLToPath(new URL(`../../testing/plugins/${name}`, import.meta.url)),
     ),
     note: "Add",
   });
-  await s.broker.useVersion(s.owner, "plugin", "newsletter", id);
-  const { permissions } = s.plugins.status("newsletter").plugin.info;
-  s.broker.approvePlugin(s.owner, "newsletter", permissions);
+  await s.broker.useVersion(s.owner, "plugin", name, id);
+  const { permissions } = s.plugins.status(name).plugin.info;
+  s.broker.approvePlugin(s.owner, name, permissions);
 }
 
 /** A page for the contact form to show on. */
@@ -409,11 +409,11 @@ describe("where plugins show", () => {
         body: markdownToDoc("## Start here\n\nText."),
       });
     add("pages", { title: "Contact", slug: "contact" });
-    await addNewsletter(s);
+    await addOurs(s);
     for (const name of ["contact", "related-posts"])
       await s.press(`/admin/plugins/add/${name}`, `/admin/plugins/add/${name}`);
-    const move = (plugin: string, slot: string, go: string, place = "") =>
-      s.press("/admin/places", "/admin/places", { plugin, slot, go, place });
+    const move = (plugin: string, id: string, go: string, area = "") =>
+      s.press("/admin/places", "/admin/places", { plugin, id, go, area });
     /** The order things come in on a page. */
     const order = async (path = "/blog/planting") =>
       [
@@ -455,7 +455,7 @@ describe("where plugins show", () => {
     await s.move("newsletter", "form", "move", "top");
     await s.press("/admin/plugins", "/admin/plugins/newsletter/remove");
     expect(await s.order("/")).toEqual(["header", "footer"]);
-    await addNewsletter(s);
+    await addOurs(s);
     expect(await s.order("/")).toEqual(["header", "newsletter", "footer"]);
   });
 
@@ -543,6 +543,63 @@ describe("where plugins show", () => {
     ]);
   });
 
+  it("shows a widget with options more than once, each its own way", async () => {
+    const s = await filled();
+    await addOurs(s, "latest");
+    const headings = async () =>
+      [...(await s.publicPage("/")).matchAll(/<section class="cf-latest"><h2>([^<]*)/g)].map(
+        (m) => m[1],
+      );
+    expect(await headings()).toEqual(["New here"]);
+
+    const again = await s.move("latest", "list", "again");
+    const second = again.headers.get("location") ?? "";
+    expect(second).toBe("/admin/places/latest/list.2");
+    expect(await headings()).toEqual(["New here", "New here"]);
+    expect(await s.look(second)).toContain("Show their cover pictures");
+
+    const save = (fields: Record<string, string>) => s.press(second, second, fields);
+    const refused = await save({ opt_heading: "", opt_count: "1", opt_showImages: "false" });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain("Nothing is saved yet");
+    const saved = await save({ opt_heading: "One more", opt_count: "1", opt_showImages: "false" });
+    expect(await s.look(saved.headers.get("location") ?? "")).toContain("Options saved");
+    expect(await headings()).toEqual(["New here", "One more"]);
+    expect((await s.publicPage("/")).split("One more")[1]?.match(/<li>/g)).toHaveLength(1);
+
+    // Moving one keeps its options, and leaves the other where it is.
+    await s.move("latest", "list.2", "move", "top");
+    expect(await headings()).toEqual(["One more", "New here"]);
+    await s.move("latest", "list.2", "move", "");
+    expect(await headings()).toEqual(["New here"]);
+    expect(await s.look("/admin/places")).not.toContain("list.2");
+  });
+
+  it("keeps a widget with options in its place when the text has it too", async () => {
+    const s = await filled();
+    await addOurs(s, "latest");
+    s.plugins.saveWidgetOptions(s.owner, { plugin: "latest", id: "list" }, { heading: "Below" });
+    const { id } = s.broker.createDraft(s.owner, "pages", {
+      title: "All",
+      slug: "all",
+      body: markdownToDoc("::plugin latest/list"),
+    });
+    s.broker.publish(s.owner, id);
+    expect((await s.publicPage("/all")).match(/New here|Below/g)).toEqual(["New here", "Below"]);
+  });
+
+  it("shows one without options once, and lets only the owner place one again", async () => {
+    const s = await filled();
+    await addOurs(s, "latest");
+    expect(await (await s.move("contact", "form", "again")).text()).toContain("CF-PLG021");
+    expect(await s.look("/admin/places/contact/form")).toContain("404");
+    const list = { plugin: "latest", id: "list" };
+    expect(() => s.plugins.placeAgain(agent, list)).toThrow(/not allowed|role doesn't open/);
+    expect(() => s.plugins.saveWidgetOptions(agent, list, { count: 1 })).toThrow(
+      /not allowed|role doesn't open/,
+    );
+  });
+
   it("refuses places it doesn't fit or that aren't there, and people who can't manage the site", async () => {
     const s = await filled();
     const page = await s.look("/admin/places");
@@ -552,7 +609,7 @@ describe("where plugins show", () => {
     for (const place of ["article.end", "sidebar"])
       expect(await (await s.move("contact", "form", "move", place)).text()).toContain("CF-PLG016");
     expect(() =>
-      s.plugins.movePiece(agent, { plugin: "newsletter", slot: "form" }, { place: null }, []),
+      s.plugins.moveWidget(agent, { plugin: "newsletter", id: "form" }, { area: null }, []),
     ).toThrow(/not allowed|role doesn't open/);
     expect(await s.order("/contact")).toEqual(["header", "contact", "newsletter", "footer"]);
   });

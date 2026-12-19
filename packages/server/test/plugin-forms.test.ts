@@ -12,7 +12,7 @@ const helpful = fileURLToPath(new URL("../../testing/fixtures/helpful", import.m
 
 let site: Site;
 const owner = () => site.broker.principal(ownerPrincipal);
-const at = "?piece=ask&path=%2Fblog%2Fsoup";
+const at = "?widget=ask&path=%2Fblog%2Fsoup";
 const send = (
   route: string,
   form: Record<string, string>,
@@ -94,7 +94,7 @@ describe("a widget that answers", () => {
     );
     expect(other.status).toBe(403);
     expect((await other.json()).problem).toContain("from the site itself");
-    const nowhere = await send("answer?piece=ask&path=%2Fnope", { helped: "yes" });
+    const nowhere = await send("answer?widget=ask&path=%2Fnope", { helped: "yes" });
     expect(await nowhere.json()).toEqual({ html: "", mine: false });
     expect((await send(`answer${at}`, { why: "sam@example.com" })).status).toBe(500);
     expect(site.broker.votes.forOwner(owner(), "helpful", "helped")).toEqual([]);

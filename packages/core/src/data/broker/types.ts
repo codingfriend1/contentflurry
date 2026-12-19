@@ -392,12 +392,16 @@ export interface NewVersion extends Pick<ExtensionVersion, "name" | "note" | "fi
   source?: PackageVersion | null | undefined;
 }
 
-/** Where a piece of a plugin shows: `slot` says which piece, `place` is where, empty when hidden. */
-export interface PluginPlace {
+/** Where a plugin's widget shows, and what the owner chose for it there. */
+export interface PlacementRow {
   plugin: string;
-  slot: string;
-  place: string;
+  /** The widget's name, with a number after it for each time more that it shows. */
+  id: string;
+  widget: string;
+  /** Empty when hidden. */
+  area: string;
   position: number;
+  options: Record<string, unknown>;
 }
 
 export interface PluginState {
