@@ -25,7 +25,7 @@ It names what it needs in `permissions`:
 | `content:delete:<type>` | Move to the trash |
 | `media:read`, `media:write` | See images, add images |
 | `email:send` | Send email to the owner, and to nobody else |
-| `readers:read` | How often pages are read, in totals, with `ctx.stats` |
+| `readers:read` | How often pages are read, in totals, with `stats.views` |
 
 `<type>` can be `*`, which leaves out types that hold what other plugins collected.
 
@@ -41,7 +41,7 @@ A piece with `answers: true` has forms that change the piece, for the visitor wh
 2. A form in it goes to `/_p/<plugin>/<route>`, with the piece and the page in the address. The site finds the page itself, runs the route, and draws the piece again for this visitor.
 3. [`answerScript`](../core/src/net/page-policy.ts) puts that in the page. Without scripts, it opens as a page of its own.
 
-`ctx.vote` counts each browser once. The plugin gets totals, and what the visitor who's asking chose. The number that tells browsers apart stays with [the server](../server/src/plugin-forms.ts), and only what's hashed from it is [stored](../core/src/data/votes.ts).
+`votes.set` counts each browser once. The plugin gets totals, and what the visitor who's asking chose. The number that tells browsers apart stays with [the server](../server/src/plugin-forms.ts), and only what's hashed from it is [stored](../core/src/data/votes.ts).
 
 ## Code in the browser
 

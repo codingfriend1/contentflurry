@@ -20,13 +20,14 @@ export default definePlugin({
   fragments: { footer: "form" },
   routes: { send: "send" },
   handlers: {
-    form: (input: any, ctx: any) => {
+    form: async (ctx: any) => {
       ${form}
     },
-    send: (input: any, ctx: any) => {
-      ctx.create("probe_note", { text: input.form.text });
-      ctx.emailOwner("New note", input.form.text);
-      return { message: ctx.now };
+    send: async ({ req, content, emailOwner, now }: any) => {
+      const { text } = req.form();
+      await content.probe_note.create({ text });
+      await emailOwner({ subject: "New note", text });
+      return { message: now };
     },
   },
 });
@@ -37,7 +38,7 @@ describe("testPlugin", () => {
     const site = await testPlugin(
       folder({
         "plugin.ts": plugin(
-          'return el("p", null, input.path, ...ctx.query("posts").map((d) => String(d.data.title)));',
+          'return el("p", null, ctx.path, ...(await ctx.content.posts.find()).map((d: any) => d.title));',
           '\n  permissions: ["content:read:posts", "email:send"],',
         ),
       }),
@@ -54,7 +55,7 @@ describe("testPlugin", () => {
     await expect(site.slot("header")).rejects.toThrow("It has: footer.");
   });
 
-  it("answers with an image for ctx.saveImage, and shows the headers sent", async () => {
+  it("answers with an image for media.create, and shows the headers sent", async () => {
     const site = await testPlugin(
       folder({
         "plugin.ts": `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
@@ -65,9 +66,9 @@ export default definePlugin({
   types: { pics_kept: type.collection({ fields: { picture: f.media() } }) },
   routes: { keep: "keep" },
   handlers: {
-    keep: async (_: any, ctx: any) => {
-      const r = await ctx.saveImage("pictures", "/a.jpg", { headers: { "If-None-Match": "x" } });
-      ctx.create("pics_kept", { picture: r.image.id });
+    keep: async ({ media, content }: any) => {
+      const r = await media.create({ from: "pictures", path: "/a.jpg", headers: { "If-None-Match": "x" } });
+      await content.pics_kept.create({ picture: r.image.id });
       return { message: r.headers.etag };
     },
   },
@@ -105,9 +106,16 @@ export default definePlugin({
   types: { probe_video: type.collection({ title: "title", shown: true, fields: { title: f.text() } }) },
   routes: { add: "add", rename: "rename", drop: "drop" },
   handlers: {
-    add: (input: any, ctx: any) => ({ message: ctx.publish(ctx.create("probe_video", { title: "Old" }).id).id }),
-    rename: (input: any, ctx: any) => { ctx.publish(ctx.update(input.form.id, { title: "New" }).id); return { message: "ok" }; },
-    drop: (input: any, ctx: any) => { ctx.trash(input.form.id); return { message: "ok" }; },
+    add: async ({ content: { probe_video } }: any) => {
+      const { id } = await probe_video.create({ title: "Old" });
+      await probe_video.publish(id);
+      return { message: id };
+    },
+    rename: async ({ req, content: { probe_video } }: any) => {
+      const { id } = await probe_video.update(req.form().id, { title: "New" });
+      await probe_video.publish(id);
+    },
+    drop: async ({ req, content }: any) => { await content.probe_video.remove(req.form().id); },
   },
 });`,
     });
@@ -159,7 +167,9 @@ describe("errors for the plugin's author", () => {
     await expect(lib.slot("footer")).rejects.toThrow(
       'boom (lib.ts, line 3: throw new Error("boom");)',
     );
-    const query = await testPlugin(folder({ "plugin.ts": plugin('return ctx.query("posts");') }));
+    const query = await testPlugin(
+      folder({ "plugin.ts": plugin("return (await ctx.content.posts.find()).length;") }),
+    );
     await expect(query.slot("footer")).rejects.toThrow(
       /needs "content:read:posts" in its permissions/,
     );
@@ -176,7 +186,7 @@ export default definePlugin({
   version: "1.0.0",
   description: "For tests.",
   settings: { ${settings} },
-  handlers: { read: (_, ctx) => ctx.settings },
+  handlers: { read: ({ options }) => options },
 });
 `,
     });
@@ -234,11 +244,11 @@ export default definePlugin({
   admin: { stats: { title: "Stats", run: "page" } },
   fragments: { footer: "piece" },
   handlers: {
-    page: ({ query }: any, ctx: any) => {
-      const days = ctx.stats({ from: query.from ?? "2026-03-01", to: "2026-03-02", by: "day" });
+    page: ({ req, stats }: any) => {
+      const days = stats.views({ from: req.query("from") ?? "2026-03-01", to: "2026-03-02", by: "day" });
       return chart.line({ label: "Views", x: days.map((d: any) => d.key), series: [{ name: "Views", values: days.map((d: any) => d.views) }] });
     },
-    piece: (_: any, ctx: any) => String(ctx.stats({ from: "2026-03-01", to: "2026-03-02" })[0].views),
+    piece: ({ stats }: any) => String(stats.views({ from: "2026-03-01", to: "2026-03-02" })[0].views),
   },
 });`,
     });
@@ -261,7 +271,7 @@ export default definePlugin({
   });
 });
 
-it("tells a plugin which day it is where the site is", async () => {
+it("tells a plugin the site's name, and which day it is there", async () => {
   const dir = folder({
     "plugin.ts": `import { definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({
@@ -270,10 +280,10 @@ export default definePlugin({
   description: "For tests.",
   permissions: [],
   fragments: { footer: "piece" },
-  handlers: { piece: (_: any, ctx: any) => ctx.today },
+  handlers: { piece: ({ today, settings }: any) => today + " " + settings.site.title },
 });`,
   });
   const t = await testPlugin(dir, { now: "2026-03-02T01:00:00Z" });
   t.add("site", { title: "Away", timezone: "America/Chicago" });
-  expect(await t.slot("footer")).toContain("2026-03-01");
+  expect(await t.slot("footer")).toContain("2026-03-01 Away");
 });

@@ -4,7 +4,7 @@ import { blockHtml, htmlToText } from "./html-blocks.ts";
 // What a theme's list needs from an item's text without carrying the text itself into the sandbox,
 // where 200 posts' bodies take a second to read (D-202).
 
-/** Worked out from an item's rich text, for `ctx.query(type, { fields: ["words"] })` and the like. */
+/** Worked out from an item's rich text, for `find({ fields: { words: true } })` and the like. */
 export interface TextFacts {
   /** How many words its rich text has, for a reading time. */
   words: number;

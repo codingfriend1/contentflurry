@@ -23,10 +23,11 @@ export default definePlugin({
   },
   types: { pay_payment: type.collection({ title: "ref", fields: { ref: f.text({ required: true, indexed: true }), signed: f.boolean() } }) },
   handlers: {
-    paid: ({ json, signed }, ctx) => {
-      if (!json?.id) return { status: 400 };
-      if (ctx.query("pay_payment", { where: { ref: json.id }, drafts: true }).length) return;
-      ctx.create("pay_payment", { ref: json.id, signed });
+    paid: async ({ req, content: { pay_payment } }) => {
+      const ref = req.json()?.id;
+      if (!ref) return { status: 400 };
+      if (await pay_payment.get({ query: { ref } })) return;
+      await pay_payment.create({ ref, signed: req.signed });
     },
   },
 });

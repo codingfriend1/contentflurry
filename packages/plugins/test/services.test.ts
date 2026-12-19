@@ -35,12 +35,17 @@ export default definePlugin({ name: "mail", version: "1.0.0", description: "Test
 const services = (host = `host: "api.mailer.com", `) =>
   `services: { mailer: { ${host}why: "add people to your list", key: {} } },`;
 const ask = `handlers: {
-  ask: async ({ path = "/v1", options } = {}, ctx) => {
-    const r = await ctx.fetch("mailer", path, options);
+  ask: async ({ req, services }) => {
+    const { path = "/v1", options } = req.json() ?? {};
+    const r = await services.fetch("mailer", path, options);
     return [r.status, r.ok, r.text(), r.headers];
   },
-  caught: async (_, ctx) => { try { await ctx.fetch("mailer", "/"); return "ok"; } catch (e) { return e.message; } },
+  caught: async ({ services }) => { try { await services.fetch("mailer", "/"); return "ok"; } catch (e) { return e.message; } },
 }`;
+/** What `ask` is to send. */
+const asking = (what: { path?: unknown; options?: unknown }) => ({
+  req: { body: JSON.stringify(what) },
+});
 
 async function site(
   body: string,
@@ -89,9 +94,10 @@ describe("contacting outside services", () => {
     ) => `services: { pictures: { host: "img.example.com", why: "keep video pictures" } },
       ${perms}
       handlers: {
-        keep: async ({ tag } = {}, ctx) => {
-          const r = await ctx.saveImage("pictures", "/vi/abc/hq.jpg?x=1", {
-            alt: "A video", headers: tag ? { "If-None-Match": tag } : {},
+        keep: async ({ req, media }) => {
+          const tag = req.query("tag");
+          const r = await media.create({
+            from: "pictures", path: "/vi/abc/hq.jpg?x=1", alt: "A video", headers: tag ? { "If-None-Match": tag } : {},
           });
           return [r.status, r.ok, r.headers.etag ?? "", r.image];
         },
@@ -113,7 +119,12 @@ describe("contacting outside services", () => {
     expect(broker.media(owner, image.id)).toMatchObject({ filename: "hq.png", alt: "A video" });
     // The same picture again is the same image, and an unchanged one isn't sent at all.
     expect(((await host.call("mail", "keep", {})) as unknown[])[3]).toEqual(image);
-    expect(await host.call("mail", "keep", { tag: "e1" })).toEqual([304, false, "e1", null]);
+    expect(await host.call("mail", "keep", { req: { query: { tag: "e1" } } })).toEqual([
+      304,
+      false,
+      "e1",
+      null,
+    ]);
     expect(sent.at(-1)?.headers["if-none-match"]).toBe("e1");
 
     const refused = await site(keep(""), async () => ({
@@ -163,10 +174,14 @@ describe("contacting outside services", () => {
     expect(host.services(owner, "mail")).toMatchObject([{ host: "api.mailer.com", ready: false }]);
     expect(host.saveService(owner, "mail", "mailer", { key: " k-123 " })).toEqual([]);
     expect(
-      await host.call("mail", "ask", {
-        path: "/v1?a=b#c",
-        options: { method: "POST", body: { a: 1 } },
-      }),
+      await host.call(
+        "mail",
+        "ask",
+        asking({
+          path: "/v1?a=b#c",
+          options: { method: "POST", body: { a: 1 } },
+        }),
+      ),
     ).toEqual([201, true, "You sent Bearer [key]", { "x-you-sent": "Bearer [key]" }]);
     expect(sent).toMatchObject([
       {
@@ -195,7 +210,7 @@ describe("contacting outside services", () => {
   ])("can't get to another address with %s", async (path) => {
     const { host, sent } = await site(`${services()} ${ask}`);
     host.saveService(owner, "mail", "mailer", { key: "k" });
-    await host.call("mail", "ask", { path }).catch(() => {});
+    await host.call("mail", "ask", asking({ path })).catch(() => {});
     for (const { url } of sent) expect(new URL(url).host).toBe("api.mailer.com");
   });
 
@@ -208,12 +223,13 @@ describe("contacting outside services", () => {
   ])("refuses %j", async (options, why) => {
     const { host, sent } = await site(`${services()} ${ask}`);
     host.saveService(owner, "mail", "mailer", { key: "k" });
-    await expect(host.call("mail", "ask", { options })).rejects.toThrow(why);
+    await expect(host.call("mail", "ask", asking({ options }))).rejects.toThrow(why);
     expect(sent).toEqual([]);
   });
 
   it("tells a plugin whether the owner filled in what a service needs", async () => {
-    const asks = 'handlers: { ask: (_, ctx) => [ctx.connected("mailer"), ctx.connected("other")] }';
+    const asks =
+      'handlers: { ask: ({ services }) => [services.connected("mailer"), services.connected("other")] }';
     const { host } = await site(`${services()} ${asks}`);
     expect(await host.call("mail", "ask", {})).toEqual([false, false]);
     host.saveService(owner, "mail", "mailer", { key: "k" });
@@ -343,9 +359,9 @@ describe("contacting outside services", () => {
     );
     for (let n = 0; n < maxPluginCalls; n++)
       broker.startPluginCall({ plugin: "mail", service: "mailer", host: "a.com", method: "GET" });
-    expect(await host.call("mail", "caught", null)).toMatch(/limit of requests for this hour/);
+    expect(await host.call("mail", "caught", {})).toMatch(/limit of requests for this hour/);
     later(61);
-    expect(await host.call("mail", "caught", null)).toBe("ok");
+    expect(await host.call("mail", "caught", {})).toBe("ok");
     later(60 * 24 * 8);
     expect(broker.prunePluginCalls()).toBe(maxPluginCalls + 1);
   });
@@ -369,7 +385,7 @@ describe("contacting outside services", () => {
     let answer = () => {};
     const { host } = await site(
       `services: { mailer: { host: "a.com", why: "x" } }, handlers: {
-        slow: async (_, ctx) => (await Promise.all([1, 2].map((n) => ctx.fetch("mailer", "/" + n)))).map((r) => r.json().n),
+        slow: async ({ services }) => (await Promise.all([1, 2].map((n) => services.fetch("mailer", "/" + n)))).map((r) => r.json().n),
         quick: () => "quick",
       }`,
       async (url) => {
@@ -383,9 +399,9 @@ describe("contacting outside services", () => {
         return { status: 200, headers: {}, body: JSON.stringify({ n: new URL(url).pathname }) };
       },
     );
-    const slow = host.call("mail", "slow", null);
+    const slow = host.call("mail", "slow", {});
     await new Promise((done) => setTimeout(done, 1200));
-    expect(await host.call("mail", "quick", null)).toBe("quick");
+    expect(await host.call("mail", "quick", {})).toBe("quick");
     answer();
     expect(await slow).toEqual(["/1", "/2"]);
   });
@@ -396,13 +412,14 @@ describe("contacting outside services", () => {
       const { broker, host } = await site(
         `services: { mailer: { host: "a.com", why: "x" } },
          types: { mail_note: type.collection({ fields: { text: f.text() } }) },
-         handlers: { go: async (_, ctx) => { await ctx.fetch("mailer", "/").catch(() => {}); ctx.create("mail_note", { text: "late" }); } }`,
+         handlers: { go: async ({ services, content }) => {
+           await services.fetch("mailer", "/").catch(() => {}); await content.mail_note.create({ text: "late" }); } }`,
         () =>
           new Promise((done) => {
             answer = () => done({ status: 200, headers: {}, body: "" });
           }),
       );
-      const going = host.call("mail", "go", null);
+      const going = host.call("mail", "go", {});
       await new Promise((done) => setTimeout(done, 50));
       if (end === "off") broker.disablePlugin(owner, "mail");
       else host.stop();
@@ -421,7 +438,7 @@ describe("contacting outside services", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     const off = new PluginHost({ broker, plugins: [plugin] });
     broker.approvePlugin(owner, "mail", plugin.info.permissions);
-    expect(await off.call("mail", "caught", null)).toMatch(/can't contact other services/);
+    expect(await off.call("mail", "caught", {})).toMatch(/can't contact other services/);
   });
 
   it("forgets the key when the plugin is removed", async () => {
@@ -451,8 +468,13 @@ describe("contacting outside services", () => {
         return { status: 404, body: { no: true } };
       },
     });
-    expect(await plugin.call("ask", { path: "/a" })).toEqual([404, false, '{"no":true}', {}]);
-    await expect(plugin.call("ask", { path: "/down" })).rejects.toThrow(/It's down/);
+    expect(await plugin.call("ask", asking({ path: "/a" }))).toEqual([
+      404,
+      false,
+      '{"no":true}',
+      {},
+    ]);
+    await expect(plugin.call("ask", asking({ path: "/down" }))).rejects.toThrow(/It's down/);
     expect(plugin.requests()).toMatchObject([{ service: "mailer", path: "/a" }, { path: "/down" }]);
   });
 });

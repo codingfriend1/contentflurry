@@ -20,23 +20,24 @@ export default definePlugin({
   } }) },
   notes: { run: "explain", prepare: "lookUp" },
   handlers: {
-    explain: ({ texts }, ctx) => {
+    explain: async ({ texts, content }) => {
       const notes = [];
       const missing = [];
       for (const term of ["roux", "braise"]) {
         if (!texts.some((text) => text.includes(term))) continue;
-        const word = ctx.bySlug("terms_word", term);
-        if (word) notes.push({ find: term, title: term, text: String(word.data.meaning) });
+        const word = await content.terms_word.get({ query: { slug: term } });
+        if (word) notes.push({ find: term, title: term, text: word.meaning });
         else missing.push(term);
       }
       return { notes, missing };
     },
-    lookUp: async ({ missing }, ctx) => {
+    lookUp: async ({ missing, services, content }) => {
       for (const term of missing) {
-        const answer = await ctx.fetch("dictionary", "/words/" + term);
+        const answer = await services.fetch("dictionary", "/words/" + term);
         if (!answer.ok) throw new Error("The dictionary answered " + answer.status + ".");
         const { meaning } = answer.json();
-        ctx.publish(ctx.create("terms_word", { title: term, slug: term, meaning }).id);
+        const word = await content.terms_word.create({ title: term, slug: term, meaning });
+        await content.terms_word.publish(word.id);
       }
     },
   },
@@ -62,11 +63,11 @@ describe("notes on words in the text", () => {
       answer: ({ path }) => (down ? { status: 503 } : { body: meaningOf(path) }),
     });
     const texts = ["Start with a roux."];
-    const first = await p.call("explain", { texts });
+    const first = (await p.call("explain", { texts })) as { missing: string[] };
     expect(first).toEqual({ notes: [], missing: ["roux"] });
-    await expect(p.call("lookUp", first)).rejects.toThrow(/answered 503/);
+    await expect(p.call("lookUp", { missing: first.missing })).rejects.toThrow(/answered 503/);
     down = false;
-    await p.call("lookUp", first);
+    await p.call("lookUp", { missing: first.missing });
     expect(await p.call("explain", { texts })).toEqual({
       notes: [{ find: "roux", title: "roux", text: "What roux means" }],
       missing: [],

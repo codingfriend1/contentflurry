@@ -1,17 +1,10 @@
-import {
-  definePlugin,
-  el,
-  type FragmentRequest,
-  f,
-  type PluginDoc,
-} from "@contentflurry/plugin-sdk";
+import { type Doc, definePlugin, el, f } from "@contentflurry/plugin-sdk";
 
 // Shows posts about the same things under a post. It's an example of a plugin that adds something to
 // pages: it reads what's published, stores nothing, and the theme decides how it looks.
 
 /** The ids of a post's tags and categories. */
-const topics = ({ data }: PluginDoc): string[] =>
-  [data.tags, data.categories].flatMap((ids) => (Array.isArray(ids) ? (ids as string[]) : []));
+const topics = ({ tags, categories }: Doc): string[] => [...(tags ?? []), ...(categories ?? [])];
 
 export default definePlugin({
   name: "related-posts",
@@ -33,31 +26,30 @@ export default definePlugin({
     },
   },
   handlers: {
-    related: ({ page }: FragmentRequest, { get, query, settings }) => {
-      const here = page?.type === "posts" ? get(page.id) : null;
-      if (!here) return "";
-      const posts = query("posts", {
-        orderBy: ["publishedAt", "desc"],
+    related: async ({ doc, content, options }) => {
+      if (doc?.type !== "posts") return "";
+      const posts = await content.posts.find({
+        sort: { publishedAt: -1 },
         limit: 200,
-        fields: ["title", "excerpt", "cover", "tags", "categories"],
+        fields: { title: true, excerpt: true, cover: true, tags: true, categories: true },
       });
 
       // Sharing a rare tag says more than sharing one that most posts have.
       const used = new Map<string, number>();
       for (const id of posts.flatMap(topics)) used.set(id, (used.get(id) ?? 0) + 1);
-      const own = new Set(topics(here));
-      const closeness = (post: PluginDoc) =>
+      const own = new Set(topics(doc));
+      const closeness = (post: Doc) =>
         topics(post)
           .filter((id) => own.has(id))
           .reduce((sum, id) => sum + Math.log(1 + posts.length / (used.get(id) ?? 1)), 0);
 
       // Sorting keeps the order of equals, so the newest come first.
       const closest = posts
-        .filter((post) => post.id !== here.id && post.url)
+        .filter((post) => post.id !== doc.id && post.url)
         .map((post) => ({ post, score: closeness(post) }))
         .filter(({ score }) => score > 0)
         .sort((a, b) => b.score - a.score)
-        .slice(0, settings.count);
+        .slice(0, options.count);
       // With nothing to show, the theme shows what it would without this plugin.
       if (!closest.length) return "";
 
@@ -67,18 +59,18 @@ export default definePlugin({
         el(
           "div",
           { class: "cf-related-inner" },
-          el("h2", { id: "cf-related-title" }, settings.heading),
+          el("h2", { id: "cf-related-title" }, options.heading),
           el(
             "ul",
             null,
-            ...closest.map(({ post: { url, data } }) =>
+            ...closest.map(({ post: { url, title, cover, excerpt } }) =>
               el(
                 "li",
                 null,
                 // The title says what it is, so the picture is only decoration.
-                settings.pictures && el("img", { media: String(data.cover ?? ""), alt: "" }),
-                el("h3", null, el("a", { href: String(url) }, String(data.title))),
-                settings.summaries && Boolean(data.excerpt) && el("p", null, String(data.excerpt)),
+                options.pictures && el("img", { media: String(cover ?? ""), alt: "" }),
+                el("h3", null, el("a", { href: String(url) }, String(title))),
+                options.summaries && Boolean(excerpt) && el("p", null, String(excerpt)),
               ),
             ),
           ),

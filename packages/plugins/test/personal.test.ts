@@ -12,15 +12,14 @@ export default definePlugin({
   types: { shop_order: type.collection({ title: "item", fields: { item: f.text(), email: f.text() }, ${personal} }) },
   routes: { order: "order", mine: "mine" },
   handlers: {
-    order: ({ form }, ctx) => {
-      const email = ctx.member()?.email ?? form.email;
-      ctx.create("shop_order", { item: form.item, email });
+    order: async ({ req, user, content }) => {
+      const form = req.form();
+      await content.shop_order.create({ item: form.item, email: user.me?.email ?? form.email });
     },
-    mine: (_, ctx) => {
-      const me = ctx.member();
+    mine: async ({ user: { me }, content }) => {
       if (!me) return { message: "Sign in to see your orders" };
-      const all = ctx.query("shop_order", { where: { email: me.email }, drafts: true });
-      return { message: all.map((o) => o.data.item).join(", ") };
+      const all = await content.shop_order.find({ query: { email: me.email } });
+      return { message: all.map((o) => o.item).join(", ") };
     },
   },
 });

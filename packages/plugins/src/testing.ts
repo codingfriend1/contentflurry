@@ -9,14 +9,8 @@ import {
   openDatabase,
   type View,
 } from "@contentflurry/core";
-import type {
-  EventName,
-  HookResponse,
-  RouteResponse,
-  SiteEvent,
-  TypeDef,
-} from "@contentflurry/plugin-sdk";
-import { loadPlugin, PluginHost, pluginTypes } from "./host.ts";
+import type { EventName, HookResponse, RouteResponse, TypeDef } from "@contentflurry/plugin-sdk";
+import { type Given, loadPlugin, PluginHost, pluginTypes } from "./host.ts";
 import { accountTokenAddress } from "./services.ts";
 
 const owner: CorePrincipal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
@@ -28,13 +22,13 @@ export interface TestPluginOptions {
   types?: Record<string, TypeDef>;
   /** What the owner chose in the plugin's settings. Default: the plugin's own defaults. */
   settings?: Record<string, string | number | boolean | string[]>;
-  /** The time the plugin sees as `ctx.now`. Default: the real time. */
+  /** The time the plugin sees as `now`. Default: the real time. */
   now?: string;
-  /** The site's address, as `ctx.siteUrl`. Default: `https://site.example`. */
+  /** The site's address, as `siteUrl`. Default: `https://site.example`. */
   siteUrl?: string | null;
   /**
    * What outside services answer. Default: 200 and `{}`. A `Uint8Array` body is sent as it is, such
-   * as an image for `ctx.saveImage`. Throw to act as one that's down.
+   * as an image for `media.create`. Throw to act as one that's down.
    */
   answer?: (request: SentRequest) => {
     status?: number;
@@ -54,6 +48,14 @@ interface SentRequest {
   headers: Record<string, string>;
 }
 
+/** Something you `add`ed, for what happens to it or is drawn on its page. */
+export interface TestItem {
+  id: string;
+  type?: string;
+  locale?: string;
+  path?: string;
+}
+
 /** A view of a page, as the site counts one. Anything left out is a phone opening `/`, direct. */
 export interface TestView extends Partial<Omit<View, "id">> {
   /** Default: today, by `now`. */
@@ -64,19 +66,19 @@ export interface TestView extends Partial<Omit<View, "id">> {
 export interface TestVisitor {
   name?: string;
   member?: boolean;
-  /** A member who's signed in with this address, for `ctx.member`. */
+  /** A member who's signed in with this address, for `user.me`. */
   email?: string;
 }
 
 export interface TestPlugin {
   /** The HTML the plugin adds to a theme slot, on the page at a path or of something you `add`ed. */
-  slot(name: string, page?: string | SiteEvent["data"], as?: TestVisitor): Promise<string>;
+  slot(name: string, page?: string | TestItem, as?: TestVisitor): Promise<string>;
   /** Send a form to one of the plugin's routes; returns what the handler answered. */
   post(
     route: string,
     form?: Record<string, string>,
     /** The page a piece that `answers` was on, and who sent it. Default: someone called `sam`. */
-    from?: TestVisitor & { page?: SiteEvent["data"] },
+    from?: TestVisitor & { page?: TestItem },
   ): Promise<RouteResponse>;
   /**
    * A service sends a message to one of the plugin's hooks. It arrives `signed` unless you say not,
@@ -87,15 +89,15 @@ export interface TestPlugin {
     body: unknown,
     options?: { headers?: Record<string, string>; signed?: boolean },
   ): Promise<HookResponse>;
-  /** Call any handler directly. */
-  call(handler: string, input?: unknown): Promise<unknown>;
+  /** Call any handler directly, with what it's told, such as `{ doc: plugin.add("posts", {…}) }`. */
+  call(handler: string, given?: Given): Promise<unknown>;
   /**
    * Put a published item on the site for the plugin to find. Its address is made up if you give none.
    * Returns what the plugin would be told about it, for `happen`.
    */
-  add(type: string, data: Record<string, unknown>): SiteEvent["data"];
+  add(type: string, data: Record<string, unknown>): TestItem;
   /** Tell the plugin something happened, the way the site does: `happen("content.published:posts", plugin.add("posts", {...}))`. */
-  happen(event: EventName, about: Record<string, unknown>): Promise<void>;
+  happen(event: EventName, about: TestItem | Record<string, unknown>): Promise<void>;
   /** Ask the plugin about something before it's published. Returns its reasons to stop it, or none. */
   check(type: string, data: Record<string, unknown>, live?: boolean): string[];
   /** What the plugin told other plugins, oldest first. */
@@ -108,7 +110,7 @@ export interface TestPlugin {
   stored(type: string): Record<string, unknown>[];
   /** What the plugin emailed, oldest first: the owner, or `to` someone who gave it their address. */
   emails(): { to?: string; subject: string; text: string }[];
-  /** Count these views, for `ctx.stats`. A read is worked out as on a site. */
+  /** Count these views, for `stats.views`. A read is worked out as on a site. */
   views(...views: TestView[]): void;
   /** The HTML of one of its admin pages, with what's after `?` in its address. */
   adminPage(name: string, query?: Record<string, string>): Promise<string>;
@@ -199,38 +201,50 @@ export async function testPlugin(
       throw new Error(broker.pluginState(name).lastError ?? String(cause), { cause });
     }
   };
-  const call = (handler: string, input: unknown = null) =>
-    explained(() => host.call(name, handler, input));
+  const call = (handler: string, given: Given = {}) =>
+    explained(() => host.call(name, handler, given));
   const sent: { event: string; data: Record<string, unknown> }[] = [];
   host.onSend = (event, data) => void sent.push({ event, data });
   const at = () => options.now ?? new Date().toISOString();
   let added = 0;
+  const aboutOf = ({ id, type = "" }: TestItem) => ({ id, type });
   const kindOf = ({ member }: TestVisitor) =>
     member === undefined ? null : member ? "member" : "guest";
   return {
-    call: (handler, input) => call(handler, input),
+    call,
     async slot(slot, at = "/", as = {}) {
       const inText = Object.values(fragments).find((f) => f.places?.includes(slot) ?? true);
       const handler = (fragments[slot] ?? (slot === inTheText ? inText : undefined))?.run;
       if (!handler) throw new Error(listed(`fragment for the slot "${slot}"`, fragments));
       const on =
         typeof at === "string"
-          ? { path: at, page: null }
-          : { path: at.path ?? null, page: { id: at.id, type: at.type ?? "" } };
+          ? { path: at, doc: null }
+          : { path: at.path ?? null, doc: aboutOf(at) };
       const voter = as.name === undefined ? undefined : { key: as.name };
       return explained(() =>
-        host.fragment(name, handler, { slot, ...on, visitor: kindOf(as) }, new Set(), { voter }),
+        host.fragment(
+          name,
+          handler,
+          { widget: { area: slot }, ...on, visitor: kindOf(as) },
+          new Set(),
+          { voter },
+        ),
       );
     },
     async post(route, form = {}, { page, name: who = "sam", email, ...as } = {}) {
       const handler = routes[route];
       if (!handler) throw new Error(listed(`route called "${route}"`, routes));
-      const about = page ? { id: page.id, type: page.type ?? "" } : null;
+      const about = page ? aboutOf(page) : null;
       return explained(() =>
         host.call(
           name,
           handler,
-          { route, form, page: about, visitor: kindOf(email ? { member: true } : as) },
+          {
+            req: { form },
+            path: page?.path ?? null,
+            doc: about,
+            visitor: kindOf(email ? { member: true } : as),
+          },
           { voter: { key: who }, member: email ? { id: who, email } : null },
         ),
       ) as Promise<RouteResponse>;
@@ -239,10 +253,6 @@ export async function testPlugin(
       const it = plugin.info.hooks[hook];
       if (!it) throw new Error(listed(`hook called "${hook}"`, plugin.info.hooks));
       const body = typeof sent === "string" ? sent : JSON.stringify(sent);
-      let json: unknown = null;
-      try {
-        json = JSON.parse(body);
-      } catch {}
       const lower = Object.fromEntries(
         Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]),
       );
@@ -251,11 +261,11 @@ export async function testPlugin(
           name,
           it.run,
           {
-            hook,
-            body,
-            json,
-            headers: lower,
-            signed: signed ?? Boolean(plugin.info.services[it.from]?.signs),
+            req: {
+              body,
+              headers: lower,
+              signed: signed ?? Boolean(plugin.info.services[it.from]?.signs),
+            },
           },
           { visitor: true },
         ),
@@ -278,7 +288,12 @@ export async function testPlugin(
       const what = first.includes(".") ? first : event;
       const handler = on[event] ?? (type && what === first ? on[`${what}:*`] : undefined);
       if (!handler) throw new Error(listed(`handler for "${event}"`, on));
-      await call(handler, { id: "test", at: at(), event: what, data });
+      const about = data as TestItem;
+      await call(handler, {
+        event: { id: "test", name: what, at: at(), data: { ...data } },
+        doc: what.startsWith("content.") ? aboutOf(about) : null,
+        path: what.startsWith("content.") ? (about.path ?? null) : null,
+      });
     },
     check(type, data, live = false) {
       const item = { id: "test", type, path: `/${String(data.slug ?? "test")}`, live, data };
@@ -292,7 +307,7 @@ export async function testPlugin(
     async run(schedule) {
       const found = schedules[schedule];
       if (!found) throw new Error(listed(`schedule called "${schedule}"`, schedules));
-      await call(found.run, { id: "test", at: at(), schedule });
+      await call(found.run, { event: { id: "test", name: schedule, at: at(), data: {} } });
     },
     stored: (type) => broker.query(owner, type, { drafts: true, limit: 200 }).map((d) => d.data),
     emails: () =>

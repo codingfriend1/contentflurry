@@ -36,8 +36,8 @@ export default definePlugin({
         el("textarea", { name: "message", required: true }),
         el("button", { type: "submit" }, "Sign"),
       ),
-    sign: ({ form }, ctx) => {
-      ctx.create("guestbook_entry", { message: String(form.message ?? "") });
+    sign: async ({ req, content }) => {
+      await content.guestbook_entry.create({ message: req.form().message });
       return { message: "Thanks for signing!" };
     },
   },

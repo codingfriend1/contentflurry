@@ -1,4 +1,4 @@
-import { definePlugin, el, f, type RouteRequest, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
 
 // Only for tests: a plugin with a form on every page, a private list, and news for other plugins.
 
@@ -52,15 +52,15 @@ export default definePlugin({
     },
   },
   handlers: {
-    signupForm: (_, { settings }) =>
+    signupForm: ({ options }) =>
       el(
         "section",
         { class: "cf-newsletter", "aria-label": "Newsletter" },
         el(
           "div",
           { class: "cf-newsletter-inner" },
-          settings.heading && el("h2", null, settings.heading),
-          settings.intro && el("p", null, settings.intro),
+          options.heading && el("h2", null, options.heading),
+          options.intro && el("p", null, options.intro),
           el(
             "form",
             { action: "/_p/newsletter/subscribe", method: "post" },
@@ -87,13 +87,14 @@ export default definePlugin({
               autocomplete: "off",
               "aria-hidden": "true",
             }),
-            el("button", { type: "submit" }, settings.button),
+            el("button", { type: "submit" }, options.button),
           ),
-          settings.note && el("p", null, el("small", null, settings.note)),
+          options.note && el("p", null, el("small", null, options.note)),
         ),
       ),
-    subscribe: ({ form }: RouteRequest, ctx) => {
-      const thanks = { message: ctx.settings.thanks };
+    subscribe: async ({ req, options, content, emailOwner, events }) => {
+      const form = req.form();
+      const thanks = { message: options.thanks };
       if (form.website) return thanks;
       const email = String(form.email ?? "")
         .trim()
@@ -102,15 +103,11 @@ export default definePlugin({
         return {
           message: "That doesn't look like an email address. Please check it and try again.",
         };
-      const known = ctx.query("newsletter_subscriber", {
-        where: { email },
-        drafts: true,
-        limit: 1,
-      });
-      if (known.length === 0) {
-        ctx.create("newsletter_subscriber", { email, page: String(form.page ?? "").slice(0, 200) });
-        ctx.emailOwner("New newsletter subscriber", `${email} subscribed.`);
-        ctx.send("subscribed", { email });
+      const list = content.newsletter_subscriber;
+      if (!(await list.get({ query: { email } }))) {
+        await list.create({ email, page: String(form.page ?? "").slice(0, 200) });
+        await emailOwner({ subject: "New newsletter subscriber", text: `${email} subscribed.` });
+        await events.send("subscribed", { email });
       }
       return thanks;
     },

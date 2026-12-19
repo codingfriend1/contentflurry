@@ -13,7 +13,7 @@ export type SettingField = Extract<
   { kind: "text" | "number" | "boolean" | "choice" | "media" }
 > & { label: string };
 
-/** A setting's value, as layouts see it in `ctx.options` and plugins in `ctx.settings`. */
+/** A setting's value, as layouts and plugins see it in `options`. */
 export type SettingValue = string | number | boolean | string[];
 
 export const settingName = z

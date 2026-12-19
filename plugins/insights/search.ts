@@ -1,9 +1,11 @@
 import {
   chart,
   el,
+  type Fields,
   type FragmentNode,
   layout,
   type PluginContext,
+  type SettingValue,
 } from "@contentflurry/plugin-sdk";
 
 // What Google Search Console knows about the site: how often it showed up in Google and was clicked.
@@ -12,6 +14,7 @@ import {
 // day is copied once and never again. Its days are by the clock in California.
 
 export const searchType = "insights_search_day";
+export type Ctx = PluginContext<Record<string, SettingValue>, typeof searchType>;
 /** How far back the first runs go. Google keeps 16 months; the site keeps 400 days of its own. */
 const back = 400;
 /** Nobody found the site on a day Google leaves out, or it isn't done with it. After this many days, it is. */
@@ -47,19 +50,19 @@ const shift = (day: string, days: number) => isoDay(Date.parse(`${day}T00:00:00Z
 const monthOf = (day: string) => day.slice(0, 7);
 
 /** The property the owner chose, or the site's own address. */
-function propertyOf(ctx: PluginContext): string | null {
-  const chosen = String(ctx.settings.searchProperty ?? "").trim();
+function propertyOf(ctx: Ctx): string | null {
+  const chosen = String(ctx.options.searchProperty ?? "").trim();
   if (chosen) return chosen;
   return ctx.siteUrl ? `${ctx.siteUrl}/` : null;
 }
 
 async function ask(
-  ctx: PluginContext,
+  ctx: Ctx,
   property: string,
   body: Record<string, unknown>,
 ): Promise<{ keys: string[]; clicks: number; impressions: number; position: number }[]> {
   const path = `/webmasters/v3/sites/${encodeURIComponent(property)}/searchAnalytics/query`;
-  const answer = await ctx.fetch("google", path, { method: "POST", body });
+  const answer = await ctx.services.fetch("google", path, { method: "POST", body });
   if (!answer.ok) {
     const why = answer.json()?.error?.message;
     throw new Error(`Search Console answered ${answer.status}${why ? `: ${why}` : "."}`);
@@ -76,44 +79,48 @@ const rowOf = (r: { keys: string[]; clicks: number; impressions: number; positio
 });
 
 /** The days stored for this property, a month at a time. Only some fields, when that's enough. */
-function storedDays(
-  ctx: PluginContext,
+async function storedDays(
+  ctx: Ctx,
   property: string,
   from: string,
   to: string,
-  fields?: string[],
-): Day[] {
+  fields?: Fields,
+): Promise<Day[]> {
   const all: Day[] = [];
-  for (let month = monthOf(from); month <= monthOf(to); month = monthOf(shift(`${month}-01`, 31)))
-    for (const { data } of ctx.query(searchType, {
-      where: { property, month },
+  for (let month = monthOf(from); month <= monthOf(to); month = monthOf(shift(`${month}-01`, 31))) {
+    const days = await ctx.content[searchType].find({
+      query: { property, month },
       limit: 31,
       ...(fields ? { fields } : {}),
-    }))
-      all.push(data as unknown as Day);
+    });
+    all.push(...(days as unknown as Day[]));
+  }
   return all.filter((d) => d.day >= from && d.day <= to);
 }
 
-const store = (ctx: PluginContext, property: string, day: Day) =>
-  ctx.publish(
-    ctx.create(searchType, {
-      title: day.day,
-      slug: `${day.day}-${property.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
-        .slice(0, 80)
-        .replace(/-$/, ""),
-      property,
-      month: monthOf(day.day),
-      ...day,
-    }).id,
-  );
+const store = async (ctx: Ctx, property: string, day: Day) => {
+  const days = ctx.content[searchType];
+  const { id } = await days.create({
+    title: day.day,
+    slug: `${day.day}-${property.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
+      .slice(0, 80)
+      .replace(/-$/, ""),
+    property,
+    month: monthOf(day.day),
+    ...day,
+  });
+  await days.publish(id);
+};
 
 /** Copy days that aren't stored yet, the newest first and some at a time. */
-export async function copySearch(ctx: PluginContext): Promise<void> {
+export async function copySearch(ctx: Ctx): Promise<void> {
   const property = propertyOf(ctx);
-  if (!property || !ctx.connected("google")) return;
+  if (!property || !ctx.services.connected("google")) return;
   const last = shift(ctx.today, -2);
   const first = shift(last, 1 - back);
-  const known = new Set(storedDays(ctx, property, first, last, ["day"]).map((d) => d.day));
+  const known = new Set(
+    (await storedDays(ctx, property, first, last, { day: true })).map((d) => d.day),
+  );
   const missing = Array.from({ length: back }, (_, i) => shift(last, -i)).filter(
     (day) => !known.has(day),
   );
@@ -132,7 +139,14 @@ export async function copySearch(ctx: PluginContext): Promise<void> {
   const ready = missing.filter((day) => day <= newest || day <= sure);
 
   for (const day of ready.filter((d) => !totals.has(d)).slice(0, emptyDays))
-    store(ctx, property, { day, clicks: 0, impressions: 0, position: 0, queries: [], pages: [] });
+    await store(ctx, property, {
+      day,
+      clicks: 0,
+      impressions: 0,
+      position: 0,
+      queries: [],
+      pages: [],
+    });
 
   let left = ready.filter((day) => totals.has(day));
   for (let i = 0; i < times && left.length; i++) {
@@ -156,7 +170,7 @@ export async function copySearch(ctx: PluginContext): Promise<void> {
     const [queries, pages] = await Promise.all([of("query"), of("page")]);
     for (const day of days) {
       const { clicks = 0, impressions = 0, position = 0 } = totals.get(day) ?? {};
-      store(ctx, property, {
+      await store(ctx, property, {
         day,
         clicks,
         impressions,
@@ -195,16 +209,16 @@ const share = (part: number, whole: number) =>
 const place = (n: number) => (n ? n.toFixed(1) : "–");
 
 /** The Google part of the page, for the days in `all`. */
-export function searchSection(
-  ctx: PluginContext,
+export async function searchSection(
+  ctx: Ctx,
   all: string[],
   table: (head: string[], rows: (string | number | FragmentNode)[][]) => FragmentNode,
-): FragmentNode {
+): Promise<FragmentNode> {
   const title = "In Google search";
   const say = (...words: (string | FragmentNode)[]) =>
     layout.card({ title }, el("p", null, ...words));
   const settings = el("a", { href: "/admin/plugins/insights/settings" }, "Open the settings");
-  if (!ctx.connected("google"))
+  if (!ctx.services.connected("google"))
     return say(
       "Connect Google Search Console under this plugin's settings to see how often your pages show up in Google, and for what. ",
       settings,
@@ -213,7 +227,10 @@ export function searchSection(
   if (!property)
     return say("Type your Search Console property under this plugin's settings. ", settings);
   const stored = new Map(
-    storedDays(ctx, property, all[0] as string, all.at(-1) as string).map((d) => [d.day, d]),
+    (await storedDays(ctx, property, all[0] as string, all.at(-1) as string)).map((d) => [
+      d.day,
+      d,
+    ]),
   );
   if (!stored.size)
     return say(

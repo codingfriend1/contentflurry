@@ -94,7 +94,7 @@ describe("contentflurry plugin test", () => {
     await run("new", "plugin", "notes", dir);
     const file = join(dir, "plugins/notes/plugin.ts");
     const good = readFileSync(file, "utf8");
-    writeFileSync(file, good.replace('ctx.create("notes_note", { message });', ""));
+    writeFileSync(file, good.replace("await content.notes_note.create({ message });", ""));
     const failing = await run("plugin", "test", "notes", dir);
     expect(failing.code).toBe(1);
     expect(failing.output).toContain("keeps a note and says thank you");

@@ -705,7 +705,7 @@ describe("a plugin that contacts other services", () => {
     await page.getByRole("button", { name: "Save chat" }).click();
     await page.getByText("digest has what it needs").waitFor();
     expect(await page.content()).not.toContain("not-a-real-key");
-    await s.site.plugins.call("digest", "send", null);
+    await s.site.plugins.call("digest", "send", {});
     await page.reload();
     await page.getByText("POST api.sender.example").waitFor();
     await page.getByText("Worked (200)").waitFor();
