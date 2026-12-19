@@ -14,6 +14,7 @@ import {
   readEnv,
   sharedPlaces,
   type ThemeBlock,
+  themeIdProblem,
   typeNames,
 } from "@contentflurry/core";
 import { isThemeSource, maxFontBytes, type RenderResult } from "@contentflurry/render";
@@ -253,6 +254,8 @@ export async function testTheme(siteDir: string, out: Out): Promise<number> {
       say("checkFailed", `${t("themeEmail")}\n    ${err instanceof Error ? err.message : err}`);
     }
 
+    const idProblem = themeIdProblem(site.themes.sources()["theme.json"]);
+    if (idProblem) say("checkFailed", idProblem);
     const warn = (line: string) => say("checkWarned", line);
     for (const line of faintColors(site)) warn(line);
     for (const file of leftOut(dir)) warn(t("themeLeftOut", { file }));

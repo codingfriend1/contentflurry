@@ -1,7 +1,15 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "releases": [
+    {
+      "version": "0.14.2",
+      "changes": [
+        "ContentFlurry is now under the MIT license, all of it: use it, change it, host it and sell what you build with it.",
+        "A theme whose `id` can't be used, such as one with a hyphen, is refused with the reason instead of quietly losing its settings.",
+        "A site without a browser icon no longer answers browsers' request for one with an error."
+      ]
+    },
     {
       "version": "0.14.1",
       "changes": [
@@ -202,7 +210,7 @@
       ]
     }
   ],
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "bin": {

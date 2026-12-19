@@ -1770,6 +1770,12 @@ export class Renderer {
     return { title: String(site?.data.title ?? ""), description: String(site?.data.tagline ?? "") };
   }
 
+  /** The owner's browser icon, or null. */
+  siteIcon(): string | null {
+    const site = this.broker.query(renderPrincipal, "site", { limit: 1 })[0];
+    return this.picture(site?.data.icon)?.url ?? null;
+  }
+
   private urlOf(doc: Doc): string | null {
     const pattern = this.broker.types[doc.type]?.route;
     if (!pattern) return null;

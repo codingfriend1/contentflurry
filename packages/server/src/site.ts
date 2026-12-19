@@ -842,6 +842,12 @@ export async function createSite(
       `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /_preview/\nDisallow: /_p/\nDisallow: /_hook/\nDisallow: /api/\n\nSitemap: ${origin(c)}/sitemap.xml\n`,
     ),
   );
+  // Browsers ask for this by themselves. A site without an icon has nothing to say, which isn't an error.
+  app.get("/favicon.ico", (c) => {
+    const icon = renderer.siteIcon();
+    c.header("Cache-Control", "public, max-age=3600");
+    return icon ? c.redirect(icon, 302) : c.body(null, 204);
+  });
   app.get("/sitemap.xml", (c) =>
     c.body(withOrigin(sitemap(renderer.sitemapEntries()), c), 200, {
       "Content-Type": "application/xml; charset=utf-8",

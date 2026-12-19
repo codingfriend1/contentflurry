@@ -72,6 +72,7 @@ export {
   type ThemeRecommendation,
   type ThemeRecommendations,
   type ThemeRelease,
+  themeIdProblem,
   themeOptionVars,
   themeSettingsFor,
   themesWithSettings,

@@ -169,7 +169,7 @@ To draw them yourself, `ctx.comments(doc.id)` gives `{ count, open, threads }`, 
 
 ## Settings
 
-A theme decides what the owner can change, in `theme/theme.json`. Each entry under `options` becomes a control on the theme's **Customize** page under **Design**. Give the theme an `id` too, such as `"id": "my-theme"`: each theme's settings are kept under its id, so they survive switching away and back.
+A theme decides what the owner can change, in `theme/theme.json`. Each entry under `options` becomes a control on the theme's **Customize** page under **Design**. Give the theme an `id` too, such as `"id": "harbor"`, with only letters and digits: each theme's settings are kept under its id, so they survive switching away and back.
 
 When Claude has changed your theme and you later change the files in your theme folder, the admin offers your new files as an update. Add a `version` and say what changed, newest first, and the owner sees it there:
 

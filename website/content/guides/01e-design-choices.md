@@ -46,6 +46,6 @@ Every significant decision is recorded in the project's decision log with the re
 
 **Chose:** themes render HTML on the server; pages ship no JavaScript unless a feature needs it. **Over:** a single-page app or a client-side framework. **Why:** fast, accessible, cacheable pages that work everywhere, and a smaller attack surface.
 
-## Licenses
+## License
 
-**Chose:** AGPL-3.0 for the core, Apache-2.0 for the SDKs, built-in themes and example plugins. **Over:** MIT for everything, or GPL. **Why:** anyone can use and host ContentFlurry freely; a company offering a modified version as a service shares its changes; plugin and theme authors can pick any license.
+**Chose:** MIT for everything. **Over:** AGPL-3.0 for the core, which makes whoever offers a changed version as a service share the changes. **Why:** anyone can use, change, host and sell what they build, with one short license that people already know. The trade-off is that someone can sell a closed version and give nothing back.
