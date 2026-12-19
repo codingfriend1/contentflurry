@@ -71,8 +71,8 @@ export const errorCodes = {
     fix: "Undo that part and try again, or ask the site owner to change your role.",
   },
   "CF-AUTH010": {
-    message: "The group “{name}” can't be saved: {reason}.",
-    fix: "Change that part of the group and save it again.",
+    message: "The team “{name}” can't be saved: {reason}.",
+    fix: "Change that part of the team and save it again.",
   },
   "CF-AUTH011": {
     message: "{principal} can't {action}: {reason}.",
@@ -179,7 +179,7 @@ export const errorCodes = {
   },
   "CF-AUTH003": {
     message: "{name}'s access can't be changed: {reason}.",
-    fix: "Choose from the roles and groups on the People page. The owner's role can't be changed here.",
+    fix: "Choose from the roles and teams on the People page. The owner's role can't be changed here.",
   },
   "CF-DOC001": {
     message: "No {what} with id {id} was found.",

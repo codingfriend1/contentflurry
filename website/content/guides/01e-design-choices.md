@@ -28,7 +28,7 @@ Every significant decision is recorded in the project's decision log with the re
 
 ## Roles that only add
 
-**Chose:** roles that are a list of what they open, with everything else closed. **Over:** rules that take access away. **Why:** with several roles and groups, "what can this person do?" always has one answer, whatever order you look at them in.
+**Chose:** roles that are a list of what they open, with everything else closed. **Over:** rules that take access away. **Why:** with several roles and teams, "what can this person do?" always has one answer, whatever order you look at them in.
 
 ## Webhooks that say little
 

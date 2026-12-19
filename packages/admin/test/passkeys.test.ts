@@ -377,7 +377,7 @@ describe("passkeys", () => {
     ).toContain("done=published");
   });
 
-  it("gives several roles and a group at once, and keeps them all through confirming", async () => {
+  it("gives several roles and a team at once, and keeps them all through confirming", async () => {
     await signInWithLink();
     const owner = broker.principal(ownerPrincipal);
     const sam = broker.acceptInvite(
@@ -389,15 +389,15 @@ describe("passkeys", () => {
         headers: { cookie: session, "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams([["_csrf", await csrf()], ...fields]),
       });
-    const made = await post("/admin/groups/save", [
+    const made = await post("/admin/teams/save", [
       ["name", "News"],
       ["role", "designer"],
       ["role", "writer"],
       ["member", sam.principal.id],
     ]);
-    expect(made.headers.get("location")).toBe("/admin/groups?done=updated");
-    const group = broker.groups(owner)[0];
-    expect(group).toMatchObject({ roles: ["designer", "writer"], members: [{ name: "Sam" }] });
+    expect(made.headers.get("location")).toBe("/admin/teams?done=updated");
+    const team = broker.teams(owner)[0];
+    expect(team).toMatchObject({ roles: ["designer", "writer"], members: [{ name: "Sam" }] });
     const form = await app.request(`/admin/people/${sam.principal.id}/access`, {
       headers: { cookie: session },
     });
@@ -407,7 +407,7 @@ describe("passkeys", () => {
     const asked = await post(`/admin/people/${sam.principal.id}/role`, [
       ["role", "reviewer"],
       ["role", "editor"],
-      ["group", group?.id ?? ""],
+      ["team", team?.id ?? ""],
     ]);
     expect(asked.status).toBe(403);
     expect(broker.people(owner).find((p) => p.name === "Sam")?.roles).toEqual(["reviewer"]);

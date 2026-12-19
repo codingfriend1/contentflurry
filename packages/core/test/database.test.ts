@@ -10,6 +10,14 @@ import { openDatabase } from "../src/index.ts";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 
+/** The last version before 0.15.0, and what undoes the changes since. Staff teams were called groups until 0.15.0. */
+const version0143 = latestVersion - 2;
+const before0150 = `
+  ALTER TABLE teams RENAME TO "groups"; DROP INDEX team_members_by_principal_id;
+  ALTER TABLE team_members RENAME COLUMN team_id TO group_id; ALTER TABLE team_members RENAME TO group_members;
+  CREATE INDEX group_members_by_principal_id ON group_members (principal_id);
+  ALTER TABLE invites RENAME COLUMN team_ids TO group_ids;`;
+
 it("opens a site again with everything in it", () => {
   const path = file();
   const first = openDatabase(path);
@@ -82,7 +90,12 @@ it("brings a site from 0.6.0 up to date, so it's the same as a new one, with eve
     db
       .prepare("SELECT name, sql FROM sqlite_master ORDER BY name")
       .all()
-      .map((row) => JSON.stringify(row).replace(/(\\n|\s)+/g, " "));
+      .map((row) =>
+        JSON.stringify(row)
+          .replace(/(\\n|\s)+/g, " ")
+          // SQLite puts quotes around the name of a table that was renamed.
+          .replace(/TABLE \\"(\w+)\\"/g, "TABLE $1"),
+      );
   const path = file();
   const old = openDatabase(path);
   const wanted = all(old);
@@ -93,6 +106,7 @@ it("brings a site from 0.6.0 up to date, so it's the same as a new one, with eve
     DROP TABLE subscriber_mail; DROP TABLE subscriber_hours; DROP TABLE type_called;
     ALTER TABLE versions DROP COLUMN edited_at; ALTER TABLE plugin_services DROP COLUMN signing_key;
     DROP TABLE plugin_counts; DROP TABLE plugin_remembered; DROP TABLE plugin_mail; DROP TABLE member_levels; DROP TABLE held_for_tax; DROP TABLE record_settings; ALTER TABLE documents DROP COLUMN level;
+    ${before0150}
     PRAGMA user_version = ${firstVersion};
   `);
   old.close();
@@ -117,6 +131,7 @@ it("keeps the list and its settings when their emails get a look and a time", ()
       .join("")}
     INSERT INTO subscriber_settings VALUES (1, '["posts"]', 'footer', 100, 'News', '', 'Bye');
     INSERT INTO mailings VALUES ('a', 'sent', '2026-01-01', 3, 2);
+    ${before0150}
     PRAGMA user_version = ${firstVersion + 2};
   `);
   old.close();
@@ -140,7 +155,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"88 345d62900b4b"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"89 b7afb48f3797"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
@@ -168,7 +183,8 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
       '${json(["content:read:post", "check:publish:page", "event:content.published:*", "event:content.published:post", "votes:post:post"])}', '${at}');
     INSERT INTO imports (source, external_id, local_id) VALUES ('w', 'post:1', 'a'), ('w', 'chosen:tag:2', 'b');
     INSERT INTO search (doc_id, type, locale, title, body, names) VALUES ('a', 'post', 'en', 'A post', 'post', '');
-    PRAGMA user_version = ${latestVersion - 1};
+    ${before0150}
+    PRAGMA user_version = ${version0143};
   `);
   old.close();
   const seen: unknown[] = [];
@@ -248,7 +264,8 @@ it("gives fields a site added another name when every item has that word now", (
     INSERT INTO rules (id, rule, level) VALUES ('r', '${json({ type: "post", when: [{ field: "status", op: "is", value: "status" }], must: [{ field: "related", op: "filled" }, { check: "summary" }] })}', 'stop');
     INSERT INTO roles (id, name, description, permissions, created_at, updated_at) VALUES ('mine', 'Mine', '',
       '${json([{ can: ["see"], tables: ["post"], fields: ["status", "title"], whose: "any", if: { status: "To read" } }])}', '${at}', '${at}');
-    PRAGMA user_version = ${latestVersion - 1};`);
+    ${before0150}
+    PRAGMA user_version = ${version0143};`);
   old.close();
   const now = openDatabase(path);
   expect(now.customFields.oldest("position").all()).toMatchObject([
@@ -284,7 +301,8 @@ it("leaves a site as it was when it can't be backed up before an update", () => 
   const path = file();
   const old = openDatabase(path);
   old.exec(`INSERT INTO addresses (type, prefix) VALUES ('post', 'articles');
-    PRAGMA user_version = ${latestVersion - 1}`);
+    ${before0150}
+    PRAGMA user_version = ${version0143}`);
   old.close();
   expect(() =>
     openDatabase(path, () => {

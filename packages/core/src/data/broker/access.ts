@@ -135,17 +135,17 @@ export abstract class Access extends Store {
 
   // ---------- roles ----------
 
-  /** Every role someone holds, directly or through a group. */
+  /** Every role someone holds, directly or through a team. */
   protected rolesOf(id: string): string[] {
     const rows = this.db.ask<{ role: string }>(
       `SELECT DISTINCT role FROM role_holders
-         WHERE holder = ?1 OR holder IN (SELECT group_id FROM group_members WHERE principal_id = ?1)`,
+         WHERE holder = ?1 OR holder IN (SELECT team_id FROM team_members WHERE principal_id = ?1)`,
       id,
     );
     return fixedFirst(rows.map((r) => r.role));
   }
 
-  /** The roles given to one person, agent or group itself. */
+  /** The roles given to one person, agent or team itself. */
   protected rolesHeldBy(holder: string): string[] {
     const rows = this.db.roleHolders.find({ holder }).all();
     return fixedFirst(rows.map((r) => r.role));
@@ -187,24 +187,24 @@ export abstract class Access extends Store {
     return Boolean(def?.route || def?.shown) || Object.hasOwn(builtInTypes, on) || on === "images";
   }
 
-  protected groupsOf(principalId: string): { id: string; name: string }[] {
+  protected teamsOf(principalId: string): { id: string; name: string }[] {
     return this.db.ask<{ id: string; name: string }>(
-      "SELECT g.id, g.name FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.principal_id = ? ORDER BY g.name",
+      "SELECT g.id, g.name FROM teams g JOIN team_members m ON m.team_id = g.id WHERE m.principal_id = ? ORDER BY g.name",
       principalId,
     );
   }
 
-  protected groupName(id: string): string {
-    return this.db.groups.find({ id }).first()?.name ?? "";
+  protected teamName(id: string): string {
+    return this.db.teams.find({ id }).first()?.name ?? "";
   }
 
-  protected joinGroup(group: string, principalId: string): void {
-    this.db.groupMembers.addOnce({ groupId: group, principalId, addedAt: this.now() });
+  protected joinTeam(team: string, principalId: string): void {
+    this.db.teamMembers.addOnce({ teamId: team, principalId, addedAt: this.now() });
     this.emitTags(["names"]);
   }
 
-  protected leaveGroup(group: string, principalId: string): void {
-    this.db.groupMembers.find({ groupId: group, principalId }).remove();
+  protected leaveTeam(team: string, principalId: string): void {
+    this.db.teamMembers.find({ teamId: team, principalId }).remove();
     this.emitTags(["names"]);
   }
 
@@ -226,11 +226,11 @@ export abstract class Access extends Store {
     return this.roleRow(id)?.description ?? "";
   }
 
-  protected describeAccess(roles: readonly string[], groups: readonly string[]): string {
+  protected describeAccess(roles: readonly string[], teams: readonly string[]): string {
     return (
       [
         ...fixedFirst(roles).map((r) => this.roleLabel(r)),
-        ...groups.map((g) => `the group ${this.groupName(g)}`),
+        ...teams.map((g) => `the team ${this.teamName(g)}`),
       ].join(", ") || "no role"
     );
   }
@@ -354,9 +354,9 @@ export abstract class Access extends Store {
             .map((s) => s.principalId)
         );
       },
-      get groups() {
+      get teams() {
         return db.ask<{ kind: string; name: string }>(
-          "SELECT g.kind, g.name FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.principal_id = ?",
+          "SELECT g.kind, g.name FROM teams g JOIN team_members m ON m.team_id = g.id WHERE m.principal_id = ?",
           row.createdBy,
         );
       },
@@ -623,7 +623,7 @@ export abstract class Access extends Store {
       if (typeof whose === "object")
         for (const [kind, names] of Object.entries(whose))
           add(
-            "EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.principal_id = d.created_by AND g.kind = ? AND g.name IN (SELECT value FROM json_each(?)))",
+            "EXISTS (SELECT 1 FROM team_members m JOIN teams g ON g.id = m.team_id WHERE m.principal_id = d.created_by AND g.kind = ? AND g.name IN (SELECT value FROM json_each(?)))",
             kind,
             JSON.stringify(typeof names === "string" ? [names] : names.$in),
           );

@@ -1580,8 +1580,8 @@ describe("roles page", () => {
   });
 
   it("opens what a team made, and shows it the same way when it's changed", async () => {
-    broker.saveGroup(ownerPrincipal, { name: "News", kind: "team", roles: [], members: [] });
-    broker.saveGroup(ownerPrincipal, { name: "South", kind: "region", roles: [], members: [] });
+    broker.saveTeam(ownerPrincipal, { name: "News", kind: "team", roles: [], members: [] });
+    broker.saveTeam(ownerPrincipal, { name: "South", kind: "region", roles: [], members: [] });
     await post("/admin/roles/save", { name: "Team lead" });
     const id = named("Team lead")?.id ?? "";
     const fields = {
@@ -1591,7 +1591,7 @@ describe("roles page", () => {
       live: "no",
       in_team: "News",
     };
-    const wrong = await permit(id, { ...fields, whose: "groups" });
+    const wrong = await permit(id, { ...fields, whose: "teams" });
     const saved = {
       can: ["write"],
       tables: ["posts"],
@@ -1605,17 +1605,17 @@ describe("roles page", () => {
     const again = await wrong.text();
     expect(again).toContain("isn't saved yet");
     expect(again).toMatch(/<option value="News" selected/);
-    await permit(id, { ...fields, published: "", whose: "groups" });
+    await permit(id, { ...fields, published: "", whose: "teams" });
     expect(named("Team lead")?.permissions).toEqual([{ ...saved, fields: ["all"] }]);
     const role = (await get(`/admin/roles?edit=${id}`)).text;
     expect(role).toContain("Write posts made by someone in News, only when it isn&#39;t live.");
     const edit = /href="(\/admin\/roles\/permission\?[^"]*n=0[^"]*)"/.exec(role)?.[1] ?? "";
     const form = (await get(edit.replaceAll("&amp;", "&"))).text;
-    expect(form).toMatch(/<option value="groups" selected/);
+    expect(form).toMatch(/<option value="teams" selected/);
     expect(form).toMatch(/<option value="News" selected/);
     expect(form).toMatch(/<option value="South"\s*>/);
     expect(form).toMatch(/<option value="no" selected/);
-    // Anyone's, the ticked group no longer counts.
+    // Anyone's, the ticked team no longer counts.
     const [n = "", was = ""] = /n=(\d)&amp;was=(\w+)/.exec(edit)?.slice(1) ?? [];
     await permit(id, { ...fields, published: "", n, was });
     expect(named("Team lead")?.permissions[0]?.whose).toBe("any");

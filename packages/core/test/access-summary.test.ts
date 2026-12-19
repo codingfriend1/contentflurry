@@ -13,15 +13,15 @@ beforeEach(() => {
 });
 
 describe("a summary of what roles add up to", () => {
-  it("lists every line of every role, also from groups, and says which role it's from", () => {
+  it("lists every line of every role, also from teams, and says which role it's from", () => {
     const pages = broker.saveRole(owner, {
       name: "Pages",
       permissions: [
         { can: ["create", "write"], tables: ["pages"], fields: ["all"], whose: "any", if: true },
       ],
     });
-    const group = broker.saveGroup(owner, { name: "News", roles: ["writer"], members: [] });
-    const both = broker.accessSummary(owner, { roles: [pages], groups: [group] });
+    const team = broker.saveTeam(owner, { name: "News", roles: ["writer"], members: [] });
+    const both = broker.accessSummary(owner, { roles: [pages], teams: [team] });
     expect(both.roles).toEqual([pages, "writer"]);
     expect(both.everything).toBe(false);
     expect(both.permissions[0]).toEqual({

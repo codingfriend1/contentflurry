@@ -18,7 +18,7 @@ import type { Admin } from "../tools.ts";
 
 const accessFrom = (body: Record<string, unknown>) => ({
   roles: listOf(body.role),
-  groups: listOf(body.group),
+  teams: listOf(body.team),
   // The last day they can work, so it runs to the end of that day where the site is.
   ...(typeof body.ends === "string"
     ? { endsAt: body.ends ? fromZoned(`${body.ends}T23:59:59.999`, clockZone()) : null }
@@ -43,7 +43,7 @@ interface Mailed {
   problem: string | null;
 }
 
-/** People and groups: inviting, changing, pausing and removing them, and their data. */
+/** People and teams: inviting, changing, pausing and removing them, and their data. */
 export function peopleRoutes(app: Hono, admin: Admin): void {
   const {
     broker,
@@ -69,14 +69,14 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
     const body = formData(c);
     const summary = broker.accessSummary(me(), {
       roles: listOf(body.role),
-      groups: listOf(body.group),
+      teams: listOf(body.team),
     });
     return c.html(html`<div data-access-preview>${accessTable(summary)}</div>`, 200, {
       "Cache-Control": "no-store",
     });
   });
 
-  // Only the owner can give out the manager role, alone or through a group.
+  // Only the owner can give out the manager role, alone or through a team.
   const givableRoles = () =>
     broker.roles(me()).filter((r) => r.id !== "owner" && (r.id !== "manager" || isOwner(me())));
   const roleChecks = (held: readonly string[]) =>
@@ -87,13 +87,13 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
       )}
       <p class="muted">Someone with several roles can do everything any of them allows. <a href="/admin/roles">Compare the roles, or make your own</a></p>
     </fieldset>`;
-  const accessFields = (now: { roles: readonly string[]; groups: readonly string[] }) => {
-    const groups = broker.groups(me()).filter((g) => isOwner(me()) || !g.roles.includes("manager"));
+  const accessFields = (now: { roles: readonly string[]; teams: readonly string[] }) => {
+    const teams = broker.teams(me()).filter((g) => isOwner(me()) || !g.roles.includes("manager"));
     return html`${roleChecks(now.roles)}
       ${
-        groups.length
-          ? html`<fieldset class="checks described choices"><legend>Groups</legend>
-              ${groups.map((g) => html`<label class="check"><input type="checkbox" name="group" value="${g.id}" ${now.groups.includes(g.id) ? "checked" : ""} /> <span><strong>${g.name}</strong> <span class="muted">${g.description ? `${g.description}. ` : ""}${g.roles.length ? `Gives: ${g.roles.map(roleName).join(", ")}` : "Gives no roles"}</span></span></label>`)}
+        teams.length
+          ? html`<fieldset class="checks described choices"><legend>Teams</legend>
+              ${teams.map((g) => html`<label class="check"><input type="checkbox" name="team" value="${g.id}" ${now.teams.includes(g.id) ? "checked" : ""} /> <span><strong>${g.name}</strong> <span class="muted">${g.description ? `${g.description}. ` : ""}${g.roles.length ? `Gives: ${g.roles.map(roleName).join(", ")}` : "Gives no roles"}</span></span></label>`)}
             </fieldset>`
           : ""
       }`;
@@ -108,21 +108,21 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
       back: [person.name, `/admin/people/${person.id}`],
       body: html`<form method="post" action="/admin/people/${person.id}/role" class="access-form with-preview" data-access-form><div class="card">
             ${hidden(c)}
-            ${accessFields({ roles: person.roles, groups: person.groups.map((g) => g.id) })}
+            ${accessFields({ roles: person.roles, teams: person.teams.map((g) => g.id) })}
             ${endField(person.endsAt)}
 </div>
-${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles, groups: person.groups.map((g) => g.id) })}
+${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles, teams: person.teams.map((g) => g.id) })}
 <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/people/${person.id}">Cancel</a></div>
 </form>`,
     });
   });
 
-  app.get("/admin/groups", (c) => {
-    const groups = broker.groups(me());
-    const editing = groups.find((g) => g.id === c.req.query("edit"));
+  app.get("/admin/teams", (c) => {
+    const teams = broker.teams(me());
+    const editing = teams.find((g) => g.id === c.req.query("edit"));
     const owner = isOwner(me());
-    // A group of managers, like a manager, is only the owner's to change.
-    const open = (g: (typeof groups)[number]) => owner || !g.roles.includes("manager");
+    // A team of managers, like a manager, is only the owner's to change.
+    const open = (g: (typeof teams)[number]) => owner || !g.roles.includes("manager");
     const inIt = new Set(editing?.members.map((m) => m.id));
     const people = broker
       .people(me())
@@ -138,59 +138,59 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
       : "";
     const making = c.req.query("new") !== undefined;
     return page(c, {
-      title: "Groups",
+      title: "Teams",
       ...(making || editing
         ? {
-            heading: editing ? editing.name : "Make a group",
-            back: ["Groups", "/admin/groups"],
+            heading: editing ? editing.name : "Make a team",
+            back: ["Teams", "/admin/teams"],
             actions: editing
-              ? html`<a class="button" href="${addressOf(`group:${editing.id}`)}">Check access</a>`
+              ? html`<a class="button" href="${addressOf(`team:${editing.id}`)}">Check access</a>`
               : "",
           }
         : {
             lede: "Give people who do the same work the same roles. A role can also be about what one team or region made.",
-            actions: html`<a class="button primary" href="/admin/groups?new">Make a group</a>`,
+            actions: html`<a class="button primary" href="/admin/teams?new">Make a team</a>`,
           }),
       body:
         making || editing
           ? html`${
               form
-                ? html`<form method="post" action="/admin/groups/save" class="role-form access-form with-preview" id="group-form" data-access-form><div class="card">
+                ? html`<form method="post" action="/admin/teams/save" class="role-form access-form with-preview" id="team-form" data-access-form><div class="card">
                     ${hidden(c)}
                     ${editing ? html`<input type="hidden" name="id" value="${editing.id}" />` : ""}
                     ${[...inIt].filter((m) => !shown.has(m)).map((m) => html`<input type="hidden" name="member" value="${m}" />`)}
                     <div class="filters">
                       <label>Name <input name="name" required maxlength="60" value="${editing?.name ?? ""}" placeholder="News team" /></label>
-                      <label>Kind <input name="kind" required maxlength="30" value="${editing?.kind ?? "team"}" list="group-kinds" /></label>
-                      <datalist id="group-kinds">${[...new Set(["team", "region", ...groups.map((g) => g.kind)])].map((kind) => html`<option value="${kind}"></option>`)}</datalist>
+                      <label>Kind <input name="kind" required maxlength="30" value="${editing?.kind ?? "team"}" list="team-kinds" /></label>
+                      <datalist id="team-kinds">${[...new Set(["team", "region", ...teams.map((g) => g.kind)])].map((kind) => html`<option value="${kind}"></option>`)}</datalist>
                       <label class="grow">What it's for <input name="description" maxlength="200" value="${editing?.description ?? ""}" placeholder="Writes and checks the news" /></label>
                     </div>
                     <fieldset class="checks people-checks"><legend>Who's in it</legend>
                       ${people.length ? people.map((p) => html`<label class="check"><input type="checkbox" name="member" value="${p.id}" ${inIt.has(p.id) ? "checked" : ""} /> ${p.name}</label>`) : html`<p class="muted">Nobody to add yet. <a href="/admin/people/invite">Invite someone</a></p>`}
                     </fieldset>
                     ${roleChecks(editing?.roles ?? [])}
-                    <p class="muted">People keep their own roles too, and can be in several groups. A group without roles is fine: it can stand for a team or region that roles are about.</p>
+                    <p class="muted">People keep their own roles too, and can be in several teams. A team without roles is fine: it can stand for a region or a department that roles are about.</p>
 </div>
 ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
-<div class="actions"><button class="primary">${editing ? "Save changes" : "Make group"}</button><a class="button quiet" href="/admin/groups">Cancel</a></div>
+<div class="actions"><button class="primary">${editing ? "Save changes" : "Make team"}</button><a class="button quiet" href="/admin/teams">Cancel</a></div>
 </form>
-                  ${editing ? html`<section class="card"><h2>Delete this group</h2><p class="muted">The people in it lose the roles it gives them, and keep their own.${closes}</p>${button(c, `/admin/groups/delete?id=${encodeURIComponent(editing.id)}`, "Delete group", "danger", `Delete the group ${editing.name}? The people in it lose the roles it gives them.${closes}`)}</section>` : ""}`
-                : html`<section class="card"><p>Only the owner can change a group of managers.</p></section>`
+                  ${editing ? html`<section class="card"><h2>Delete this team</h2><p class="muted">The people in it lose the roles it gives them, and keep their own.${closes}</p>${button(c, `/admin/teams/delete?id=${encodeURIComponent(editing.id)}`, "Delete team", "danger", `Delete the team ${editing.name}? The people in it lose the roles it gives them.${closes}`)}</section>` : ""}`
+                : html`<section class="card"><p>Only the owner can change a team of managers.</p></section>`
             }`
           : html`${
-              groups.length
-                ? html`<section class="card"><ul class="rows">${groups.map(
-                    (g) => html`<li><a href="/admin/groups?edit=${encodeURIComponent(g.id)}">
+              teams.length
+                ? html`<section class="card"><ul class="rows">${teams.map(
+                    (g) => html`<li><a href="/admin/teams?edit=${encodeURIComponent(g.id)}">
                       <span class="grow"><span><strong>${g.name}</strong> <span class="muted">${g.kind}</span> ${g.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}</span>
                         <span class="muted">${g.members.length ? g.members.map((m) => m.name).join(", ") : "Nobody yet"}</span></span></a></li>`,
                   )}</ul></section>`
-                : html`<section class="card empty"><p><strong>No groups yet.</strong></p><p class="muted">With only a few people, giving each one a role is simpler. Groups help once several people do the same work.</p></section>`
+                : html`<section class="card empty"><p><strong>No teams yet.</strong></p><p class="muted">With only a few people, giving each one a role is simpler. Teams help once several people do the same work.</p></section>`
             }`,
     });
   });
-  app.post("/admin/groups/save", (c) => {
+  app.post("/admin/teams/save", (c) => {
     const body = formData(c);
-    broker.saveGroup(me(), {
+    broker.saveTeam(me(), {
       ...(body.id ? { id: String(body.id) } : {}),
       ...(body.kind ? { kind: String(body.kind) } : {}),
       name: String(body.name ?? ""),
@@ -198,11 +198,11 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       roles: listOf(body.role),
       members: listOf(body.member),
     });
-    return c.redirect("/admin/groups?done=updated");
+    return c.redirect("/admin/teams?done=updated");
   });
-  app.post("/admin/groups/delete", (c) => {
-    broker.deleteGroup(me(), c.req.query("id") ?? "");
-    return c.redirect("/admin/groups?done=removed");
+  app.post("/admin/teams/delete", (c) => {
+    broker.deleteTeam(me(), c.req.query("id") ?? "");
+    return c.redirect("/admin/teams?done=removed");
   });
 
   app.get("/admin/review", (c) => {
@@ -286,7 +286,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       <p class="copy-row"><input readonly class="mono" value="${originOf(c)}/admin/invite/${token}" aria-label="Copy this link and send it" /><button type="button" class="primary" data-copy hidden>Copy link</button></p>
       <p class="muted">Copy this link now: it isn't shown again. It works once, within 7 days. Send it by a private message, not in public.</p></section>`;
   const badgesOf = (p: ReturnType<typeof broker.people>[number]) =>
-    html`${p.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${p.groups.map((g) => html`<span class="badge">In ${g.name}</span> `)}${p.held.length ? "" : html`<span class="badge low">No role</span> `}${accessState(p)}`;
+    html`${p.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${p.teams.map((g) => html`<span class="badge">In ${g.name}</span> `)}${p.held.length ? "" : html`<span class="badge low">No role</span> `}${accessState(p)}`;
   const lastSeen = (at: string | null) =>
     at
       ? `Active ${shortDate(at).replace("Today", "today")}`
@@ -340,7 +340,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
   });
 
   app.get("/admin/people/invite", (c) => {
-    const start = { roles: ["editor"], groups: [] };
+    const start = { roles: ["editor"], teams: [] };
     return page(c, {
       title: "Invite someone",
       back: ["People", "/admin/people"],
@@ -375,13 +375,11 @@ ${accessPreview("What they'll be able to do", start)}
       !self && (person.held.includes("owner") || (person.held.includes("manager") && !owner));
     const fixed = self || locked || person.held.includes("owner");
     const keys = broker.passkeys(me(), id).length;
-    const groupRoles = broker.groups(me()).filter((g) => person.groups.some((x) => x.id === g.id));
+    const teamRoles = broker.teams(me()).filter((g) => person.teams.some((x) => x.id === g.id));
     // Where their access comes from, once there's more than one place.
     const sources = [
       ...person.roles.map((r) => roleName(r)),
-      ...groupRoles.map(
-        (g) => `the group ${g.name}, which gives ${andList(g.roles.map(roleName))}`,
-      ),
+      ...teamRoles.map((g) => `the team ${g.name}, which gives ${andList(g.roles.map(roleName))}`),
     ];
     const devices = [...Map.groupBy(person.sessions, (s) => s.device || "A browser")];
     return page(c, {
@@ -400,7 +398,7 @@ ${accessPreview("What they'll be able to do", start)}
           <div class="card-head"><h2>What they can do</h2>
             <div class="row-actions">${self ? "" : html`<a class="button" href="${addressOf(`person:${id}`)}">Check one item</a>`}
               ${fixed ? "" : html`<a class="button primary" href="/admin/people/${id}/access">Change access</a>`}</div></div>
-          ${accessTable(broker.accessSummary(me(), { roles: person.roles, groups: person.groups.map((g) => g.id) }))}
+          ${accessTable(broker.accessSummary(me(), { roles: person.roles, teams: person.teams.map((g) => g.id) }))}
           ${sources.length > 1 ? html`<p class="muted">Added together from ${andList(sources)}.</p>` : ""}
           ${locked ? html`<p class="muted">${person.held.includes("owner") ? "The owner's access can't be changed." : "Only the owner can change a manager."}</p>` : ""}
         </section>

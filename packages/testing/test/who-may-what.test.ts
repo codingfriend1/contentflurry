@@ -80,7 +80,7 @@ beforeAll(async () => {
   broker.tagMedia(owner, [ids.other], { add: ["Garden"] });
   ids.former = person("Former", "writer").principal.id;
   broker.removePerson(owner, ids.former);
-  ids.group = broker.saveGroup(owner, { name: "Empty", roles: ["writer"], members: [] });
+  ids.team = broker.saveTeam(owner, { name: "Empty", roles: ["writer"], members: [] });
   ids.partRole = broker.saveRole(owner, {
     name: "Parts",
     permissions: [
@@ -230,8 +230,8 @@ function fillForms(): void {
         topic: "access",
       },
     },
-    "/admin/groups/delete": { to: `/admin/groups/delete?id=${ids.group}` },
-    "/admin/groups/save": { fields: { name: "Cooks", role: "writer" } },
+    "/admin/teams/delete": { to: `/admin/teams/delete?id=${ids.team}` },
+    "/admin/teams/save": { fields: { name: "Cooks", role: "writer" } },
     "/admin/keys": { fields: { name: "Form", role: "writer", days: "30" } },
     "/admin/keys/preview": { fields: { role: "writer" } },
     "/admin/media/:id": { fields: { alt: "Rows of plants" } },

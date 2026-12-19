@@ -62,7 +62,7 @@ const seen = (p: Principal, all: readonly Doc[]) => {
   return list.join();
 };
 
-describe("whose: a group", () => {
+describe("whose: a team", () => {
   const read = (whose: Permission["whose"]): Permission => ({
     can: ["see"],
     tables: ["book"],
@@ -77,11 +77,11 @@ describe("whose: a group", () => {
   let books: Doc[];
   beforeEach(() => {
     [ann, ben, cleo] = [person("Ann", writes), person("Ben", writes), person("Cleo", writes)];
-    const group = (kind: string, name: string, members: Principal[]) =>
-      broker.saveGroup(owner, { kind, name, roles: [], members: members.map((m) => m.id) });
-    teamA = group("team", "Team A", [ann, ben]);
-    group("team", "Team B", [cleo]);
-    group("region", "South", [ben, cleo]);
+    const team = (kind: string, name: string, members: Principal[]) =>
+      broker.saveTeam(owner, { kind, name, roles: [], members: members.map((m) => m.id) });
+    teamA = team("team", "Team A", [ann, ben]);
+    team("team", "Team B", [cleo]);
+    team("region", "South", [ben, cleo]);
     books = [book(ann, "A"), book(ben, "B"), book(cleo, "C"), book(owner, "O")];
   });
 
@@ -95,16 +95,16 @@ describe("whose: a group", () => {
 
   it("follows who is in it, and a new name", () => {
     const dee = person("Dee", read({ team: "Team A" }));
-    broker.saveGroup(owner, { id: teamA, name: "Team Z", roles: [], members: [ben.id] });
+    broker.saveTeam(owner, { id: teamA, name: "Team Z", roles: [], members: [ben.id] });
     expect(seen(broker.principal(dee), books)).toBe("B");
     const role = broker.roles(owner).find((r) => r.name === "Role of Dee");
     expect(role?.permissions).toEqual([read({ team: "Team Z" })]);
   });
 
-  it("opens nothing once the group is gone, not even to a new one with its name", () => {
+  it("opens nothing once the team is gone, not even to a new one with its name", () => {
     const dee = person("Dee", read({ team: "Team A" }), read("own"));
-    broker.deleteGroup(owner, teamA);
-    broker.saveGroup(owner, { name: "Team A", roles: [], members: [ann.id] });
+    broker.deleteTeam(owner, teamA);
+    broker.saveTeam(owner, { name: "Team A", roles: [], members: [ann.id] });
     expect(seen(broker.principal(dee), books)).toBe("");
     const role = broker.roles(owner).find((r) => r.name === "Role of Dee");
     expect(role?.permissions).toEqual([read("own")]);
@@ -117,7 +117,7 @@ describe("whose: a group", () => {
       );
     person("Dee", read({ team: "Team A" }));
     expect(() =>
-      broker.saveGroup(owner, {
+      broker.saveTeam(owner, {
         id: teamA,
         kind: "region",
         name: "Team A",

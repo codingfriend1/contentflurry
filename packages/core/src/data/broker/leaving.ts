@@ -70,7 +70,7 @@ export abstract class Leaving extends ImageChanges {
         publicName: this.publicName(id),
         signInEmail: this.db.principals.find({ id }).first()?.email ?? null,
         roles: this.rolesHeldBy(id).map((r) => this.roleLabel(r)),
-        groups: this.groupsOf(id).map((g) => g.name),
+        teams: this.teamsOf(id).map((g) => g.name),
         createdAt: row.createdAt,
         removedAt: row.removedAt,
         endsAt: row.endsAt,

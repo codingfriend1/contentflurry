@@ -163,24 +163,24 @@ export abstract class Accounts extends Notices {
   }
 
   /**
-   * What an invite still gives. A group may have been deleted since, or become a group of managers,
+   * What an invite still gives. A team may have been deleted since, or become a team of managers,
    * which only the owner can invite someone to.
    */
   private invitedTo(invite: RowOf<"invites">): {
     roles: string[];
-    groups: string[];
+    teams: string[];
   } {
     const byOwner = this.rolesOf(invite.createdBy).includes("owner");
     return {
       roles: invite.roles,
-      groups: invite.groupIds.filter(
-        (g) => this.groupName(g) && (byOwner || !this.rolesHeldBy(g).includes("manager")),
+      teams: invite.teamIds.filter(
+        (g) => this.teamName(g) && (byOwner || !this.rolesHeldBy(g).includes("manager")),
       ),
     };
   }
 
   /**
-   * A one-time link token: a new person with these roles and groups (an invite), or `principalId` signing in again.
+   * A one-time link token: a new person with these roles and teams (an invite), or `principalId` signing in again.
    * Valid for 7 days. Only the hash is kept, so it's shown once.
    */
   createInvite(
@@ -188,7 +188,7 @@ export abstract class Accounts extends Notices {
     input: {
       name: string;
       roles?: readonly string[];
-      groups?: readonly string[];
+      teams?: readonly string[];
       principalId?: string;
       endsAt?: Date | null;
     },
@@ -196,15 +196,15 @@ export abstract class Accounts extends Notices {
     this.allow(p, { can: "write", table: "people", to: "invite people", confirm: true });
     const name = input.name.trim().slice(0, 100);
     const roles = [...new Set(input.roles ?? [])];
-    const groups = [...new Set(input.groups ?? [])];
+    const teams = [...new Set(input.teams ?? [])];
     if (input.principalId) {
       const target = this.userRow(input.principalId);
       this.guardOwner(p, target, name || target.name);
     } else {
-      this.checkAccessChoice(p, roles, groups, name || "Someone");
+      this.checkAccessChoice(p, roles, teams, name || "Someone");
     }
     const ends = input.principalId ? null : this.endDate(input.endsAt, name || "Someone");
-    const as = this.describeAccess(roles, groups);
+    const as = this.describeAccess(roles, teams);
     const token = randomBytes(32).toString("base64url");
     const expires = new Date(Date.parse(this.now()) + 7 * 86_400_000).toISOString();
     this.change(() => {
@@ -213,7 +213,7 @@ export abstract class Accounts extends Notices {
         principalId: input.principalId ?? null,
         name: name || "New person",
         roles: input.principalId ? [] : roles,
-        groupIds: input.principalId ? [] : groups,
+        teamIds: input.principalId ? [] : teams,
         createdBy: p.id,
         createdAt: this.now(),
         expiresAt: expires,
@@ -272,7 +272,7 @@ export abstract class Accounts extends Notices {
   inviteInfo(token: string): {
     name: string;
     roles: { id: string; name: string; description: string }[];
-    groups: string[];
+    teams: string[];
     existing: boolean;
     endsAt: string | null;
   } | null {
@@ -280,7 +280,7 @@ export abstract class Accounts extends Notices {
     if (!row) return null;
     const given = this.invitedTo(row);
     const held = fixedFirst([
-      ...new Set([...given.roles, ...given.groups.flatMap((g) => this.rolesHeldBy(g))]),
+      ...new Set([...given.roles, ...given.teams.flatMap((g) => this.rolesHeldBy(g))]),
     ]);
     return {
       name: row.name,
@@ -290,7 +290,7 @@ export abstract class Accounts extends Notices {
         name: this.roleLabel(id),
         description: this.roleAbout(id),
       })),
-      groups: given.groups.map((g) => this.groupName(g)),
+      teams: given.teams.map((g) => this.teamName(g)),
       existing: Boolean(row.principalId),
       endsAt: row.accessEndsAt,
     };
@@ -325,8 +325,8 @@ export abstract class Accounts extends Notices {
         });
         const given = this.invitedTo(row);
         this.holdRoles(id, given.roles);
-        for (const g of given.groups) this.joinGroup(g, id);
-        const as = this.describeAccess(given.roles, given.groups);
+        for (const g of given.teams) this.joinTeam(g, id);
+        const as = this.describeAccess(given.roles, given.teams);
         this.audit(
           { id, kind: "user", name },
           "person.join",
@@ -573,22 +573,22 @@ export abstract class Accounts extends Notices {
       });
   }
 
-  /** Someone's new roles and groups: real ones, at least one, and nothing only the owner can give. */
+  /** Someone's new roles and teams: real ones, at least one, and nothing only the owner can give. */
   protected checkAccessChoice(
     p: Principal,
     roles: readonly string[],
-    groups: readonly string[],
+    teams: readonly string[],
     name: string,
   ): void {
-    if (!roles.length && !groups.length)
+    if (!roles.length && !teams.length)
       throw new ContentFlurryError("CF-AUTH003", {
         name,
-        reason: "they need at least one role or group",
+        reason: "they need at least one role or team",
       });
     for (const role of roles) this.checkRole(p, role, name);
-    for (const g of groups) {
-      if (!this.db.groups.find({ id: g }).any())
-        throw new ContentFlurryError("CF-DOC001", { what: "group", id: g });
+    for (const g of teams) {
+      if (!this.db.teams.find({ id: g }).any())
+        throw new ContentFlurryError("CF-DOC001", { what: "team", id: g });
       for (const role of this.rolesHeldBy(g)) if (role === "manager") this.checkRole(p, role, name);
     }
   }

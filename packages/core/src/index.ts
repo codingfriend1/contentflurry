@@ -166,7 +166,6 @@ export type {
   ExtensionBase,
   ExtensionKind,
   ExtensionVersion,
-  Group,
   HeldPermission,
   ImageSwap,
   Media,
@@ -185,6 +184,7 @@ export type {
   ReviewedPerson,
   SavedRole,
   Schedule,
+  Team,
   TrashedItem,
   VersionInfo,
 } from "./data/broker/types.ts";

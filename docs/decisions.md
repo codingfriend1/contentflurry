@@ -84,7 +84,7 @@ Add a decision to the subject it belongs to, with the next number: **D-220**. Wh
 - **D-158. A role is a list of permissions, and permissions only open things.** Each has `can`, `tables`, `fields`, `whose` and `if`, always written out. Everything starts closed, also kinds of content added later. Publishing is writing the field `published`, which `all` never includes.
 - **D-070. No rule takes access away.** “What can this person do?” has one answer, whatever order roles are read in. **Check access** asks the same question as the real action, so it can't disagree.
 - **D-157. Comparisons use MongoDB's words**, like `$gt` and `$in`. Many people know them, and they're plain JSON. What arrives from outside is refused when a name starts with `$`.
-- **D-077. People can hold several roles, and join several groups.** Groups can't contain groups, because that makes it hard to see who has what.
+- **D-077. People can hold several roles, and be in several teams.** A team can't contain another, because that makes it hard to see who has what. Staff are in teams and users are in groups, so code can't put a customer where staff belong by mistake.
 - **D-150. Every change starts with `allow` and is made with `change`.** One without a line in the activity log isn't saved, so the first test that runs it finds the mistake.
 - **D-076. Big changes ask for a passkey used in the last five minutes.** That's who has access, what code runs, restores and other people's data. Owners can add more actions, but not take these away. Stopping trouble never asks.
 - **D-094. What's typed into a form with a secret waits while someone confirms.** It stays in the server's memory for 15 minutes, and is never written down or sent back.

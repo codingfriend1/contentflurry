@@ -202,8 +202,8 @@ export function adminAreas(admin: Session) {
           blurb: "Invite people, and see and change what each one can do.",
         },
         {
-          label: "Groups",
-          href: "/admin/groups",
+          label: "Teams",
+          href: "/admin/teams",
           blurb: "Give several people the same roles at once.",
         },
         {
@@ -224,7 +224,7 @@ export function adminAreas(admin: Session) {
         {
           label: "Check access",
           href: "/admin/access",
-          blurb: "See what a person, group or role can do with an item, and why.",
+          blurb: "See what a person, team or role can do with an item, and why.",
         },
         {
           label: "Access review",

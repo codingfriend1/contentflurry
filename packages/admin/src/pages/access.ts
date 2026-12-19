@@ -52,7 +52,7 @@ export function accessRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/access", (c) => {
     const people = broker.accessSubjects(me());
-    const groups = broker.groups(me());
+    const teams = broker.teams(me());
     const who = c.req.query("who") ?? "";
     const itemId = c.req.query("item") ?? "";
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
@@ -73,10 +73,10 @@ export function accessRoutes(app: Hono, admin: Admin): void {
     const [kind, ...rest] = who.split(":");
     const id = rest.join(":");
     const result =
-      item && id && (kind === "person" || kind === "role" || kind === "group")
+      item && id && (kind === "person" || kind === "role" || kind === "team")
         ? broker.checkAccess(
             me(),
-            kind === "person" ? { id } : kind === "group" ? { group: id } : { role: id },
+            kind === "person" ? { id } : kind === "team" ? { team: id } : { role: id },
             item.id,
           )
         : null;
@@ -86,19 +86,19 @@ export function accessRoutes(app: Hono, admin: Admin): void {
     const name = !result
       ? ""
       : result.who.name ||
-        (result.who.group
-          ? `Someone in the group ${result.who.group}`
+        (result.who.team
+          ? `Someone in the team ${result.who.team}`
           : `Someone with the role ${roleName(result.who.roles[0] ?? "")}`);
     return page(c, {
       title: "Check access",
-      lede: "Pick a person, group or role, and an item, to see what they can do with it and why. Checking changes nothing.",
+      lede: "Pick a person, team or role, and an item, to see what they can do with it and why. Checking changes nothing.",
       body: html`<section class="card access-pick">
             <form method="get" action="/admin/access">
               <input type="hidden" name="item" value="${itemId}" /><input type="hidden" name="q" value="${q}" />
               <label>Who <select name="who" data-autosubmit>
-                <option value="">Choose a person, group or role</option>
+                <option value="">Choose a person, team or role</option>
                 <optgroup label="People">${people.map((p) => html`<option value="person:${p.id}" ${who === `person:${p.id}` ? "selected" : ""}>${p.kind === "agent" ? (p.id.startsWith(keyIdPrefix) ? `${p.name} (outside tool)` : "Claude") : p.name}${p.roles.length ? ` (${p.roles.map(roleName).join(", ")})` : ""}</option>`)}</optgroup>
-                ${groups.length ? html`<optgroup label="Anyone in the group">${groups.map((g) => html`<option value="group:${g.id}" ${who === `group:${g.id}` ? "selected" : ""}>${g.name}</option>`)}</optgroup>` : ""}
+                ${teams.length ? html`<optgroup label="Anyone in the team">${teams.map((g) => html`<option value="team:${g.id}" ${who === `team:${g.id}` ? "selected" : ""}>${g.name}</option>`)}</optgroup>` : ""}
                 <optgroup label="Anyone with the role">${roles.map((r) => html`<option value="role:${r}" ${who === `role:${r}` ? "selected" : ""}>${roleName(r)}</option>`)}</optgroup>
               </select></label>
               <button data-autosubmit-button>Check</button>

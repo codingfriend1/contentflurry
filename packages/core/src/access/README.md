@@ -19,7 +19,7 @@ Every part is always written out, so nobody has to know what leaving one out wou
 | `can` | what they may do | a list of `"see"`, `"create"`, `"write"`, `"delete"` and `"share"` |
 | `tables` | where | a list of kinds of content, or parts of the site |
 | `fields` | which fields, only with `see` and `write` | a list of names, or `["all"]` |
-| `whose` | who made the record | `"own"`, `"shared"`, `"any"`, or a group such as `{ team: "Team A" }` |
+| `whose` | who made the record | `"own"`, `"shared"`, `"any"`, or a team such as `{ team: "Team A" }` |
 | `if` | what has to be so about the record | `true`, or conditions |
 
 ```ts
@@ -47,7 +47,7 @@ role("Organizer", [
 - **`published` is a field.** Writing it puts a record live or takes it down. `["all"]` never includes it, so publishing is always named.
 - **Creating starts an empty record.** Which fields can be filled in is up to `write`.
 - **`shared`** is their own and those shared with them.
-- **A group** is a team, a region, or another kind you make under People. `{ team: { $in: ["Team A", "Team B"] } }` is either, and two kinds in one `whose` must both be so. Their own records aren't added by themselves.
+- **A team** has a kind: `team`, `region`, or another you type under People. `{ team: { $in: ["Team A", "Team B"] } }` is either, and two kinds in one `whose` must both be so. Their own records aren't added by themselves.
 - **`if`** takes the same comparisons as a [query](../query/README.md), apart from `$ne`, which would open what nobody named. Several conditions must all be so. `{ published: true }` opens only what's live, never a change that waits.
 
 The parts of the site, such as `images`, `themes` and `comments`, are in `areas` in [`role.ts`](role.ts), with what can be opened on each.
@@ -66,12 +66,12 @@ The parts of the site, such as `images`, `themes` and `comments`, are in `areas`
 Every method in the broker starts by saying what's about to happen, in the same words:
 
 ```ts
-deleteGroup(p: Principal, id: string): void {
-  this.allow(p, { can: "write", table: "people", to: "delete groups", confirm: true });
+deleteTeam(p: Principal, id: string): void {
+  this.allow(p, { can: "write", table: "people", to: "delete teams", confirm: true });
   // …
   this.change(() => {
-    this.db.groups.find({ id }).remove();
-    this.audit(p, "group.delete", id, `Deleted the group ${group.name}`);
+    this.db.teams.find({ id }).remove();
+    this.audit(p, "team.delete", id, `Deleted the team ${team.name}`);
   });
 }
 ```

@@ -1,4 +1,4 @@
-// The People pages' small helpers. Ticking a role or group asks the server what the choice adds up to
+// The People pages' small helpers. Ticking a role or team asks the server what the choice adds up to
 // and shows it beside the form, so the answer always comes from the same rules that apply once it's
 // saved. Without the script, the panel shows what's saved now.
 const previewOn = (form: HTMLFormElement, address: string, only?: string[]) => {
@@ -68,7 +68,7 @@ const setupRule = (form: HTMLFormElement) => {
 
 export const setupAccess = () => {
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-access-form]"))
-    previewOn(form, "/admin/people/preview", ["role", "group"]);
+    previewOn(form, "/admin/people/preview", ["role", "team"]);
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-key-form]"))
     previewOn(form, "/admin/keys/preview", ["role", "publish"]);
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-rule-form]")) {

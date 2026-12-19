@@ -73,7 +73,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
       [
         r.agents.some((a) => !a.id.startsWith(keyIdPrefix)) ? "Claude" : "",
         r.people ? countOf(r.people, "person", "people") : "",
-        r.groups ? countOf(r.groups, "group") : "",
+        r.teams ? countOf(r.teams, "team") : "",
         countKeys(r) ? countOf(countKeys(r), "key") : "",
       ]
         .filter(Boolean)
@@ -128,7 +128,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
 
   function rolePage(c: Context, role: SavedRole) {
     const holders = broker.people(me()).filter((p) => p.roles.includes(role.id));
-    const groups = broker.groups(me()).filter((g) => g.roles.includes(role.id));
+    const teams = broker.teams(me()).filter((g) => g.roles.includes(role.id));
     const ticked = new Set(boxesIn(role.permissions).map(([id]) => id));
     const permissions = role.permissions.flatMap((p, i) => {
       const tables = contentOf(p);
@@ -175,12 +175,12 @@ export function roleRoutes(app: Hono, admin: Admin): void {
         <section class="card"><h2>Who has it</h2>
           ${role.agents.length ? html`<p>${role.agents.map((a, i) => html`${i ? ", " : ""}${agentLink(a)}`)}</p>` : ""}
           ${
-            holders.length || groups.length
-              ? html`<p>${holders.map((p, i) => html`${i ? ", " : ""}<a href="/admin/people/${p.id}">${p.name}</a>`)}${groups.length ? html`${holders.length ? ". " : ""}Given by ${groups.map((g, i) => html`${i ? ", " : ""}<a href="/admin/groups?edit=${encodeURIComponent(g.id)}">${g.name}</a>`)}` : ""}</p>
+            holders.length || teams.length
+              ? html`<p>${holders.map((p, i) => html`${i ? ", " : ""}<a href="/admin/people/${p.id}">${p.name}</a>`)}${teams.length ? html`${holders.length ? ". " : ""}Given by ${teams.map((g, i) => html`${i ? ", " : ""}<a href="/admin/teams?edit=${encodeURIComponent(g.id)}">${g.name}</a>`)}` : ""}</p>
                 <p class="muted">You can delete this role once nobody has it.</p>`
               : role.agents.length
                 ? ""
-                : html`<p class="muted">No person or group. Give it to someone on their page under <a href="/admin/people">People</a>.</p>
+                : html`<p class="muted">No person or team. Give it to someone on their page under <a href="/admin/people">People</a>.</p>
                 ${button(c, `/admin/roles/delete?id=${encodeURIComponent(role.id)}`, "Delete role", "danger", `Delete the role ${role.name}?`)}`
           }
         </section>`,
@@ -267,10 +267,10 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const isLive = now.if === true ? undefined : now.if.published;
     const some = now.fields !== undefined && !now.fields.includes(all);
     const fields = Object.entries(def?.fields ?? {});
-    const groups = [...Map.groupBy(broker.groups(me()), (g) => g.kind)];
-    const inGroups = typeof now.whose === "object" ? now.whose : undefined;
+    const teams = [...Map.groupBy(broker.teams(me()), (g) => g.kind)];
+    const inTeams = typeof now.whose === "object" ? now.whose : undefined;
     const named = (kind: string) => {
-      const names = inGroups?.[kind] ?? [];
+      const names = inTeams?.[kind] ?? [];
       return typeof names === "object" && "$in" in names ? names.$in : [names].flat();
     };
     const name = one ? typeName(one) : "";
@@ -318,11 +318,11 @@ export function roleRoutes(app: Hono, admin: Admin): void {
                   <option value="any">Anyone's</option>
                   <option value="shared" ${now.whose === "shared" ? "selected" : ""}>Their own, and what's shared with them</option>
                   <option value="own" ${now.whose === "own" ? "selected" : ""}>Only their own</option>
-                  ${groups.length ? html`<option value="groups" ${inGroups ? "selected" : ""}>What people in a group made</option>` : ""}
+                  ${teams.length ? html`<option value="teams" ${inTeams ? "selected" : ""}>What people in a team made</option>` : ""}
                 </select></label>
-                <div class="whose-groups">${groups.map(([kind, list]) => html`<label class="field">${kind.charAt(0).toUpperCase()}${kind.slice(1)} <select name="in_${kind}" data-picker multiple>${list.map((g) => html`<option value="${g.name}" ${named(kind).includes(g.name) ? "selected" : ""}>${g.name}</option>`)}</select></label>`)}
-                  <p class="muted">${groups.length > 1 ? "With more than one kind, whoever made it has to be in each. " : ""}Their own items aren't added by themselves. <a href="/admin/groups">Groups</a></p></div>
-                ${groups.length ? "" : html`<p class="muted">To open what one team or region made, <a href="/admin/groups?new">make a group</a> first.</p>`}
+                <div class="whose-teams">${teams.map(([kind, list]) => html`<label class="field">${kind.charAt(0).toUpperCase()}${kind.slice(1)} <select name="in_${kind}" data-picker multiple>${list.map((g) => html`<option value="${g.name}" ${named(kind).includes(g.name) ? "selected" : ""}>${g.name}</option>`)}</select></label>`)}
+                  <p class="muted">${teams.length > 1 ? "With more than one kind, whoever made it has to be in each. " : ""}Their own items aren't added by themselves. <a href="/admin/teams">Teams</a></p></div>
+                ${teams.length ? "" : html`<p class="muted">To open what one team, region or department made, <a href="/admin/teams?new">make a team</a> first.</p>`}
               </div>
               <label class="field">Live or not <select name="live">
                 <option value="">Both</option>
@@ -348,7 +348,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
   }
 
   const read = (body: ReturnType<typeof formData>) =>
-    permissionFrom(broker.types, broker.groups(me()), body);
+    permissionFrom(broker.types, broker.teams(me()), body);
 
   // What the choices on the page would open, in words, before they're saved.
   app.post("/admin/roles/permission/preview", (c) => {
@@ -381,7 +381,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
       typeof body[key] === "string" ? (body[key] as string) : undefined;
     const found = roleAndPermission(text("role"), text("n"), text("was"));
     const next = read(body);
-    const wrong = permissionProblem(next, { types: broker.types, groups: broker.groups(me()) });
+    const wrong = permissionProblem(next, { types: broker.types, teams: broker.teams(me()) });
     if (wrong) {
       return permissionPage(
         c,

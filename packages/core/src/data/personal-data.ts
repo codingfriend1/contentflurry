@@ -14,7 +14,7 @@ interface PersonalData {
  */
 export const personalData = {
   accounts: {
-    what: "Name, public name, the email address of someone who chose to sign in with one, roles and groups of each person who can sign in, and whether their access ends or is paused",
+    what: "Name, public name, the email address of someone who chose to sign in with one, roles and teams of each person who can sign in, and whether their access ends or is paused",
     why: "To show who did what, and decide what they can do. The name can be a nickname or an email address. Visitors see only the public name, if someone sets one.",
     kept: "Until you erase the person",
   },

@@ -87,7 +87,7 @@ In `allow`, `record` names the item, `confirm` asks for a passkey used in the la
 | [`notices`](broker/notices.ts) | Email settings, webhooks, events and jobs for plugins |
 | [`accounts`](broker/accounts.ts) | Invites, sign-ins, passkeys, keys, names visitors see, what Claude is kept to |
 | [`email-sign-in`](broker/email-sign-in.ts) | Signing in by email |
-| [`people`](broker/people.ts) | Roles, groups, the access summary, saved list views |
+| [`people`](broker/people.ts) | Roles, teams, the access summary, saved list views |
 | [`images`](broker/images.ts) | The image library |
 | [`reading`](broker/reading.ts) | Getting, finding and listing content, history, sharing |
 | [`search`](broker/search.ts) | Full-text search |
