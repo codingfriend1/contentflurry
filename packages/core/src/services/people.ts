@@ -3,6 +3,12 @@ import type { Broker } from "../data/broker.ts";
 import { pluginMailAtOnce } from "../data/mail.ts";
 import { type PeopleVerb, siteKinds, type User, type UserQuery } from "../data/users.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import { type Ask, whole } from "./ask.ts";
+
+export interface PeopleServiceOptions {
+  /** What the plugin's `emails` says, which each email to people ends with. */
+  why?: string;
+}
 
 /**
  * Answers what `peopleFor` in the schema asks, for whoever asks it (D-220). A plugin calls its kinds
@@ -10,30 +16,29 @@ import { ContentFlurryError } from "../errors/content-flurry-error.ts";
  */
 export class PeopleService {
   private readonly broker: Broker;
+  private readonly p: Principal;
+  private readonly options: PeopleServiceOptions;
 
-  constructor(broker: Broker) {
+  constructor(broker: Broker, p: Principal, options: PeopleServiceOptions = {}) {
     this.broker = broker;
+    this.p = p;
+    this.options = options;
   }
 
   /** Verbs that change nothing, so a check can wait for them. */
   static readonly reads: ReadonlySet<string> = new Set(["find", "count", "getGroups"]);
 
-  /** `why` is what the plugin's `emails` says, which each email to people ends with. */
-  answer(
-    p: Principal,
-    kindName: string,
-    verb: string,
-    ask: Record<string, unknown>,
-    why = "",
-  ): unknown {
+  /** One call, as it comes out of a sandbox. */
+  call(kindName: string, verb: string, ask: Ask): unknown {
+    const { p } = this;
     const { users, groups, members, subscribers } = this.broker;
     const mine = p.kind === "plugin" ? `${p.id.slice("plugin:".length)}:` : "";
     const ofSite = (siteKinds as readonly string[]).includes(kindName);
     const kind = ofSite ? kindName : mine + kindName;
-    if (kind === "staff") return this.staff(p, verb, ask);
+    if (kind === "staff") return this.staff(verb, ask);
     const shown = (user: User) => ({ ...user, kind: kindName });
 
-    const which = (ask.which ?? {}) as Record<string, unknown>;
+    const which = (ask.which ?? {}) as Ask;
     const query = queryFrom(which.query, mine, kind);
     /** Who to act on: every match, or as many as were asked for. */
     const chosen = (does: PeopleVerb): User[] => {
@@ -110,13 +115,14 @@ export class PeopleService {
           .map((name) => name.slice(mine.length));
       }
       case "email": {
-        if (kind === "subscribers") return this.news(p, ask);
+        if (kind === "subscribers") return this.news(ask);
         const message = messageFrom(ask.message);
         const found = chosen("email").filter((one) => !one.banned);
         if (found.length > pluginMailAtOnce)
           throw refused(
             `one email can go to ${pluginMailAtOnce} people, and that's ${found.length}. Send it in parts with \`limit\` and \`skip\``,
           );
+        const { why } = this.options;
         if (!why)
           throw refused("say why in the plugin's `emails` first, since each email ends with it");
         return this.broker.emailUsers(p, kind, found, { ...message, why });
@@ -178,34 +184,34 @@ export class PeopleService {
   }
 
   /** Subscribers asked for new posts and no more, so they get the site's own email about one. */
-  private news(p: Principal, ask: Record<string, unknown>): number {
-    const { query, limit, skip } = (ask.which ?? {}) as Record<string, unknown>;
+  private news(ask: Ask): number {
+    const { query, limit, skip } = (ask.which ?? {}) as Ask;
     if (Object.keys(query ?? {}).length || limit !== undefined || skip !== undefined)
       throw refused("an email to subscribers is for all of them, so leave out the query");
-    const { doc, ...other } = (ask.message ?? {}) as Record<string, unknown>;
+    const { doc, ...other } = (ask.message ?? {}) as Ask;
     if (typeof doc !== "string" || Object.keys(other).length)
       throw refused(
         "subscribers signed up for new posts, so say only which one, such as `email({ doc: doc.id })`",
       );
-    this.broker.subscribers.choose(p, doc, true);
+    this.broker.subscribers.choose(this.p, doc, true);
     return this.broker.subscribers.count();
   }
 
   /** Who works here: their name and roles, and never an address. Only the admin changes anything about them. */
-  private staff(p: Principal, verb: string, ask: Record<string, unknown>): unknown {
+  private staff(verb: string, ask: Ask): unknown {
     if (verb !== "find" && verb !== "count" && verb !== "email")
       throw refused(`staff can only be changed in the admin, so people.staff can't ${verb}`);
-    const which = (ask.which ?? {}) as Record<string, unknown>;
-    const { id, role, ...other } = (which.query ?? {}) as Record<string, unknown>;
+    const which = (ask.which ?? {}) as Ask;
+    const { id, role, ...other } = (which.query ?? {}) as Ask;
     if (Object.keys(other).length)
       throw refused(`staff can be found by id or role, and not by ${Object.keys(other)[0]}`);
     if (verb === "email") {
       if (which.limit !== undefined || which.skip !== undefined)
         throw refused("an email to staff is for all who match, so leave out `limit` and `skip`");
-      return this.broker.emailStaff(p, { id, role }, messageFrom(ask.message));
+      return this.broker.emailStaff(this.p, { id, role }, messageFrom(ask.message));
     }
     const found = this.broker
-      .staff(p)
+      .staff(this.p)
       .filter(
         (s) =>
           (id === undefined || s.id === id) &&
@@ -220,7 +226,7 @@ export class PeopleService {
 }
 
 function queryFrom(from: unknown, mine: string, kind: string): UserQuery {
-  const { id, email, group, banned, ...other } = (from ?? {}) as Record<string, unknown>;
+  const { id, email, group, banned, ...other } = (from ?? {}) as Ask;
   const unknown = Object.keys(other)[0];
   if (unknown) throw refused(`people can be found by id, email or group, and not by ${unknown}`);
   if (banned !== undefined && kind !== "members") throw refused("only members can be banned");
@@ -239,7 +245,7 @@ function queryFrom(from: unknown, mine: string, kind: string): UserQuery {
 }
 
 function messageFrom(from: unknown): { subject: string; text: string } {
-  const { subject, text } = (from ?? {}) as Record<string, unknown>;
+  const { subject, text } = (from ?? {}) as Ask;
   if (typeof subject !== "string" || !subject.trim()) throw refused("the email needs a `subject`");
   if (typeof text !== "string" || !text.trim()) throw refused("the email needs a `text`");
   return { subject, text };
@@ -249,8 +255,5 @@ function listOf(from: unknown): string[] {
   if (!Array.isArray(from) || !from.length) throw refused('name the groups, such as ["vip"]');
   return from.map(String);
 }
-
-const whole = (n: unknown, usual: number, least: number): number =>
-  Number.isInteger(n) ? Math.max(n as number, least) : usual;
 
 const refused = (reason: string) => new ContentFlurryError("CF-MEM009", { reason });

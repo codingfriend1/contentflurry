@@ -8,15 +8,14 @@ import type { Session } from "./tools.ts";
  * whoever is signed in. The broker checks what that person may do as for everything else.
  */
 export function adminServices({ broker, me }: Pick<Session, "broker" | "me">) {
-  const people = new PeopleService(broker);
-  const groups = new GroupService(broker);
-  const teams = new TeamService(broker);
   return {
     content: adminContentFor((type, verb, ask) =>
       new ContentService(broker, me(), { admin: true }).call(type, verb, ask),
     ),
-    people: adminPeopleFor((kind, verb, ask) => people.answer(me(), kind, verb, ask)),
-    groups: groupsFor((verb, ask) => groups.answer(me(), verb, ask)),
-    teams: teamsFor((verb, ask) => teams.answer(me(), verb, ask)),
+    people: adminPeopleFor((kind, verb, ask) =>
+      new PeopleService(broker, me()).call(kind, verb, ask),
+    ),
+    groups: groupsFor((verb, ask) => new GroupService(broker, me()).call(verb, ask)),
+    teams: teamsFor((verb, ask) => new TeamService(broker, me()).call(verb, ask)),
   };
 }

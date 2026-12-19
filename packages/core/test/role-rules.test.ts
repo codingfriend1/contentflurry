@@ -76,17 +76,17 @@ describe("fields a role opens", () => {
     const doc = broker.publish(owner, book({ slug: "book" }).id);
     const p = holder(rule({ see: ["price"], write: ["stage"] }));
     const seen = { title: "Book", slug: "book", price: 5, stage: "idea" };
-    expect(broker.get(p, doc.id, { draft: true }).data).toEqual(seen);
+    expect(broker.get(p, doc.id, { drafts: true }).data).toEqual(seen);
     expect(broker.get(p, doc.id).data).toEqual(seen);
-    expect(broker.browse(p, "book").docs[0]?.data).toEqual(seen);
-    expect(broker.query(p, "book")[0]?.data).toEqual(seen);
-    expect(broker.query(p, "book", { drafts: true })[0]?.data).toEqual(seen);
+    expect(broker.find(p, "book", { drafts: true })[0]?.data).toEqual(seen);
+    expect(broker.find(p, "book")[0]?.data).toEqual(seen);
+    expect(broker.find(p, "book", { drafts: true })[0]?.data).toEqual(seen);
     const version = broker.history(p, doc.id)[0]?.id as string;
     expect(broker.versionContent(p, doc.id, version)).toEqual(seen);
     const changed = edit(p, doc, { stage: "ready" });
     expect(changed.data).toEqual({ ...seen, stage: "ready" });
     // The hidden field is untouched.
-    expect(broker.get(owner, doc.id, { draft: true }).data.notes).toBe("secret");
+    expect(broker.get(owner, doc.id, { drafts: true }).data.notes).toBe("secret");
   });
 
   it("refuses a hidden or read-only field, even one sent unchanged", () => {
@@ -107,12 +107,12 @@ describe("fields a role opens", () => {
     const p = holder(rule({ see: ["price"] }));
     expect(broker.sees(p, "book", "stage")).toBe(false);
     expect(broker.sees(p, "book", "price")).toBe(true);
-    expect(broker.query(p, "book", { drafts: true, where: { stage: "ready" } })).toEqual([]);
-    for (const linked of [tag.id, "none"])
-      expect(broker.browse(p, "book", { linked: { tags: linked } }).total).toBe(0);
-    const order = (dir: "asc" | "desc") =>
-      broker.query(p, "book", { drafts: true, orderBy: ["out", dir] }).map((d) => d.id);
-    expect(order("asc")).toEqual(order("desc"));
+    expect(broker.find(p, "book", { drafts: true, query: { stage: "ready" } })).toEqual([]);
+    for (const linked of [tag.id, { $exists: false }])
+      expect(broker.count(p, "book", { drafts: true, query: { tags: linked } })).toBe(0);
+    const order = (dir: 1 | -1) =>
+      broker.find(p, "book", { drafts: true, sort: { out: dir } }).map((d) => d.id);
+    expect(order(1)).toEqual(order(-1));
   });
 
   it("finds a page by its title only, with no text from hidden fields", () => {
@@ -145,8 +145,8 @@ describe("fields a role opens", () => {
     fields.later = f.text();
     const doc = book();
     edit(owner, doc, { later: "new" });
-    expect(broker.get(some, doc.id, { draft: true }).data).not.toHaveProperty("later");
-    expect(broker.get(all, doc.id, { draft: true }).data.later).toBe("new");
+    expect(broker.get(some, doc.id, { drafts: true }).data).not.toHaveProperty("later");
+    expect(broker.get(all, doc.id, { drafts: true }).data.later).toBe("new");
     delete fields.later;
   });
 });
@@ -162,9 +162,9 @@ describe("only when", () => {
     const idea = book();
     const ready = book({ stage: "ready" });
     const p = holder(ideas);
-    expect(broker.browse(p, "book").docs.map((d) => d.id)).toEqual([idea.id]);
-    expect(broker.browse(p, "book").total).toBe(1);
-    expect(() => broker.get(p, ready.id, { draft: true })).toThrow(denied);
+    expect(broker.find(p, "book", { drafts: true }).map((d) => d.id)).toEqual([idea.id]);
+    expect(broker.count(p, "book", { drafts: true })).toBe(1);
+    expect(() => broker.get(p, ready.id, { drafts: true })).toThrow(denied);
     expect(() => edit(p, ready, { stage: "idea" })).toThrow(denied);
     expect(() => broker.trash(p, ready.id)).toThrow(denied);
     broker.trash(p, idea.id);
@@ -188,10 +188,10 @@ describe("only when", () => {
       }),
     );
     const ready = book({ stage: "ready" });
-    expect(broker.get(p, ready.id, { draft: true }).data).toHaveProperty("notes");
+    expect(broker.get(p, ready.id, { drafts: true }).data).toHaveProperty("notes");
     expect(() => edit(p, ready, { price: 1 })).toThrow(limited);
     expect(edit(p, ready, { signed: true }).data.signed).toBe(true);
-    expect(broker.get(p, book().id, { draft: true }).data).not.toHaveProperty("notes");
+    expect(broker.get(p, book().id, { drafts: true }).data).not.toHaveProperty("notes");
   });
 
   it("reads two permissions as or, so an item can move between them but not out of both", () => {
@@ -275,14 +275,14 @@ describe("a role's rules", () => {
   it("reach shared items only while they're shared", () => {
     const doc = book();
     const p = holder(rule({ whose: "shared", write: ["price"] }));
-    expect(() => broker.get(p, doc.id, { draft: true })).toThrow(denied);
+    expect(() => broker.get(p, doc.id, { drafts: true })).toThrow(denied);
     expect(broker.sharing(owner, { id: doc.id })?.map((s) => s.id)).toContain(p.id);
     broker.share(owner, doc.id, [p.id]);
-    expect(broker.browse(p, "book").total).toBe(1);
+    expect(broker.count(p, "book", { drafts: true })).toBe(1);
     expect(edit(p, doc, { price: 6 }).data.price).toBe(6);
     expect(broker.sharing(p, { id: doc.id })).toBeNull();
     broker.share(owner, doc.id, []);
-    expect(broker.browse(p, "book").total).toBe(0);
+    expect(broker.count(p, "book", { drafts: true })).toBe(0);
   });
 });
 
@@ -322,18 +322,18 @@ describe("checking access with rules", () => {
               return false;
             }
           };
-          const opens = works(() => broker.get(p, doc.id, { draft: true }));
+          const opens = works(() => broker.get(p, doc.id, { drafts: true }));
           expect(opens).toBe(can.see);
           const data = opens
-            ? broker.get(p, doc.id, { draft: true }).data
+            ? broker.get(p, doc.id, { drafts: true }).data
             : can.read
               ? broker.get(p, doc.id).data
               : {};
           for (const field of said.fields) {
-            if (field.name in broker.get(owner, doc.id, { draft: true }).data)
+            if (field.name in broker.get(owner, doc.id, { drafts: true }).data)
               expect(field.name in data, field.name).toBe(field.access !== "hidden");
             const value = field.name === "stage" ? stage : good[field.name];
-            const now = broker.get(owner, doc.id, { draft: true });
+            const now = broker.get(owner, doc.id, { drafts: true });
             const unchanged = JSON.stringify(now.data[field.name]) === JSON.stringify(value);
             if (!unchanged && field.name !== "tags" && field.name !== "stage")
               expect(
@@ -369,7 +369,7 @@ describe("checking access with rules", () => {
 
 describe("fields with choices", () => {
   const titles = (where: Record<string, string>) =>
-    broker.query(owner, "book", { where, drafts: true }).map((d) => d.data.title);
+    broker.find(owner, "book", { query: where, drafts: true }).map((d) => d.data.title);
 
   it("hold one, or several", () => {
     book({ title: "A", days: ["mon", "tue"] });

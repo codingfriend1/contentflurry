@@ -82,7 +82,7 @@ describe("teams", () => {
     });
     broker.saveTeam(owner, { id, name: "News", roles: ["writer"], members: [kim.id] });
     expect([now(sam), now(kim)].map((p) => p.roles?.includes("writer"))).toEqual([false, true]);
-    broker.deleteTeam(owner, id);
+    broker.removeTeam(owner, id);
     expect(now(kim).roles).toEqual(["reviewer"]);
   });
 
@@ -90,8 +90,8 @@ describe("teams", () => {
     const [a, b] = [team("A", ["writer"]), team("B", ["editor"])];
     const sam = person("Sam", [], [a, b]);
     expect(now(sam).roles?.toSorted()).toEqual(["editor", "writer"]);
-    broker.deleteTeam(owner, a);
-    broker.deleteTeam(owner, b);
+    broker.removeTeam(owner, a);
+    broker.removeTeam(owner, b);
     expect(now(sam).roles).toEqual([]);
     expect(broker.may(now(sam), "see", "posts")).toBe(false);
   });
@@ -110,7 +110,7 @@ describe("teams", () => {
     expect(() => join(admins, "Admins", ["manager"])).toThrow(only);
     expect(() => join(admins, "Admins", ["editor"])).toThrow(only);
     expect(() => join(plain, "Plain", ["manager"])).toThrow(only);
-    expect(() => broker.deleteTeam(admin, admins)).toThrow(only);
+    expect(() => broker.removeTeam(admin, admins)).toThrow(only);
     // Someone who is an admin only through a team is as protected as any other.
     broker.setAccess(owner, sam.id, { roles: ["writer"], teams: [admins] });
     expect(() => broker.removePerson(admin, sam.id)).toThrow(only);
@@ -132,7 +132,7 @@ describe("teams", () => {
     const sam = person("Sam", ["reviewer"]);
     const id = team("News", [role], [sam.id]);
     expect(broker.roles(owner).find((r) => r.id === role)).toMatchObject({ people: 1, teams: 1 });
-    expect(() => broker.deleteRole(owner, role)).toThrow(/1 team has it/);
+    expect(() => broker.removeRole(owner, role)).toThrow(/1 team has it/);
     broker.removePerson(owner, sam.id);
     expect(broker.teams(owner).find((g) => g.id === id)?.members).toEqual([]);
     broker.erasePerson(owner, sam.id, { choice: "agreed" });
@@ -146,7 +146,7 @@ describe("teams", () => {
     const sam = person("Sam", ["reviewer"]);
     const id = team("News", ["editor"], [sam.id]);
     const before = broker.backup(owner);
-    broker.deleteTeam(owner, id);
+    broker.removeTeam(owner, id);
     await broker.restore(owner, before.name);
     expect(now(sam).roles).toEqual(["reviewer"]);
     expect(broker.teams(owner)).toEqual([]);

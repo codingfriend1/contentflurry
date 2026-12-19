@@ -1,12 +1,12 @@
 import {
   covers,
   type Data,
-  type Doc,
   isContentFlurryError,
   typeName as label,
   trashDays,
 } from "@contentflurry/core";
 import type { TypeDef } from "@contentflurry/schema";
+import type { AdminFindOptions, AdminItem } from "@contentflurry/schema/admin";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
@@ -16,6 +16,7 @@ import { readFields } from "../read-form.ts";
 import { formData, json, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
+type State = NonNullable<AdminFindOptions["state"]>;
 const statuses = [
   ["", "All"],
   ["draft", "Drafts"],
@@ -64,7 +65,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     notFor,
     postOrderInput,
   } = admin;
-  const { plural, singular } = typeWords(broker);
+  const { plural, singular, titleOf } = typeWords(broker);
 
   // What people sent through a plugin's form, such as messages. It's read and cleared out here, never
   // edited or published, so it's a list of its own with everything in view.
@@ -92,15 +93,13 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     ]);
   });
 
-  const collected = (c: Context, type: string) => {
+  const collected = async (c: Context, type: string) => {
     const q = c.req.query("q") ?? "";
     const step = 50;
     const shown = shownOf(c, step, 1000);
-    const { docs, total } = broker.browse(me(), type, {
-      search: q,
-      sort: "created",
-      pageSize: shown,
-    });
+    const listed = { search: q, drafts: true };
+    const total = await content.of(type).find(listed).count();
+    const items = await content.of(type).find({ ...listed, limit: shown });
     const { title, rest, name } = collectedFields(type);
     const many = plural(type).toLowerCase();
     const view = new URLSearchParams(q ? { q } : {}).toString();
@@ -118,18 +117,18 @@ export function contentRoutes(app: Hono, admin: Admin): void {
           : ""
       }
           ${
-            docs.length
+            items.length
               ? html`<form method="post" action="/admin/bulk/${type}" class="card flush">${hidden(c)}<input type="hidden" name="view" value="${view}" />
-                  <ul class="collected">${docs.map((d) => {
-                    const head = textOf(d.data[title]) || "(empty)";
-                    const extra = rest.filter((f) => textOf(d.data[f]));
-                    return html`<li><label class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${head}, ${when(d.createdAt)}" /></label>
-                      <div class="grow"><p class="collected-head"><strong>${/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(head) ? html`<a href="mailto:${encodeURIComponent(head).replace("%40", "@")}">${head}</a>` : head}</strong> <span class="muted">${when(d.createdAt)}</span></p>
-                      ${extra.length ? html`<dl>${extra.map((f) => html`<dt>${name(f)}</dt><dd>${textOf(d.data[f])}</dd>`)}</dl>` : ""}</div></li>`;
+                  <ul class="collected">${items.map((d) => {
+                    const head = textOf(d[title]) || "(empty)";
+                    const extra = rest.filter((f) => textOf(d[f]));
+                    return html`<li><label class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${head}, ${when(d.saved.createdAt)}" /></label>
+                      <div class="grow"><p class="collected-head"><strong>${/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(head) ? html`<a href="mailto:${encodeURIComponent(head).replace("%40", "@")}">${head}</a>` : head}</strong> <span class="muted">${when(d.saved.createdAt)}</span></p>
+                      ${extra.length ? html`<dl>${extra.map((f) => html`<dt>${name(f)}</dt><dd>${textOf(d[f])}</dd>`)}</dl>` : ""}</div></li>`;
                   })}</ul>
                   <div class="collected-foot"><button name="action" value="trash">Move selected to trash</button></div>
                 </form>
-                ${docs.length < total ? html`<p><a class="button" href="/admin/content/${type}?${new URLSearchParams({ ...(q ? { q } : {}), shown: String(shown + step) }).toString()}">Load more</a></p>` : ""}`
+                ${items.length < total ? html`<p><a class="button" href="/admin/content/${type}?${new URLSearchParams({ ...(q ? { q } : {}), shown: String(shown + step) }).toString()}">Load more</a></p>` : ""}`
               : html`<section class="card empty"><p><strong>${q ? "Nothing matches." : `No ${many} yet.`}</strong></p><p class="muted">${q ? "Try another search, or clear it to see all." : "They show up here as soon as someone fills in the form on your site."}</p></section>`
           }`,
     });
@@ -178,11 +177,11 @@ export function contentRoutes(app: Hono, admin: Admin): void {
   });
 
   // One order for all posts, kept with the site's settings, so it's saved, published and undone with
-  // them (D-197). Themes ask for it with `orderBy: ["postOrder", "asc"]`.
-  const arrangingAll = (): Doc | null => {
+  // them (D-197). Themes ask for it with `sort: { postOrder: 1 }`.
+  const arrangingAll = async (): Promise<AdminItem | null> => {
     if (!broker.types.posts) return null;
     try {
-      const site = broker.query(me(), "site", { drafts: true, limit: 1 })[0];
+      const site = await content.site.get({ query: {}, drafts: true });
       return site &&
         covers(broker.fieldAccess(me(), { id: site.id }).edit, "postOrder") &&
         broker.may(me(), "publish", { id: site.id })
@@ -194,23 +193,23 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     }
   };
 
-  app.get("/admin/content/posts/order", (c) => {
-    const site = arrangingAll();
+  app.get("/admin/content/posts/order", async (c) => {
+    const site = await arrangingAll();
     if (!site) return c.notFound();
     return page(c, {
       title: "Order of all posts",
       back: ["Posts", "/admin/content/posts"],
       lede: "Put your posts in the order your site lists them. It's live when you save.",
       body: html`<form method="post" action="/admin/content/posts/order" class="card">
-        ${hidden(c)}<input type="hidden" name="_version" value="${site.versionId}" />
-        ${postOrderInput(site, site.data.postOrder)}
+        ${hidden(c)}<input type="hidden" name="_version" value="${site.saved.version}" />
+        ${postOrderInput(site, site.postOrder)}
         <div class="actions"><button class="primary">Save</button></div>
       </form>`,
     });
   });
 
   app.post("/admin/content/posts/order", async (c) => {
-    const site = arrangingAll();
+    const site = await arrangingAll();
     const def = broker.types.site;
     if (!site || !def) return c.notFound();
     const body = formData(c);
@@ -224,7 +223,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     return c.redirect("/admin/content/posts/order?done=updated", 303);
   });
 
-  app.get("/admin/content/:type", (c) => {
+  app.get("/admin/content/:type", async (c) => {
     const type = c.req.param("type");
     if (broker.isCollected(type)) return collected(c, type);
     const fieldLabel = (name: string) => broker.types[type]?.fields[name]?.label ?? label(name);
@@ -276,27 +275,30 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       const query = params.toString();
       return `/admin/content/${type}${query ? `?${query}` : ""}`;
     };
-    const { docs, total, scheduled } = broker.browse(me(), type, {
-      search: q,
-      ...(status ? { status } : {}),
-      linked,
-      author,
-      sort,
-      pageSize: shown,
+    const query = Object.fromEntries(
+      Object.entries(linked).map(([k, v]) => [k, v === "none" ? { $exists: false } : v]),
+    );
+    const listed = (state: State | "") =>
+      ({
+        search: q,
+        query,
+        drafts: true,
+        ...(author ? { author } : {}),
+        ...(state ? { state } : {}),
+      }) satisfies AdminFindOptions;
+    const docs = await content.of(type).find({
+      ...listed(status),
+      sort:
+        sort === "title"
+          ? { [broker.types[type]?.title ?? "title"]: 1 }
+          : { [sort === "created" ? "createdAt" : "updatedAt"]: -1 },
+      limit: shown,
     });
     // Counts for the status chips; each is one quick count query.
-    const counts = Object.fromEntries(
-      statuses.map(([v]) => [
-        v,
-        broker.browse(me(), type, {
-          search: q,
-          linked,
-          author,
-          ...(v ? { status: v } : {}),
-          pageSize: 1,
-        }).total,
-      ]),
-    );
+    const counts: Partial<Record<State | "", number>> = {};
+    for (const [state] of statuses)
+      counts[state] = await content.of(type).find(listed(state)).count();
+    const total = counts[status] ?? 0;
     // Looking at one category or tag, its posts can be put in order.
     const arrange =
       type === "posts" ? filters.find((f) => f.value && f.value !== "none") : undefined;
@@ -305,13 +307,13 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       broker.types[arrange.to]?.fields.postOrder &&
       covers(broker.fieldAccess(me(), { id: arrange.value }).edit, "postOrder");
     const mayArrangeAll =
-      type === "posts" && !filters.some((f) => f.value) && !q && !author && arrangingAll();
+      type === "posts" && !filters.some((f) => f.value) && !q && !author && (await arrangingAll());
     const filtered = Boolean(q || status || author || Object.keys(linked).length);
     // One can be changed right here in the list.
     const editing = docs.find((d) => d.id === c.req.query("edit") && quickFields(d));
     // What each item is filed under, so a bulk change can be seen: a column for each filter.
-    const idsOf = (d: Doc, field: string) =>
-      (Array.isArray(d.data[field]) ? d.data[field] : []) as string[];
+    const idsOf = (d: AdminItem, field: string) =>
+      (Array.isArray(d[field]) ? d[field] : []) as string[];
     const columns = filters.map((f) => ({
       field: f.field,
       names: new Map(
@@ -320,7 +322,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
           .map((o) => [o.id, o.name]),
       ),
     }));
-    const filedUnder = (d: Doc) =>
+    const filedUnder = (d: AdminItem) =>
       columns.map(({ field, names }) => {
         const found = idsOf(d, field).flatMap((id) => {
           const name = names.get(id);
@@ -388,13 +390,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
                     <tbody>${docs.map((d, i) =>
                       d === editing
                         ? quickRow(d, 5 + columns.length, link({}))
-                        : row(
-                            d,
-                            scheduled.has(d.id),
-                            i + 1,
-                            filedUnder(d),
-                            editing ? null : link({ edit: d.id }),
-                          ),
+                        : row(d, i + 1, filedUnder(d), editing ? null : link({ edit: d.id })),
                     )}</tbody>
                   </table>
                   ${
@@ -465,20 +461,25 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       : [];
 
   /** Whether a change made in the list goes live at once: when it's live, with nothing waiting. */
-  const goesLive = (d: Doc) =>
-    Boolean(d.publishedVersionId && !d.draftVersionId) && broker.may(me(), "publish", { id: d.id });
+  const goesLive = (d: AdminItem) =>
+    d.saved.live && !d.saved.changed && broker.may(me(), "publish", { id: d.id });
   // An item that's live stays live with the change. One with unpublished changes keeps them, so they
   // don't go live by surprise. Says whether the change still has to be published.
-  const changeInList = async (d: Doc, data: Data, message: string, version = d.versionId) => {
+  const changeInList = async (
+    d: AdminItem,
+    data: Data,
+    message: string,
+    version = d.saved.version,
+  ) => {
     const live = goesLive(d);
     if (live) broker.confirmBefore(me(), [["publish", d.type]], "change live items");
     await content.of(d.type).update(d.id, data, { version, message });
     if (live) await content.of(d.type).publish(d.id);
-    return Boolean(d.publishedVersionId) && !live;
+    return d.saved.live && !live;
   };
   // Adds or removes one category, tag or the like.
-  const organize = async (d: Doc, field: string, add: boolean, target: string) => {
-    const had = (Array.isArray(d.data[field]) ? d.data[field] : []) as unknown[];
+  const organize = async (d: AdminItem, field: string, add: boolean, target: string) => {
+    const had = (Array.isArray(d[field]) ? d[field] : []) as unknown[];
     if (had.includes(target) === add) return false;
     const next = add ? [...had, target] : had.filter((x) => x !== target);
     return changeInList(d, { [field]: next }, "Organized in bulk");
@@ -488,7 +489,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
    * What can be changed without opening an item: its title, what it's filed under, and choices. Null
    * when this person can't change any of it.
    */
-  const quickFields = (d: Doc): TypeDef | null => {
+  const quickFields = (d: AdminItem): TypeDef | null => {
     const def = broker.types[d.type];
     if (!def || !broker.may(me(), "write", { id: d.id })) return null;
     const { edit } = broker.fieldAccess(me(), { id: d.id });
@@ -500,26 +501,28 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     );
     return fields.length ? { ...def, fields: Object.fromEntries(fields) } : null;
   };
-  const quickRow = (d: Doc, columns: number, back: string): Html => {
+  const quickRow = (d: AdminItem, columns: number, back: string): Html => {
     const live = goesLive(d);
     return html`<tr class="quick"><td colspan="${columns}">
-      <div class="quick-fields">${Object.entries(quickFields(d)?.fields ?? {}).map(([name, f]) => fieldInput(name, f, d.data[name]))}</div>
-      <input type="hidden" name="_version" value="${d.versionId}" />
+      <div class="quick-fields">${Object.entries(quickFields(d)?.fields ?? {}).map(([name, f]) => fieldInput(name, f, d[name]))}</div>
+      <input type="hidden" name="_version" value="${d.saved.version}" />
       <div class="actions">
         <button class="primary">${live ? "Save and publish" : "Save"}</button>
         <a class="button" data-swap href="${back}">Cancel</a>
-        <span class="muted">${live ? "This is live, so it changes on your site straight away." : d.publishedVersionId ? "This has changes that aren't live yet. What you save here waits with them." : ""}</span>
+        <span class="muted">${live ? "This is live, so it changes on your site straight away." : d.saved.live ? "This has changes that aren't live yet. What you save here waits with them." : ""}</span>
       </div></td></tr>`;
   };
   app.post("/admin/quick/:id", async (c) => {
     const body = formData(c);
-    const d = broker.get(me(), c.req.param("id"), { draft: true });
+    const id = c.req.param("id");
+    const d = await content.of(broker.typeOf(id)).get(id, { drafts: true });
+    if (!d) return c.notFound();
     const def = quickFields(d);
     if (!def) return notFor(c, "change this here", `content:write:${d.type}`);
     const view = listQuery(typeof body.view === "string" ? body.view : "", ["shown"]);
     const data = readFields(def, body);
     const said = (v: unknown) => (v === false || (Array.isArray(v) && !v.length) ? "" : textOf(v));
-    const same = Object.entries(data).every(([k, v]) => said(v) === said(d.data[k]));
+    const same = Object.entries(data).every(([k, v]) => said(v) === said(d[k]));
     const live = goesLive(d);
     const waiting =
       !same && (await changeInList(d, data, "Edited in the list", String(body._version)));
@@ -550,14 +553,11 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     };
     if ((!Object.hasOwn(bulkVerbs, action) && !target && !author) || !ids.length)
       return c.redirect(list());
-    const docs = ids.flatMap((id) => {
-      try {
-        const d = broker.get(me(), id, { draft: true });
-        return d.type === type ? [d] : [];
-      } catch {
-        return [];
-      }
-    });
+    // Those they can't see, or that are gone by now, are left out.
+    const found = await content
+      .of(type)
+      .find({ query: { id: { $in: ids } }, drafts: true, limit: 1000 });
+    const docs = ids.flatMap((id) => found.find((d) => d.id === id) ?? []);
     if (!docs.length) return c.redirect(list());
     if (body.confirm !== "yes") {
       const what =
@@ -573,7 +573,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         title: "Confirm",
         heading: html`${ask}?`,
         body: html`<section class="card stack">
-            <ul>${docs.map((d) => html`<li>${String(d.data[broker.types[type]?.title ?? "title"] ?? d.data.name ?? "(untitled)")}</li>`)}</ul>
+            <ul>${docs.map((d) => html`<li>${titleOf(d)}</li>`)}</ul>
             ${action === "trash" ? html`<p class="muted">You can bring them back from the trash for ${trashDays} days.</p>` : ""}
             ${target ? html`<p class="muted">${organizeNote}</p>` : ""}
             ${author ? html`<p class="muted">${authorNote}</p>` : ""}
@@ -593,16 +593,14 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         if (author) broker.setAuthor(me(), d.id, author.id);
         else if (target) waiting = (await organize(d, field, way === "add", target.id)) || waiting;
         else if (action === "publish") {
-          if (d.draftVersionId) await content.of(type).publish(d.id);
+          if (d.saved.changed) await content.of(type).publish(d.id);
         } else if (action === "unpublish") {
-          if (d.publishedVersionId) await content.of(type).unpublish(d.id);
+          if (d.saved.live) await content.of(type).unpublish(d.id);
         } else await content.of(type).remove(d.id);
       } catch (err) {
         // It's asked before the first one changes, and sending the form again skips any already done.
         if (isContentFlurryError(err, "CF-AUTH008")) return fail(c, err);
-        failed.push(
-          `${String(d.data.title ?? d.id)}: ${isContentFlurryError(err) ? err.message : "failed"}`,
-        );
+        failed.push(`${titleOf(d)}: ${isContentFlurryError(err) ? err.message : "failed"}`);
       }
     }
     if (!failed.length)
@@ -616,7 +614,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
   });
 
   // The command palette's search: actions you can take and documents whose title matches.
-  app.get("/admin/find.json", (c) => {
+  app.get("/admin/find.json", async (c) => {
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
     const actions = contentTypes()
       .filter(([t]) => broker.mayCreate(me(), t))
@@ -631,9 +629,9 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     if (broker.may(me(), "read", "menus")) {
       actions.push({ label: "Menus", url: "/admin/content/menus", group: "Menus" });
       try {
-        for (const menu of broker.browse(me(), "menus", { pageSize: 20 }).docs)
+        for (const menu of await content.menus.find({ drafts: true, limit: 20 }))
           actions.push({
-            label: String(menu.data.name ?? menu.slug ?? "Menu"),
+            label: titleOf(menu),
             url: `/admin/edit/${menu.id}`,
             group: "Menus",
           });
@@ -645,13 +643,13 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     }
     const docs: { label: string; hint: string; url: string; group: string }[] = [];
     if (q)
-      for (const [t, d] of contentTypes()) {
+      for (const [t] of contentTypes()) {
         if (!broker.may(me(), "see", t)) continue;
         try {
-          for (const doc of broker.browse(me(), t, { search: q, pageSize: 5 }).docs) {
-            const title = String(doc.data[d.title ?? "title"] ?? doc.slug ?? broker.called(t).one);
+          const sort = { updatedAt: -1 } as const;
+          for (const doc of await content.of(t).find({ search: q, drafts: true, sort, limit: 5 })) {
             docs.push({
-              label: title || "Untitled",
+              label: titleOf(doc),
               hint: broker.called(t).one,
               url: `/admin/edit/${doc.id}`,
               group: "Content",
@@ -669,7 +667,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         if (close || docs.length >= 12) break;
         if (docs.some((d) => d.url === url) || !broker.may(me(), "see", doc.type)) continue;
         docs.push({
-          label: String(doc.data[broker.types[doc.type]?.title ?? "title"] ?? "") || "Untitled",
+          label: titleOf({ ...doc.data, type: doc.type, slug: doc.slug }),
           hint: `${broker.called(doc.type).one}, in the text`,
           url,
           group: "Content",
@@ -678,22 +676,16 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     return json(c, { actions, docs });
   });
 
-  function row(
-    d: Doc,
-    scheduled?: boolean,
-    n?: number,
-    filed: Html[] = [],
-    quick: string | null = null,
-  ): Html {
-    const title = String(d.data.title ?? d.data.name ?? "(untitled)");
-    const by = who(d.createdBy);
+  function row(d: AdminItem, n?: number, filed: Html[] = [], quick: string | null = null): Html {
+    const title = String(d.title ?? d.name ?? "(untitled)");
+    const by = who(d.saved.createdBy);
     return html`<tr ${n ? html`id="n${n}"` : ""}>
       <td class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" ${quick === null ? "disabled" : ""} /></td>
       <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}${quick && quickFields(d) ? html`<a class="quick-link" data-swap href="${quick}">Quick edit<span class="visually-hidden">: ${title}</span></a>` : ""}</td>
-      <td>${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}${d.audience === "everyone" ? "" : html` <span class="badge">${d.audience === "members" ? "Members" : "Team"}</span>`}</td>
+      <td>${d.saved.scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}${d.saved.audience === "everyone" ? "" : html` <span class="badge">${d.saved.audience === "members" ? "Members" : "Team"}</span>`}</td>
       <td class="${by === "Claude" ? "by-claude" : "muted"}">${by}</td>
       ${filed}
-      <td class="muted nowrap"><time datetime="${d.updatedAt}" title="${localTime(d.updatedAt)}">${shortDate(d.updatedAt)}</time></td>
+      <td class="muted nowrap"><time datetime="${d.saved.updatedAt}" title="${localTime(d.saved.updatedAt)}">${shortDate(d.saved.updatedAt)}</time></td>
     </tr>`;
   }
 }

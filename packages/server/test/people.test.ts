@@ -192,7 +192,7 @@ describe("people, by kind", () => {
     expect((await inShop("all")).map((p: { email: string }) => p.email)).toEqual([
       "kim@example.com",
     ]);
-    const orders = site.broker.query(owner(), "shop_orders", { drafts: true });
+    const orders = site.broker.find(owner(), "shop_orders", { drafts: true });
     expect(orders.map((o) => o.data.email).sort()).toEqual(["kim@example.com", undefined]);
   });
 

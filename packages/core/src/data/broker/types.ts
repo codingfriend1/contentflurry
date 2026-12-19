@@ -1,6 +1,6 @@
+import type { Query } from "@contentflurry/schema/content";
 import type { Ask, Fields, Permission } from "../../access/role.ts";
 import type { Device } from "../../accounts/sign-ins.ts";
-import type { Plain, Test } from "../../query/compare.ts";
 import type { RowOf } from "../tables.ts";
 import type { PackageVersion } from "../updates.ts";
 
@@ -187,24 +187,26 @@ export interface VersionInfo {
   current: boolean;
 }
 
-/**
- * What items have to have: a value in an indexed field, the id of an item they link to, or what that
- * item has to have, such as `{ categories: { slug: "dinner" } }`.
- */
-export interface QueryWhere {
-  [field: string]: Plain | Test | QueryWhere;
-}
+/** Where an item stands: never live, about to be, live, live with changes that aren't, or taken off. */
+export type State = "draft" | "scheduled" | "live" | "changes" | "unpublished";
 
-export interface QueryOptions {
-  where?: QueryWhere;
+/** What `find` takes. `content.posts.find(…)` has the same words (D-216). */
+export interface FindOptions {
+  query?: Query;
+  /** Only those with this in their title or address. */
+  search?: string;
+  /** Only those this person made: an id from `authors`. */
+  author?: string;
+  state?: State;
   /** Go through everything in steps, newest first: the last id of the step before, or "" to start. */
   after?: string;
   /**
-   * By an indexed field, or by a field that `where` gives an id for, such as `categories`: then in the
+   * By an indexed field, or by a field that `query` gives an id for, such as `categories`: then in the
    * order its posts were put in, and in their dates' order where nobody did. Posts by `postOrder` go in
-   * the order the site gives all of them, with those it doesn't place yet first, newest first.
+   * the order the site gives all of them, with those it doesn't place yet first, newest first. With
+   * `drafts`, the title, `createdAt` and `updatedAt` work too.
    */
-  orderBy?: [field: string, direction: "asc" | "desc"];
+  sort?: Record<string, 1 | -1>;
   /** What has the most of something first, such as `reads` (see `orders`). Those with the same go newest first. */
   most?: string;
   limit?: number;

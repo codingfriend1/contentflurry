@@ -84,17 +84,17 @@ describe("the trash", () => {
       },
     ]);
     expect(broker.untrash(owner, doc.id)).toEqual({ type: "posts", slug: "hello", moved: false });
-    const back = broker.get(owner, doc.id, { draft: true });
+    const back = broker.get(owner, doc.id, { drafts: true });
     expect(back).toMatchObject({
       status: "draft",
       versionId: edited.versionId,
       publishedVersionId: null,
     });
     expect(broker.scheduleOf(owner, doc.id)).toBeNull();
-    expect(broker.query(site, "posts")).toHaveLength(0);
+    expect(broker.find(site, "posts")).toHaveLength(0);
     expect(broker.search(site, "hello")).toHaveLength(0);
     broker.publish(owner, doc.id);
-    expect(broker.query(site, "posts")).toHaveLength(1);
+    expect(broker.find(site, "posts")).toHaveLength(1);
     expect(() => broker.untrash(owner, doc.id)).toThrow(
       expect.objectContaining({ code: "CF-DOC010" }),
     );
@@ -106,7 +106,7 @@ describe("the trash", () => {
     post("Two", "same");
     post("Three", "same-2");
     expect(broker.untrash(owner, first.id)).toMatchObject({ slug: "same-3", moved: true });
-    const back = broker.get(owner, first.id, { draft: true });
+    const back = broker.get(owner, first.id, { drafts: true });
     expect(back.slug).toBe("same-3");
     expect(back.data).toMatchObject({ title: "One", slug: "same-3" });
   });
@@ -142,7 +142,7 @@ describe("the trash", () => {
     now = new Date("2027-01-14T10:00:01Z");
     expect(broker.pruneTrash()).toBe(1);
     expect(broker.trashed(owner).map((t) => t.id)).toEqual([newer.id]);
-    expect(broker.get(owner, kept.id, { draft: true }).data.title).toBe("Kept");
+    expect(broker.get(owner, kept.id, { drafts: true }).data.title).toBe("Kept");
     expect(broker.auditLog(owner)[0]).toMatchObject({ action: "content.purge", target: old.id });
   });
 });

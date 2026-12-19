@@ -69,7 +69,7 @@ describe("backups", () => {
     const safety = await broker.restore(owner, backup.name);
     expect(safety.reason).toBe("before-restore");
     expect(broker.get(owner, a.id).data.title).toBe("Kept");
-    expect(broker.query(owner, "posts", { drafts: true }).map((d) => d.data.title)).toEqual([
+    expect(broker.find(owner, "posts", { drafts: true }).map((d) => d.data.title)).toEqual([
       "Kept",
     ]);
     expect(broker.search(owner, "kept")[0]?.doc.id).toBe(a.id);
@@ -129,7 +129,7 @@ describe("the space backups take", () => {
     });
     // Nobody is told that something changed the activity log, only because the secret is another.
     expect(back.checkActivity(owner)).toMatchObject({ broken: null });
-    expect(back.get(owner, a.id, { draft: true }).data.excerpt === text).toBe(true);
+    expect(back.get(owner, a.id, { drafts: true }).data.excerpt === text).toBe(true);
 
     // With its last piece gone, what's left is still valid Zstandard, but not a whole database.
     const whole = readFileSync(packed(dir, name));
@@ -169,7 +169,7 @@ describe("the space backups take", () => {
       writeFileSync(packed(dir, name), damaged);
       await expect(broker.restore(owner, name)).rejects.toMatchObject({ code: "CF-BAK005" });
     }
-    expect(broker.query(owner, "posts", { drafts: true })).toHaveLength(2);
+    expect(broker.find(owner, "posts", { drafts: true })).toHaveLength(2);
     expect(readdirSync(join(dir, "backups"))).toEqual([name]);
   });
 
@@ -180,7 +180,7 @@ describe("the space backups take", () => {
     broker.createDraft(owner, "posts", { title: "Two", slug: "two" });
     const two = broker.backup(owner).name;
     const [, second] = await Promise.all([broker.restore(owner, one), broker.restore(owner, two)]);
-    expect(broker.query(owner, "posts", { drafts: true })).toHaveLength(2);
+    expect(broker.find(owner, "posts", { drafts: true })).toHaveLength(2);
     expect(second.documents).toBe(1);
   });
 
@@ -208,7 +208,7 @@ describe("version retention", () => {
     expect(history.map((h) => h.id)).toContain(liveVersion);
     expect(history[0]?.id).toBe(v);
     expect(broker.get(owner, d.id).data.title).toBe("v1");
-    expect(broker.get(owner, d.id, { draft: true }).data.title).toBe("v8");
+    expect(broker.get(owner, d.id, { drafts: true }).data.title).toBe("v8");
   });
 });
 

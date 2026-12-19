@@ -2,6 +2,7 @@ import type { Principal } from "../access/principal.ts";
 import type { Team } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import type { Ask } from "./ask.ts";
 
 const prefix = "team:";
 
@@ -11,14 +12,17 @@ const prefix = "team:";
  */
 export class TeamService {
   private readonly broker: Broker;
+  private readonly p: Principal;
 
-  constructor(broker: Broker) {
+  constructor(broker: Broker, p: Principal) {
     this.broker = broker;
+    this.p = p;
   }
 
-  answer(p: Principal, verb: string, ask: Record<string, unknown>): unknown {
+  /** One call, as it comes from `teamsFor`. */
+  call(verb: string, ask: Ask): unknown {
+    const { broker, p } = this;
     if (p.kind === "plugin") throw refused("teams are for the admin, and not for plugins");
-    const { broker } = this;
     const name = String(ask.name ?? "");
     const find = () => broker.teams(p).find((t) => t.id === prefix + name);
     const known = (): Team => {
@@ -26,7 +30,7 @@ export class TeamService {
       if (!team) throw new ContentFlurryError("CF-DOC001", { what: "team", id: name });
       return team;
     };
-    const save = (team: Team, changes: Record<string, unknown>) => {
+    const save = (team: Team, changes: Ask) => {
       broker.saveTeam(p, { ...asSaved(team), ...said(changes), id: team.id });
       return shown(known());
     };
@@ -48,9 +52,9 @@ export class TeamService {
         broker.saveTeam(p, { name: "", roles: [], members: [], ...said(ask), named: name });
         return shown(known());
       case "update":
-        return save(known(), (ask.changes ?? {}) as Record<string, unknown>);
+        return save(known(), (ask.changes ?? {}) as Ask);
       case "remove":
-        broker.deleteTeam(p, prefix + name);
+        broker.removeTeam(p, prefix + name);
         return null;
       case "findMembers":
         return known().members;
@@ -79,7 +83,7 @@ const shown = ({ id, name, kind, description, roles }: Team) => ({
 const asSaved = (team: Team) => ({ ...team, members: team.members.map((m) => m.id) });
 
 /** Only what was said, so a change leaves the rest as it is. */
-function said({ label, kind, what, roles, members }: Record<string, unknown>) {
+function said({ label, kind, what, roles, members }: Ask) {
   return {
     ...(label === undefined ? {} : { name: String(label) }),
     ...(kind === undefined ? {} : { kind: String(kind) }),

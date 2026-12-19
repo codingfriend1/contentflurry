@@ -9,33 +9,33 @@ import {
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { loadMore } from "../frame.ts";
-import { icon } from "../html.ts";
+import { icon, typeWords } from "../html.ts";
 import type { Admin } from "../tools.ts";
 
 /** Things worth fixing in what's already live. */
 export function fixRoutes(app: Hono, admin: Admin): void {
   const { broker, workTypes, me, options, pluginLabel, page } = admin;
+  const { titleOf } = typeWords(broker);
 
   // The same checks as the Publish tab, over everything that's live.
   app.get("/admin/fixes", async (c) => {
-    const found: { doc: Doc; checks: ContentCheck[] }[] = [];
+    const found: { doc: Doc; title: string; checks: ContentCheck[] }[] = [];
     let looked = 0;
     const states: LinkStates = new Map();
-    const titleOf = (doc: Doc) =>
-      String(doc.data[broker.types[doc.type]?.title ?? "title"] ?? doc.slug ?? "") || "Untitled";
     // shortcut: every live page is read each time, up to this many. Past it, keep results instead.
     const most = 2000;
     for (const [type, def] of workTypes()) {
       if (!def.route) continue;
       const access = broker.fieldAccess(me(), type);
       for (let after = ""; looked < most; ) {
-        const docs = broker.query(me(), type, { after, limit: 200 });
+        const docs = broker.find(me(), type, { after, limit: 200 });
         looked += docs.length;
         for (const doc of docs) {
           const checks = checkContent(broker, me(), doc, options.publicUrl, states).filter(
             (k) => gettingInTheWay(k) && (!("field" in k) || covers(access.read, k.field)),
           );
-          if (checks.length) found.push({ doc, checks });
+          if (checks.length)
+            found.push({ doc, title: titleOf({ ...doc.data, type, slug: doc.slug }), checks });
         }
         after = docs.at(-1)?.id ?? "";
         if (docs.length < 200) break;
@@ -64,11 +64,11 @@ export function fixRoutes(app: Hono, admin: Admin): void {
           ? html`<p class="muted">${found.length} of ${looked} live ${looked === 1 ? "page" : "pages"}.</p>
               <ul class="checks card">${found.slice(0, show).map(
                 (
-                  { doc, checks },
+                  { doc, title, checks },
                   i,
-                ) => html`<li id="f${i + 1}"><div class="grow"><strong>${titleOf(doc)}</strong>${line(checks)}
+                ) => html`<li id="f${i + 1}"><div class="grow"><strong>${title}</strong>${line(checks)}
                   ${doc.draftVersionId ? html`<span class="muted">Has changes that aren't published yet, which may fix this.</span>` : ""}</div>
-                  <a class="button small" href="/admin/edit/${doc.id}" aria-label="Fix ${titleOf(doc)}">Fix</a></li>`,
+                  <a class="button small" href="/admin/edit/${doc.id}" aria-label="Fix ${title}">Fix</a></li>`,
               )}</ul>
               ${loadMore(`/admin/fixes?show=${show + step}#f${show + 1}`, step, found.length - show)}
               <p class="muted">In the editor, the Publish tab shows each one with how to fix it.</p>`

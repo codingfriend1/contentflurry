@@ -6,6 +6,9 @@ import {
   type ContentCall,
   type ContentOf,
   contentFor,
+  type FindOptions,
+  type Found,
+  type GetOptions,
   type Item,
   itemsFor,
 } from "./content.ts";
@@ -96,8 +99,52 @@ export interface Version {
 
 type Which = string | Parameters<ContentOf["update"]>[0];
 
+/** What the site keeps about an item beside its fields. */
+export interface Saved {
+  /** The version its fields come from, to change that one and no later one. */
+  version: string;
+  /** Who made it: the id of a person, Claude or a plugin. */
+  createdBy: string;
+  createdAt: string;
+  /** When anything about it last changed, publishing included. */
+  updatedAt: string;
+  /** Visitors can open it. */
+  live: boolean;
+  /** Something about it isn't live: changes, or all of it. */
+  changed: boolean;
+  /** It goes live by itself later. */
+  scheduled: boolean;
+  /** Who it's for once it's live. */
+  audience: "everyone" | "members" | "team";
+}
+
+/** An item as the admin gets it. */
+export type AdminItem = Item & { saved: Saved };
+
+/** For the admin's lists. `sort` also takes the title, `createdAt` and `updatedAt`, with `drafts`. */
+export interface AdminFindOptions extends FindOptions {
+  /** Words in its title or address. */
+  search?: string;
+  /** The id of who made it. */
+  author?: string;
+  /** Where it stands. `changes` are live with something newer that isn't. */
+  state?: "draft" | "scheduled" | "live" | "changes" | "unpublished";
+}
+
+interface AdminFound extends Omit<Found, "then"> {
+  /** Awaiting it gives the items. */
+  then: PromiseLike<AdminItem[]>["then"];
+}
+
 /** What the admin can do with a kind of content, beside what a plugin can. */
-export interface AdminContentOf extends Omit<ContentOf<AnyKind>, "create" | "update" | "publish"> {
+export interface AdminContentOf
+  extends Omit<ContentOf<AnyKind>, "get" | "find" | "create" | "update" | "publish"> {
+  /** At most 1,000 at once. */
+  find(options?: AdminFindOptions): AdminFound;
+  get(
+    which: Parameters<ContentOf<AnyKind>["get"]>[0],
+    options?: GetOptions,
+  ): Promise<AdminItem | null>;
   /** `message` is what the history says about it. */
   create(
     data: Record<string, unknown>,
@@ -128,7 +175,7 @@ export function adminContentFor(call: ContentCall): AdminContent {
   const content = contentFor(call);
   const item = itemsFor(call);
   const of = (type: string): AdminContentOf => ({
-    ...(content[type] as ContentOf),
+    ...(content[type] as unknown as AdminContentOf),
     update: async (which, data, options) => item(call(type, "update", { which, data, options })),
     publish: async (which, options) => item(call(type, "publish", { which, options })),
     unpublish: async (which) => item(call(type, "unpublish", { which })),

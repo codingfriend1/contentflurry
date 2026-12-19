@@ -360,7 +360,7 @@ describe("passkeys", () => {
     expect(asked.status).toBe(403);
     expect(await asked.text()).toContain("Confirm it&#39;s you");
     // The draft is kept, and only publishing is left.
-    const two = broker.browse(owner, "posts", { search: "Two" }).docs[0];
+    const two = broker.find(owner, "posts", { search: "Two", drafts: true })[0];
     expect(two?.status).toBe("draft");
 
     const bulk = await send("/admin/bulk/posts", {
@@ -441,7 +441,7 @@ describe("passkeys", () => {
       timezone: "Europe/Paris",
     });
     expect(named.headers.get("location")).toBe("/admin/welcome?step=4");
-    const site = broker.query(ownerPrincipal, "site", { limit: 1 })[0];
+    const site = broker.find(ownerPrincipal, "site", { limit: 1 })[0];
     expect(site?.data).toMatchObject({ title: "Bread & Co", timezone: "Europe/Paris" });
     expect(await (await get("/admin/welcome?step=4")).text()).toContain("Write your first post");
     expect(await (await get("/admin")).text()).not.toContain("Finish setting up your site");
@@ -458,7 +458,7 @@ describe("passkeys", () => {
     });
     broker.publish(ownerPrincipal, site.id);
     await send("/admin/welcome", { _csrf: await csrf(), title: "New" });
-    expect(broker.query(ownerPrincipal, "site", { limit: 1 })[0]?.data).toMatchObject({
+    expect(broker.find(ownerPrincipal, "site", { limit: 1 })[0]?.data).toMatchObject({
       title: "New",
       homeTitle: "Kept",
       dateStyle: "31 Dec 2026",

@@ -141,7 +141,7 @@ describe("theme versions", () => {
 
   it("keeps each theme's settings apart, so switching back restores them, and can erase them", async () => {
     const { app, broker, cookie, post } = await site();
-    const design = () => broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
+    const design = () => broker.find(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
     const saveSettings = (fields: Record<string, string>) =>
       post("/admin/save/design", {
         _id: design()?.id ?? "",

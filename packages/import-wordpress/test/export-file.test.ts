@@ -116,7 +116,7 @@ beforeEach(() => {
 });
 const bring = (files: ReturnType<typeof file>[], more = {}) =>
   importWordPress(broker, owner, files, { fetcher: online, publish: true, ...more });
-const drafts = (type = "posts") => broker.query(owner, type, { drafts: true, limit: 50 });
+const drafts = (type = "posts") => broker.find(owner, type, { drafts: true, limit: 50 });
 const find = (title: string) => drafts().find((d) => d.data.title === title);
 
 describe("a WordPress export file", () => {
@@ -144,7 +144,7 @@ describe("a WordPress export file", () => {
     ]);
     expect(report.counts.posts).toEqual({ created: 7, alreadyImported: 0, failed: 0 });
     expect(
-      broker.query(owner, "posts", { limit: 50 }).map((d) => [d.data.title, d.audience]),
+      broker.find(owner, "posts", { limit: 50 }).map((d) => [d.data.title, d.audience]),
     ).toEqual([
       ["Mine only", "team"],
       ["Out", "everyone"],
@@ -777,10 +777,10 @@ describe("content types in an export file", () => {
     ]);
     await bring([old]);
     const listed = () =>
-      broker.query(owner, "posts", { orderBy: ["postOrder", "asc"] }).map((d) => d.data.title);
+      broker.find(owner, "posts", { sort: { postOrder: 1 } }).map((d) => d.data.title);
     expect(listed()).toEqual(["Post 4", "Post 3", "Post 2", "Post 1"]);
 
-    const site = broker.query(owner, "site", { limit: 1 })[0];
+    const site = broker.find(owner, "site", { limit: 1 })[0];
     if (!site) throw new Error("No settings");
     const mine = [...(site.data.postOrder as string[])].reverse();
     broker.updateDraft(owner, site.id, { postOrder: mine }, { baseVersionId: site.versionId });
@@ -798,7 +798,7 @@ describe("content types in an export file", () => {
 
   it("leaves posts by date when nobody put them in order there", async () => {
     await bring([file([item(1), item(2)])]);
-    const site = broker.query(owner, "site", { limit: 1 })[0];
+    const site = broker.find(owner, "site", { limit: 1 })[0];
     expect(site?.data.postOrder ?? null).toBeNull();
   });
 

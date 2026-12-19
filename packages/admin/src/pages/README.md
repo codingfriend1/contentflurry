@@ -43,11 +43,12 @@ Use `content`, `people`, `groups` and `teams` from [`services.ts`](../services.t
 const about = await content.pages.get({ query: { slug: "about" } });
 await content.posts.update(id, { title: "Soup" }, { message: "Edited in the list" });
 await content.of(type).publish(id);
+const drafts = await content.of(type).find({ search: "soup", state: "draft", sort: { updatedAt: -1 } });
 ```
 
-The admin can do a few things more, which a plugin is refused: `unpublish`, `versions`, a `message` for the history, and `version`, the one the form was filled in from. When someone else saved after that, theirs isn't overwritten.
+The admin can do a few things more, which a plugin is refused: `unpublish`, `versions`, a `message` for the history, and `version`, the one the form was filled in from. When someone else saved after that, theirs isn't overwritten. Lists can also ask for a `search`, an `author` and a `state`, and each item says in `saved` who made it, when it changed and whether it's live.
 
-Everything that only the admin has goes to the broker: settings, roles, backups, images, the editor's form and autosave, and lists with a search box, pages and counts (`broker.browse`). So does a small read in the middle of a template, since the broker answers at once.
+Everything that only the admin has goes to the broker: settings, roles, backups, images, and the editor's form and autosave. So does a small read in the middle of a template, since `broker.find` answers at once. It takes the same `query`, `sort`, `limit` and `drafts`.
 
 A page never checks what someone may do. The broker does, and refuses with an error that says what to do about it. That error becomes a page by itself, and "confirm it's you" does too.
 

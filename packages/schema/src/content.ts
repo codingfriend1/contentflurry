@@ -196,6 +196,7 @@ export const itemWords = [
   "insights",
   "authors",
   "related",
+  "saved",
 ];
 
 /** Gives items as the site sends them what they can do, such as `doc.related("categories")`. */

@@ -225,8 +225,8 @@ describe("admin", () => {
       slug: "trip",
       cover: id,
     });
-    const trip = broker.query(ownerPrincipal, "posts", {
-      where: { slug: "trip" },
+    const trip = broker.find(ownerPrincipal, "posts", {
+      query: { slug: "trip" },
       drafts: true,
     })[0];
     expect(trip?.data.cover).toBe(id);
@@ -242,7 +242,7 @@ describe("admin", () => {
       cover: "",
     });
     expect(
-      broker.query(ownerPrincipal, "posts", { where: { slug: "trip" }, drafts: true })[0]?.data
+      broker.find(ownerPrincipal, "posts", { query: { slug: "trip" }, drafts: true })[0]?.data
         .cover,
     ).toBeNull();
   });
@@ -313,7 +313,7 @@ describe("admin", () => {
     expect(version).toBe(made.versionId);
     // An empty address was made from the title.
     expect(
-      broker.query(ownerPrincipal, "posts", { where: { slug: "draft" }, drafts: true }),
+      broker.find(ownerPrincipal, "posts", { query: { slug: "draft" }, drafts: true }),
     ).toHaveLength(1);
     expect(broker.history(ownerPrincipal, made.id)).toHaveLength(1);
     // A stale version is refused, so an old tab can't overwrite newer work.
@@ -396,7 +396,7 @@ describe("admin", () => {
       opt_showTopics: "",
       opt_bogus: "1",
     });
-    const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
+    const saved = broker.find(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
     expect(
       (saved?.data.themeSettings as Record<string, Record<string, unknown>>)?.site,
     ).toMatchObject({
@@ -438,7 +438,7 @@ describe("admin", () => {
     // Unchanged rows (plus the empty ones) save back to exactly the same menu.
     const rows = (extra: { order: string; label: string; url: string; level: string }[]) => ({
       _id: nav.id,
-      _version: broker.get(ownerPrincipal, nav.id, { draft: true }).versionId,
+      _version: broker.get(ownerPrincipal, nav.id, { drafts: true }).versionId,
       name: "Main menu",
       slug: "main",
       menu_rows: "1",
@@ -448,14 +448,14 @@ describe("admin", () => {
       menu_level: ["0", "1", "0", ...extra.map((e) => e.level), "0"],
     });
     await post("/admin/save/menus", rows([]));
-    expect(broker.get(ownerPrincipal, nav.id, { draft: true }).data.items).toEqual(items);
+    expect(broker.get(ownerPrincipal, nav.id, { drafts: true }).data.items).toEqual(items);
 
     // A new dropdown link ordered right after Grace joins the Articles dropdown.
     await post(
       "/admin/save/menus",
       rows([{ order: "2.5", label: "Purity", url: "/tag/purity", level: "1" }]),
     );
-    expect(broker.get(ownerPrincipal, nav.id, { draft: true }).data.items).toEqual([
+    expect(broker.get(ownerPrincipal, nav.id, { drafts: true }).data.items).toEqual([
       {
         label: "Articles",
         children: [
@@ -475,11 +475,11 @@ describe("admin", () => {
       live("posts", { title: slug, slug, categories: [bread], publishedAt: date });
     const knead = article("knead-it", "2026-01-01T00:00:00.000Z");
     const mix = article("mix-it", "2026-01-02T00:00:00.000Z");
-    const order = () => broker.get(ownerPrincipal, bread, { draft: true }).data.postOrder;
+    const order = () => broker.get(ownerPrincipal, bread, { drafts: true }).data.postOrder;
     const save = (fields: Record<string, string | string[]>) =>
       post("/admin/save/categories", {
         _id: bread,
-        _version: broker.get(ownerPrincipal, bread, { draft: true }).versionId,
+        _version: broker.get(ownerPrincipal, bread, { drafts: true }).versionId,
         name: "Bread making",
         slug: "bread-making",
         post_order: "1",
@@ -509,14 +509,13 @@ describe("admin", () => {
     const live = (type: string, data: Record<string, unknown>) =>
       broker.publish(ownerPrincipal, broker.createDraft(ownerPrincipal, type, data).id).id;
     const site =
-      broker.query(ownerPrincipal, "site", { limit: 1 })[0]?.id ??
-      live("site", { title: "Bakery" });
+      broker.find(ownerPrincipal, "site", { limit: 1 })[0]?.id ?? live("site", { title: "Bakery" });
     const article = (slug: string, date: string) =>
       live("posts", { title: slug, slug, publishedAt: date });
     const older = article("older-one", "2026-01-01T00:00:00.000Z");
     const newer = article("newer-one", "2026-01-02T00:00:00.000Z");
     const order = () => broker.get(ownerPrincipal, site).data.postOrder;
-    const version = () => broker.get(ownerPrincipal, site, { draft: true }).versionId;
+    const version = () => broker.get(ownerPrincipal, site, { drafts: true }).versionId;
 
     expect((await get("/admin/content/posts")).text).toContain("/admin/content/posts/order");
     const before = (await get("/admin/content/posts/order")).text;
@@ -533,7 +532,7 @@ describe("admin", () => {
     const after = (await get("/admin/content/posts/order")).text;
     expect(after.indexOf("older-one")).toBeLessThan(after.indexOf("newer-one"));
     expect(
-      broker.query(ownerPrincipal, "posts", { orderBy: ["postOrder", "asc"] }).map((d) => d.id),
+      broker.find(ownerPrincipal, "posts", { sort: { postOrder: 1 } }).map((d) => d.id),
     ).toEqual(expect.arrayContaining([older, newer]));
 
     // The settings don't show it, and saving them keeps it.
@@ -599,7 +598,7 @@ describe("admin", () => {
 
     const ask = await post("/admin/bulk/posts", { action: "publish", ids: [a.id, b.id] });
     expect(await ask.text()).toContain("Publish 2 posts?");
-    expect(broker.get(ownerPrincipal, a.id, { draft: true }).status).toBe("draft");
+    expect(broker.get(ownerPrincipal, a.id, { drafts: true }).status).toBe("draft");
 
     await post("/admin/bulk/posts", { action: "publish", ids: [a.id, b.id], confirm: "yes" });
     expect(broker.get(ownerPrincipal, a.id).status).toBe("published");
@@ -659,7 +658,7 @@ describe("admin", () => {
     expect(await open()).not.toContain('name="body"');
     const saved = await save("Rivers", { categories: cat.id });
     expect(saved.headers.get("location")).toBe("/admin/content/posts?q=riv&done=updated");
-    const now = () => broker.get(ownerPrincipal, doc.id, { draft: true });
+    const now = () => broker.get(ownerPrincipal, doc.id, { drafts: true });
     expect(now()).toMatchObject({
       status: "draft",
       data: { title: "Rivers", categories: [cat.id] },
@@ -745,7 +744,7 @@ describe("admin", () => {
   it("changes who a post is by, one at a time or many", async () => {
     const by = broker.addPerson(ownerPrincipal, { name: "Robin" });
     const { id } = broker.createDraft(ownerPrincipal, "posts", { title: "Figs", slug: "figs" });
-    const of = () => broker.get(ownerPrincipal, id, { draft: true });
+    const of = () => broker.get(ownerPrincipal, id, { drafts: true });
     const save = (path: string, to: string, was: string) =>
       post(`/admin/${path}/posts`, {
         _id: id,
@@ -802,7 +801,7 @@ describe("admin", () => {
     );
     const draft = make("Draft");
     const ids = [live.id, changed.id, draft.id];
-    const of = (id: string) => broker.get(ownerPrincipal, id, { draft: true });
+    const of = (id: string) => broker.get(ownerPrincipal, id, { drafts: true });
 
     expect((await get("/admin/content/posts")).text).toContain("Add category");
     const ask = await (
@@ -970,15 +969,15 @@ describe("admin", () => {
     broker.updateDraft(ownerPrincipal, d.id, { title: "After" }, { baseVersionId: d.versionId });
 
     await post("/admin/backups/restore", { name: backup?.name ?? "" });
-    expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.title).toBe("After");
+    expect(broker.get(ownerPrincipal, d.id, { drafts: true }).data.title).toBe("After");
     const done = await post("/admin/backups/restore", { name: backup?.name ?? "", confirm: "yes" });
-    expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.title).toBe("Before");
+    expect(broker.get(ownerPrincipal, d.id, { drafts: true }).data.title).toBe("Before");
     const said = (await get(done.headers.get("location") ?? "")).text;
     expect(said).toContain("Your site is restored");
     // Undoing it from there brings back what was there before.
     const undo = /name="name" value="([^"]+)"/.exec(said)?.[1] ?? "";
     await post("/admin/backups/restore", { name: undo, confirm: "yes" });
-    expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.title).toBe("After");
+    expect(broker.get(ownerPrincipal, d.id, { drafts: true }).data.title).toBe("After");
     expect((await get("/admin/backups/restored?name=<b>x")).status).toBe(302);
     expect((await post("/admin/backups/restore", { name: "../x", confirm: "yes" })).status).toBe(
       404,
@@ -1034,8 +1033,8 @@ describe("admin", () => {
     );
     expect(done.status).toBe(200);
     expect(done.text).toContain("1 not finished");
-    const made = { where: { slug: "half-done" }, drafts: true };
-    expect(broker.query(ownerPrincipal, "posts", made)[0]?.status).toBe("draft");
+    const made = { query: { slug: "half-done" }, drafts: true };
+    expect(broker.find(ownerPrincipal, "posts", made)[0]?.status).toBe("draft");
   });
 
   it("asks who wrote the old site's posts before copying anything", async () => {
@@ -1063,7 +1062,7 @@ describe("admin", () => {
     expect(text).toContain("2 posts and pages, such as “al 1”");
     expect(text).toContain(`<option value="${jo}" selected>Jo</option>`);
     const find = (slug: string) =>
-      broker.query(ownerPrincipal, "posts", { where: { slug }, drafts: true })[0];
+      broker.find(ownerPrincipal, "posts", { query: { slug }, drafts: true })[0];
     expect(find("al-1")).toBeUndefined();
     const send = (kept: string) =>
       post("/admin/import", {
@@ -1161,7 +1160,7 @@ describe("admin", () => {
     expect(report).toContain("1 added");
     expect(report).toContain("“Post hearts” came over: 41 on one item.");
     expect(
-      broker.query(ownerPrincipal, "posts", { where: { slug: "one" }, drafts: true })[0]?.data,
+      broker.find(ownerPrincipal, "posts", { query: { slug: "one" }, drafts: true })[0]?.data,
     ).toMatchObject({ pages: 12, excerpt: "Brief", mood: [expect.any(String)] });
   });
 
@@ -1223,7 +1222,7 @@ describe("admin", () => {
       opt_footerNote: "Write to me any time.",
       opt_fallbackImage: "",
     });
-    const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
+    const saved = broker.find(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
     expect(
       (saved?.data.themeSettings as Record<string, Record<string, unknown>>)?.site,
     ).toMatchObject({
@@ -1270,7 +1269,7 @@ describe("admin", () => {
       _then: "publish",
     });
     expect(made.status).toBe(302);
-    const site = broker.query(ownerPrincipal, "site", { limit: 1 })[0];
+    const site = broker.find(ownerPrincipal, "site", { limit: 1 })[0];
     const page = (await get(`/admin/edit/${site?.id}`)).text;
     for (const heading of ["Dates", "Home page", "Search engines"])
       expect(page).toContain(`<h2 class="field-group">${heading}</h2>`);
@@ -1284,8 +1283,8 @@ describe("admin", () => {
       publishedAt: "2026-07-01T09:30",
       publishedAt__was: "",
     });
-    const timed = broker.query(ownerPrincipal, "posts", {
-      where: { slug: "my-first-post" },
+    const timed = broker.find(ownerPrincipal, "posts", {
+      query: { slug: "my-first-post" },
       drafts: true,
     })[0];
     expect(timed?.data.publishedAt).toBe("2026-07-01T14:30:00.000Z");
@@ -1375,11 +1374,11 @@ describe("admin", () => {
       body: "ignored when the editor's document is sent",
       body__json: JSON.stringify(body),
     });
-    const saved = broker.get(ownerPrincipal, d.id, { draft: true }).data.body;
+    const saved = broker.get(ownerPrincipal, d.id, { drafts: true }).data.body;
     expect(JSON.stringify(saved)).toContain('"marks":[{"type":"link","attrs":{"href":"/a"}}]');
     expect((saved as typeof body).content[0]).toEqual(body.content[0]);
 
-    const latest = broker.get(ownerPrincipal, d.id, { draft: true });
+    const latest = broker.get(ownerPrincipal, d.id, { drafts: true });
     const bad = await post("/admin/save/posts", {
       _id: d.id,
       _version: latest.versionId,
@@ -1400,7 +1399,7 @@ describe("admin", () => {
     });
     const id = created.headers.get("location")?.split("?")[0]?.split("/").pop() ?? "";
     expect(created.headers.get("location")).toContain("?done=saved");
-    const doc = broker.get(ownerPrincipal, id, { draft: true });
+    const doc = broker.get(ownerPrincipal, id, { drafts: true });
     expect(doc.data.body).toMatchObject({ type: "doc" });
     const edit = await get(`/admin/edit/${id}`);
     expect(edit.text).toContain("Some **bold** text");
@@ -1436,7 +1435,7 @@ describe("admin", () => {
       },
     });
     expect(evil.status).toBe(403);
-    expect(broker.get(ownerPrincipal, d.id, { draft: true }).status).toBe("draft");
+    expect(broker.get(ownerPrincipal, d.id, { drafts: true }).status).toBe("draft");
   });
 
   it("escapes content in pages", async () => {
@@ -1774,7 +1773,7 @@ describe("autosave on an imported post", () => {
       ).json()) as { versionId: string; status: string };
     const changed = await save("Older", live.versionId);
     expect(changed.status).toBe("published_with_changes");
-    expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.publishedAt).toBe(at);
+    expect(broker.get(ownerPrincipal, d.id, { drafts: true }).data.publishedAt).toBe(at);
     expect(await save("Old", changed.versionId)).toMatchObject({
       status: "published",
       versionId: live.versionId,
@@ -1793,7 +1792,7 @@ describe("privacy page", () => {
     const res = await post("/admin/privacy/notice", {});
     expect(res.status).toBe(303);
     const id = res.headers.get("location")?.split("/").pop() ?? "";
-    const draft = broker.get(ownerPrincipal, id, { draft: true });
+    const draft = broker.get(ownerPrincipal, id, { drafts: true });
     expect(draft.status).toBe("draft");
     const body = JSON.stringify(draft.data.body);
     expect(body).toContain(`kept for ${broker.keepActivityDays} days`);
@@ -1874,7 +1873,7 @@ describe("sharing", () => {
     const save = (fields: Record<string, string | string[]>) =>
       post("/admin/save/posts", {
         _id: doc.id,
-        _version: broker.get(ownerPrincipal, doc.id, { draft: true }).versionId,
+        _version: broker.get(ownerPrincipal, doc.id, { drafts: true }).versionId,
         title: "Together",
         slug: "together",
         ...fields,
@@ -1898,7 +1897,7 @@ describe("sharing", () => {
     await post("/admin/save/pages", { title: "Fresh", slug: "fresh", _share: id, _share_was: "" });
     const fresh = broker.bySlug(ownerPrincipal, "pages", "fresh");
     expect(fresh).toBeNull();
-    const page2 = broker.browse(ownerPrincipal, "pages", { search: "Fresh" }).docs[0];
+    const page2 = broker.find(ownerPrincipal, "pages", { search: "Fresh", drafts: true })[0];
     expect(JSON.stringify(page2?.data)).not.toContain(id);
   });
 });
@@ -1979,7 +1978,7 @@ describe("theme suggestions", () => {
     // Once is enough, and only what the theme asked for.
     await send("shelf");
     await send("other");
-    const pages = broker.query(ownerPrincipal, "pages", { drafts: true });
+    const pages = broker.find(ownerPrincipal, "pages", { drafts: true });
     expect(pages.filter((x) => /^(shelf|other)/.test(String(x.slug)))).toMatchObject([
       { slug: "shelf", status: "published", data: { title: "My shelf" } },
     ]);
@@ -2139,7 +2138,7 @@ describe("a role that opens some fields", () => {
     });
     expect(saved.status).toBe(302);
     // Fields that weren't on the page are kept, not emptied.
-    expect(broker.get(ownerPrincipal, doc.id, { draft: true }).data).toMatchObject({
+    expect(broker.get(ownerPrincipal, doc.id, { drafts: true }).data).toMatchObject({
       title: "Some fields",
       featured: true,
       excerpt: "Readable",
@@ -2172,7 +2171,7 @@ describe("the trash page", () => {
 
     const back = await post("/admin/trash", { restore: a.id });
     expect(back.headers.get("location")).toBe(`/admin/edit/${a.id}?done=untrashed`);
-    expect(broker.get(ownerPrincipal, a.id, { draft: true }).status).toBe("draft");
+    expect(broker.get(ownerPrincipal, a.id, { drafts: true }).status).toBe("draft");
 
     // Its address was taken meanwhile, and the page says so.
     make("New second", "second");
@@ -2186,7 +2185,7 @@ describe("the trash page", () => {
     await post("/admin/trash", { forever: "selected", confirm: "yes", ids: [b.id, a.id] });
     expect(broker.trashed(ownerPrincipal)).toHaveLength(0);
     // Only what's in the trash goes, whatever the form asks for.
-    expect(broker.get(ownerPrincipal, a.id, { draft: true }).id).toBe(a.id);
+    expect(broker.get(ownerPrincipal, a.id, { drafts: true }).id).toBe(a.id);
   });
 });
 
@@ -2357,7 +2356,7 @@ describe("content types of your own", () => {
     expect((await get("/admin/types?moved=1&to=legends")).text).toContain(
       "1 item moved to legends",
     );
-    expect(broker.get(ownerPrincipal, id, { draft: true })).toMatchObject({
+    expect(broker.get(ownerPrincipal, id, { drafts: true })).toMatchObject({
       type: "legends",
       data,
     });
@@ -2368,6 +2367,6 @@ describe("content types of your own", () => {
     expect(await unsure.text()).toContain("Nothing was deleted");
     await post("/admin/types/remove-type?type=legends", { sure: "Legends" });
     expect(broker.types).not.toHaveProperty("legends");
-    expect(() => broker.get(ownerPrincipal, id, { draft: true })).toThrow();
+    expect(() => broker.get(ownerPrincipal, id, { drafts: true })).toThrow();
   });
 });

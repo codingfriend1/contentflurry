@@ -467,7 +467,7 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
       } else {
         const id = ids[rand(ids.length)] as string;
         try {
-          const head = broker.get(owner, id, { draft: true });
+          const head = broker.get(owner, id, { drafts: true });
           if (action === 1) {
             broker.updateDraft(owner, id, { title: `T${step}` }, { baseVersionId: head.versionId });
             broker.publish(owner, id);

@@ -766,7 +766,7 @@ describe("pages only members can open", () => {
     const doc = site.broker.createDraft(owner, "posts", { title: "Plans", slug: "plans" });
     const at = `/admin/edit/${doc.id}`;
     expect(await staff.text(at)).toContain("Who can open it");
-    const now = () => site.broker.get(owner, doc.id, { draft: true });
+    const now = () => site.broker.get(owner, doc.id, { drafts: true });
     const save = { title: "Plans", slug: "plans", _audience: "members" };
     await staff.submit(at, "/admin/save/posts", { ...save, _then: "publish" });
     expect(now()).toMatchObject({ audience: "members", status: "published" });

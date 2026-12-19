@@ -1,8 +1,9 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Query } from "@contentflurry/schema/content";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal, type QueryWhere } from "../src/index.ts";
+import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const site: Principal = {
@@ -61,13 +62,13 @@ const live = (slug: string, more: Record<string, unknown> = {}, members = false)
   broker.publish(owner, id);
   return id;
 };
-const slugs = (p: Principal) => broker.query(p, "posts").map((d) => d.slug);
+const slugs = (p: Principal) => broker.find(p, "posts").map((d) => d.slug);
 const finds = (p: Principal, words: string) => broker.search(p, words).map((r) => r.doc.slug);
 const pathOf = (id: string) => `/blog/${broker.get(owner, id).slug}`;
 
 describe("finding through a link", () => {
-  const through = (p: Principal, where: QueryWhere, more = {}) =>
-    broker.query(p, "posts", { where, ...more }).map((d) => d.slug);
+  const through = (p: Principal, query: Query, more = {}) =>
+    broker.find(p, "posts", { query, ...more }).map((d) => d.slug);
   const category = (slug: string, members = false) => {
     const { id } = broker.createDraft(owner, "categories", { name: slug, slug });
     if (members) broker.setAudience(owner, id, "members");
@@ -93,8 +94,8 @@ describe("finding through a link", () => {
       return id;
     };
     page("c", page("b", page("a")));
-    const where = { parent: { parent: { slug: "a" } } };
-    expect(broker.query(site, "pages", { where }).map((d) => d.slug)).toEqual(["c"]);
+    const query = { parent: { parent: { slug: "a" } } };
+    expect(broker.find(site, "pages", { query }).map((d) => d.slug)).toEqual(["c"]);
     expect(broker.typesIn("posts", { categories: { slug: "x" } })).toEqual(["posts", "categories"]);
   });
 
@@ -139,7 +140,7 @@ describe("a page only members can open", () => {
     for (const p of [site, plugin, key]) {
       expect(() => broker.get(p, id)).toThrow(missing);
       expect(slugs(p)).toEqual(["open"]);
-      expect(broker.query(p, "posts", { where: { slug: "hidden" } })).toEqual([]);
+      expect(broker.find(p, "posts", { query: { slug: "hidden" } })).toEqual([]);
       expect(broker.bySlug(p, "posts", "hidden")).toBeNull();
       expect(broker.resolvePath(p, pathOf(id))).toEqual({ kind: "private" });
       expect(finds(p, "zanzibar")).toEqual([]);

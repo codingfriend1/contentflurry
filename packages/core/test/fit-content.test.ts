@@ -47,7 +47,7 @@ describe("when a content type changes", () => {
     const after = open(event({ venue: f.text({ renamedFrom: "place" }) }));
     expect(after.fitContent()).toBe(1);
     after.untrash(owner, id);
-    expect(after.get(owner, id, { draft: true }).data.venue).toBe("Barn");
+    expect(after.get(owner, id, { drafts: true }).data.venue).toBe("Barn");
   });
 
   it("moves a renamed field along, live, in drafts and in history, after a backup", () => {
@@ -62,8 +62,8 @@ describe("when a content type changes", () => {
       event({ venue: f.text({ indexed: true, renamedFrom: "place" }), note: f.text() }),
     );
     expect(after.fitContent()).toBe(1);
-    expect(after.get(owner, id, { draft: true })?.data.venue).toBe("Hall");
-    expect(after.query(owner, "event", { where: { venue: "Barn" } })).toHaveLength(1);
+    expect(after.get(owner, id, { drafts: true })?.data.venue).toBe("Hall");
+    expect(after.find(owner, "event", { query: { venue: "Barn" } })).toHaveLength(1);
     expect(after.backups(owner).map((b) => b.reason)).toEqual(["before-change"]);
     expect(after.misfits(owner)).toEqual([]);
     // Once is enough.
@@ -182,7 +182,7 @@ describe("when a content type changes", () => {
       }),
     );
     after.fitContent();
-    const seen = after.get(after.principal(principal as Principal), id, { draft: true })?.data;
+    const seen = after.get(after.principal(principal as Principal), id, { drafts: true })?.data;
     expect(seen?.cost).toBe(5);
     expect(JSON.stringify(seen)).not.toContain("shh");
     expect(after.savedViews(owner, "event")[0]?.query).toBe("in_cost=1&sort=title");

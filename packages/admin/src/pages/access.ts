@@ -1,6 +1,8 @@
 import { type AccessCheck, isFixed, keyIdPrefix, typeName as label } from "@contentflurry/core";
+import type { AdminItem } from "@contentflurry/schema/admin";
 import type { Hono } from "hono";
 import { html } from "hono/html";
+import { typeWords } from "../html.ts";
 import type { Admin } from "../tools.ts";
 
 const accessWords: Record<AccessCheck["can"][number]["verb"], string> = {
@@ -14,8 +16,18 @@ const accessWords: Record<AccessCheck["can"][number]["verb"], string> = {
 
 /** Checking who can do what with one item, and why. */
 export function accessRoutes(app: Hono, admin: Admin): void {
-  const { permissionWords, savedRoles, broker, me, contentTypes, roleName, page, fieldName } =
-    admin;
+  const {
+    permissionWords,
+    savedRoles,
+    broker,
+    content,
+    me,
+    contentTypes,
+    roleName,
+    page,
+    fieldName,
+  } = admin;
+  const { titleOf } = typeWords(broker);
 
   const accessReason = (a: AccessCheck, check: AccessCheck["can"][number]): string => {
     const who = a.who.key ? "This key" : a.who.kind === "agent" ? "Claude" : "";
@@ -50,26 +62,23 @@ export function accessRoutes(app: Hono, admin: Admin): void {
       : "No role opens this.";
   };
 
-  app.get("/admin/access", (c) => {
+  app.get("/admin/access", async (c) => {
     const people = broker.accessSubjects(me());
     const teams = broker.teams(me());
     const who = c.req.query("who") ?? "";
     const itemId = c.req.query("item") ?? "";
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
     const roles = ["manager", ...savedRoles().map((r) => r.id)];
-    const item = itemId ? broker.get(me(), itemId, { draft: true }) : null;
-    const nameOf = (doc: { type: string; slug: string | null; data: Record<string, unknown> }) =>
-      String(
-        doc.data[broker.types[doc.type]?.title ?? "title"] ?? doc.data.name ?? doc.slug ?? "",
-      ) || "Untitled";
-    const found = item
-      ? []
-      : contentTypes()
-          .flatMap(
-            ([t]) => broker.browse(me(), t, { ...(q ? { search: q } : {}), pageSize: 8 }).docs,
-          )
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-          .slice(0, 8);
+    const item = itemId
+      ? await content.of(broker.typeOf(itemId)).get(itemId, { drafts: true })
+      : null;
+    const found: AdminItem[] = [];
+    const lately = { search: q, drafts: true, sort: { updatedAt: -1 }, limit: 8 } as const;
+    if (!item)
+      for (const [type] of contentTypes()) found.push(...(await content.of(type).find(lately)));
+    const latest = found
+      .sort((a, b) => b.saved.updatedAt.localeCompare(a.saved.updatedAt))
+      .slice(0, 8);
     const [kind, ...rest] = who.split(":");
     const id = rest.join(":");
     const result =
@@ -106,14 +115,14 @@ export function accessRoutes(app: Hono, admin: Admin): void {
             ${
               item
                 ? html`<div class="access-item"><span class="label">Item</span>
-                    <p><a href="/admin/edit/${item.id}">${nameOf(item)}</a> <span class="muted">${label(item.type)}</span> <a class="button small" href="${address({ who })}">Choose another</a></p></div>`
+                    <p><a href="/admin/edit/${item.id}">${titleOf(item)}</a> <span class="muted">${label(item.type)}</span> <a class="button small" href="${address({ who })}">Choose another</a></p></div>`
                 : html`<form method="get" action="/admin/access">
                     <input type="hidden" name="who" value="${who}" />
                     <label>Item <input type="search" name="q" value="${q}" placeholder="Search by title" /></label>
                     <button>Search</button>
                   </form>
-                  <div><p class="muted">${q ? (found.length ? "Choose one:" : `Nothing matches “${q}”.`) : "Changed lately:"}</p>
-                    <ul class="access-found">${found.map((d) => html`<li><a href="${address({ who, item: d.id })}">${nameOf(d)}</a> <span class="muted">${label(d.type)}</span></li>`)}</ul></div>`
+                  <div><p class="muted">${q ? (latest.length ? "Choose one:" : `Nothing matches “${q}”.`) : "Changed lately:"}</p>
+                    <ul class="access-found">${latest.map((d) => html`<li><a href="${address({ who, item: d.id })}">${titleOf(d)}</a> <span class="muted">${label(d.type)}</span></li>`)}</ul></div>`
             }
           </section>
           ${

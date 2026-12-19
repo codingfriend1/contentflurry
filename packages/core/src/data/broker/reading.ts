@@ -1,4 +1,5 @@
 import { builtInTypes, type TypeDef } from "@contentflurry/schema";
+import type { Query } from "@contentflurry/schema/content";
 import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -13,12 +14,21 @@ import type {
   Doc,
   DocRow,
   FieldAccess,
+  FindOptions,
   PathMatch,
-  QueryOptions,
-  QueryWhere,
+  State,
   TrashedItem,
   VersionInfo,
 } from "./types.ts";
+
+/** What each state means for a query with `d`. */
+const states: Record<State, string> = {
+  draft: "d.published_version_id IS NULL AND d.id NOT IN (SELECT document_id FROM schedules)",
+  scheduled: "d.id IN (SELECT document_id FROM schedules)",
+  live: "d.published_version_id IS NOT NULL AND d.draft_version_id IS NULL",
+  changes: "d.published_version_id IS NOT NULL AND d.draft_version_id IS NOT NULL",
+  unpublished: "d.status = 'archived'",
+};
 
 /** Reading content: one item, lists, what waits for review, and what lives at an address. */
 export abstract class Reading extends Images {
@@ -111,9 +121,9 @@ export abstract class Reading extends Images {
     return this.db.plugins.find({ name, status: "active" }).any();
   }
 
-  get(p: Principal, id: string, options: { draft?: boolean } = {}): Doc {
+  get(p: Principal, id: string, options: { drafts?: boolean } = {}): Doc {
     const row = this.row(id);
-    if (options.draft) {
+    if (options.drafts) {
       this.allow(p, {
         can: "see",
         table: row.type,
@@ -186,46 +196,67 @@ export abstract class Reading extends Images {
       .map(({ id }) => id);
   }
 
-  query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {
+  /** How many match, however many `query` would give at once. */
+  count(p: Principal, type: string, options: Omit<FindOptions, "limit" | "skip"> = {}): number {
+    const { version, clauses, params } = this.matching(p, type, options);
+    const [row] = this.db.ask<{ n: number }>(
+      `SELECT count(*) AS n FROM documents d JOIN versions v ON v.id = ${version} WHERE ${clauses.join(" AND ")}`,
+      ...params,
+    );
+    return row?.n ?? 0;
+  }
+
+  /** Those of these items that go live by themselves later. */
+  scheduledOf(ids: readonly string[]): Set<string> {
+    const rows = this.db.ask<{ id: string }>(
+      "SELECT document_id AS id FROM schedules WHERE document_id IN (SELECT value FROM json_each(?))",
+      JSON.stringify(ids),
+    );
+    return new Set(rows.map(({ id }) => id));
+  }
+
+  find(p: Principal, type: string, options: FindOptions = {}): Doc[] {
     const def = this.typeDef(type);
     const { version, clauses, params } = this.matching(p, type, options);
     let order = "d.created_at DESC";
+    const [[field, direction] = []] = Object.entries(options.sort ?? {});
+    const way = direction === 1 ? "ASC" : "DESC";
     if (options.most) {
       const newest =
         def.fields[dateField]?.kind === "datetime"
           ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
           : "d.created_at";
       order = `${orderSql(options.most)} DESC, ${newest} DESC, d.id DESC`;
-    } else if (
-      options.orderBy?.[0] === sitePostOrder &&
-      type === "posts" &&
-      options.after === undefined
-    ) {
+    } else if (field === sitePostOrder && type === "posts" && options.after === undefined) {
       // The order the site gives all its posts (D-197). What has no place yet comes first, newest
       // first, so a new post leads until someone places it.
-      const way = options.orderBy[1] === "asc" ? "ASC" : "DESC";
       const back = way === "ASC" ? "DESC" : "ASC";
       const site = this.may(p, "read", "site")
-        ? this.query(p, "site", { limit: 1, fields: [] })[0]
+        ? this.find(p, "site", { limit: 1, fields: [] })[0]
         : null;
       params.push(JSON.stringify(site ? this.arranged(p, site.id) : []));
       const date = `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`;
       order = `COALESCE((SELECT min(key) FROM json_each(?) WHERE value = d.id), -1) ${way}, ${date} ${back}, d.id ${back}`;
-    } else if (
-      options.orderBy &&
-      options.after === undefined &&
-      this.sees(p, type, options.orderBy[0], !options.drafts)
-    ) {
-      const [field, dir] = options.orderBy;
-      const way = dir === "asc" ? "ASC" : "DESC";
+    } else if (field && options.after === undefined && this.sees(p, type, field, !options.drafts)) {
+      // Not fields, so a list of drafts can go by them too. A plugin names the title of its own types,
+      // so only letters, digits and _ of that get into the query.
+      const title = this.titleOf(type);
+      const own: Record<string, string> = options.drafts
+        ? {
+            ...(def.fields.createdAt ? {} : { createdAt: "d.created_at" }),
+            ...(def.fields.updatedAt ? {} : { updatedAt: "d.updated_at" }),
+            [title]: `lower(json_extract(v.data, '$.${title.replace(/\W/g, "")}'))`,
+          }
+        : {};
       // Something that went live before dates were filled in goes by when it was made.
       const column = (name: string) =>
-        name === dateField
+        own[name] ??
+        (name === dateField
           ? `COALESCE(${this.indexedColumn(def, type, name)}, d.created_at)`
-          : this.indexedColumn(def, type, name);
+          : this.indexedColumn(def, type, name));
       if (def.fields[field]?.kind === "reference") {
         // As arranged in what they're filed under. What isn't in that order yet comes after it, oldest first.
-        const under = options.where?.[field];
+        const under = options.query?.[field];
         if (typeof under !== "string") throw new ContentFlurryError("CF-QRY004", { field, type });
         params.push(JSON.stringify(this.arranged(p, under)));
         const date = def.fields[dateField] ? column(dateField) : "d.created_at";
@@ -241,7 +272,10 @@ export abstract class Reading extends Images {
         params.push(options.after);
       }
     }
-    const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50) || 1, 1), 500);
+    const limit = Math.min(
+      Math.max(Math.trunc(options.limit ?? 50) || 1, 1),
+      p.kind === "user" ? 1000 : 500,
+    );
     const skip = Math.max(Math.trunc(options.skip ?? 0) || 0, 0);
     // With `fields`, SQLite picks those out, so a list of titles doesn't read every body into memory.
     const data = options.fields
@@ -289,8 +323,8 @@ export abstract class Reading extends Images {
     }
   }
 
-  /** The items of a type that `p` can open and that have what `where` says, for a query with `d` and `v`. */
-  private matching(p: Principal, type: string, options: QueryOptions) {
+  /** The items of a type that `p` can open and that have what `query` says, for a query with `d` and `v`. */
+  private matching(p: Principal, type: string, options: FindOptions) {
     const def = this.typeDef(type);
     const scope = options.drafts ? this.requireDrafts(p, type) : null;
     if (!scope) this.allow(p, { can: "read", table: type, to: `read ${this.one(type)}` });
@@ -308,7 +342,18 @@ export abstract class Reading extends Images {
       clauses.push(scope.sql);
       params.push(...scope.params);
     } else clauses.push(this.seenSql(p, type));
-    for (const [name, value] of Object.entries(options.where ?? {})) {
+    const search = options.search?.trim();
+    if (search) {
+      const like = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+      clauses.push("(json_extract(v.data, ?) LIKE ? ESCAPE '\\' OR d.slug LIKE ? ESCAPE '\\')");
+      params.push(`$.${this.titleOf(type)}`, like, like);
+    }
+    if (options.author) {
+      clauses.push("d.created_by = ?");
+      params.push(options.author);
+    }
+    if (options.state) clauses.push(states[options.state]);
+    for (const [name, value] of Object.entries(options.query ?? {})) {
       const field = Object.hasOwn(def.fields, name) ? def.fields[name] : undefined;
       if (field?.kind === "reference") {
         // One of them is enough, such as a post in this category and others.
@@ -331,7 +376,11 @@ export abstract class Reading extends Images {
             links(listed, test === "$ne" ? "NOT " : "");
           }
         else if (typeof value === "object" && value) {
-          const linked = this.matching(p, field.to, { ...options, where: value });
+          const linked = this.matching(p, field.to, {
+            query: value,
+            ...(options.drafts ? { drafts: true } : {}),
+            ...(options.locale ? { locale: options.locale } : {}),
+          });
           params.push(...linked.params);
           links(
             `r.to_id IN (SELECT d.id FROM documents d JOIN versions v ON v.id = ${linked.version} WHERE ${linked.clauses.join(" AND ")}) AND `,
@@ -383,11 +432,12 @@ export abstract class Reading extends Images {
   }
 
   /** The types a query looks at: its own, and those it looks through. A page is drawn again when one changes. */
-  typesIn(type: string, where?: QueryWhere | null, orderBy?: QueryOptions["orderBy"]): string[] {
-    if (orderBy?.[0] === sitePostOrder && type === "posts")
-      return [...new Set([...this.typesIn(type, where), "site"])];
-    const by = this.types[type]?.fields[orderBy?.[0] ?? ""];
-    const through = Object.entries(where ?? {}).flatMap(([name, value]) => {
+  typesIn(type: string, query?: Query | null, sort?: FindOptions["sort"]): string[] {
+    const [field = ""] = Object.keys(sort ?? {});
+    if (field === sitePostOrder && type === "posts")
+      return [...new Set([...this.typesIn(type, query), "site"])];
+    const by = this.types[type]?.fields[field];
+    const through = Object.entries(query ?? {}).flatMap(([name, value]) => {
       const field = this.types[type]?.fields[name];
       return field?.kind === "reference" && typeof value === "object" && value && !isTest(value)
         ? this.typesIn(field.to, value)
@@ -543,110 +593,6 @@ export abstract class Reading extends Images {
     );
   }
 
-  /**
-   * A page of documents for the admin's lists: drafts included, searched by title or slug,
-   * filtered by where they stand, newest change first unless sorted otherwise.
-   */
-  browse(
-    p: Principal,
-    type: string,
-    options: {
-      search?: string;
-      status?: "draft" | "live" | "changes" | "scheduled" | "unpublished";
-      /** Only items linked to this id through the named field (such as `categories`), or to nothing ("none"). */
-      linked?: Record<string, string>;
-      /** Only items by this author: an id from `authors`. */
-      author?: string;
-      sort?: "updated" | "created" | "title";
-      page?: number;
-      pageSize?: number;
-      locale?: string;
-    } = {},
-  ): { docs: Doc[]; total: number; scheduled: Set<string> } {
-    const def = this.typeDef(type);
-    const scope = this.requireDrafts(p, type);
-    const titleField = def.title ?? "title";
-    const head = "COALESCE(d.draft_version_id, d.published_version_id)";
-    const clauses = [
-      "d.type = ?",
-      "d.locale = ?",
-      "d.deleted_at IS NULL",
-      `${head} IS NOT NULL`,
-      scope.sql,
-    ];
-    const params: (string | number)[] = [
-      type,
-      options.locale ?? this.defaultLocale,
-      ...scope.params,
-    ];
-    const search = options.search?.trim();
-    if (search) {
-      const like = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-      clauses.push(`(json_extract(v.data, ?) LIKE ? ESCAPE '\\' OR d.slug LIKE ? ESCAPE '\\')`);
-      params.push(`$.${titleField}`, like, like);
-    }
-    for (const [field, id] of Object.entries(options.linked ?? {})) {
-      const f = Object.hasOwn(def.fields, field) ? def.fields[field] : undefined;
-      if (f?.kind !== "reference") continue;
-      // Filtering by a hidden field would give away what's in it.
-      if (!this.sees(p, type, field)) clauses.push("0");
-      // One link is stored as an id and several as a list; json_each reads both.
-      const links = "SELECT 1 FROM json_each(v.data, ?) WHERE value";
-      if (id === "none") {
-        clauses.push(`NOT EXISTS (${links} IS NOT NULL)`);
-        params.push(`$."${field}"`);
-      } else {
-        clauses.push(`EXISTS (${links} = ?)`);
-        params.push(`$."${field}"`, id);
-      }
-    }
-    if (options.author) {
-      clauses.push("d.created_by = ?");
-      params.push(options.author);
-    }
-    const scheduledIds = "SELECT document_id FROM schedules";
-    switch (options.status) {
-      case "draft":
-        clauses.push("d.published_version_id IS NULL", `d.id NOT IN (${scheduledIds})`);
-        break;
-      case "live":
-        clauses.push("d.published_version_id IS NOT NULL AND d.draft_version_id IS NULL");
-        break;
-      case "changes":
-        clauses.push("d.published_version_id IS NOT NULL AND d.draft_version_id IS NOT NULL");
-        break;
-      case "scheduled":
-        clauses.push(`d.id IN (${scheduledIds})`);
-        break;
-      case "unpublished":
-        clauses.push("d.status = 'archived'");
-        break;
-    }
-    const order =
-      options.sort === "title"
-        ? `lower(json_extract(v.data, '$.${titleField.replace(/[^\w]/g, "")}')) ASC, d.id`
-        : options.sort === "created"
-          ? "d.created_at DESC, d.id"
-          : "d.updated_at DESC, d.id";
-    const pageSize = Math.min(Math.max(options.pageSize ?? 50, 1), 1000);
-    const pageNo = Math.max(options.page ?? 1, 1);
-    const from = `FROM documents d JOIN versions v ON v.id = ${head} WHERE ${clauses.join(" AND ")}`;
-    const total = this.db.ask<{ n: number }>(`SELECT count(*) AS n ${from}`, ...params)[0]?.n ?? 0;
-    const rows = this.db.ask<{ id: string }>(
-      `SELECT d.id ${from} ORDER BY ${order} LIMIT ${pageSize} OFFSET ${(pageNo - 1) * pageSize}`,
-      ...params,
-    );
-    const scheduled = new Set(
-      this.db
-        .ask<{ documentId: string }>(
-          `${scheduledIds} WHERE document_id IN (SELECT value FROM json_each(?))`,
-          JSON.stringify(rows.map((r) => r.id)),
-        )
-        .map((r) => r.documentId),
-    );
-    return { docs: rows.map((r) => this.view(p, this.load(r.id, "head"))), total, scheduled };
-  }
-
   /** Everything a plugin collected in one of its types, to take somewhere else. Kept in the activity log. */
   exportCollected(p: Principal, type: string): Doc[] {
     if (!this.collectedTypes.has(type))
@@ -655,10 +601,11 @@ export abstract class Reading extends Images {
         known: [...this.collectedTypes].join(", "),
       });
     const docs: Doc[] = [];
-    for (let page = 1; ; page++) {
-      const found = this.browse(p, type, { sort: "created", page, pageSize: 1000 });
-      docs.push(...found.docs);
-      if (!found.docs.length || docs.length >= found.total) break;
+    for (let after = ""; ; ) {
+      const step = this.find(p, type, { drafts: true, after, limit: 500 });
+      docs.push(...step);
+      after = step.at(-1)?.id ?? "";
+      if (step.length < 500) break;
     }
     this.audit(p, "content.export", `type:${type}`, `Downloaded ${docs.length} of ${type}`);
     return docs;
@@ -749,7 +696,7 @@ export abstract class Reading extends Images {
 
   bySlug(p: Principal, type: string, slug: string, locale?: string): Doc | null {
     return (
-      this.query(p, type, { where: { slug }, limit: 1, ...(locale ? { locale } : {}) })[0] ?? null
+      this.find(p, type, { query: { slug }, limit: 1, ...(locale ? { locale } : {}) })[0] ?? null
     );
   }
 

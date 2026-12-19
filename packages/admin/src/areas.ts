@@ -89,9 +89,7 @@ export function adminAreas(admin: Session) {
     if (!list || list.some(({ plugin }) => Object.hasOwn(plugin.info.types ?? {}, type)))
       return true;
     const p = signedIn.getStore();
-    return Boolean(
-      p && broker.may(p, "see", type) && broker.browse(p, type, { pageSize: 1 }).total,
-    );
+    return Boolean(p && broker.may(p, "see", type) && broker.count(p, type, { drafts: true }));
   };
   // Members need email, which some sites (such as the demo's private copies) can't have.
   const seesMembers = () => {
@@ -350,7 +348,7 @@ export function adminAreas(admin: Session) {
     let type = doc?.[1];
     if (type && /^\/admin\/edit\//.test(path)) {
       try {
-        type = broker.get(me(), type, { draft: true }).type;
+        type = broker.get(me(), type, { drafts: true }).type;
       } catch {
         type = undefined;
       }

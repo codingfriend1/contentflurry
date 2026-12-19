@@ -83,7 +83,7 @@ describe("a key for an outside tool", () => {
     const key = as(make(owner, [only]));
     const change = (patch: Record<string, unknown>) =>
       broker.updateDraft(key, doc.id, patch, {
-        baseVersionId: broker.get(owner, doc.id, { draft: true }).versionId,
+        baseVersionId: broker.get(owner, doc.id, { drafts: true }).versionId,
       });
     expect(Object.keys(change({ excerpt: "Short" }).data).sort()).toEqual([
       "excerpt",
@@ -117,7 +117,7 @@ describe("a key for an outside tool", () => {
         doc.id,
         { excerpt: String(Math.random()) },
         {
-          baseVersionId: broker.get(owner, doc.id, { draft: true }).versionId,
+          baseVersionId: broker.get(owner, doc.id, { drafts: true }).versionId,
         },
       );
     edit();
@@ -207,7 +207,7 @@ describe("a key for an outside tool", () => {
       if: true,
     });
     make(owner, [only]);
-    expect(() => broker.deleteRole(owner, only)).toThrow(/the key “Zapier” uses it/);
+    expect(() => broker.removeRole(owner, only)).toThrow(/the key “Zapier” uses it/);
   });
 
   it("shows beforehand what it could do", () => {

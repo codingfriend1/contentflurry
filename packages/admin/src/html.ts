@@ -11,6 +11,10 @@ export const singular = (s: string) => label(s).toLowerCase();
 export const typeWords = (broker: Broker) => ({
   singular: (type: string) => broker.called(type).one.toLowerCase(),
   plural: (type: string) => broker.called(type).many,
+  /** What to call one item: its title, or its address when it has none. */
+  titleOf: (item: { type: string; slug: string | null; [field: string]: unknown }) =>
+    String(item[broker.types[item.type]?.title ?? "title"] ?? item.name ?? item.slug ?? "") ||
+    "Untitled",
 });
 export const statusLabel = (s: string) =>
   ({

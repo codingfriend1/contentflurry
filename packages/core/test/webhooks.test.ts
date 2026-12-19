@@ -115,7 +115,7 @@ describe("what a webhook is told", () => {
         agent,
         doc.id,
         { title },
-        { baseVersionId: broker.get(owner, doc.id, { draft: true }).versionId },
+        { baseVersionId: broker.get(owner, doc.id, { drafts: true }).versionId },
       );
     edit("one");
     edit("two");

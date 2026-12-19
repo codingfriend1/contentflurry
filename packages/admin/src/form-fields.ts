@@ -138,7 +138,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     const targets = Object.entries(broker.types).flatMap(([t, d]) =>
       d.route && !broker.isCollected(t)
         ? broker
-            .query(me(), t, { limit: 500 })
+            .find(me(), t, { limit: 500 })
             .filter((doc) => doc.slug)
             .map((doc) => ({
               url: d.route?.replace(":slug", String(doc.slug)) ?? "",
@@ -174,7 +174,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
    * The posts filed under a category or tag, or all of them for the site, to put in order by hand.
    * Rows with numbers, so it works without scripts; `client/menu.ts` adds the dragging.
    */
-  function postOrderInput(doc: Doc | null, value: unknown): Html {
+  function postOrderInput(doc: { id: string; type: string } | null, value: unknown): Html {
     const all = doc?.type === "site";
     const field = Object.entries(broker.types.posts?.fields ?? {}).find(
       ([, f]) => f.kind === "reference" && f.to === doc?.type,
@@ -223,8 +223,8 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
   /** Posts filed under this, or all of them, with drafts for who can see them. */
   const postsIn = (field?: string, id?: string): Doc[] => {
     try {
-      const linked = field && id ? { [field]: id } : {};
-      return broker.browse(me(), "posts", { linked, pageSize: 1000 }).docs;
+      const query = field && id ? { [field]: id } : {};
+      return broker.find(me(), "posts", { query, drafts: true, limit: 1000 });
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
       return []; // Someone who can't see posts here has none to put in order.

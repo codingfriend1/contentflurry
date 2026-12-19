@@ -66,7 +66,7 @@ The parts of the site, such as `images`, `themes` and `comments`, are in `areas`
 Every method in the broker starts by saying what's about to happen, in the same words:
 
 ```ts
-deleteTeam(p: Principal, id: string): void {
+removeTeam(p: Principal, id: string): void {
   this.allow(p, { can: "write", table: "people", to: "delete teams", confirm: true });
   // …
   this.change(() => {

@@ -335,7 +335,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     ({ type, drafts, limit }) =>
       untrusted(
         JSON.stringify(
-          broker.query(agent(), type, { drafts: drafts ?? true, limit: limit ?? 50 }).map(summary),
+          broker.find(agent(), type, { drafts: drafts ?? true, limit: limit ?? 50 }).map(summary),
           null,
           2,
         ),
@@ -369,7 +369,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     "Get one document's fields (rich text as Markdown) including its latest draft, and its versionId for updates.",
     { id: z.string() },
     ({ id }) => {
-      const d = broker.get(agent(), id, { draft: true });
+      const d = broker.get(agent(), id, { drafts: true });
       return untrusted(JSON.stringify({ ...summary(d), fields: toAgent(broker, d) }, null, 2));
     },
     { readOnlyHint: true },
@@ -402,7 +402,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       message: z.string().optional(),
     },
     ({ id, baseVersionId, fields, message }) => {
-      const type = broker.get(agent(), id, { draft: true }).type;
+      const type = broker.get(agent(), id, { drafts: true }).type;
       const d = broker.updateDraft(agent(), id, fromAgent(broker, type, fields), {
         baseVersionId,
         message: message ?? `Edited by ${who}`,
@@ -434,7 +434,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     "A private link that shows a draft as it will look when published.",
     { id: z.string() },
     ({ id }) => {
-      broker.get(agent(), id, { draft: true });
+      broker.get(agent(), id, { drafts: true });
       return previewLink(id);
     },
     { readOnlyHint: true },

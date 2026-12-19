@@ -267,7 +267,7 @@ it("sends emails in the look the owner chose, and shows it first", async () => {
   const { broker } = site;
   await subscribe("sam@example.com");
   expect(await open("/admin/subscribers/preview")).toContain("Publish something first");
-  const old = broker.query(owner, "site", { limit: 1, drafts: true })[0];
+  const old = broker.find(owner, "site", { limit: 1, drafts: true })[0];
   const look = { title: "Soup & Co", logo: picture("logo.png", "") };
   const info = old
     ? broker.updateDraft(owner, old.id, look, { baseVersionId: old.versionId })

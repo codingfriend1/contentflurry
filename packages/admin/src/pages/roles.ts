@@ -212,7 +212,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/roles/delete", (c) => {
-    broker.deleteRole(me(), c.req.query("id") ?? "");
+    broker.removeRole(me(), c.req.query("id") ?? "");
     return c.redirect("/admin/roles?done=removed");
   });
 

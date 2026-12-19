@@ -280,7 +280,7 @@ describe("a new page", () => {
     expect(sendAll()).toMatchObject([{ to: "sam@example.com", about: id }]);
     expect(broker.subscribers.mailing(id)).toMatchObject({ status: "sent", sent: 1, total: 1 });
 
-    const { versionId } = broker.get(owner, id, { draft: true });
+    const { versionId } = broker.get(owner, id, { drafts: true });
     broker.updateDraft(owner, id, { title: "Hello again" }, { baseVersionId: versionId });
     broker.publish(owner, id);
     broker.unpublish(owner, id);

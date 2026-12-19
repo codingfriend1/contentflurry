@@ -18,7 +18,7 @@ describe("scheduled publishing", () => {
     expect(broker.scheduleOf(owner, d.id)?.publishAt).toBe("2026-12-14T10:01:00.000Z");
     tick(59_000);
     expect(broker.publishDue()).toEqual([]);
-    expect(broker.get(owner, d.id, { draft: true }).status).toBe("draft");
+    expect(broker.get(owner, d.id, { drafts: true }).status).toBe("draft");
     tick(1_000);
     expect(broker.publishDue()).toEqual([{ id: d.id, published: true }]);
     expect(broker.get(owner, d.id).status).toBe("published");
@@ -47,7 +47,7 @@ describe("scheduled publishing", () => {
     expect(broker.scheduleOf(owner, d.id)).toBeNull();
     tick(60_000);
     expect(broker.publishDue()).toEqual([]);
-    expect(broker.get(owner, d.id, { draft: true }).status).toBe("draft");
+    expect(broker.get(owner, d.id, { drafts: true }).status).toBe("draft");
   });
 
   it("skips a due publish whose draft no longer matches", () => {
