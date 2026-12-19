@@ -1,6 +1,6 @@
 import { type ContentType, currencyProblem, type TypeDef, toTypeDef } from "@contentflurry/schema";
 import { z } from "zod";
-import { fieldNameProblem, kindNameProblem } from "../access/role.ts";
+import { fieldNameProblem, kindNameProblem, sensitiveProblem } from "../access/role.ts";
 
 const localeCode = z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, "must look like `en` or `en-US`");
 
@@ -43,6 +43,8 @@ export const configSchema = z.strictObject({
             if (wrong)
               ctx.addIssue({ code: "custom", message: wrong, path: ["fields", name, "currency"] });
           }
+          const apart = sensitiveProblem(toTypeDef(t));
+          if (apart) ctx.addIssue({ code: "custom", message: apart, path: ["fields"] });
           if (t.single && t.url !== undefined)
             ctx.addIssue({
               code: "custom",

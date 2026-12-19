@@ -582,7 +582,7 @@ export async function createSite(
         let match = broker.resolvePath(person, at);
         if (match.kind === "redirect") match = broker.resolvePath(person, match.to);
         if (match.kind === "document")
-          return broker.fieldAccess(person, { id: match.doc.id }).read === "all" ? match.doc : null;
+          return broker.showsPage(person, match.doc.id) ? match.doc : null;
       }
     } catch {
       // Their role doesn't let them read this kind of content.

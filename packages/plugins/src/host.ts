@@ -37,6 +37,7 @@ import {
   ruleConditionSchema,
   type SettingField,
   type SettingValue,
+  sensitiveProblem,
   settingField,
   settingName,
   settingValues,
@@ -310,6 +311,10 @@ const manifestSchema = z.strictObject({
             (t.fields[t.personal.email] as { kind?: string } | undefined)?.kind === "text",
           { path: ["personal", "email"], error: 'name one of its text fields, such as "email"' },
         )
+        .superRefine((t, ctx) => {
+          const message = sensitiveProblem(t as Pick<TypeDef, "fields" | "title">);
+          if (message) ctx.addIssue({ code: "custom", message, path: ["fields"] });
+        })
         .refine((t) => (t.personal?.fields ?? []).every((f) => Object.hasOwn(t.fields, f)), {
           path: ["personal", "fields"],
           error: "name only its own fields",
@@ -1030,10 +1035,14 @@ export class PluginHost {
 
   /** What the owner reads about something a plugin asks for, with what other plugins here say they send. */
   describe(permission: string): string {
-    return describePermission(permission, (plugin, event) => {
+    const words = describePermission(permission, (plugin, event) => {
       const sends = this.plugins.get(plugin)?.info.sends ?? {};
       return Object.hasOwn(sends, event) ? sends[event] : undefined;
     });
+    const [, type = "", field = ""] = /^content:\w+:(\w+)\.(\w+)$/.exec(permission) ?? [];
+    return this.broker.types[type]?.fields[field]?.sensitive
+      ? `${words}. This field is sensitive`
+      : words;
   }
 
   /** Swap in another version of a plugin, or add a new one. Its permissions are checked on each call. */
@@ -1082,7 +1091,14 @@ export class PluginHost {
         {
           can: ["see", "create", "write", "delete"],
           tables: Object.keys(plugin.info.types),
-          fields: [all, published],
+          // What it stores is its own, so it sees all of that.
+          fields: [
+            all,
+            published,
+            ...Object.values(plugin.info.types).flatMap(({ fields }) =>
+              Object.keys(fields).filter((name) => fields[name]?.sensitive),
+            ),
+          ],
           whose: "any",
           if: true,
         },
@@ -1163,7 +1179,11 @@ export class PluginHost {
       const handler = before[`publish:${item.type}`] ?? before["publish:*"];
       if (!handler) return [];
       try {
-        const { id, type, path, live, data } = item;
+        const { id, type, path, live } = item;
+        const reader = this.principalOf(name);
+        const data = Object.fromEntries(
+          Object.entries(item.data).filter(([field]) => this.broker.sees(reader, type, field)),
+        );
         const doc = {
           ...data,
           id,
@@ -1187,7 +1207,12 @@ export class PluginHost {
                   // What it links to is what it's about to link to.
                   ...(own
                     ? {
-                        preview: { ...item, slug: doc.slug, status: "published" } as unknown as Doc,
+                        preview: {
+                          ...item,
+                          data,
+                          slug: doc.slug,
+                          status: "published",
+                        } as unknown as Doc,
                       }
                     : {}),
                 },

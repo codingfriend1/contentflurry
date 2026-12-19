@@ -41,7 +41,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     const row = ({ type, name, field }: CustomField, i: number, list: CustomField[]) => {
       const move = (way: "up" | "down", off: boolean) =>
         html`<button name="way" value="${way}" class="quiet" aria-label="Move ${field.label} ${way}" title="Move ${way}" ${off ? "disabled" : ""}>${way === "up" ? "↑" : "↓"}</button>`;
-      return html`<li><div class="grow"><strong>${field.label}</strong><br /><span class="muted">${kindWords(field, plural)}. In a theme: <code>${name}</code></span></div>
+      return html`<li><div class="grow"><strong>${field.label}</strong><br /><span class="muted">${kindWords(field, plural)}. ${field.sensitive ? html`Sensitive, so it isn't on your site` : html`In a theme: <code>${name}</code>`}</span></div>
         <div class="actions">${
           list.length > 1
             ? html`<form method="post" action="/admin/types/move?${about(type, name)}" class="inline">${hidden(c)}${move("up", i === 0)}${move("down", i === list.length - 1)}</form>`
@@ -91,7 +91,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
           ? html`<section class="card theme-updated" role="status"><h2>${done.removed ? `“${done.field.label}” is removed` : `“${done.field.label}” is saved`}</h2><p>${
               done.removed
                 ? "It's out of the editor and off your site. What was written in it is kept, so you can bring it back."
-                : html`It's in every ${singular(done.type)}${hasText(done.type) ? html`, under <strong>Details</strong>` : ""}${done.field.kind === "richText" ? " and next to the text" : ""}. Visitors see it where your theme shows <code>${done.name}</code>.`
+                : html`It's in every ${singular(done.type)}${hasText(done.type) ? html`, under <strong>Details</strong>` : ""}${done.field.kind === "richText" ? " and next to the text" : ""}. ${done.field.sensitive ? "It's sensitive, so visitors never see it." : html`Visitors see it where your theme shows <code>${done.name}</code>.`}`
             }</p></section>`
           : ""
       }
@@ -204,7 +204,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
           <label class="check for-many"><input type="checkbox" name="many" value="1" ${sent.many ? "checked" : ""} /> More than one can be chosen</label>`
           }
           <div class="field"><label for="help">Hint <span class="muted">(optional)</span></label><input id="help" name="help" value="${text("help", saved?.field.help)}" maxlength="200" aria-describedby="help-about" /><small id="help-about" class="muted">Shown under the field, for whoever writes.</small></div>
-          <p class="muted">What's in a field is public once the ${singular(type)} is, like its title.</p>
+          <div class="field"><label class="check"><input type="checkbox" name="sensitive" value="1" ${(problem ? sent.sensitive : saved?.field.sensitive) ? "checked" : ""} aria-describedby="sensitive-about" /> Sensitive</label><small id="sensitive-about" class="muted">For something like a phone number. Only people whose role opens the ${singular(type)} see it. Visitors, your theme and search never get it. Claude, keys and plugins only do when you allow this field by name. Without this, what's in the field is public once the ${singular(type)} is, like its title.</small></div>
           <div class="actions"><button class="primary">${saved ? "Save field" : "Add field"}</button><a class="button quiet" href="/admin/types">Cancel</a></div>
         </form></section>
         ${saved?.field.kind === "choice" ? ownList(c, saved, sent) : ""}
@@ -245,6 +245,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
         broker.changeField(me(), type, name, {
           label,
           help,
+          sensitive: body.sensitive === "1",
           ...(saved.field.kind === "choice" ? { choices: choicesFrom(lines, kept) } : {}),
         });
       } else {
@@ -252,6 +253,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
           label,
           help,
         });
+        if (body.sensitive === "1") made.sensitive = true;
         if (made.kind === "choice") made.choices = choicesFrom(lines);
         if (made.kind === "reference") made.to = String(body.to ?? "");
         if (made.kind === "number" && made.currency)

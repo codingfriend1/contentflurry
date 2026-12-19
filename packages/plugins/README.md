@@ -32,7 +32,7 @@ It names what it needs in `permissions`:
 | `people:ban:members`, `people:remove:members`, `people:remove:subscribers` | Ban, erase, or take off the list |
 | `readers:read` | What's counted about every item, in totals, with `insights` |
 
-`<type>` can be `*`, which leaves out types that hold what other plugins collected.
+`<type>` can be `*`, which leaves out types that hold what other plugins collected. `read`, `readDrafts` and `write` can also name one field, such as `content:read:patients.phone`. A sensitive field always needs that.
 
 The rest can't be left out by mistake or on purpose, because [`permissions.ts`](src/permissions.ts) works it out from the plugin itself: kinds of content that get pages, checks before publishing, events it reacts to and sends, schedules, what it lets visitors vote on, code it runs in their browsers, and services it contacts.
 

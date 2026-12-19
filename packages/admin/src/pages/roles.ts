@@ -302,12 +302,12 @@ export function roleRoutes(app: Hono, admin: Admin): void {
             </section>
             <section class="card field-grid"><h2>Which fields</h2>
               <fieldset class="checks plain every"><legend class="sr-only">Which fields</legend>
-                <label class="check"><input type="radio" name="every" value="all" ${some ? "" : "checked"} /> Every field, also ones added later</label>
+                <label class="check"><input type="radio" name="every" value="all" ${some ? "" : "checked"} /> <span>Every field, also ones added later${fields.some(([, f]) => f.sensitive) ? html`<span class="muted">For Claude and keys, that leaves out sensitive fields. Tick those by name, or add a second permission for them.</span>` : ""}</span></label>
                 <label class="check"><input type="radio" name="every" value="some" ${some ? "checked" : ""} /> Only the ones I tick</label>
               </fieldset>
               ${
                 one
-                  ? html`<fieldset class="checks plain levels"><legend class="sr-only">Fields</legend>${fields.map(([n]) => html`<label class="inline"><input type="checkbox" name="field" value="${n}" ${now.fields?.includes(n) ? "checked" : ""} /> ${fieldName(one, n)}</label>`)}
+                  ? html`<fieldset class="checks plain levels"><legend class="sr-only">Fields</legend>${fields.map(([n, f]) => html`<label class="inline"><input type="checkbox" name="field" value="${n}" ${now.fields?.includes(n) ? "checked" : ""} /> ${fieldName(one, n)}${f.sensitive ? html` <span class="muted">(sensitive)</span>` : ""}</label>`)}
                       <p class="muted">The title always shows, to tell items apart. To let them see more than they can change, add a second permission that only sees.</p></fieldset>`
                   : html`<p class="muted levels">To tick fields, start with one kind of content.</p>`
               }

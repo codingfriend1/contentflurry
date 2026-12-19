@@ -306,18 +306,61 @@ export abstract class Access extends Store {
   }
 
   /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */
-  sees(p: Principal, type: string, field: string): boolean {
-    return (
-      field === this.titleOf(type) ||
-      field === "slug" ||
+  sees(p: Principal, type: string, field: string, live = false): boolean {
+    if (field === this.titleOf(type) || field === "slug") return true;
+    const sensitive = Boolean(this.types[type]?.fields[field]?.sensitive);
+    return this.everyone(p).every((q) => {
+      const some = about(this.who(q), "read", type);
+      if (sensitive && !some.length) return false;
+      const byName = this.byName(q, type, "see").includes(field);
       // Whatever opens some of the items, something else may open the field on all of those.
-      this.everyone(p).every((q) =>
-        about(this.who(q), "read", type).every((some) => {
-          const look = { ...some, can: ["see"], tables: [type], fields: [field] } as const;
-          return this.who(q).permissions.some((other) => within(look, other));
-        }),
-      )
-    );
+      return some.every((one) => {
+        const when = live && one.if === true ? { [published]: true } : one.if;
+        const look = { ...one, can: ["see"], tables: [type], fields: [field], if: when } as const;
+        return this.who(q).permissions.some(
+          (other) => within(look, other) && (!byName || other.fields?.includes(field)),
+        );
+      });
+    });
+  }
+
+  /** The sensitive fields of a type. */
+  protected sensitiveIn(type: string): string[] {
+    const { fields = {} } = this.types[type] ?? {};
+    return Object.keys(fields).filter((name) => fields[name]?.sensitive);
+  }
+
+  /**
+   * The fields that a permission for `all` doesn't open to `p`, so it has to name them (D-228). A person
+   * has what their role says. What the site does by itself may save them, and never shows them.
+   */
+  private byName(p: Principal, type: string, ask: "see" | "write"): string[] {
+    const free = p.kind === "user" || (p.kind === "system" && ask === "write");
+    return free ? [] : this.sensitiveIn(type);
+  }
+
+  private openTo(
+    p: Principal,
+    type: string,
+    permissions: readonly Permission[],
+    ask: "see" | "write",
+  ): Fields {
+    const every = Object.keys(this.types[type]?.fields ?? {});
+    return fieldsIn(permissions, ask, { every, named: this.byName(p, type, ask) });
+  }
+
+  /** Whether that's every field but the sensitive ones, which is all that a page or a search shows. */
+  protected opensAPage(read: Fields, type: string): boolean {
+    const { fields = {} } = this.types[type] ?? {};
+    return Object.keys(fields).every((name) => fields[name]?.sensitive || covers(read, name));
+  }
+
+  /** What an item says, without what's sensitive in it: all that a page, a theme or a search gets. */
+  withoutSensitive(type: string, data: Data): Data {
+    const apart = this.sensitiveIn(type);
+    return apart.length
+      ? Object.fromEntries(Object.entries(data).filter(([name]) => !apart.includes(name)))
+      : data;
   }
 
   protected mayShare(p: Principal, row: Origin & { type: string }): boolean {
@@ -474,10 +517,10 @@ export abstract class Access extends Store {
     const always = [this.titleOf(item.type), "slug"];
     return this.everyone(p)
       .map((q) => {
-        const read = fieldsIn(this.permissionsFor(q, looking, item, as), "see");
+        const read = this.openTo(q, item.type, this.permissionsFor(q, looking, item, as), "see");
         return {
           read: read === "all" ? read : ([...new Set([...always, ...read])] as Fields),
-          edit: fieldsIn(this.permissionsFor(q, "write", item, as), "write"),
+          edit: this.openTo(q, item.type, this.permissionsFor(q, "write", item, as), "write"),
         };
       })
       .reduce((a, b) => ({ read: inBoth(a.read, b.read), edit: inBoth(a.edit, b.edit) }));
@@ -489,7 +532,17 @@ export abstract class Access extends Store {
     const hides = this.everyone(p).some((q) =>
       about(this.who(q), "read", item.type).some((s) => fieldsIn([s], "see") !== "all"),
     );
-    return hides ? this.fieldsOf(p, item, undefined, live ? "read" : "see").read : "all";
+    const looking = live ? "read" : "see";
+    if (hides) return this.fieldsOf(p, item, undefined, looking).read;
+    // What's public doesn't include what's sensitive.
+    const closed = this.sensitiveIn(item.type).filter((name) =>
+      this.everyone(p).some((q) => {
+        const permissions = this.permissionsFor(q, looking, item);
+        return !covers(this.openTo(q, item.type, permissions, "see"), name);
+      }),
+    );
+    if (!closed.length) return "all";
+    return Object.keys(this.types[item.type]?.fields ?? {}).filter((f) => !closed.includes(f));
   }
 
   /** A document with only the fields `p` can read. Everything that leaves the broker goes through here. */
@@ -561,7 +614,7 @@ export abstract class Access extends Store {
       // What every new item starts with isn't something they wrote.
       const started = startingData(this.typeDef(type));
       for (const field of new Set([this.titleOf(type), ...this.changed(type, started, data)])) {
-        if (!covers(fieldsIn(possible, "write"), field))
+        if (!covers(this.openTo(q, type, possible, "write"), field))
           refuse("it needs a field your role doesn't open");
         if (!covers(edit, field))
           refuse(`it isn't one your role covers yet${conditionFields(possible, this.types[type])}`);

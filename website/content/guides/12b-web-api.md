@@ -15,6 +15,7 @@ You see the key once. Paste it into the tool straight away. ContentFlurry keeps 
 A key's limits:
 
 - **It stays inside the roles you chose.** To open only some items or fields, such as the tags of posts, [make a role](/guides/people-and-sign-in) for it.
+- **It gets no sensitive fields**, unless one of its roles names that field. “Every field” leaves them out.
 - **It writes drafts.** It can publish only if you tick **Let it publish without asking**, and only what its roles allow.
 - **It can never delete anything** or reach people, plugins, design, settings or backups.
 - **It can never do more than the person who made it.** If their access shrinks, so does the key's. If they're paused or removed, it stops.

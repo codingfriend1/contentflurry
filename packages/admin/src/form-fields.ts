@@ -333,7 +333,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     const req = field.required ? "required" : "";
     const lbl = html`<label for="${id}">${field.label ?? label(name)}${field.required ? " *" : ""}</label>`;
     const title = field.label ?? label(name);
-    const help = field.help ? html`<p class="muted">${field.help}</p>` : "";
+    const help = html`${field.help ? html`<p class="muted">${field.help}</p>` : ""}${field.sensitive ? html`<p class="muted">Sensitive: never shown on your site.</p>` : ""}`;
     // A setting always has a value, and so does a field that has to be filled in once it is.
     const settled = setting || Boolean(field.required && value);
     switch (field.kind) {

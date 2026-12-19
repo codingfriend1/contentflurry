@@ -232,6 +232,7 @@ export class ContentService {
     if (field && way !== 1 && way !== -1) return wrong(`\`sort.${field}\` is 1 or -1`);
     const most = field?.startsWith("insights.") ? this.insights().order(field.slice(9)) : undefined;
     if (most && way !== -1) return wrong(`\`sort["${field}"]\` is -1, for the most first`);
+    this.mayName(type, [...Object.keys(where), ...(field ? [field] : [])]);
     const drafts = this.seesDrafts(type, options);
     const asked: QueryOptions = {
       where: where as QueryWhere,
@@ -324,7 +325,24 @@ export class ContentService {
     const all = Object.keys(this.broker.types[type]?.fields ?? {});
     const wanted = namesIn(type, fields, all);
     const only = wanted && isRecord(fields) && Object.values(fields).includes(true);
+    if (only) this.mayName(type, wanted);
     return only && isRecord(along) ? [...wanted, ...Object.keys(along)] : wanted;
+  }
+
+  /** Tell whoever writes a plugin that a sensitive field has to be allowed, instead of finding nothing. */
+  private mayName(type: string, names: readonly string[]): void {
+    if (this.p.kind !== "plugin") return;
+    const field = names.find(
+      (name) =>
+        this.broker.types[type]?.fields[name]?.sensitive &&
+        !this.broker.sees(this.p, type, name, true),
+    );
+    if (field)
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb: "find",
+        reason: `\`${field}\` is sensitive, so the plugin needs "content:read:${type}.${field}" in its permissions, and the owner's approval`,
+      });
   }
 
   private related(type: string, id: string, to: string, options: Ask, changed: unknown): Data[] {

@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-228**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-229**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -82,6 +82,7 @@ Add a decision to the subject it belongs to, with the next number: **D-228**. Wh
 ## Who may do what
 
 - **D-158. A role is a list of permissions, and permissions only open things.** Each has `can`, `tables`, `fields`, `whose` and `if`, always written out. Everything starts closed, also kinds of content added later. Publishing is writing the field `published`, which `all` never includes.
+- **D-228. “Every field” never includes a sensitive one for code.** A plugin, a key or Claude has to be allowed the field by name, and a theme never gets it, so adding a phone number can't open it to what was approved before. People have what their role says. The broker decides it, so every way to ask gives the same answer. An image in one isn't public, and its words aren't in the search index.
 - **D-070. No rule takes access away.** “What can this person do?” has one answer, whatever order roles are read in. **Check access** asks the same question as the real action, so it can't disagree.
 - **D-157. Comparisons use MongoDB's words**, like `$gt` and `$in`. Many people know them, and they're plain JSON. What arrives from outside is refused when a name starts with `$`.
 - **D-077. People can hold several roles, and be in several teams.** A team can't contain another, because that makes it hard to see who has what. Staff are in teams and users are in groups, so code can't put a customer where staff belong by mistake.

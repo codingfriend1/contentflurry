@@ -42,7 +42,7 @@ Inside, the site reads it with `toTypeDef` as a `TypeDef`, the shape the rest of
 | `f.reference` | The id of another item, or several with `many` | `many`, `onDelete` |
 | `f.json` | Anything JSON can hold | |
 
-Every field also takes `label`, `help`, `group`, `required`, `unique`, `indexed`, `localized` and `renamedFrom`. Sorting and filtering need a field that's `indexed` or `unique`.
+Every field also takes `label`, `help`, `group`, `required`, `unique`, `indexed`, `localized`, `sensitive` and `renamedFrom`. Sorting and filtering need a field that's `indexed` or `unique`.
 
 The same fields describe the settings of [plugins](../plugins/README.md) and themes. `Holds<typeof field>` is the type of what's in one.
 

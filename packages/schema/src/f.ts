@@ -11,6 +11,11 @@ interface Common {
   indexed?: boolean;
   unique?: boolean;
   localized?: boolean;
+  /**
+   * Only for the people who work here, such as a phone number. Visitors, themes, search and feeds never
+   * get it, and a plugin, a key or Claude only when the owner allows this field by name (D-228).
+   */
+  sensitive?: boolean;
   /** A heading the admin shows this field under, with others of the same group. */
   group?: string;
   /** What this field was called before, so what's already saved moves along to the new name. */

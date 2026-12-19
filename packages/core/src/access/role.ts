@@ -264,12 +264,36 @@ export type Fields = "all" | readonly string[];
 export const covers = (fields: Fields, name: string): boolean =>
   fields === "all" || fields.includes(name);
 
-/** The fields these permissions open. Publishing or deleting a record doesn't reveal what's hidden in it. */
-export function fieldsIn(permissions: readonly Permission[], ask: "see" | "write"): Fields {
+/**
+ * Why a field can't be kept apart from the others as sensitive, or null. A title and an address are how
+ * anyone tells items apart, so nobody can be kept from seeing those.
+ */
+export function sensitiveProblem(def: Pick<TypeDef, "fields" | "title">): string | null {
+  const name = Object.keys(def.fields).find(
+    (f) =>
+      def.fields[f]?.sensitive &&
+      (f === (def.title ?? "title") || f === "slug" || def.fields[f]?.kind === "slug"),
+  );
+  return name === undefined
+    ? null
+    : `“${name}” can't be sensitive, because an item's title and address are always shown`;
+}
+
+/**
+ * The fields these permissions open. Publishing or deleting a record doesn't reveal what's hidden in it.
+ * `all` is every field but the ones in `named`, which a permission has to name (D-228).
+ */
+export function fieldsIn(
+  permissions: readonly Permission[],
+  ask: "see" | "write",
+  { every = [], named = [] }: { every?: readonly string[]; named?: readonly string[] } = {},
+): Fields {
   const names = permissions
     .filter((p) => (p.can as readonly Can[]).some((can) => can === "write" || can === ask))
     .flatMap((p) => p.fields ?? []);
-  return names.includes(all) ? "all" : [...new Set(names)].filter((name) => name !== published);
+  if (names.includes(all) && !named.length) return "all";
+  const open = names.includes(all) ? every.filter((name) => !named.includes(name)) : [];
+  return [...new Set([...open, ...names])].filter((name) => name !== published && name !== all);
 }
 
 const parts = ["can", "tables", "fields", "whose", "if"];

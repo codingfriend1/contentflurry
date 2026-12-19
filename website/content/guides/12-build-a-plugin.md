@@ -118,6 +118,18 @@ sign: async ({ req, content, options }) => { /* … */ }
 - **`services`**: other companies' services it contacts. See [below](#contact-an-outside-service).
 - **`permissions`**: anything beyond its own types, like `content:read:posts`. Here's [the full list](https://github.com/codingfriend1/contentflurry/blob/main/packages/plugins/README.md#what-a-plugin-may-do).
 
+### Sensitive fields
+
+A field marked `sensitive`, such as a patient's phone number, stays closed when a plugin may read the rest of the item. `content:read:patients` gives everything but that field, and so does `content:read:*`. Ask for it by name:
+
+```ts
+permissions: ["content:read:patients", "content:read:patients.phone"],
+```
+
+The owner sees a line of its own for it, and approves it or not. `readDrafts` and `write` work the same way. Without it, the field isn't in what you get, and asking for it, filtering by it or sorting by it is refused, with the same answer whether a guess is right or wrong.
+
+The fields of your own types can be sensitive too. Your plugin sees those, and themes and other plugins don't.
+
 ## Write it in JSX
 
 What a widget or an admin page shows is written like HTML, with `{…}` around anything that's worked out. Give a file with JSX in it the ending `.tsx`. A plugin starts in `plugin.tsx`, or in `plugin.ts` when it shows nothing.

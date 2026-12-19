@@ -76,7 +76,12 @@ export abstract class Rules extends Search {
       types: this.types,
       nameOf: this.liveName,
       live: this.liveData,
-      found: () => (found ??= readyFixes(this, { type, data }, this.siteUrl)),
+      found: () =>
+        (found ??= readyFixes(
+          this,
+          { type, data: this.withoutSensitive(type, data) },
+          this.siteUrl,
+        )),
     };
     const all = this.rulesOn(type).flatMap((r) =>
       ruleFixes(r, data, world).map((fix): Unmet => ({ ...fix, level: r.level })),

@@ -40,6 +40,7 @@ What ContentFlurry does since **0.15.1**, and what comes next.
 **Staff and members**
 - Passkeys, sign-in links, and signing in by email if you want it
 - Roles made of permissions, down to single fields, and for a team or region
+- Sensitive fields, which visitors, themes and search never get, and code only when the owner allows that field
 - Teams, sharing, access that ends, and an activity log that shows when something else changed it
 - Members and comments, with email about answers, under a menu of their own
 - Member levels, such as Supporter, that plugins give and pages can be kept for

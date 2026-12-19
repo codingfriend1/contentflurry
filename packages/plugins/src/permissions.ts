@@ -11,10 +11,11 @@ import {
 // The permissions a plugin may ask for in this release. Outside services
 // aren't among them: they're worked out from the plugin's `services` (D-117).
 const supported =
-  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|groups:create|readers:read|people:(read:(members|staff|subscribers)|email:(owner|staff|members|subscribers)|create:subscribers|ban:members|remove:(members|subscribers)))$/;
+  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|content:(read|readDrafts|write):[a-z][a-z0-9_]*\.[a-z]\w*|media:(read|write)|groups:create|readers:read|people:(read:(members|staff|subscribers)|email:(owner|staff|members|subscribers)|create:subscribers|ban:members|remove:(members|subscribers)))$/;
 
 export function isSupportedPermission(p: string): boolean {
-  const [area, , target = "*"] = p.split(":");
+  const [area, , named = "*"] = p.split(":");
+  const target = named.split(".")[0] ?? "";
   // Otherwise `content:read:all` would be everything.
   if (p === "content:read:comments") return true;
   return supported.test(p) && (area !== "content" || target === "*" || !kindNameProblem(target));
@@ -25,8 +26,12 @@ const several = (type: string) => {
   const words = type.replaceAll("_", " ");
   return words.endsWith("s") ? words : `${words}s`;
 };
-const things = (target: string) =>
-  target === "*" ? "all your content" : `your ${several(target)}`;
+/** What a permission is about: a kind of content, or one field of it, such as `patients.phone`. */
+const things = (target: string): string => {
+  const [type = "", field] = target.split(".");
+  if (field) return `“${field.replaceAll("_", " ")}” of ${things(type)}`;
+  return type === "*" ? "all your content" : `your ${several(type)}`;
+};
 
 // What a plugin reacts to, and how often it runs by itself, is approved like a permission. It's worked
 // out from the plugin's `events` and `schedules`, so a plugin can't do either without it showing.
@@ -99,7 +104,9 @@ function sentWords(what: string): string {
   if (what === "media:read") return "your images";
   if (what === "readers:read") return "how often your pages are read";
   const [, action, target = "*"] = what.split(":");
-  return action === "readDrafts" ? `unpublished drafts of ${things(target)}` : things(target);
+  return action === "readDrafts" && !target.includes(".")
+    ? `unpublished drafts of ${things(target)}`
+    : things(target);
 }
 
 const peopleWords: Record<string, string> = {
@@ -340,9 +347,11 @@ export function describePermission(
       case "read":
         return `Read ${things(target)} (published)`;
       case "readDrafts":
-        return `Read unpublished drafts of ${things(target)}`;
+        return `Read ${target.includes(".") ? `${things(target)}, also in unpublished drafts` : `unpublished drafts of ${things(target)}`}`;
       case "write":
-        return `Create and change drafts of ${things(target)}`;
+        return target.includes(".")
+          ? `See and change ${things(target)}, as a draft`
+          : `Create and change drafts of ${things(target)}`;
       case "publish":
         return `Publish and unpublish ${things(target)}`;
       case "delete":
@@ -387,7 +396,17 @@ export function permissionsOf(approved: readonly string[], types: readonly strin
         fields,
         ...every,
       };
-    const tables = target === "*" ? types : [target];
+    const [type = "", field] = target.split(".");
+    const tables = type === "*" ? types : [type];
+    // One field by its name, which a sensitive one needs (D-228).
+    if (field)
+      return {
+        can: action === "write" ? ["write"] : ["see"],
+        tables,
+        fields: [field],
+        whose: "any",
+        if: action === "read" ? { published: true } : true,
+      };
     switch (action) {
       case "read":
         return { can: ["see"], tables, fields, whose: "any", if: { published: true } };

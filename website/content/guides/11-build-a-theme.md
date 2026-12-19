@@ -182,7 +182,7 @@ The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`
 
 ## Fields the owner added
 
-The owner can [add fields](/guides/content-types#add-a-field) to their content. Read one by the name on the **Content → Content types** page. It may be empty, or not be there on another site, so check first:
+The owner can [add fields](/guides/content-types#add-a-field) to their content. Read one by the name on the **Content → Content types** page. It may be empty, or not be there on another site, so check first. A theme never gets one that's marked sensitive:
 
 ```tsx
 {doc.in_short && (
