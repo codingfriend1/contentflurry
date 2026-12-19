@@ -95,6 +95,8 @@ You can give this job to someone else without letting them run the site. Under *
 - The [comments](/guides/comments#whats-kept) they wrote, if you turned those on, and whether they want email about answers.
 - Where they're signed in, for 30 days: the kind of browser and device, never the internet address.
 
+- Orders and other records a plugin keeps about them, with their levels. When you delete a member, their details come out of those records and the rest stays for your books: what was bought, when and for how much. Details the law needs on a record, such as a business buyer's name on an invoice, stay until the law no longer needs it. Choose where your business keeps its books under **Settings → Privacy**, which brings that place's years and a link to its rule, and change the years there if the law changes. The same card takes a guest's details out by their email address, for someone who bought something and asked to be forgotten.
+
 The activity log says that a member did something, but never who by name or address. **Settings → Privacy** lists all of this, and its ready-made privacy notice covers it.
 
 Backups hold members too. Restoring one keeps pages closed if only members can open them now. It also leaves your members as they are now, so nobody you deleted or banned comes back. On a new server with no members yet, the backup brings them back, and they sign in again.

@@ -3,7 +3,17 @@ import { startingRoles } from "../access/starting-roles.ts";
 import { textOf } from "../content/search.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { ErrorEntry } from "../log/error-log.ts";
-import { forgetAbout, keptAbout, overdueAbout } from "./about-people.ts";
+import {
+  anonymize,
+  defaultRecordPlace,
+  keptAbout,
+  keptUntil,
+  overdueAbout,
+  personalFields,
+  type RecordPlace,
+  recordPlaces,
+  scrubFields,
+} from "./about-people.ts";
 import type { SealCheck } from "./activity-seal.ts";
 import { endedKeyDays } from "./api-keys.ts";
 import { Services } from "./broker/services.ts";
@@ -11,7 +21,7 @@ import type { BrokerOptions } from "./broker/store.ts";
 import type { ActivityEntry } from "./broker/types.ts";
 import { type CommentHost, Comments } from "./comments.ts";
 import { Counts } from "./counts.ts";
-import { endKeys, purgeDocuments } from "./erase.ts";
+import { endKeys } from "./erase.ts";
 
 /** Who removes what's been kept long enough, in the activity log. */
 const keeping: Principal = {
@@ -168,7 +178,7 @@ export class Broker extends Services {
       mailIsOn: () => this.readMail() !== null,
       comments: () => this.comments,
       keptAbout: (email) => keptAbout(this.db, this.types, email),
-      forgetAbout: (email) => void forgetAbout(this.db, this.types, email),
+      forgetAbout: (email) => void this.anonymizeAbout(email),
       changed: () => this.emitTags(["members"]),
     };
   }
@@ -326,25 +336,112 @@ export class Broker extends Services {
     });
   }
 
-  /** Delete sign-ins that have ended and links that were used or ran out. Returns how many went. */
-  /** Remove items about people that their type keeps no longer (D-211). */
+  // ---------- records about people (D-211, D-213) ----------
+
+  /** Where the business keeps its records, and how long the law there says to keep them. */
+  recordKeeping(): { place: RecordPlace; years: number } {
+    const row = this.db.recordSettings.get();
+    const place = (row?.place ?? defaultRecordPlace) as RecordPlace;
+    return {
+      place,
+      years: row?.years ?? (place === "other" ? 10 : recordPlaces[place].years),
+    };
+  }
+
+  /** Choose where, and for how many years records the law needs are kept after someone is erased. */
+  saveRecordKeeping(p: Principal, place: RecordPlace, years: number): void {
+    this.allow(p, { can: "write", table: "settings", to: "choose how long records are kept" });
+    if (place !== "other" && !Object.hasOwn(recordPlaces, place))
+      throw new ContentFlurryError("CF-MEM009", { reason: "choose a place from the list" });
+    if (!Number.isInteger(years) || years < 1 || years > 30)
+      throw new ContentFlurryError("CF-MEM009", {
+        reason: "use a whole number of years from 1 to 30",
+      });
+    this.change(() => {
+      this.db.recordSettings.save({ place, years });
+      this.audit(p, "settings.records", "records", `Records the law needs are kept ${years} years`);
+    });
+  }
+
+  /**
+   * Someone asked to be forgotten who may never have joined, such as a guest who bought something.
+   * Takes what's about them out of what plugins keep. Returns how many items it changed.
+   */
+  forgetSomeone(p: Principal, email: string): number {
+    this.allow(p, { can: "write", table: "settings", to: "erase what's kept about someone" });
+    const address = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))
+      throw new ContentFlurryError("CF-MEM009", { reason: "use an email address" });
+    let n = 0;
+    this.erase(() => {
+      n = this.anonymizeAbout(address);
+      this.db.pluginMail.find({ email: address }).remove();
+      this.db.memberLevels.find({ email: address }).remove();
+      this.audit(
+        p,
+        "person.forget",
+        "records",
+        `Took someone's details out of ${n} ${n === 1 ? "item" : "items"}`,
+      );
+    });
+    return n;
+  }
+
+  /** Take what's about whoever has this address out of every item about them. */
+  private anonymizeAbout(email: string): number {
+    const items = keptAbout(this.db, this.types, email);
+    for (const { id, type } of items) {
+      const def = this.types[type];
+      if (def) anonymize(this.db, def, id, this.now());
+      this.emitTags([`doc:${id}`, `type:${type}`]);
+    }
+    return items.length;
+  }
+
+  /**
+   * Take personal details out of items their type keeps them no longer, and release what the law no
+   * longer needs from items about people who were erased.
+   */
   pruneKeptAbout(): number {
     const due = overdueAbout(this.db, this.types, this.now());
-    if (due.length)
+    const { years } = this.recordKeeping();
+    const now = this.now();
+    const released = this.db.heldForTax
+      .every()
+      .all()
+      .flatMap((h) => {
+        const row = this.db.documents.find({ id: h.documentId }).first();
+        if (!row) return [{ id: h.documentId, type: "" }];
+        return keptUntil(row.createdAt, years) <= now ? [{ id: row.id, type: row.type }] : [];
+      });
+    if (due.length || released.length)
       this.erase(() => {
-        purgeDocuments(
-          this.db,
-          due.map((d) => d.id),
-        );
-        for (const { id, type } of due)
+        for (const { id, type } of due) {
+          const def = this.types[type];
+          if (def) anonymize(this.db, def, id, now);
           this.audit(
             keeping,
             "content.expire",
             id,
-            `Deleted a ${type} kept as long as its kind says`,
+            `Took the personal details out of a ${type} kept as long as its kind says`,
           );
+        }
+        for (const { id, type } of released) {
+          const personal = this.types[type]?.personal;
+          if (personal) scrubFields(this.db, id, personalFields(personal));
+          this.db.heldForTax.find({ documentId: id }).remove();
+          if (type)
+            this.audit(
+              keeping,
+              "content.expire",
+              id,
+              `Took out the details the law needed on a ${type} for ${years} years`,
+            );
+        }
       });
-    return due.length;
+    for (const { id, type } of [...due, ...released])
+      if (type) this.emitTags([`doc:${id}`, `type:${type}`]);
+    return due.length + released.length;
   }
 
   pruneSignIns(): number {

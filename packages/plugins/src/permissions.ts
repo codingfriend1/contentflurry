@@ -115,7 +115,14 @@ export function asksOf(info: {
     {
       route?: string | undefined;
       shown?: boolean | undefined;
-      personal?: { email: string; days: number } | undefined;
+      personal?:
+        | {
+            email: string;
+            days: number;
+            fields?: string[] | undefined;
+            forTax?: string[] | undefined;
+          }
+        | undefined;
     }
   >;
   routes: Record<string, unknown>;
@@ -148,7 +155,11 @@ export function asksOf(info: {
     ...(info.emails ? [`emails:${info.emails.what}`] : []),
     ...Object.values(info.levels).map((l) => `levels:${l.name}:${l.what}`),
     ...Object.entries(info.types).flatMap(([type, t]) =>
-      t.personal ? [`personal:${type}:${t.personal.days}`] : [],
+      t.personal
+        ? [
+            `personal:${type}:${t.personal.days}:${[t.personal.email, ...(t.personal.fields ?? [])].join(",")}:${(t.personal.forTax ?? []).join(",")}`,
+          ]
+        : [],
     ),
     ...new Set(
       Object.values(info.hooks).map(({ from }) => {
@@ -241,8 +252,14 @@ export function describePermission(
     return `Send visitors to ${list.format(hosts)} when they press something, such as to pay. They leave your site for that page`;
   }
   if (p.startsWith("personal:")) {
-    const [, type = "", days = ""] = p.split(":");
-    return `Keep ${things(type)}, each about one person with their email address, for ${days} days after it last changes. Each is in that person's data when they download it, and goes when they're erased. It can see the email address of a member who's signed in and sends one of its forms, to find theirs`;
+    const [, type = "", days = "", about = "", tax = ""] = p.split(":");
+    const fields = about.split(",").filter(Boolean);
+    const forTax = tax.split(",").filter(Boolean);
+    const named = fields.length > 1 ? `: ${list.format(fields)}` : " with their email address";
+    const kept = forTax.length
+      ? ` ${list.format(forTax)} ${forTax.length === 1 ? "stays" : "stay"} as long as the law where you are needs ${forTax.length === 1 ? "it" : "them"} on the record, as you set it on the Privacy page.`
+      : "";
+    return `Keep ${things(type)}, each about one person${named}. Those are in that person's data when they download it. When they're erased, or ${days} days after it last changes, those details are taken out and the rest stays, such as what was bought and for how much.${kept} It can see the email address of a member who's signed in and sends one of its forms, to find theirs`;
   }
   if (p.startsWith("levels:")) {
     const [, name = "", ...what] = p.split(":");

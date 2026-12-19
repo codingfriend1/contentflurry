@@ -136,7 +136,7 @@ export const personalData = {
   keptAbout: {
     what: "Items about one person that a plugin or your site keeps, such as orders: what's in them, with that person's email address",
     why: "To do what they asked for, such as send what they bought. Each kind says why when you approve it.",
-    kept: "As many days after it last changed as its kind says. It's in that person's data when they download it, and goes when they're erased",
+    kept: "Their details are taken out as many days after it last changed as its kind says, or when they're erased, and the rest stays. Details the law needs on the record stay as long as the law there says, which you set below. It's in that person's data when they download it",
   },
   remembered: {
     what: "What a feature keeps for a visitor who hasn't signed in, such as their cart, beside a scrambled number. Nothing says who they are",

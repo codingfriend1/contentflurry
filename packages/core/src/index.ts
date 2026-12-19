@@ -114,6 +114,13 @@ export {
 } from "./content/time-zones.ts";
 export { type Called, typeName, typeNames } from "./content/type-names.ts";
 export {
+  defaultRecordPlace,
+  type KeptAbout,
+  keptUntil,
+  type RecordPlace,
+  recordPlaces,
+} from "./data/about-people.ts";
+export {
   type ApiKey,
   endedKeyDays,
   keyIdPrefix,

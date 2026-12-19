@@ -45,7 +45,7 @@ it("brings a site from 0.6.0 up to date, so it's the same as a new one, with eve
     DROP TABLE subscriber_settings; DROP TABLE subscribers; DROP TABLE mailings;
     DROP TABLE subscriber_mail; DROP TABLE subscriber_hours; DROP TABLE type_called;
     ALTER TABLE versions DROP COLUMN edited_at; ALTER TABLE plugin_services DROP COLUMN signing_key;
-    DROP TABLE plugin_counts; DROP TABLE plugin_remembered; DROP TABLE plugin_mail; DROP TABLE member_levels; ALTER TABLE documents DROP COLUMN level;
+    DROP TABLE plugin_counts; DROP TABLE plugin_remembered; DROP TABLE plugin_mail; DROP TABLE member_levels; DROP TABLE held_for_tax; DROP TABLE record_settings; ALTER TABLE documents DROP COLUMN level;
     PRAGMA user_version = ${firstVersion};
   `);
   old.close();
@@ -62,7 +62,7 @@ it("keeps the list and its settings when their emails get a look and a time", ()
   old.exec(`
     DROP TABLE subscriber_settings; DROP TABLE mailings; DROP TABLE subscriber_mail;
     DROP TABLE type_called; ALTER TABLE versions DROP COLUMN edited_at;
-    ALTER TABLE plugin_services DROP COLUMN signing_key; DROP TABLE plugin_counts; DROP TABLE plugin_remembered; DROP TABLE plugin_mail; DROP TABLE member_levels; ALTER TABLE documents DROP COLUMN level;
+    ALTER TABLE plugin_services DROP COLUMN signing_key; DROP TABLE plugin_counts; DROP TABLE plugin_remembered; DROP TABLE plugin_mail; DROP TABLE member_levels; DROP TABLE held_for_tax; DROP TABLE record_settings; ALTER TABLE documents DROP COLUMN level;
     ${upgrades[1]
       ?.split("CREATE TABLE")
       .filter((sql) => /^ (subscriber_settings|mailings|subscriber_mail) /.test(sql))
@@ -93,5 +93,5 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"86 8864ca858387"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"87 c3cc4c4d0670"`);
 });

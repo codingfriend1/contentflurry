@@ -41,8 +41,11 @@ describe("a type about people", () => {
     expect(await p.post("mine", {}, { email: "ann@example.com" })).toEqual({
       message: expect.stringMatching(/^(Mug, Cup|Cup, Mug)$/),
     });
-    expect(describePermission("personal:shop_order:2555")).toContain(
-      "each about one person with their email address, for 2555 days",
+    expect(describePermission("personal:shop_order:2555:email:")).toContain(
+      "each about one person with their email address. Those are in that person's data",
+    );
+    expect(describePermission("personal:shop_order:2555:email,name,company:company")).toContain(
+      "each about one person: email, name, and company. Those are in that person's data when they download it. When they're erased, or 2555 days after it last changes, those details are taken out and the rest stays, such as what was bought and for how much. company stays as long as the law where you are needs it",
     );
   });
 
@@ -51,6 +54,15 @@ describe("a type about people", () => {
     await expect(p.post("mine", {}, { email: "ann@example.com" })).rejects.toThrow(
       /only a plugin with a type that's `personal`/,
     );
+  });
+
+  it("names only its own fields as personal, and only those for tax", async () => {
+    await expect(
+      testPlugin(folder(shop('personal: { email: "email", days: 30, fields: ["phone"] },'))),
+    ).rejects.toThrow(/name only its own fields/);
+    await expect(
+      testPlugin(folder(shop('personal: { email: "email", days: 30, forTax: ["item"] },'))),
+    ).rejects.toThrow(/name only fields that are in/);
   });
 
   it("needs the field with the address to be text", async () => {

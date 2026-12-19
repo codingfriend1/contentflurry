@@ -293,14 +293,20 @@ handlers: {
 
 ## Keep things about people, such as orders
 
-An order, a booking or a donation is about one person. Say so on its type, with the field that has their email address and how many days to keep each one after it last changed:
+An order, a booking or a donation is about one person. Say so on its type: the field with their email address, the other fields about them, which of those the law needs on the record, and how many days after the last change to keep their details:
 
 ```ts
 types: {
   shop_order: type.collection({
     title: "number",
-    fields: { number: f.text(), email: f.text(), total: f.money({ currency: "USD" }) },
-    personal: { email: "email", days: 2555 },
+    fields: {
+      number: f.text(),
+      email: f.text(),
+      name: f.text(),
+      company: f.text(),
+      total: f.money({ currency: "USD" }),
+    },
+    personal: { email: "email", fields: ["name", "company"], forTax: ["company"], days: 3650 },
   }),
 },
 handlers: {
@@ -316,9 +322,10 @@ handlers: {
 },
 ```
 
-- **The owner approves it** in words: what you keep, for how long, and that it goes when the person is erased.
-- **A person's data** has their items when they download it or the owner does it for them, and erasing them removes every version of each.
-- **After `days`** without a change, an item goes by itself. Choose what the law asks of a shop where you sell, such as seven years for receipts.
+- **The owner approves it** in words: which details you keep, for how long, and what happens when the person is erased.
+- **A person's data** has their items when they download it or the owner does it for them.
+- **When they're erased**, or `days` after an item last changed, the personal fields come out of every version, and the rest stays: what was bought, when and for how much. Shops have to keep sales records, so the record itself isn't deleted.
+- **`forTax`** fields, such as a business buyer's name on an invoice, stay until the law no longer needs the record, then go by themselves. The owner sets how long on the Privacy page, where a list of places brings each one's years and a link to its rule. List only what the law needs on the record: most shops need nothing about a person once they're erased.
 - **`ctx.member()`** is the member who's signed in and sent the form, or null, and only for a plugin with a `personal` type. Orders from before they had an account are found by the same address, so a guest who signs up later sees theirs. Keep addresses in lowercase, as members' are, and the field is indexed for you.
 
 ## Give members a level, such as Supporter

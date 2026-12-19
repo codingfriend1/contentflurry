@@ -226,9 +226,17 @@ const manifestSchema = z.strictObject({
             .optional(),
           /** What's live is for anyone to read and for themes to show, without pages, such as videos from another site. */
           shown: z.boolean().optional(),
-          /** Each item is about one person, such as an order: the field with their email, and how long it's kept (D-211). */
+          /**
+           * Each item is about one person, such as an order: the field with their email, the others about
+           * them, those the law needs on the record, and how long the personal details are kept (D-211, D-213).
+           */
           personal: z
-            .strictObject({ email: z.string(), days: z.number().int().min(1).max(3650) })
+            .strictObject({
+              email: z.string(),
+              days: z.number().int().min(1).max(3650),
+              fields: z.array(z.string()).max(30).optional(),
+              forTax: z.array(z.string()).max(30).optional(),
+            })
             .optional(),
         })
         .refine(
@@ -236,6 +244,20 @@ const manifestSchema = z.strictObject({
             !t.personal ||
             (t.fields[t.personal.email] as { kind?: string } | undefined)?.kind === "text",
           { path: ["personal", "email"], error: 'name one of its text fields, such as "email"' },
+        )
+        .refine((t) => (t.personal?.fields ?? []).every((f) => Object.hasOwn(t.fields, f)), {
+          path: ["personal", "fields"],
+          error: "name only its own fields",
+        })
+        .refine(
+          (t) =>
+            (t.personal?.forTax ?? []).every(
+              (f) => f === t.personal?.email || (t.personal?.fields ?? []).includes(f),
+            ),
+          {
+            path: ["personal", "forTax"],
+            error: "name only fields that are in `email` or `fields`",
+          },
         ),
     )
     .default({}),
