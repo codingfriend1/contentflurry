@@ -1,7 +1,19 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.14.3",
+  "version": "0.15.0",
   "releases": [
+    {
+      "version": "0.15.0",
+      "changes": [
+        "Themes and plugins are written in a new, simpler way, and the admin uses the same calls. A theme or plugin you wrote or changed needs moving to it: see “Build a theme” and “Build a plugin”. A theme changed in the admin goes back to the one in your site's folder, so your pages keep showing, and stays in the list of versions.",
+        "The built-in kinds of content are called `posts`, `pages`, `categories`, `tags` and `menus` in code, the API and webhooks. Your site is updated by itself, after a backup.",
+        "You choose options for each place a plugin's widget shows, and can show the same one in more than one place.",
+        "Insights counts everything about a page in one place: views, reads, and what readers press in any plugin.",
+        "People who run the site are called staff, in teams. Members can be put in groups, and a page for members can be kept for one group.",
+        "Plugins can find and email members and subscribers you allow, without seeing their addresses unless you let them.",
+        "A list of the fields on your site for code editors: `npx contentflurry types`."
+      ]
+    },
     {
       "version": "0.14.3",
       "changes": [

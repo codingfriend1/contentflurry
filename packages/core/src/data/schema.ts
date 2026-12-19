@@ -350,6 +350,11 @@ CREATE TABLE plugin_storage (
   PRIMARY KEY (plugin, key)
 );
 `,
+  // 0.15.0: themes are written another way. One changed in the admin would take the whole site down, so
+  // the site goes back to the theme it came with. The old version stays in the list.
+  `
+UPDATE extension_versions SET status = 'retired' WHERE kind = 'theme' AND status = 'active';
+`,
 ];
 
 /** The version of a database that has everything. */
