@@ -1025,6 +1025,7 @@ export async function createSite(
         views: broker.views.prune(),
         "things kept for visitors": broker.remembered.prune(),
         "places in groups that ended": broker.groups.prune(),
+        "people plugins kept": broker.users.prune(),
         "items about people": broker.pruneKeptAbout(),
         "subscribers who never confirmed": broker.subscribers.prune(),
       };

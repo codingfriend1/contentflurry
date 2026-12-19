@@ -36,6 +36,7 @@ import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import { prefixProblem } from "./prefix.ts";
 import { Remembered } from "./remembered.ts";
 import { Subscribers } from "./subscribers.ts";
+import { Users } from "./users.ts";
 import { Views } from "./views.ts";
 import { Votes } from "./votes.ts";
 
@@ -77,12 +78,19 @@ export class Broker extends Services {
   /** Groups of members, such as Supporters, which open pages kept for them. */
   readonly groups = new Groups(this.lent());
 
+  /** Everyone who uses the public site, by kind, with the kinds plugins keep (D-220). */
+  readonly users = new Users({
+    ...this.lent(),
+    forgetAbout: (email, types) => void this.anonymizeAbout(email, types),
+  });
+
   /** What members write under pages. */
   readonly comments = new Comments(this.commentHost());
 
   /** People who get an email when something new is published. */
   readonly subscribers = new Subscribers({
     ...this.lent(),
+    mayRemove: (p) => this.users.may(p, "remove", "subscribers"),
     mailIsOn: () => this.readMail() !== null,
     zone: () => this.zone(),
     pageTypes: () => this.pageTypes(),
@@ -185,6 +193,7 @@ export class Broker extends Services {
       mailIsOn: () => this.readMail() !== null,
       comments: () => this.comments,
       groups: () => this.groups,
+      users: () => this.users,
       keptAbout: (email) => keptAbout(this.db, this.types, email),
       forgetAbout: (email) => void this.anonymizeAbout(email),
       changed: () => this.emitTags(["members"]),
@@ -344,6 +353,17 @@ export class Broker extends Services {
     });
   }
 
+  /** Who works here now: names and roles, and never an address. A plugin needs `people:read:staff`. */
+  staff(p: Principal): { id: string; name: string; roles: string[] }[] {
+    this.users.may(p, "read", "staff");
+    return this.db.principals
+      .find({ kind: "user", removedAt: { $exists: false } })
+      .oldest("createdAt")
+      .all()
+      .filter((row) => !this.stopped(row))
+      .map(({ id, name }) => ({ id, name, roles: this.rolesOf(id) }));
+  }
+
   // ---------- records about people (D-211, D-213) ----------
 
   /** Where the business keeps its records, and how long the law there says to keep them. */
@@ -384,7 +404,8 @@ export class Broker extends Services {
     this.erase(() => {
       n = this.anonymizeAbout(address);
       this.db.pluginMail.find({ email: address }).remove();
-      this.db.groupMembers.find({ email: address }).remove();
+      this.groups.forget(address);
+      this.users.forget(address);
       this.audit(
         p,
         "person.forget",
@@ -396,8 +417,10 @@ export class Broker extends Services {
   }
 
   /** Take what's about whoever has this address out of every item about them. */
-  private anonymizeAbout(email: string): number {
-    const items = keptAbout(this.db, this.types, email);
+  private anonymizeAbout(email: string, only?: readonly string[]): number {
+    const items = keptAbout(this.db, this.types, email).filter(
+      ({ type }) => !only || only.includes(type),
+    );
     for (const { id, type } of items) {
       const def = this.types[type];
       if (def) anonymize(this.db, def, id, this.now());

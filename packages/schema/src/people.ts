@@ -76,3 +76,133 @@ export function groupsFor(call: GroupCall): GroupsApi {
     remove: (name) => ask("remove", { name }),
   };
 }
+
+// People ---------------------------------------------------------------------------------------------
+
+/** Which people: by id, address, one of your groups, or for staff a role. All of them must be true. */
+export interface PeopleQuery {
+  id?: string;
+  email?: string;
+  group?: string;
+  /** Only `staff`: such as `owner`. */
+  role?: string;
+  /** Only `members`. */
+  banned?: boolean;
+}
+
+/** What you can do for one person, or for everyone a `find` matches. Each says how many it was for. */
+export interface PeopleActions {
+  /** Put them in your groups, such as `joinGroups(["vip"], { until: "2027-12-19" })`. Never staff. */
+  joinGroups(names: string[], options?: { until?: string | null }): Promise<number>;
+  leaveGroups(names: string[]): Promise<number>;
+  /** The names of your groups they're in. */
+  getGroups(): Promise<string[]>;
+  /** Take them off the email list. */
+  unsubscribe(): Promise<number>;
+  /** Stop the members with these addresses from signing in and commenting. They're told by email. */
+  ban(): Promise<number>;
+  unban(): Promise<number>;
+  /** Erase them, as when they ask for it. It can't be undone. After `find` it needs a `query`. */
+  remove(): Promise<number>;
+}
+
+export interface FindPeople {
+  query?: PeopleQuery;
+  /** Default 50, and at most 500. Actions after `find` are for every match without one. */
+  limit?: number;
+  skip?: number;
+}
+
+/** A list that isn't fetched until you `await` it. */
+export interface FoundPeople<P> extends PromiseLike<(P & PeopleActions)[]>, PeopleActions {
+  count(): Promise<number>;
+}
+
+export interface PeopleOf<P> {
+  get(
+    which: string | { query: PeopleQuery },
+  ): PromiseLike<(P & PeopleActions) | null> & PeopleActions;
+  find(options?: FindPeople): FoundPeople<P>;
+}
+
+/** Someone the site knows by their address. */
+export interface Person {
+  id: string;
+  kind: string;
+  email: string;
+  addedAt: string;
+}
+
+/** Everyone there is, by kind: `people.members`, and the kinds in your definition, such as `people.customers`. */
+export type People = {
+  /** People with an account on the public site. */
+  members: PeopleOf<Person & { banned: boolean }>;
+  /** Who works on the site. Their addresses are never shared. */
+  staff: PeopleOf<{ id: string; kind: "staff"; name: string; roles: string[] }>;
+  /** Who gets new posts by email. */
+  subscribers: PeopleOf<Person> & {
+    /** They get an email to confirm it, so it says nothing about whether they're on the list. */
+    create(person: { email: string }): Promise<void>;
+  };
+} & {
+  [kind: string]: PeopleOf<Person> & {
+    /** Keep someone, or keep them for longer when they're there already. */
+    create(person: { email: string }): Promise<Person & PeopleActions>;
+  };
+};
+
+/** What the site is asked about people of one kind. */
+export type PeopleCall = (kind: string, verb: string, ask: Record<string, unknown>) => unknown;
+
+export function peopleFor(call: PeopleCall): People {
+  const kind = (name: string) => {
+    // biome-ignore lint/suspicious/noExplicitAny: what comes back is the site's own JSON
+    const ask = async (verb: string, about: Record<string, unknown>): Promise<any> => {
+      const { query = {} } = (about.which ?? {}) as FindPeople;
+      // Left out on the way to the site, it would be about everyone.
+      for (const [key, value] of Object.entries(query))
+        if (value === undefined || value === null)
+          throw new Error(`people.${name}: \`${key}\` in the query is empty.`);
+      return call(name, verb, about);
+    };
+    const actions = (which: FindPeople): PeopleActions => ({
+      joinGroups: (groups, options) => ask("joinGroups", { which, groups, until: options?.until }),
+      leaveGroups: (groups) => ask("leaveGroups", { which, groups }),
+      getGroups: () => ask("getGroups", { which }),
+      unsubscribe: () => ask("unsubscribe", { which }),
+      ban: () => ask("ban", { which }),
+      unban: () => ask("unban", { which }),
+      remove: () => ask("remove", { which }),
+    });
+    const person = (found: { id: string }) =>
+      found && { ...found, ...actions({ query: { id: found.id } }) };
+    return {
+      get: (which: string | { query: PeopleQuery }) => {
+        const query = typeof which === "string" ? { id: which } : which.query;
+        return {
+          ...actions({ query }),
+          // biome-ignore lint/suspicious/noThenProperty: awaiting it is how they're fetched
+          then: (done: never, failed: never) =>
+            ask("find", { which: { query, limit: 1 } })
+              .then(([one]) => person(one) ?? null)
+              .then(done, failed),
+        };
+      },
+      find: (which: FindPeople = {}) => ({
+        ...actions(which),
+        count: () => ask("count", { which }),
+        // biome-ignore lint/suspicious/noThenProperty: as above
+        then: (done: never, failed: never) =>
+          ask("find", { which })
+            .then((all) => all.map(person))
+            .then(done, failed),
+      }),
+      create: ({ email }: { email: string }) => ask("create", { email }).then(person),
+    };
+  };
+  return new Proxy({} as People, {
+    get: (_, name) =>
+      // `then` would make `await people` hang, and nothing is called by a symbol.
+      typeof name !== "string" || name === "then" || name === "toJSON" ? undefined : kind(name),
+  });
+}

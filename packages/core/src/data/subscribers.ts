@@ -89,6 +89,8 @@ export interface SubscriberMail {
 /** What subscribers need from the broker, besides what it lends everyone. */
 interface SubscriberHost extends BrokerHost {
   mailIsOn(): boolean;
+  /** Refuses a plugin that may not take someone off. */
+  mayRemove(p: Principal): void;
   /** The site's time zone. */
   zone(): string;
   /** The types with pages of their own. */
@@ -290,7 +292,8 @@ export class Subscribers {
 
   /** Take someone off, such as when they wrote to ask for it. */
   remove(p: Principal, id: string): void {
-    this.mayManage(p, "remove a subscriber");
+    if (p.kind === "plugin") this.host.mayRemove(p);
+    else this.mayManage(p, "remove a subscriber");
     this.host.change(() => {
       this.forget(id);
       this.host.audit(p, "subscribers.remove", "subscribers", "Removed an email subscriber");

@@ -78,6 +78,11 @@ export const personalData = {
     why: "To let them sign in to see what's only for members, and tell them when their account changes or someone answers their comment, unless they turned that off.",
     kept: "Until they or you delete the account, and at most {unjoinedDays} days for someone you added who never signs in",
   },
+  users: {
+    what: "People a plugin keeps by their address, such as a shop's customers: the address, and since when",
+    why: "So the plugin can find them again, such as to send news about what they bought.",
+    kept: "Until you or the plugin remove them, they're erased, or the plugin had nothing to do with them for as long as it says on the Plugins page",
+  },
   memberSignIns: {
     what: "Members' passkeys and sign-ins: a public key and its name, and the kind of browser and device",
     why: "To sign in without a password, and let them spot a sign-in that isn't theirs.",

@@ -692,6 +692,22 @@ const groups = table({
   },
 });
 
+/** People of the kinds plugins keep, such as a shop's customers, by address (D-220). */
+const users = table({
+  about: "users",
+  restore: "members",
+  index: ["email"],
+  columns: {
+    /** With the plugin in front: `shop:customers`. */
+    kind: text().key(),
+    email: text().key(),
+    id: text().unique(),
+    addedAt: time(),
+    /** When they're forgotten, unless the plugin has to do with them again. */
+    until: time(),
+  },
+});
+
 /**
  * Who's in which group, put there by a plugin or the owner, maybe until a date (D-212). By address, so
  * someone who hasn't joined yet is in theirs once they do.
@@ -1049,6 +1065,7 @@ export const tables = {
   popularity,
   memberSettings,
   members,
+  users,
   groups,
   groupMembers,
   heldForTax,
