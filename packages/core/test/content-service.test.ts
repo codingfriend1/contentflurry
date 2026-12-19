@@ -215,6 +215,20 @@ describe("content", () => {
     expect(broker.activity(owner).total).toBe(before + 1);
   });
 
+  it("doesn't log that a plugin may not see readers when it never asked", async () => {
+    const plugin: Principal = {
+      id: "plugin:demo",
+      kind: "plugin",
+      name: "demo",
+      roles: [],
+      permissions: [{ tables: ["posts"], can: ["see"], whose: "any", fields: ["all"], if: true }],
+    };
+    const before = broker.activity(owner).total;
+    const insights = new InsightsService(broker, plugin);
+    expect(await content(plugin, { insights }).posts?.find()).toHaveLength(3);
+    expect(broker.activity(owner).total).toBe(before);
+  });
+
   it("says what's wrong with a question, and never guesses", async () => {
     const { posts, nothing } = content();
     const wrong = async (options: object, code = "CF-QRY006") =>

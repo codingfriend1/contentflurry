@@ -46,6 +46,8 @@ interface ViewHost extends BrokerHost {
   /** Whether it's live and anyone may open it. */
   isOpen(documentId: string): boolean;
   changed(tags: string[]): void;
+  /** Whether they may see how often pages are read. Asking isn't an attempt, so it's not logged. */
+  seesReaders(p: Principal): boolean;
   /** Work out again what pages show. */
   rank(): void;
 }
@@ -242,12 +244,7 @@ export class Views {
 
   /** Whether someone may see how often pages are read, and everything else that's counted. */
   mayRead(p: Principal): boolean {
-    try {
-      this.host.allow(p, { can: "see", table: "readers", to: "see how often pages are read" });
-      return true;
-    } catch {
-      return false;
-    }
+    return this.host.seesReaders(p);
   }
 
   /** What an item is called and its address, when anyone may open it. */

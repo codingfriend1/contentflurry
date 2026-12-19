@@ -145,6 +145,7 @@ export class Broker extends Services {
     isOpen: (id) =>
       this.livePath(id) !== null && this.db.documents.find({ id, audience: "everyone" }).any(),
     changed: (tags) => this.emitTags(tags),
+    seesReaders: (p) => this.holds(p, "see", "readers"),
     rank: () => this.insights.rank(),
   });
 
