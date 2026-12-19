@@ -37,7 +37,17 @@ app.post("/admin/teams/delete", async (c) => {
 });
 ```
 
-Change people, groups and teams with `people`, `groups` and `teams` from [`services.ts`](../services.ts), in the words plugins use. Everything else goes to the broker.
+Use `content`, `people`, `groups` and `teams` from [`services.ts`](../services.ts) for what plugins and themes have too. They're the same words, so what you know from a plugin works here:
+
+```ts
+const about = await content.pages.get({ query: { slug: "about" } });
+await content.posts.update(id, { title: "Soup" }, { message: "Edited in the list" });
+await content.of(type).publish(id);
+```
+
+The admin can do a few things more, which a plugin is refused: `unpublish`, `versions`, a `message` for the history, and `version`, the one the form was filled in from. When someone else saved after that, theirs isn't overwritten.
+
+Everything that only the admin has goes to the broker: settings, roles, backups, images, the editor's form and autosave, and lists with a search box, pages and counts (`broker.browse`). So does a small read in the middle of a template, since the broker answers at once.
 
 A page never checks what someone may do. The broker does, and refuses with an error that says what to do about it. That error becomes a page by itself, and "confirm it's you" does too.
 

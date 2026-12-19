@@ -77,6 +77,7 @@ export function missingPages({ broker, me, options }: Admin): ThemeRecommendatio
 export function themeRoutes(app: Hono, admin: Admin): void {
   const {
     broker,
+    content,
     me,
     options,
     declaredOptions,
@@ -93,34 +94,30 @@ export function themeRoutes(app: Hono, admin: Admin): void {
 
   // Clear a theme's saved settings, so it starts from its defaults next time. Publishes straight
   // away unless the design has unpublished changes, which keep waiting for the owner.
-  app.post("/admin/theme/settings/:theme/erase", (c) => {
+  app.post("/admin/theme/settings/:theme/erase", async (c) => {
     const theme = c.req.param("theme");
-    const doc = broker.query(me(), "design", { drafts: true, limit: 1 })[0];
-    const all = doc?.data.themeSettings;
-    if (doc && all && typeof all === "object" && Object.hasOwn(all, theme)) {
+    const design = await content.design.get({ query: {} }, { drafts: true });
+    const all = design?.themeSettings;
+    if (design && all && typeof all === "object" && Object.hasOwn(all, theme)) {
       const next = { ...(all as Data) };
       delete next[theme];
-      const pending = Boolean(doc.draftVersionId);
+      const pending = design.status !== "published";
       if (!pending) broker.confirmBefore(me(), [["publish", "design"]], "change the live design");
-      broker.updateDraft(
-        me(),
-        doc.id,
-        { themeSettings: next },
-        { baseVersionId: doc.versionId, message: "Erased a theme's settings" },
-      );
-      if (!pending) broker.publish(me(), doc.id);
+      const message = "Erased a theme's settings";
+      await content.design.update(design.id, { themeSettings: next }, { message });
+      if (!pending) await content.design.publish(design.id);
     }
     return c.redirect("/admin/theme?done=erased");
   });
 
   /** Make a page the live theme has a design for. It's empty, since the theme fills it in. */
-  app.post("/admin/theme/pages/:slug", (c) => {
+  app.post("/admin/theme/pages/:slug", async (c) => {
     const wanted = missingPages(admin).find(({ id }) => id === c.req.param("slug"));
     if (!wanted) return c.redirect("/admin/theme#works-best", 303);
     broker.confirmBefore(me(), [["publish", "pages"]], "publish a page");
-    const { id } = broker.createDraft(me(), "pages", { title: wanted.label, slug: wanted.id });
+    const { id } = await content.pages.create({ title: wanted.label, slug: wanted.id });
     try {
-      broker.publish(me(), id);
+      await content.pages.publish(id);
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
       // A rule of the site's own asks for more. The editor says what.
@@ -182,7 +179,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
     </section>`;
   };
 
-  app.get("/admin/theme", (c) => {
+  app.get("/admin/theme", async (c) => {
     const versions = broker.extensionVersions(me(), "theme");
     const live = versions.find((v) => v.status === "active");
     const gallery = options.themes?.gallery(me()) ?? [];
@@ -197,8 +194,8 @@ export function themeRoutes(app: Hono, admin: Admin): void {
         !v.createdBy.startsWith("agent:") &&
         !v.note.endsWith(", with Claude's changes"));
     const edits = versions.filter((v) => !asItComes(v));
-    const design = broker.query(me(), "design", { drafts: true, limit: 1 })[0];
-    const saved = new Set(themesWithSettings(design?.data));
+    const design = await content.design.get({ query: {} }, { drafts: true });
+    const saved = new Set(themesWithSettings(design ?? undefined));
     const offersSettings = Object.keys(declaredOptions()).length > 0;
     const others = gallery.filter((t) => !t.inUse);
     const shot = (src: string, name: string, href: string) =>
@@ -235,7 +232,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
             : ""
         }
         <section class="card current-theme">
-          ${shot(options.site ? designPreviewSrc(design ?? null) : "/", current?.name ?? "Your theme", "/")}
+          ${shot(options.site ? designPreviewSrc(design) : "/", current?.name ?? "Your theme", "/")}
           <div class="theme-info">
             <p class="eyebrow">Current theme</p>
             <h2>${current?.name ?? "Your theme, changed by Claude"}</h2>

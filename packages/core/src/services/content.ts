@@ -27,6 +27,11 @@ export interface ContentServiceOptions {
   preview?: Doc | undefined;
   /** Where what's counted about an item comes from, when that isn't just up to who asks. */
   insights?: InsightsService;
+  /**
+   * For the admin's own pages, which can do more than a plugin: take something off the site, see its
+   * versions, and say which one a change was made to. Only code that's part of the site sets this.
+   */
+  admin?: boolean;
   /** The last word on the fields of one, such as to give its images their sizes. */
   fields?: (doc: Doc, wanted: readonly string[] | null) => Data;
 }
@@ -114,15 +119,20 @@ export class ContentService {
         return this.one(
           this.broker.createDraft(this.p, type, data(), {
             ...(typeof options.locale === "string" ? { locale: options.locale } : {}),
-            ...(this.options.says ? { message: `Created by ${this.options.says}` } : {}),
+            ...this.said("Created", options),
           }),
         );
       case "update":
       case "publish":
+      case "unpublish":
+      case "versions":
       case "remove": {
+        const admins = verb === "unpublish" || verb === "versions";
+        if (admins && !this.options.admin) return wrong("only the admin can do that");
         const id = this.which(type, ask.which);
         if (!id) throw new ContentFlurryError("CF-DOC001", { what: type, id: "that matches" });
-        return this.one(this.change(verb, id, verb === "update" ? data() : null));
+        if (verb === "versions") return this.broker.history(this.p, id);
+        return this.one(this.change(verb, id, verb === "update" ? data() : null, options));
       }
       default:
         return wrong("there is no such verb");
@@ -146,18 +156,31 @@ export class ContentService {
     return this.ids(type, { query: which.query, drafts, limit: 1 }, 1)[0] ?? null;
   }
 
-  private change(verb: string, id: string, data: Data | null): Doc {
-    if (verb === "publish") return this.broker.publish(this.p, id);
+  /** What the history says about a change. A plugin can't choose the words, since they name it. */
+  private said(did: string, options: Ask): { message?: string } {
+    const { says, admin } = this.options;
+    if (admin && typeof options.message === "string") return { message: options.message };
+    return says ? { message: `${did} by ${says}` } : {};
+  }
+
+  private change(verb: string, id: string, data: Data | null, options: Ask = {}): Doc {
+    const { admin } = this.options;
+    if (verb === "publish")
+      return this.broker.publish(this.p, id, { heed: admin === true && options.heed === true });
+    if (verb === "unpublish") return this.broker.unpublish(this.p, id);
     if (verb === "remove") {
       const draft = this.broker.seesDraftsOf(this.p, this.broker.typeOf(id));
       const doc = this.broker.get(this.p, id, { draft });
       this.broker.trash(this.p, id);
       return doc;
     }
-    const head = this.broker.get(this.p, id, { draft: true });
+    const base =
+      admin && typeof options.version === "string"
+        ? options.version
+        : this.broker.get(this.p, id, { draft: true }).versionId;
     return this.broker.updateDraft(this.p, id, data ?? {}, {
-      baseVersionId: head.versionId,
-      ...(this.options.says ? { message: `Changed by ${this.options.says}` } : {}),
+      baseVersionId: base,
+      ...this.said("Changed", options),
     });
   }
 

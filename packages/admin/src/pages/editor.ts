@@ -60,6 +60,7 @@ const sideGroups: [SideGroup, string, boolean][] = [
 export function editorRoutes(app: Hono, admin: Admin): void {
   const {
     broker,
+    content,
     me,
     notFor,
     page,
@@ -86,9 +87,9 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   } = admin;
   const { plural, singular } = typeWords(broker);
 
-  app.get("/admin/singleton/:type", (c) => {
+  app.get("/admin/singleton/:type", async (c) => {
     const type = c.req.param("type");
-    const existing = broker.query(me(), type, { drafts: true, limit: 1 })[0];
+    const existing = await content.of(type).get({ query: {} }, { drafts: true });
     return c.redirect(existing ? `/admin/edit/${existing.id}` : `/admin/new/${type}`);
   });
 
@@ -249,20 +250,20 @@ export function editorRoutes(app: Hono, admin: Admin): void {
 
   // Who can open a page that isn't live yet. Like sharing, only a change made on this page counts.
   // A live page has its own button instead: saving a draft, or an autosave, never opens it to anyone.
-  const saveAudience = (doc: Doc, body: Record<string, unknown>) => {
+  const saveAudience = (id: string, body: Record<string, unknown>) => {
     const audience = audiences.find((a) => a === body._audience);
     if (!audience) return;
     const group = audience === "members" ? groupFrom(body._group) : null;
-    if (doc.publishedVersionId) return;
     if (audience === body._audience_was && (group ?? "") === (body._group_was ?? "")) return;
-    broker.setAudience(me(), doc.id, audience, group);
+    if (broker.get(me(), id, { draft: true }).publishedVersionId) return;
+    broker.setAudience(me(), id, audience, group);
   };
 
   // Who it's by. An autosave leaves it alone, since a live page shows the new name at once.
-  const saveAuthor = (doc: Doc, body: Record<string, unknown>) => {
+  const saveAuthor = (id: string, body: Record<string, unknown>) => {
     const author = body._author;
     if (typeof author !== "string" || !author || author === body._author_was) return;
-    broker.setAuthor(me(), doc.id, author);
+    broker.setAuthor(me(), id, author);
   };
 
   // The form leaves out fields someone's role doesn't let them change, so a missing one isn't
@@ -272,7 +273,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     return Object.fromEntries(Object.entries(data).filter(([name]) => covers(edit, name)));
   };
 
-  app.post("/admin/save/:type", (c) => {
+  app.post("/admin/save/:type", async (c) => {
     const type = c.req.param("type");
     const body = formData(c);
     const def = broker.types[type];
@@ -281,24 +282,24 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const data = editable(type, id, describePictures(readFields(def, body), body));
     if (type === "design") {
       // Each theme keeps its own settings; this saves (or, with Reset, clears) the live theme's.
-      const prev = id ? broker.get(me(), id, { draft: true }).data.themeSettings : null;
+      const prev = id && (await content.design.get(id, { drafts: true }))?.themeSettings;
       const all = { ...(prev && typeof prev === "object" ? (prev as Data) : {}) };
       if (body._reset === "1") delete all[currentThemeId()];
       else all[currentThemeId()] = themeOptionsFrom(body);
       data.themeSettings = all;
     }
     const doc = id
-      ? broker.updateDraft(me(), id, data, {
-          baseVersionId: String(body._version),
+      ? await content.of(type).update(id, data, {
+          version: String(body._version),
           message: "Edited in the admin",
         })
-      : broker.createDraft(me(), type, data, { message: "Created in the admin" });
+      : await content.of(type).create(data, { message: "Created in the admin" });
     saveSharing(doc.id, body);
-    saveAudience(doc, body);
-    saveAuthor(doc, body);
+    saveAudience(doc.id, body);
+    saveAuthor(doc.id, body);
     if (body._then === "publish") {
       try {
-        broker.publish(me(), doc.id, { heed: true });
+        await content.of(type).publish(doc.id, { heed: true });
       } catch (err) {
         // The draft is saved, so only publishing is left to do.
         if (isContentFlurryError(err, "CF-AUTH008"))
@@ -313,7 +314,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
 
   // The edit page's script saves a draft a few seconds after typing stops. Same checks as a
   // normal save (session, form token, permissions, version); the broker merges autosaves into one
-  // version per writing session.
+  // version per writing session, which only it knows, so this is the one save that asks it directly.
   app.post("/admin/autosave/:type", (c) => {
     const type = c.req.param("type");
     const body = formData(c);
@@ -329,7 +330,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
           })
         : broker.createDraft(me(), type, data, { message: autosaveMessage });
       saveSharing(doc.id, body);
-      saveAudience(doc, body);
+      saveAudience(doc.id, body);
       return json(c, {
         id: doc.id,
         versionId: doc.versionId,
@@ -345,15 +346,17 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   });
 
   const action = (path: string, done: string, run: (id: string, c: Context) => unknown) =>
-    app.post(path, (c) => {
+    app.post(path, async (c) => {
       const id = c.req.param("id") as string;
-      run(id, c);
+      await run(id, c);
       return c.redirect(`/admin/edit/${id}?done=${done}`);
     });
   action("/admin/publish/:id", "published", (id, c) =>
-    broker.publish(me(), id, { heed: formData(c).anyway !== "1" }),
+    content.of(broker.typeOf(id)).publish(id, { heed: formData(c).anyway !== "1" }),
   );
-  action("/admin/unpublish/:id", "unpublished", (id) => broker.unpublish(me(), id));
+  action("/admin/unpublish/:id", "unpublished", (id) =>
+    content.of(broker.typeOf(id)).unpublish(id),
+  );
   for (const audience of audiences)
     action(`/admin/audience/:id/${audience}`, `for-${audience}`, (id, c) =>
       broker.setAudience(
@@ -934,7 +937,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     return options.site
       ? html`<section class="card design-preview">
           <h2>Preview</h2>
-          <iframe name="design-preview" title="Preview of the home page" src="${designPreviewSrc(doc)}"></iframe>
+          <iframe name="design-preview" title="Preview of the home page" src="${designPreviewSrc(doc?.data)}"></iframe>
         </section>`
       : html``;
   }

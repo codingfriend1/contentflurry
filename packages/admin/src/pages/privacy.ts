@@ -22,7 +22,7 @@ import type { Admin } from "../tools.ts";
 
 /** What this site keeps about people, and a notice that says so. */
 export function privacyRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, pluginLabel, options, page, button, hidden } = admin;
+  const { broker, content, me, pluginLabel, options, page, button, hidden } = admin;
 
   // ---------- records about people, such as orders (D-213) ----------
 
@@ -106,12 +106,10 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
   const canStartNotice = () =>
     broker.types.pages?.fields.body?.kind === "richText" && broker.may(me(), "write", "pages");
 
-  app.post("/admin/privacy/notice", (c) => {
+  app.post("/admin/privacy/notice", async (c) => {
     if (!canStartNotice()) return c.notFound();
-    const site = broker.query(me(), "site", { limit: 1 })[0]?.data;
-    const draft = broker.createDraft(
-      me(),
-      "pages",
+    const site = await content.site.get({ query: {} });
+    const draft = await content.pages.create(
       {
         title: "Privacy",
         body: markdownToDoc(

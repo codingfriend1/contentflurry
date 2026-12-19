@@ -37,7 +37,19 @@ const welcomeSteps = ["Your passkey", "Your content", "Your site"];
 
 /** The first visit, moving in from WordPress, and comparing with the old site. */
 export function importRoutes(app: Hono, admin: Admin): void {
-  const { hidden, me, page, notFor, broker, fieldInput, options, fail, holdForm, takeHeld } = admin;
+  const {
+    hidden,
+    me,
+    page,
+    notFor,
+    broker,
+    content,
+    fieldInput,
+    options,
+    fail,
+    holdForm,
+    takeHeld,
+  } = admin;
   const { pluginLabel } = admin;
 
   /** What old hearts and likes can be added to. */
@@ -226,10 +238,10 @@ export function importRoutes(app: Hono, admin: Admin): void {
       problem ? 400 : 200,
     );
 
-  app.get("/admin/welcome", (c) => {
+  app.get("/admin/welcome", async (c) => {
     const p = me();
     if (!isOwner(p)) return c.redirect("/admin");
-    const site = broker.query(p, "site", { drafts: true, limit: 1 })[0];
+    const site = await content.site.get({ query: {} }, { drafts: true });
     const hasKey = broker.passkeys(p).length > 0;
     // Someone coming back to a site that's set up, such as after losing a passkey, goes straight there.
     if (!c.req.query("step") && site)
@@ -266,11 +278,11 @@ export function importRoutes(app: Hono, admin: Admin): void {
           <h1>${site ? "Check your site's details" : "What's your site called?"}</h1>
           <form method="post" action="/admin/welcome">
             ${hidden(c)}
-            ${fieldInput("title", field("title"), site?.data.title)}
-            ${fieldInput("tagline", field("tagline"), site?.data.tagline)}
-            <div class="field"><label for="f-timezone">Time zone</label>${zonePicker("f-timezone", "timezone", site?.data.timezone, true)}
-              <p class="muted">${String(site?.data.timezone ?? "").startsWith("Etc/") ? "From your old site. Search for your city instead, so daylight saving is right." : "Decides the day shown on a post, and the times you see here."}</p></div>
-            ${fieldInput("hideFromSearch", field("hideFromSearch"), site?.data.hideFromSearch)}
+            ${fieldInput("title", field("title"), site?.title)}
+            ${fieldInput("tagline", field("tagline"), site?.tagline)}
+            <div class="field"><label for="f-timezone">Time zone</label>${zonePicker("f-timezone", "timezone", site?.timezone, true)}
+              <p class="muted">${String(site?.timezone ?? "").startsWith("Etc/") ? "From your old site. Search for your city instead, so daylight saving is right." : "Decides the day shown on a post, and the times you see here."}</p></div>
+            ${fieldInput("hideFromSearch", field("hideFromSearch"), site?.hideFromSearch)}
             ${
               options.updates
                 ? html`<input type="hidden" name="updatesAsked" value="1" /><label class="check"><input type="checkbox" name="updates" value="1" ${broker.updateCheck(p).wanted ? "checked" : ""} /> Tell me when there's a new version of ContentFlurry</label>
@@ -283,7 +295,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
         <p class="welcome-skip"><a class="button" href="/admin/welcome?step=4">Do this later</a></p>`,
       );
     }
-    const posts = broker.browse(p, "posts", { pageSize: 1 }).total;
+    const posts = await content.posts.find({ drafts: true }).count();
     const next = (href: string, name: string, text: string) =>
       html`<li><div><strong>${name}</strong> <span class="muted">${text}</span></div><a class="button" href="${href}">Open</a></li>`;
     return page(c, {
@@ -299,7 +311,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
         <p><a class="button primary" href="/admin">Go to your site's Home</a> <a class="button" href="/" target="_blank" rel="noopener">View your site</a></p>`,
     });
   });
-  app.post("/admin/welcome", (c) => {
+  app.post("/admin/welcome", async (c) => {
     const p = me();
     const def = broker.types.site;
     if (!def) return c.notFound();
@@ -308,11 +320,9 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const data = Object.fromEntries(
       ["title", "tagline", "timezone", "hideFromSearch"].map((n) => [n, all[n]]),
     );
-    const now = broker.query(p, "site", { drafts: true, limit: 1 })[0];
-    const saved = now
-      ? broker.updateDraft(p, now.id, data, { baseVersionId: now.versionId })
-      : broker.createDraft(p, "site", data);
-    if (saved.draftVersionId) broker.publish(p, saved.id);
+    const now = await content.site.get({ query: {} }, { drafts: true });
+    const saved = now ? await content.site.update(now.id, data) : await content.site.create(data);
+    if (saved.status !== "published") await content.site.publish(saved.id);
     if (options.updates && body.updatesAsked === "1") {
       broker.setUpdateCheck(p, body.updates === "1");
       if (body.updates === "1") void options.updates.check();
@@ -483,7 +493,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
 
   // Side by side: the old site on the left, this site on the right. Old addresses redirect here,
   // so both frames load the same old path.
-  app.get("/admin/compare", (c) => {
+  app.get("/admin/compare", async (c) => {
     const p = me();
     const source = broker.importSources(p).find((s) => s.startsWith("wordpress:"));
     if (!source) {
@@ -497,20 +507,16 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const oldBase = `https://${source.slice("wordpress:".length)}`;
     const oldPathOf = new Map<string, string>();
     for (const r of broker.redirects(p)) if (!oldPathOf.has(r.to)) oldPathOf.set(r.to, r.from);
-    const latest = broker.query(p, "posts", { orderBy: ["publishedAt", "desc"], limit: 1 })[0];
-    const category = broker.query(p, "categories", { limit: 1 })[0];
+    const latest = await content.posts.get({ query: {}, sort: { publishedAt: -1 } });
+    const category = await content.categories.get({ query: {} });
     const about =
-      broker.query(p, "pages", { limit: 20 }).find((d) => d.slug === "about") ??
-      broker.query(p, "pages", { limit: 1 })[0];
-    const urlOf = (type: string, slug: string | null) =>
-      (broker.types[type]?.route ?? "").replace(":slug", slug ?? "");
+      (await content.pages.get({ query: { slug: "about" } })) ??
+      (await content.pages.get({ query: {} }));
     const choices = [
       { label: "Home", path: "/" },
-      ...(latest ? [{ label: "Newest post", path: urlOf("posts", latest.slug) }] : []),
-      ...(category ? [{ label: "A category", path: urlOf("categories", category.slug) }] : []),
-      ...(about
-        ? [{ label: String(about.data.title ?? "A page"), path: urlOf("pages", about.slug) }]
-        : []),
+      ...(latest ? [{ label: "Newest post", path: latest.url ?? "" }] : []),
+      ...(category ? [{ label: "A category", path: category.url ?? "" }] : []),
+      ...(about ? [{ label: String(about.title ?? "A page"), path: about.url ?? "" }] : []),
     ];
     const asked = c.req.query("path");
     const path = asked && /^\/(?!\/)[^\s]*$/.test(asked) ? asked : "/";
