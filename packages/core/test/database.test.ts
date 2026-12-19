@@ -11,7 +11,7 @@ import { openDatabase } from "../src/index.ts";
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 
 /** The last version before 0.15.0, and what undoes the changes since. Staff teams were called groups until 0.15.0. */
-const version0143 = latestVersion - 8;
+const version0143 = latestVersion - 9;
 const before0150 = `
   DROP TABLE plugin_storage; DROP TABLE tallies; ALTER TABLE popularity DROP COLUMN shown; ALTER TABLE popularity ADD COLUMN most_read INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE popularity ADD COLUMN most_liked INTEGER NOT NULL DEFAULT 0; ALTER TABLE popularity ADD COLUMN votes TEXT NOT NULL DEFAULT '{}';
@@ -160,7 +160,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"95 b7f60ce76410"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"96 b7f60ce76410"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
@@ -351,6 +351,22 @@ it("makes teams of staff groups, and groups of member levels, with who's in them
   ]);
   expect(now.documents.find({ id: "a" }).first()?.forGroup).toBe("donations:supporter");
   expect(now.groups.every().all()).toEqual([]);
+  now.close();
+});
+
+it("goes back to the site's own theme when one written the old way was in use", () => {
+  const path = file();
+  const old = openDatabase(path);
+  const add = (id: string, kind: string, name: string, status: string) =>
+    `INSERT INTO extension_versions (id, kind, name, files, note, status, created_by, created_at)
+     VALUES ('${id}', '${kind}', '${name}', '{}', '', '${status}', 'p', '2026-01-01T00:00:00.000Z');`;
+  old.exec(`${before0150}
+    ${add("a", "theme", "site", "active")} ${add("b", "theme", "site", "proposed")} ${add("c", "plugin", "shop", "active")}
+    PRAGMA user_version = ${version0143};`);
+  old.close();
+  const now = openDatabase(path);
+  const versions = now.extensionVersions.every().oldest("id").all();
+  expect(versions.map((v) => v.status)).toEqual(["retired", "proposed", "active"]);
   now.close();
 });
 
