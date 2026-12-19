@@ -158,6 +158,8 @@ An item has its fields on it: `post.title`, next to `id`, `type`, `slug`, `url`,
 - **Drafts** stay out, except in a kind without pages, which is never published. Ask with `drafts: true` or `query: { status: "draft" }`.
 - **`update`, `publish` and `remove` after `find`** change every match or, when one can't be, none of them. They change 1,000 items at most, so give a `limit` when there can be more.
 
+**In a code editor**, run `npx contentflurry types` in your site's folder. It writes `contentflurry-types.d.ts`, so the editor suggests and checks the fields of every kind of content on your site, with the ones you added in the admin. `contentflurry dev` keeps it up to date from then on.
+
 **Comments** are found the same way. Each has `doc` (the page it's on), `replyTo`, `name`, `text`, `role` (`author`, `editor` or `team`, for someone who runs the site) and `publishedAt`, newest first:
 
 ```ts

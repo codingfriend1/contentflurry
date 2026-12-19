@@ -6,7 +6,7 @@ export const configName = "contentflurry.config.ts";
 /** The same file a new site gets from create-contentflurry. */
 const siteTsconfig = `{
   "extends": "contentflurry/tsconfig.json",
-  "include": ["contentflurry.config.ts", "plugins", "theme"]
+  "include": ["contentflurry.config.ts", "contentflurry-types.d.ts", "plugins", "theme"]
 }
 `;
 

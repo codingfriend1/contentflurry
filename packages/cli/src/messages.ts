@@ -7,6 +7,7 @@ Commands:
   doctor   Check Node.js, your config, environment and data folder (add --production to check as a live site)
   dev      Run the site on this computer (add --open to open its admin in your browser)
   start    Run the site in production (listens on CONTENTFLURRY_HOST and PORT, no sign-in link printed)
+  types    Write what your content holds to contentflurry-types.d.ts, so a code editor suggests its fields
   import   Copy a WordPress site in: contentflurry import <address or export.xml> [site-folder] [--drafts] [--no-comments] [--no-addresses] [--no-images]
   export   Write the site as plain files for a static host: contentflurry export <public-address> [site-folder] [--out dist]
   deploy   Answer a few questions and get the settings and steps to put your site online
@@ -143,6 +144,9 @@ Guide: https://contentflurry.com/guides/build-a-theme`,
   importFields:
     "Custom fields that come along, as the admin's import suggests: {fields}. To choose otherwise, import in the admin under Settings → Import from WordPress.",
   importOthers: "Also {what}.",
+  typesDone:
+    "Wrote {file}. Your code editor now knows every kind of content on this site. Run this again after you change one, or leave it to `contentflurry dev`.",
+  typesLeftOut: 'Add "{file}" to "include" in tsconfig.json, or your editor won\'t see it.',
   exportNeedsUrl:
     "Give the address the site will live at, e.g. `contentflurry export https://example.com`. It's used for links in the sitemap, feed and page tags.",
   exportDone:
