@@ -39,10 +39,10 @@ function going(
     takes: broker.takesFields(type),
   });
   return [
-    { going: here("post"), items: new Set(site.posts) },
-    { going: here("page"), items: new Set(site.pages) },
-    { going: here("category"), items: new Set(site.categories) },
-    { going: here("tag"), items: new Set(site.tags) },
+    { going: here("posts"), items: new Set(site.posts) },
+    { going: here("pages"), items: new Set(site.pages) },
+    { going: here("categories"), items: new Set(site.categories) },
+    { going: here("tags"), items: new Set(site.tags) },
     ...site.kinds.flatMap(({ type, items }) => {
       const choice = types.get(type);
       if (!choice) return [];
@@ -113,8 +113,8 @@ const answerName = ({ plugin, name }: VoteAnswer) => `${plugin}/${name}`;
 const linkable = (broker: Broker, from: Going[] = []): string[] =>
   Object.keys(broker.types).filter(
     (type) =>
-      type !== "page" &&
-      broker.choicesFit("post").includes(type) &&
+      type !== "pages" &&
+      broker.choicesFit("posts").includes(type) &&
       from.every(({ name }) => name !== plural(type).toLowerCase()),
   );
 

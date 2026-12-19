@@ -158,7 +158,7 @@ export abstract class ImageChanges extends LinkedChoices {
           id: seen ? row.id : null,
           title: seen
             ? textOf(head[this.titleOf(row.type)] ?? head.title ?? head.name) || "(untitled)"
-            : `A ${row.type} you can't open`,
+            : `A ${this.one(row.type)} you can't open`,
           why,
         });
       const isLive = live.includes(row);

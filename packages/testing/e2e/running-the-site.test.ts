@@ -22,7 +22,7 @@ const visit = async (path: string) => {
 
 it("schedules a post, and cancels that", async () => {
   const page = await (await s.signedIn()).newPage();
-  await page.goto("/admin/content/post");
+  await page.goto("/admin/content/posts");
   await page.getByRole("link", { name: "Not ready yet" }).first().click();
   await section(page, "Publish");
   await page.getByLabel("Date and time").fill("2099-03-04T09:30");
@@ -40,7 +40,7 @@ it("schedules a post, and cancels that", async () => {
 
 it("reviews what Claude wrote, publishes it, and brings an older version back", async () => {
   const claude = s.site.broker.principal({ id: "agent:claude", kind: "agent", name: "Claude" });
-  s.site.broker.createDraft(claude, "post", { title: "Claude's idea", slug: "idea" });
+  s.site.broker.createDraft(claude, "posts", { title: "Claude's idea", slug: "idea" });
   const page = await (await s.signedIn()).newPage();
   await page.goto("/admin");
   await page.getByRole("link", { name: "Claude's idea" }).first().click();
@@ -129,7 +129,7 @@ it("invites someone, who joins and writes but can't publish, and pauses them", a
   await robin.goto(link);
   await robin.getByRole("button").first().click();
   await robin.waitForURL(/welcome=1/);
-  await robin.goto("/admin/new/post");
+  await robin.goto("/admin/new/posts");
   await robin.getByLabel("Title", { exact: true }).fill("From Robin");
   await robin.getByRole("button", { name: "Save draft" }).click();
   await robin.waitForURL(/\/admin\/edit\//);

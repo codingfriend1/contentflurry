@@ -8,7 +8,7 @@ function site() {
   let now = Date.parse("2026-12-14T10:00:00Z");
   const broker = new Broker({ db, clock: () => new Date(now) });
   const draft = (slug: string, data = {}) =>
-    broker.createDraft(owner, "post", { title: slug, slug, ...data });
+    broker.createDraft(owner, "posts", { title: slug, slug, ...data });
   return { db, broker, draft, nextDay: () => (now += 86_400_000) };
 }
 
@@ -47,7 +47,7 @@ it("lists the newest first, also what went live before dates were filled in", ()
   db.exec("UPDATE versions SET data = json_remove(data, '$.publishedAt')");
   broker.publish(owner, draft("fourth").id);
   const list = (way: "asc" | "desc") =>
-    broker.query(owner, "post", { orderBy: ["publishedAt", way] }).map((d) => d.data.slug);
+    broker.query(owner, "posts", { orderBy: ["publishedAt", way] }).map((d) => d.data.slug);
   expect(list("desc")).toEqual(["fourth", "third", "second", "first"]);
   expect(list("asc")).toEqual(["first", "second", "third", "fourth"]);
 });

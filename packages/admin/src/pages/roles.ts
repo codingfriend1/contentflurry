@@ -419,7 +419,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
             .filter(([t]) => t !== type)
             .map(
               ([t, words]) =>
-                html`<option value="${t}" ${t === "post" ? "selected" : ""}>${words}</option>`,
+                html`<option value="${t}" ${t === "posts" ? "selected" : ""}>${words}</option>`,
             )}</select></label>
           <p class="muted">Every role that opens those opens ${lower} in the same way.</p>
           <button class="primary">Open ${lower} to them</button>

@@ -42,7 +42,7 @@ beforeEach(() => {
 
 describe("document lifecycle", () => {
   it("draft → publish → edit → rollback → publish", () => {
-    const draft = broker.createDraft(owner, "post", {
+    const draft = broker.createDraft(owner, "posts", {
       title: "Grace",
       slug: "grace",
       body: doc("v1"),
@@ -87,7 +87,7 @@ describe("document lifecycle", () => {
   });
 
   it("discards pending changes", () => {
-    const d = broker.createDraft(owner, "page", { title: "About", slug: "about" });
+    const d = broker.createDraft(owner, "pages", { title: "About", slug: "about" });
     const live = broker.publish(owner, d.id);
     broker.updateDraft(owner, d.id, { title: "About me" }, { baseVersionId: live.versionId });
     const back = broker.discardDraft(owner, d.id);
@@ -96,7 +96,7 @@ describe("document lifecycle", () => {
   });
 
   it("unpublishing keeps the content as a draft", () => {
-    const d = broker.createDraft(owner, "page", { title: "Old", slug: "old" });
+    const d = broker.createDraft(owner, "pages", { title: "Old", slug: "old" });
     broker.publish(owner, d.id);
     const archived = broker.unpublish(owner, d.id);
     expect(archived.status).toBe("archived");
@@ -105,7 +105,7 @@ describe("document lifecycle", () => {
   });
 
   it("rejects a save based on an old version", () => {
-    const d = broker.createDraft(owner, "post", { title: "A", slug: "a" });
+    const d = broker.createDraft(owner, "posts", { title: "A", slug: "a" });
     broker.updateDraft(owner, d.id, { title: "B" }, { baseVersionId: d.versionId });
     expect(() =>
       broker.updateDraft(owner, d.id, { title: "C" }, { baseVersionId: d.versionId }),
@@ -113,13 +113,13 @@ describe("document lifecycle", () => {
   });
 
   it("validates drafts loosely and publishes strictly", () => {
-    expect(() => broker.createDraft(owner, "post", { title: 5 })).toThrow(
+    expect(() => broker.createDraft(owner, "posts", { title: 5 })).toThrow(
       expect.objectContaining({ code: "CF-DOC002" }),
     );
-    expect(() => broker.createDraft(owner, "post", { nope: 1 })).toThrow(
+    expect(() => broker.createDraft(owner, "posts", { nope: 1 })).toThrow(
       expect.objectContaining({ code: "CF-DOC002" }),
     );
-    const d = broker.createDraft(owner, "post", { title: "No slug yet" });
+    const d = broker.createDraft(owner, "posts", { title: "No slug yet" });
     expect(() => broker.publish(owner, d.id)).toThrow(
       expect.objectContaining({ code: "CF-DOC002" }),
     );
@@ -158,7 +158,7 @@ describe("document lifecycle", () => {
 
 describe("routes and redirects", () => {
   it("creates a 301 when a published slug changes, without chains", () => {
-    const d = broker.createDraft(owner, "post", { title: "One", slug: "one" });
+    const d = broker.createDraft(owner, "posts", { title: "One", slug: "one" });
     let v = broker.publish(owner, d.id);
     v = broker.updateDraft(owner, d.id, { slug: "two" }, { baseVersionId: v.versionId });
     v = broker.publish(owner, d.id);
@@ -178,11 +178,11 @@ describe("routes and redirects", () => {
   });
 
   it("refuses two documents at the same address", () => {
-    const a = broker.createDraft(owner, "page", { title: "A", slug: "same" });
+    const a = broker.createDraft(owner, "pages", { title: "A", slug: "same" });
     broker.publish(owner, a.id);
     // The unique slug index stops a second live draft with the same slug outright.
-    expect(() => broker.createDraft(owner, "page", { title: "B", slug: "same" })).toThrow();
-    const cat = broker.createDraft(owner, "category", { name: "Same", slug: "x" });
+    expect(() => broker.createDraft(owner, "pages", { title: "B", slug: "same" })).toThrow();
+    const cat = broker.createDraft(owner, "categories", { name: "Same", slug: "x" });
     broker.publish(owner, cat.id);
     expect(broker.resolvePath(render, "/category/x").kind).toBe("document");
   });
@@ -195,25 +195,25 @@ describe("queries", () => {
       ["b", 1],
       ["c", 2],
     ] as const) {
-      const d = broker.createDraft(owner, "post", {
+      const d = broker.createDraft(owner, "posts", {
         title: slug,
         slug,
         publishedAt: `2026-01-0${day}T00:00:00.000Z`,
       });
       broker.publish(owner, d.id);
     }
-    broker.createDraft(owner, "post", { title: "draft", slug: "d" });
-    const list = broker.query(render, "post", { orderBy: ["publishedAt", "desc"] });
+    broker.createDraft(owner, "posts", { title: "draft", slug: "d" });
+    const list = broker.query(render, "posts", { orderBy: ["publishedAt", "desc"] });
     expect(list.map((d) => d.slug)).toEqual(["a", "c", "b"]);
-    expect(broker.bySlug(render, "post", "c")?.data.title).toBe("c");
-    expect(broker.query(owner, "post", { drafts: true })).toHaveLength(4);
-    expect(() => broker.query(render, "post", { where: { title: "a" } })).toThrow(
+    expect(broker.bySlug(render, "posts", "c")?.data.title).toBe("c");
+    expect(broker.query(owner, "posts", { drafts: true })).toHaveLength(4);
+    expect(() => broker.query(render, "posts", { where: { title: "a" } })).toThrow(
       expect.objectContaining({ code: "CF-QRY001" }),
     );
   });
 
   it("gives only the fields asked for, as they were saved", () => {
-    const d = broker.createDraft(owner, "post", {
+    const d = broker.createDraft(owner, "posts", {
       title: 'Soup "hot"',
       slug: "soup",
       body: doc("Long words"),
@@ -227,26 +227,30 @@ describe("queries", () => {
       { baseVersionId: d.versionId },
     );
     const fields = ["title", "featured", "body", "nothing"];
-    expect(broker.query(render, "post", { fields })[0]?.data).toEqual({
+    expect(broker.query(render, "posts", { fields })[0]?.data).toEqual({
       title: 'Soup "hot"',
       featured: true,
       body: doc("Long words"),
     });
     expect(
-      broker.query(owner, "post", { fields: ["title", "featured"], drafts: true })[0],
+      broker.query(owner, "posts", { fields: ["title", "featured"], drafts: true })[0],
     ).toMatchObject({
       slug: "soup",
       data: { title: "Stew", featured: false },
     });
-    expect(broker.query(render, "post", { fields: [] })[0]?.data).toEqual({});
+    expect(broker.query(render, "posts", { fields: [] })[0]?.data).toEqual({});
   });
 });
 
 describe("references", () => {
   it("blocks trashing a document that is still used", () => {
-    const cat = broker.createDraft(owner, "category", { name: "Faith", slug: "faith" });
+    const cat = broker.createDraft(owner, "categories", { name: "Faith", slug: "faith" });
     broker.publish(owner, cat.id);
-    const post = broker.createDraft(owner, "post", { title: "P", slug: "p", categories: [cat.id] });
+    const post = broker.createDraft(owner, "posts", {
+      title: "P",
+      slug: "p",
+      categories: [cat.id],
+    });
     expect(broker.whereUsed(cat.id)).toEqual([post.id]);
     expect(() => broker.trash(owner, cat.id)).toThrow(
       expect.objectContaining({ code: "CF-DOC006" }),
@@ -259,7 +263,7 @@ describe("references", () => {
 
 describe("permissions (checked in the broker)", () => {
   it("agents propose drafts but cannot publish or delete", () => {
-    const d = broker.createDraft(agent, "post", { title: "From Claude", slug: "from-claude" });
+    const d = broker.createDraft(agent, "posts", { title: "From Claude", slug: "from-claude" });
     expect(() => broker.publish(agent, d.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH011" }),
     );
@@ -280,8 +284,8 @@ describe("permissions (checked in the broker)", () => {
     const granted: Principal = {
       ...agent,
       permissions: [
-        { can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "any", if: true },
-        { can: ["write"], tables: ["post"], fields: ["published"], whose: "any", if: true },
+        { can: ["create", "write"], tables: ["posts"], fields: ["all"], whose: "any", if: true },
+        { can: ["write"], tables: ["posts"], fields: ["published"], whose: "any", if: true },
         { can: ["delete"], tables: ["all"], whose: "any", if: true },
         {
           can: ["see", "create", "write", "delete", "share"],
@@ -292,7 +296,7 @@ describe("permissions (checked in the broker)", () => {
         },
       ],
     };
-    const d = broker.createDraft(granted, "post", { title: "Ok", slug: "ok" });
+    const d = broker.createDraft(granted, "posts", { title: "Ok", slug: "ok" });
     expect(broker.publish(granted, d.id).status).toBe("published");
     expect(() => broker.trash(granted, d.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH011" }),
@@ -306,7 +310,7 @@ describe("permissions (checked in the broker)", () => {
       permissions: [
         {
           can: ["create", "write"],
-          tables: ["post"],
+          tables: ["posts"],
           fields: ["all", "published"],
           whose: "own",
           if: true,
@@ -314,31 +318,31 @@ describe("permissions (checked in the broker)", () => {
       ],
     });
     const author: Principal = { id: "u-own", kind: "user", name: "Author", roles: [id] };
-    const mine = broker.createDraft(author, "post", { title: "Mine", slug: "mine" });
+    const mine = broker.createDraft(author, "posts", { title: "Mine", slug: "mine" });
     broker.publish(author, mine.id);
-    const theirs = broker.createDraft(owner, "post", { title: "Theirs", slug: "theirs" });
+    const theirs = broker.createDraft(owner, "posts", { title: "Theirs", slug: "theirs" });
     expect(() =>
       broker.updateDraft(author, theirs.id, { title: "x" }, { baseVersionId: theirs.versionId }),
     ).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));
-    const c = broker.createDraft(contributor, "post", { title: "C", slug: "c" });
+    const c = broker.createDraft(contributor, "posts", { title: "C", slug: "c" });
     expect(() => broker.publish(contributor, c.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
   });
 
   it("render contexts never see drafts", () => {
-    const d = broker.createDraft(owner, "post", { title: "Secret", slug: "secret" });
+    const d = broker.createDraft(owner, "posts", { title: "Secret", slug: "secret" });
     expect(() => broker.get(render, d.id, { draft: true })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
-    expect(() => broker.query(render, "post", { drafts: true })).toThrow(
+    expect(() => broker.query(render, "posts", { drafts: true })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
     expect(() => broker.auditLog(render)).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));
   });
 
   it("starts with roles that open this much of other people's posts", () => {
-    const { id } = broker.createDraft(owner, "post", { title: "Theirs", slug: "theirs" });
+    const { id } = broker.createDraft(owner, "posts", { title: "Theirs", slug: "theirs" });
     const opened = Object.fromEntries(
       broker.roles(owner).map((role) => {
         const p: Principal = {
@@ -376,7 +380,7 @@ describe("stored principals", () => {
       permissions: [
         {
           can: ["create", "write"],
-          tables: ["post"],
+          tables: ["posts"],
           fields: ["all", "published"],
           whose: "any",
           if: true,
@@ -387,7 +391,7 @@ describe("stored principals", () => {
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
     broker.setAgentRoles(owner, "a-claude", [id]);
-    const d = broker.createDraft(claude(), "post", { title: "T", slug: "t" });
+    const d = broker.createDraft(claude(), "posts", { title: "T", slug: "t" });
     expect(broker.publish(claude(), d.id).status).toBe("published");
     expect(broker.auditLog(owner).some((e) => e.action === "principal.roles")).toBe(true);
   });
@@ -395,7 +399,7 @@ describe("stored principals", () => {
 
 describe("saving without changes", () => {
   it("an autosave with nothing changed leaves a published page as it was", () => {
-    const d = broker.createDraft(owner, "post", { title: "Same", slug: "same", body: doc("v1") });
+    const d = broker.createDraft(owner, "posts", { title: "Same", slug: "same", body: doc("v1") });
     const live = broker.publish(owner, d.id);
     const after = broker.updateDraft(
       owner,
@@ -408,7 +412,7 @@ describe("saving without changes", () => {
   });
 
   it("blank fields an import left out don't count as changes once the edit page sends them", () => {
-    const d = broker.createDraft(owner, "post", { title: "Imported", slug: "imported" });
+    const d = broker.createDraft(owner, "posts", { title: "Imported", slug: "imported" });
     const live = broker.publish(owner, d.id);
     const filled = {
       title: "Imported",
@@ -439,7 +443,7 @@ describe("saving without changes", () => {
   });
 
   it("editing back to exactly what's live shows the page as published again", () => {
-    const d = broker.createDraft(owner, "post", { title: "Back", slug: "back", body: doc("v1") });
+    const d = broker.createDraft(owner, "posts", { title: "Back", slug: "back", body: doc("v1") });
     const live = broker.publish(owner, d.id);
     const edited = broker.updateDraft(
       owner,

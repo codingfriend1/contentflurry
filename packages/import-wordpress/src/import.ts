@@ -12,8 +12,6 @@ import {
   maxMediaBytes,
   type Principal,
   prefixProblem,
-  typeName,
-  typeNames,
 } from "@contentflurry/core";
 import { type FieldDef, f, routeParams } from "@contentflurry/schema";
 import { rawToHtml } from "./classic.ts";
@@ -168,18 +166,23 @@ export async function importWordPress(
     const type = placeFor(kind);
     if (!type) return [];
     for (const note of kind.notes) notes.add(note);
-    if (!countedAs[type]) report.others[type] = count();
+    if (!isUsual(type)) report.others[type] = count();
     // Categories and tags come along, if it was sorted into some there.
     for (const [name, to] of [
-      ["categories", "category"],
-      ["tags", "tag"],
+      ["categories", "categories"],
+      ["tags", "tags"],
     ] as const)
       if (
         kind.items.some((item) => item[name]?.length) &&
         !Object.hasOwn(broker.types[type]?.fields ?? {}, name) &&
         broker.takesFields(type)
       )
-        broker.addField(p, type, f.reference(to, { label: typeNames(to), many: true }), name);
+        broker.addField(
+          p,
+          type,
+          f.reference(to, { label: broker.called(to).many, many: true }),
+          name,
+        );
     // A type from a plugin may have no place for some of it.
     const added: string[] = [];
     for (const [name, field, has] of [
@@ -191,7 +194,7 @@ export async function importWordPress(
       if (!kind.items.some((item) => String(has(item) || "").trim())) continue;
       if (!broker.takesFields(type)) {
         notes.add(
-          `${typeNames(type)} have no place for the ${field.label.toLowerCase()} of “${kind.label}”, so it stayed behind.`,
+          `${broker.called(type).many} have no place for the ${field.label.toLowerCase()} of “${kind.label}”, so it stayed behind.`,
         );
         continue;
       }
@@ -200,7 +203,7 @@ export async function importWordPress(
     }
     if (added.length)
       notes.add(
-        `${typeNames(type)} had no place for everything in “${kind.label}”, so they have ${added.length === 1 ? "a new field" : "new fields"}: ${added.join(", ")}. Your theme decides whether it shows.`,
+        `${broker.called(type).many} had no place for everything in “${kind.label}”, so they have ${added.length === 1 ? "a new field" : "new fields"}: ${added.join(", ")}. Your theme decides whether it shows.`,
       );
     return [{ ...kind, to: type }];
   });
@@ -221,7 +224,9 @@ export async function importWordPress(
   function typeFor(choice: KindChoice, label: string): string | null {
     if ("into" in choice) return broker.types[choice.into]?.route ? choice.into : null;
     const same = Object.keys(broker.types).find(
-      (t) => canHold(broker, t) && typeName(t).toLowerCase() === choice.add.trim().toLowerCase(),
+      (t) =>
+        canHold(broker, t) &&
+        broker.called(t).one.toLowerCase() === choice.add.trim().toLowerCase(),
     );
     if (same) return same;
     try {
@@ -235,7 +240,7 @@ export async function importWordPress(
   // A file doesn't say where the pages of its categories and tags were.
   if (old.groups)
     for (const [group, items] of [
-      ["category", categories],
+      ["categories", categories],
       ["post_tag", tags],
     ] as const) {
       if (!items.length) continue;
@@ -251,7 +256,7 @@ export async function importWordPress(
     const choice = options.fields?.get(key);
     const into =
       choice && "into" in choice && old.groups?.[key]
-        ? ["post", "page", ...kinds.map((kind) => kind.to)]
+        ? ["posts", "pages", ...kinds.map((kind) => kind.to)]
             .map((type) => broker.types[type]?.fields[choice.into])
             .find((def) => def?.kind === "reference")
         : undefined;
@@ -264,7 +269,7 @@ export async function importWordPress(
     const items = where && optionsOf(old, found);
     const to = items && typeFor(where, field.label);
     if (!to) continue;
-    if (!countedAs[to]) report.others[to] ??= count();
+    if (!isUsual(to)) report.others[to] ??= count();
     const pages = old.groups?.[key] ? await groupPages(key) : new Map<string, string>();
     if (old.groups?.[key] && !pages.size)
       notes.add(
@@ -305,8 +310,8 @@ export async function importWordPress(
 
   /** Where each old item goes, and what it's remembered as. */
   const places = new Map<WpItem, { type: string; key: string }>([
-    ...posts.map((item) => [item, { type: "post", key: `post:${item.id}` }] as const),
-    ...pages.map((item) => [item, { type: "page", key: `page:${item.id}` }] as const),
+    ...posts.map((item) => [item, { type: "posts", key: `post:${item.id}` }] as const),
+    ...pages.map((item) => [item, { type: "pages", key: `page:${item.id}` }] as const),
     ...kinds.flatMap(({ type, to, items }) =>
       items.map((item) => [item, { type: to, key: `${type}:${item.id}` }] as const),
     ),
@@ -372,26 +377,26 @@ export async function importWordPress(
       notes.add(`${name} have new addresses, and the old ones redirect: ${err.message}`);
     }
   };
-  keep("post", posts.filter(isPublic), "Posts");
-  for (const { to, items } of kinds) keep(to, items.filter(isPublic), typeNames(to));
+  keep("posts", posts.filter(isPublic), "Posts");
+  for (const { to, items } of kinds) keep(to, items.filter(isPublic), broker.called(to).many);
   for (const { to, items } of links.values())
     keep(
       to,
       items.filter((item) => item.link),
-      typeNames(to),
+      broker.called(to).many,
     );
   // A category inside another one has its parent's name in its address too.
   keep(
-    "category",
+    "categories",
     categories.filter((c) => !c.parent),
     "Categories",
   );
-  keep("tag", tags, "Tags");
+  keep("tags", tags, "Tags");
 
   // One that's here already under the same address is the same one, whoever made it.
   const sorts = [
-    ...categories.map((item) => ({ type: "category", item, key: `category:${item.id}` })),
-    ...tags.map((item) => ({ type: "tag", item, key: `tag:${item.id}` })),
+    ...categories.map((item) => ({ type: "categories", item, key: `category:${item.id}` })),
+    ...tags.map((item) => ({ type: "tags", item, key: `tag:${item.id}` })),
     ...new Map(
       [...links.values()].flatMap(({ to, items }) =>
         items.map(
@@ -417,9 +422,9 @@ export async function importWordPress(
     // Parents first, so child pages can point at them.
     ...[...pages]
       .sort((a, b) => (a.parent ? 1 : 0) - (b.parent ? 1 : 0))
-      .map((item) => ({ type: "page", item, key: `page:${item.id}` })),
+      .map((item) => ({ type: "pages", item, key: `page:${item.id}` })),
     ...[...places].flatMap(([item, { type, key }]) =>
-      type === "page" && key.startsWith("page:") ? [] : [{ type, item, key }],
+      type === "pages" && key.startsWith("page:") ? [] : [{ type, item, key }],
     ),
   ].map((entry) => ({ ...entry, slug: freeSlug(entry.type, entry.key, slugOf(entry.item)) }));
   for (const { type, item, slug } of plan) {
@@ -618,14 +623,14 @@ export async function importWordPress(
     );
   say("Creating posts and pages…");
   for (const { type, item, key, slug } of plan) {
-    const bucket = report.others[type] ?? report.counts[countedAs[type] ?? "posts"];
+    const bucket = report.others[type] ?? report.counts[isUsual(type) ? type : "posts"];
     if (done.has(key)) {
       bucket.alreadyImported++;
       continue;
     }
     const title = htmlToText(item.title?.rendered ?? item.name ?? "") || slug;
     let data: Data;
-    if (type === "category" || type === "tag") {
+    if (type === "categories" || type === "tags") {
       data = { name: htmlToText(item.name ?? "") || slug, slug };
       if (item.description) data.description = htmlToText(item.description);
     } else {
@@ -708,9 +713,9 @@ export async function importWordPress(
     const filled = new Map([
       ...places,
       ...categories.map(
-        (item) => [item, { type: "category", key: `category:${item.id}` }] as const,
+        (item) => [item, { type: "categories", key: `category:${item.id}` }] as const,
       ),
-      ...tags.map((item) => [item, { type: "tag", key: `tag:${item.id}` }] as const),
+      ...tags.map((item) => [item, { type: "tags", key: `tag:${item.id}` }] as const),
     ]);
     const { fields: found, notes: left } = fieldsOf(old, [...filled.keys()]);
     for (const note of left) notes.add(note);
@@ -797,7 +802,7 @@ export async function importWordPress(
     function linkTo(to: string, { kind, ...was }: FieldDef): FieldDef {
       const many = "many" in was && Boolean(was.many);
       return f.reference(to, {
-        label: many ? typeNames(to) : typeName(to),
+        label: many ? broker.called(to).many : broker.called(to).one,
         ...(many ? { many: true } : {}),
       });
     }
@@ -977,7 +982,7 @@ export async function importWordPress(
       const menu = res?.status === 200 ? parseMainMenu(new TextDecoder().decode(res.bytes)) : null;
       if (
         menu &&
-        !broker.query(p, "navigation", { where: { slug: "main" }, drafts: true, limit: 1 }).length
+        !broker.query(p, "menus", { where: { slug: "main" }, drafts: true, limit: 1 }).length
       ) {
         const local = (item: MenuItem): MenuItem => {
           const out: MenuItem = { label: item.label };
@@ -985,7 +990,7 @@ export async function importWordPress(
           if (item.children) out.children = item.children.map(local);
           return out;
         };
-        const nav = broker.createDraft(p, "navigation", {
+        const nav = broker.createDraft(p, "menus", {
           name: "Main menu",
           slug: "main",
           items: menu.map(local),
@@ -1042,16 +1047,14 @@ export async function importWordPress(
 /** Whether old content can go in this type: it has pages, and isn't for sorting others. */
 export const canHold = (broker: Broker, type: string): boolean =>
   Boolean(broker.types[type]?.route) &&
-  type !== "category" &&
-  type !== "tag" &&
+  type !== "categories" &&
+  type !== "tags" &&
   !broker.isCollected(type);
 
-const countedAs: Record<string, "posts" | "pages" | "categories" | "tags"> = {
-  post: "posts",
-  page: "pages",
-  category: "categories",
-  tag: "tags",
-};
+/** The kinds every site has, which the report counts by name. */
+const usual = ["posts", "pages", "categories", "tags"] as const;
+const isUsual = (type: string): type is (typeof usual)[number] =>
+  (usual as readonly string[]).includes(type);
 
 /** Everything the public API gives is public. A file says what each one was. */
 const isPublic = (item: WpItem) => !item.status || item.status === "publish";

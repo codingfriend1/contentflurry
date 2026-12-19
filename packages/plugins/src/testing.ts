@@ -94,7 +94,7 @@ export interface TestPlugin {
    * Returns what the plugin would be told about it, for `happen`.
    */
   add(type: string, data: Record<string, unknown>): SiteEvent["data"];
-  /** Tell the plugin something happened, the way the site does: `happen("content.published:post", plugin.add("post", {...}))`. */
+  /** Tell the plugin something happened, the way the site does: `happen("content.published:posts", plugin.add("posts", {...}))`. */
   happen(event: EventName, about: Record<string, unknown>): Promise<void>;
   /** Ask the plugin about something before it's published. Returns its reasons to stop it, or none. */
   check(type: string, data: Record<string, unknown>, live?: boolean): string[];

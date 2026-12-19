@@ -116,7 +116,7 @@ beforeEach(() => {
 });
 const bring = (files: ReturnType<typeof file>[], more = {}) =>
   importWordPress(broker, owner, files, { fetcher: online, publish: true, ...more });
-const drafts = (type = "post") => broker.query(owner, type, { drafts: true, limit: 50 });
+const drafts = (type = "posts") => broker.query(owner, type, { drafts: true, limit: 50 });
 const find = (title: string) => drafts().find((d) => d.data.title === title);
 
 describe("a WordPress export file", () => {
@@ -144,7 +144,7 @@ describe("a WordPress export file", () => {
     ]);
     expect(report.counts.posts).toEqual({ created: 7, alreadyImported: 0, failed: 0 });
     expect(
-      broker.query(owner, "post", { limit: 50 }).map((d) => [d.data.title, d.audience]),
+      broker.query(owner, "posts", { limit: 50 }).map((d) => [d.data.title, d.audience]),
     ).toEqual([
       ["Mine only", "team"],
       ["Out", "everyone"],
@@ -233,7 +233,7 @@ describe("a WordPress export file", () => {
         },
       ),
     ]);
-    const post = broker.bySlug(owner, "post", "on-coins");
+    const post = broker.bySlug(owner, "posts", "on-coins");
     const cover = broker.media(owner, String(post?.data.cover));
     expect(cover.alt).toBe("A coin");
     expect(JSON.stringify(post?.data.body)).toContain(cover.url);
@@ -241,7 +241,7 @@ describe("a WordPress export file", () => {
     expect(broker.get(owner, String([post?.data.categories].flat()[0])).data.name).toBe(
       "Faith & life",
     );
-    expect(broker.bySlug(owner, "tag", "hope")?.data.name).toBe("Hope");
+    expect(broker.bySlug(owner, "tags", "hope")?.data.name).toBe("Hope");
     expect(writersOf(await readWordPress(broker, owner, [file([item(1)])]))).toMatchObject([
       { id: 7, name: "Ruth" },
     ]);
@@ -259,7 +259,7 @@ describe("a WordPress export file", () => {
     ]);
     expect(again.counts.posts).toEqual({ created: 1, alreadyImported: 1, failed: 0 });
     expect(drafts()).toHaveLength(2);
-    expect(drafts("category")).toHaveLength(1);
+    expect(drafts("categories")).toHaveLength(1);
   });
 
   it("brings what a category or tag says about itself, and its own fields where they're chosen", async () => {
@@ -273,8 +273,8 @@ describe("a WordPress export file", () => {
     const subtitle = fields[0]?.field;
     if (!subtitle) throw new Error("no field");
     await bring(files, { fields: new Map([["subtitle", { add: subtitle }]]) });
-    expect(drafts("category")[0]?.data).toMatchObject({ name: "Faith", subtitle: "On trust" });
-    expect(drafts("tag")[0]?.data).toMatchObject({
+    expect(drafts("categories")[0]?.data).toMatchObject({ name: "Faith", subtitle: "On trust" });
+    expect(drafts("tags")[0]?.data).toMatchObject({
       name: "Hope",
       description: "What we wait for",
       subtitle: "Waiting",
@@ -293,7 +293,7 @@ describe("a WordPress export file", () => {
     const report = await bring(files, { fetcher: offline, images: false });
     expect(report.counts.posts.created).toBe(1);
     expect(report.counts.images).toEqual({ created: 0, alreadyImported: 0, failed: 0 });
-    expect(JSON.stringify(broker.bySlug(owner, "post", "ten")?.data.body)).toContain(
+    expect(JSON.stringify(broker.bySlug(owner, "posts", "ten")?.data.body)).toContain(
       "https://old.example/coin.png",
     );
   });
@@ -710,7 +710,7 @@ describe("content types in an export file", () => {
     expect(both).toHaveLength(2);
     expect((both as string[])[0]).toBe(novel.doc.id);
     expect(find("None")?.data.genre ?? null).toBeNull();
-    expect(broker.types.post?.fields.genre).toMatchObject({ to: "genre", many: true });
+    expect(broker.types.posts?.fields.genre).toMatchObject({ to: "genre", many: true });
     expect(drafts("genre").map((d) => d.data.title)).toContain("Old & good");
 
     // Again, also into the field it made, and without the old site.
@@ -776,7 +776,7 @@ describe("content types in an export file", () => {
     ]);
     await bring([old]);
     const listed = () =>
-      broker.query(owner, "post", { orderBy: ["postOrder", "asc"] }).map((d) => d.data.title);
+      broker.query(owner, "posts", { orderBy: ["postOrder", "asc"] }).map((d) => d.data.title);
     expect(listed()).toEqual(["Post 4", "Post 3", "Post 2", "Post 1"]);
 
     const site = broker.query(owner, "site", { limit: 1 })[0];
@@ -815,7 +815,7 @@ describe("content types in an export file", () => {
   });
 
   it("can put them with the posts, and says so when nobody chose", async () => {
-    const report = await bring([all()], { types: new Map([["books", { into: "post" }]]) });
+    const report = await bring([all()], { types: new Map([["books", { into: "posts" }]]) });
     expect(report.others).toEqual({});
     expect(report.counts.posts.created).toBe(3);
     expect(find("Emma")).toBeTruthy();

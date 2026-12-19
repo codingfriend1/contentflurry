@@ -87,13 +87,13 @@ describe("when a content type changes", () => {
     const open = site();
     const before = open(
       event({
-        topic: f.reference("category"),
-        area: f.reference("category", { many: true }),
+        topic: f.reference("categories"),
+        area: f.reference("categories", { many: true }),
         about: f.text({ multiline: true }),
         size: f.number(),
       }),
     );
-    const category = before.createDraft(owner, "category", { name: "A", slug: "a" });
+    const category = before.createDraft(owner, "categories", { name: "A", slug: "a" });
     before.publish(owner, category.id);
     const { id } = save(before, {
       topic: category.id,
@@ -103,8 +103,8 @@ describe("when a content type changes", () => {
     });
     const after = open(
       event({
-        topic: f.reference("category", { many: true, indexed: true }),
-        area: f.reference("category"),
+        topic: f.reference("categories", { many: true, indexed: true }),
+        area: f.reference("categories"),
         about: f.richText(),
         size: f.text(),
       }),

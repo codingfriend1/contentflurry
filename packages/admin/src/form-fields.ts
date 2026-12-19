@@ -176,7 +176,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
    */
   function postOrderInput(doc: Doc | null, value: unknown): Html {
     const all = doc?.type === "site";
-    const field = Object.entries(broker.types.post?.fields ?? {}).find(
+    const field = Object.entries(broker.types.posts?.fields ?? {}).find(
       ([, f]) => f.kind === "reference" && f.to === doc?.type,
     )?.[0];
     const order = Array.isArray(value) ? value.filter((x) => typeof x === "string") : [];
@@ -191,7 +191,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     // One this person can't see keeps its place. One that was taken out of here loses it.
     const seen = new Set([
       ...rows.map((d) => d.id),
-      ...broker.choices(me(), "post", order).map((o) => o.id),
+      ...broker.choices(me(), "posts", order).map((o) => o.id),
     ]);
     const kept = order.filter((id) => !seen.has(id));
     const before = (id: string) =>
@@ -224,7 +224,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
   const postsIn = (field?: string, id?: string): Doc[] => {
     try {
       const linked = field && id ? { [field]: id } : {};
-      return broker.browse(me(), "post", { linked, pageSize: 1000 }).docs;
+      return broker.browse(me(), "posts", { linked, pageSize: 1000 }).docs;
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
       return []; // Someone who can't see posts here has none to put in order.

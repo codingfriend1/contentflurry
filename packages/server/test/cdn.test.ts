@@ -81,7 +81,7 @@ afterEach(() => {
 
 const turnOn = () => site.broker.saveCdn(owner, site.secret, { zone, token });
 const post = (title: string, slug: string) => {
-  const doc = site.broker.createDraft(owner, "post", { title, slug });
+  const doc = site.broker.createDraft(owner, "posts", { title, slug });
   site.broker.publish(owner, doc.id);
   return doc.id;
 };

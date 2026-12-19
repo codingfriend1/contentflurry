@@ -35,7 +35,6 @@ import {
   textFacts,
   themePlaces,
   themeSettingsFor,
-  typeNames,
   zoneChanges,
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
@@ -1082,8 +1081,8 @@ export class Renderer {
     // What posts link to, such as a genre, lists them, as a category does.
     const sorts = doc && source && this.broker.isMade(layout) ? this.postsBy(layout) : undefined;
     if (doc && sorts) {
-      tags.add("type:post");
-      const posts = this.broker.query(viewer, "post", {
+      tags.add("type:posts");
+      const posts = this.broker.query(viewer, "posts", {
         where: { [sorts]: doc.id },
         orderBy: ["publishedAt", "desc"],
         limit: 500,
@@ -1267,9 +1266,9 @@ export class Renderer {
         layout,
         like:
           layout === "list"
-            ? ["page"]
+            ? ["pages"]
             : this.broker.isMade(layout)
-              ? [...(sorts ? ["list"] : []), "post"]
+              ? [...(sorts ? ["list"] : []), "posts"]
               : [],
         doc,
         search,
@@ -1380,7 +1379,7 @@ export class Renderer {
     };
     const home = path === "/";
     const feed = { title: siteTitle, url: "/feed.xml" };
-    const feeds = this.broker.types.post ? [feed] : [];
+    const feeds = this.broker.types.posts ? [feed] : [];
     const homeTitle = home ? String(s.homeTitle ?? "") : "";
     const homeDescription = home ? String(s.homeDescription ?? "") : "";
     const icon = picture(s.icon)?.url ?? null;
@@ -1494,7 +1493,7 @@ export class Renderer {
 
   /** Where posts are listed when the home page is one of the owner's own pages, such as `/blog`. */
   private postsPath(viewer: Principal, locale?: string): string | null {
-    const under = this.broker.types.post?.route?.replace(/\/:slug$/, "");
+    const under = this.broker.types.posts?.route?.replace(/\/:slug$/, "");
     return under && !under.includes(":") && this.homePage(viewer, locale) ? under : null;
   }
 
@@ -1503,7 +1502,7 @@ export class Renderer {
     const route = this.broker.types[type]?.route ?? "";
     // Categories and tags have no list of their own: each one's page is a list itself.
     const sorts = this.postsBy(type) && !this.broker.isMade(type);
-    if (type === "post" || sorts || !route.endsWith("/:slug")) return null;
+    if (type === "posts" || sorts || !route.endsWith("/:slug")) return null;
     return route.slice(0, -"/:slug".length) || null;
   }
 
@@ -1522,7 +1521,7 @@ export class Renderer {
         : {}),
     });
     if (!items.length) return null;
-    const title = typeNames(type);
+    const title = this.broker.called(type).many;
     const line = (doc: Doc) => ({
       type: "listItem",
       content: [
@@ -1549,7 +1548,7 @@ export class Renderer {
     return {
       type,
       title,
-      doc: { id: `list:${type}`, type: "page", slug: null, url: path, editedAt, data },
+      doc: { id: `list:${type}`, type: "pages", slug: null, url: path, editedAt, data },
     };
   }
 
@@ -1590,7 +1589,7 @@ export class Renderer {
     const front = this.homePage(renderPrincipal);
     // Pages say what the site is about, so they come first.
     const types = Object.entries(this.broker.types).sort(
-      ([a], [b]) => Number(b === "page") - Number(a === "page"),
+      ([a], [b]) => Number(b === "pages") - Number(a === "pages"),
     );
     return types.flatMap(([type, def]) => {
       if (!def.route) return [];
@@ -1606,7 +1605,7 @@ export class Renderer {
         const about = plainText(d.searchDescription || d.excerpt || d.description || d.body, 160);
         return [{ title: String(d.title ?? d.name ?? url), url, about }];
       });
-      return [{ title: typeNames(type), links }];
+      return [{ title: this.broker.called(type).many, links }];
     });
   }
 
@@ -1631,7 +1630,7 @@ export class Renderer {
   }
 
   private postsBy(type: string): string | undefined {
-    const fields = Object.entries(this.broker.types.post?.fields ?? {});
+    const fields = Object.entries(this.broker.types.posts?.fields ?? {});
     return fields.find(([, f]) => f.kind === "reference" && f.to === type)?.[0];
   }
 
@@ -1663,9 +1662,9 @@ export class Renderer {
 
   /** The newest posts, for the RSS feed. */
   feedItems(limit = 20, where?: Record<string, string>): FeedItem[] {
-    if (!this.broker.types.post) return [];
+    if (!this.broker.types.posts) return [];
     return this.broker
-      .query(renderPrincipal, "post", {
+      .query(renderPrincipal, "posts", {
         orderBy: ["publishedAt", "desc"],
         limit,
         ...(where ? { where } : {}),

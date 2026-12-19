@@ -18,11 +18,11 @@ beforeAll(async () => {
     (name) =>
       broker.publish(
         owner,
-        broker.createDraft(owner, "category", { name, slug: name.toLowerCase() }).id,
+        broker.createDraft(owner, "categories", { name, slug: name.toLowerCase() }).id,
       ).id,
   );
   for (let i = 0; i < count; i++) {
-    const { id } = broker.createDraft(owner, "post", {
+    const { id } = broker.createDraft(owner, "posts", {
       title: `Notes of day ${i}`,
       slug: `day-${i}`,
       categories: [tags[i % 3]],
@@ -46,8 +46,8 @@ const open = async (path: string) => {
 it("opens every page quickly, however much there is", async () => {
   const pages = [
     "/ /category/garden /sitemap.xml /feed.xml /search?q=wet /llms.txt",
-    "/admin /admin/content/post /admin/content/post?q=wet /admin/fixes /admin/find.json?q=day",
-    "/admin/activity /admin/addresses /admin/new/post /admin/trash /admin/design/preview",
+    "/admin /admin/content/posts /admin/content/posts?q=wet /admin/fixes /admin/find.json?q=day",
+    "/admin/activity /admin/addresses /admin/new/posts /admin/trash /admin/design/preview",
   ].flatMap((line) => line.split(" "));
   // Once first, so what's timed is the page and not starting up.
   await open("/");
@@ -57,7 +57,7 @@ it("opens every page quickly, however much there is", async () => {
 it("publishes quickly, and the front page shows it at once", async () => {
   const { broker } = test.site;
   const { owner } = test;
-  const post = broker.query(owner, "post", { orderBy: ["publishedAt", "desc"], limit: 1 })[0];
+  const post = broker.query(owner, "posts", { orderBy: ["publishedAt", "desc"], limit: 1 })[0];
   if (!post) throw new Error("There are no posts.");
   const started = performance.now();
   broker.updateDraft(owner, post.id, { title: "Rain at last" }, { baseVersionId: post.versionId });

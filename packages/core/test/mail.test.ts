@@ -152,7 +152,10 @@ describe("messages for the owner", () => {
 
   it("tells them what they asked to hear about, and only that", () => {
     const draft = (title: string) =>
-      broker.createDraft(claude, "post", { title, slug: title.toLowerCase().replaceAll(" ", "-") });
+      broker.createDraft(claude, "posts", {
+        title,
+        slug: title.toLowerCase().replaceAll(" ", "-"),
+      });
     draft("before-email-was-on");
     on();
     const doc = draft("Opening hours");
@@ -164,7 +167,7 @@ describe("messages for the owner", () => {
         baseVersionId: doc.versionId,
       },
     );
-    broker.createDraft(owner, "post", { title: "Mine", slug: "mine" });
+    broker.createDraft(owner, "posts", { title: "Mine", slug: "mine" });
     broker.mailFromPlugin(plugin, "New\r\nBcc: x@y.example signup", "a@b.example subscribed.");
     const person = broker.acceptInvite(
       broker.createInvite(owner, { name: "Sam Example", roles: ["writer"] }),

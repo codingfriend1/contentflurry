@@ -51,7 +51,7 @@ function site(rules: Record<string, string[]> = {}) {
     }
   };
   for (const [type, wanted] of Object.entries(rules)) setRules(type, wanted);
-  const draft = (data: Record<string, unknown>, type = "post") =>
+  const draft = (data: Record<string, unknown>, type = "posts") =>
     broker.createDraft(owner, type, { title: "Garlic", slug: "garlic", ...data });
   const fixes = (id: string) => broker.unmetRules(owner, id).map((u) => u.fix);
   return { broker, draft, fixes, setRules, at: (d: string) => (now = new Date(d)) };
@@ -59,7 +59,7 @@ function site(rules: Record<string, string[]> = {}) {
 
 describe("rules before publishing", () => {
   it("stops everyone, the owner too, until it's right or the rule is off", () => {
-    const { broker, draft, setRules } = site({ post: ["filled:excerpt", "filled:cover"] });
+    const { broker, draft, setRules } = site({ posts: ["filled:excerpt", "filled:cover"] });
     const { id, versionId } = draft({ excerpt: "  " });
     for (const p of [owner, editor, claude])
       for (const heed of [false, true])
@@ -71,7 +71,7 @@ describe("rules before publishing", () => {
     } catch (err) {
       expect(toProblem(err)).toMatchObject({ status: 409, code: "CF-DOC012" });
     }
-    setRules("post", ["filled:excerpt"]);
+    setRules("posts", ["filled:excerpt"]);
     broker.updateDraft(owner, id, { excerpt: "All about it" }, { baseVersionId: versionId });
     expect(broker.publish(owner, id).publishedVersionId).not.toBeNull();
     expect(JSON.stringify(broker.activity(owner))).toContain("Deleted a rule for publishing every");
@@ -80,14 +80,14 @@ describe("rules before publishing", () => {
   it("only counts for the kind it's set for, and never for taking something down", () => {
     const { broker, draft, setRules } = site();
     const post = broker.publish(owner, draft({}).id);
-    setRules("post", ["filled:excerpt"]);
-    broker.publish(owner, draft({}, "page").id);
+    setRules("posts", ["filled:excerpt"]);
+    broker.publish(owner, draft({}, "pages").id);
     broker.unpublish(owner, post.id);
   });
 
   it("checks pictures, links, headings, the title and the summary", () => {
     const { broker, draft, fixes, setRules } = site({
-      post: ["pictures", "links", "headings", "title", "summary"],
+      posts: ["pictures", "links", "headings", "title", "summary"],
     });
     const body = markdownToDoc(
       "#### Deep\n\n![](/media/1/a.webp) [x](/gone) [self](https://garden.example/blog/garlic) [out](https://other.example/x)",
@@ -100,21 +100,21 @@ describe("rules before publishing", () => {
       "The title has 80 letters. Shorten it, or add a shorter one for search results.",
       "Write a summary of one or two sentences.",
     ]);
-    setRules("post", ["links"]);
+    setRules("posts", ["links"]);
     expect(fixes(id)).toHaveLength(1);
-    broker.publish(owner, draft({ slug: "gone" }, "page").id);
+    broker.publish(owner, draft({ slug: "gone" }, "pages").id);
     broker.publish(owner, id);
   });
 
   it("sees text that has only a picture as filled in, and blank lines as empty", () => {
-    const { draft, fixes } = site({ post: ["filled:body"] });
+    const { draft, fixes } = site({ posts: ["filled:body"] });
     expect(fixes(draft({ body: markdownToDoc("![](/media/1/a.webp)") }).id)).toEqual([]);
     const blank = { type: "doc", content: [{ type: "paragraph" }] };
     expect(fixes(draft({ slug: "b", body: blank }).id)).toEqual(["“Body” must be filled in."]);
   });
 
   it("keeps a scheduled post as a draft and says why", () => {
-    const { broker, draft, at } = site({ post: ["summary"] });
+    const { broker, draft, at } = site({ posts: ["summary"] });
     const { id } = draft({});
     broker.schedulePublish(owner, id, new Date("2026-12-15T13:00:00Z"));
     at("2026-12-15T13:01:00Z");
@@ -125,19 +125,19 @@ describe("rules before publishing", () => {
   it("are chosen only by people who manage the site, and only where they make sense", () => {
     const { broker } = site();
     for (const p of [editor, claude])
-      expect(() => broker.setRules(p, { "ready:post:links": "stop" })).toThrow(
+      expect(() => broker.setRules(p, { "ready:posts:links": "stop" })).toThrow(
         /not allowed to choose what has to be right|role doesn't open/,
       );
     const ready = broker.rules(owner).map((r) => r.id);
-    expect(ready).toContain("ready:post:pictures");
+    expect(ready).toContain("ready:posts:pictures");
     expect(ready.filter((id) => id.includes(":site:"))).toEqual([]);
     expect(() => broker.setRules(owner, { "ready:site:links": "stop" })).toThrow(/rule/);
-    expect(() => broker.removeRule(owner, "ready:post:links")).toThrow(/turned off/);
+    expect(() => broker.removeRule(owner, "ready:posts:links")).toThrow(/turned off/);
   });
 
   it("only warn when they're set to, and publishing anyway is noted", () => {
     const { broker, draft, setRules } = site();
-    setRules("post", ["summary"], "warn");
+    setRules("posts", ["summary"], "warn");
     const { id } = draft({});
     expect(broker.unmetRules(owner, id)).toMatchObject([{ level: "warn", check: "summary" }]);
     expect(() => broker.publish(owner, id, { heed: true })).toThrow(/there's a warning. Write a/);
@@ -147,11 +147,11 @@ describe("rules before publishing", () => {
 
   it("say the same thing once, and the strict one counts", () => {
     const { broker, draft } = site();
-    const rule: Rule = { type: "post", when: [], must: [{ check: "summary" }] };
-    broker.setRules(owner, { "ready:post:summary": "warn" });
+    const rule: Rule = { type: "posts", when: [], must: [{ check: "summary" }] };
+    broker.setRules(owner, { "ready:posts:summary": "warn" });
     broker.saveRule(owner, rule);
     expect(broker.unmetRules(owner, draft({}).id)).toMatchObject([{ level: "stop" }]);
-    expect(broker.rulesInWords("post")).toEqual([
+    expect(broker.rulesInWords("posts")).toEqual([
       "There must be a summary. (Only a warning.)",
       "There must be a summary.",
     ]);
@@ -161,14 +161,14 @@ describe("rules before publishing", () => {
     const { broker, draft, fixes } = site();
     const must: Rule["must"] = [{ check: "summary" }, { check: "pictures" }];
     broker.saveRule(owner, {
-      type: "post",
+      type: "posts",
       when: [{ field: "title", op: "is", value: "Garlic" }],
       must,
     });
     expect(fixes(draft({}).id)).toEqual(["Write a summary of one or two sentences."]);
     expect(fixes(draft({ title: "Onions", slug: "o" }).id)).toEqual([]);
     expect(() =>
-      broker.saveRule(owner, { type: "tag", when: [], must: [{ check: "title" }] }),
+      broker.saveRule(owner, { type: "tags", when: [], must: [{ check: "title" }] }),
     ).toThrow(/nothing to check for title/);
   });
 });
@@ -228,9 +228,9 @@ describe("rules the owner puts together", () => {
 
   it("never name something that isn't live", () => {
     const { broker, draft } = site();
-    const secret = broker.createDraft(owner, "category", { name: "Secret", slug: "secret" });
+    const secret = broker.createDraft(owner, "categories", { name: "Secret", slug: "secret" });
     broker.saveRule(owner, {
-      type: "post",
+      type: "posts",
       when: [],
       must: [{ field: "categories", op: "oneOf", value: [secret.id] }],
     });
@@ -302,12 +302,12 @@ describe("richer rules", () => {
       to: f.datetime(),
       low: f.number(),
       high: f.number(),
-      tags: f.reference("tag", { many: true }),
+      tags: f.reference("tags", { many: true }),
       host: f.reference("person"),
       body: f.richText(),
     },
   });
-  const tag = builtInTypes.tag as TypeDef;
+  const tags = builtInTypes.tags as TypeDef;
   const person = type.collection({
     title: "name",
     fields: { name: f.text({ required: true }), bio: f.text() },
@@ -315,7 +315,7 @@ describe("richer rules", () => {
   const setup = (must: unknown[], rest: Partial<Rule> = {}) => {
     const broker = new Broker({
       db: openDatabase(":memory:"),
-      types: { event, tag, person },
+      types: { event, tags, person },
       confirmChanges: false,
     });
     broker.saveRule(owner, { type: "event", when: [], must: must as Rule["must"], ...rest });
@@ -356,7 +356,7 @@ describe("richer rules", () => {
 
   it("counts what's chosen", () => {
     const { broker, fixes } = setup([{ field: "tags", op: "atLeast", value: 2 }]);
-    const tags = ["a", "b"].map((t) => broker.createDraft(owner, "tag", { name: t, slug: t }).id);
+    const tags = ["a", "b"].map((t) => broker.createDraft(owner, "tags", { name: t, slug: t }).id);
     expect(fixes({ tags })).toEqual([]);
     expect(fixes({ tags: tags.slice(1) })).toEqual(["“Tags” must have at least 2."]);
     expect(fixes({})).toHaveLength(1);

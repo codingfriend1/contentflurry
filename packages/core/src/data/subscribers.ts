@@ -38,7 +38,7 @@ const tooLateHours = 48;
 const hour = 3_600_000;
 
 export interface SubscriberSettings {
-  /** What they get an email about, such as `post`. */
+  /** What they get an email about, such as `posts`. */
   types: string[];
   /** The place in the theme where the form shows, or "" for nowhere. */
   place: string;

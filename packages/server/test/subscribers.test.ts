@@ -11,7 +11,7 @@ let site: Awaited<ReturnType<typeof createSite>>;
 let letters: Letter[];
 let problem: string | null;
 const on = {
-  types: ["post"],
+  types: ["posts"],
   place: "footer",
   perDay: 100,
   heading: "News <by> email",
@@ -89,7 +89,7 @@ it("takes someone from the form on a page to a post in their mailbox, and off ag
   expect(site.broker.subscribers.count()).toBe(0);
   expect(await (await send(confirm, {})).text()).toContain("You&#39;re on the list");
 
-  const doc = site.broker.createDraft(owner, "post", {
+  const doc = site.broker.createDraft(owner, "posts", {
     title: "Hello",
     slug: "hello",
     excerpt: "What it's about",
@@ -146,7 +146,7 @@ it("refuses other sites, robots, links that were changed, and too many at once",
 it("rests when the mail account fails, and tells the owner only then", async () => {
   await subscribe("sam@example.com");
   for (const n of [1, 2, 3, 4]) await subscribe(`p${n}@example.com`);
-  const doc = site.broker.createDraft(owner, "post", { title: "Hello", slug: "hello" });
+  const doc = site.broker.createDraft(owner, "posts", { title: "Hello", slug: "hello" });
   site.broker.publish(owner, doc.id);
   problem = "The mail server asked to try again later";
   letters = [];
@@ -160,7 +160,7 @@ it("rests when the mail account fails, and tells the owner only then", async () 
 
 it("leaves the address to a page of the site, and is gone while it's off", async () => {
   expect(await text("/subscribe")).toContain("News &lt;by&gt; email");
-  const page = site.broker.createDraft(owner, "page", { title: "My own page", slug: "subscribe" });
+  const page = site.broker.createDraft(owner, "pages", { title: "My own page", slug: "subscribe" });
   site.broker.publish(owner, page.id);
   expect(await text("/subscribe")).toContain("My own page");
   site.broker.subscribers.turnOff(owner);
@@ -190,7 +190,7 @@ const signIn = async () => {
 it("shows the owner the list, what's going out, and how to stop it", async () => {
   const { open } = await signIn();
   await subscribe("sam@example.com");
-  const doc = site.broker.createDraft(owner, "post", { title: "Hello", slug: "hello" });
+  const doc = site.broker.createDraft(owner, "posts", { title: "Hello", slug: "hello" });
   expect(await open(`/admin/edit/${doc.id}`)).toContain(
     "The one person on your list gets an email",
   );
@@ -273,7 +273,7 @@ it("sends emails in the look the owner chose, and shows it first", async () => {
     ? broker.updateDraft(owner, old.id, look, { baseVersionId: old.versionId })
     : broker.createDraft(owner, "site", look);
   broker.publish(owner, info.id);
-  const doc = broker.createDraft(owner, "post", {
+  const doc = broker.createDraft(owner, "posts", {
     title: "Leek <3",
     slug: "leek",
     excerpt: "Warm",

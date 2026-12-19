@@ -11,7 +11,7 @@ import { createSite } from "../src/index.ts";
 const terms = `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "terms", version: "1.0.0", description: "Explains cooking terms.",
-  permissions: ["content:read:post"],
+  permissions: ["content:read:posts"],
   services: { dictionary: { host: "words.example.com", why: "look up what a term means" } },
   types: { terms_word: type.collection({ title: "title", fields: {
     title: f.text({ required: true }),
@@ -96,7 +96,7 @@ describe("notes on words in the text", () => {
     const publish = (slug: string, text: string, more = {}) =>
       s.broker.publish(
         owner,
-        s.broker.createDraft(owner, "post", {
+        s.broker.createDraft(owner, "posts", {
           title: slug,
           slug,
           body: markdownToDoc(text),
@@ -121,7 +121,7 @@ describe("notes on words in the text", () => {
     await s.runPluginJobs?.();
     expect(asked).toHaveLength(1);
     // A draft, and a page for members only, aren't the plugin's to read.
-    const draft = s.broker.createDraft(owner, "post", { title: "Draft", slug: "draft" });
+    const draft = s.broker.createDraft(owner, "posts", { title: "Draft", slug: "draft" });
     expect((await s.plugins.notes(draft, ["roux"], true)).notes).toEqual([]);
     expect((await s.plugins.notes(draft, ["roux"])).notes).toEqual([]);
     s.close();

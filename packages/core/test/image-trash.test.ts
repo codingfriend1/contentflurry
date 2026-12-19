@@ -56,7 +56,7 @@ const body = (m: { id: string; url: string }, extra: object[] = []) => ({
 describe("putting another image in one's place", () => {
   it("changes live pages at once and leaves unpublished changes unpublished", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg", owner, "New words")];
-    const live = broker.createDraft(owner, "post", {
+    const live = broker.createDraft(owner, "posts", {
       title: "Live",
       slug: "live",
       excerpt: "Short",
@@ -71,7 +71,11 @@ describe("putting another image in one's place", () => {
       { title: "Halfway", excerpt: null },
       { baseVersionId: live.versionId },
     );
-    const draft = broker.createDraft(owner, "post", { title: "Draft", slug: "draft", cover: a.id });
+    const draft = broker.createDraft(owner, "posts", {
+      title: "Draft",
+      slug: "draft",
+      cover: a.id,
+    });
 
     expect(broker.swapMedia(owner, a.id, b.id)).toEqual({ changed: 2, live: 1, left: [] });
     const shown = broker.get(owner, live.id);
@@ -90,7 +94,7 @@ describe("putting another image in one's place", () => {
 
   it("keeps a scheduled page scheduled, with the new image", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
-    const doc = broker.createDraft(owner, "post", { title: "Soon", slug: "soon", cover: a.id });
+    const doc = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon", cover: a.id });
     broker.schedulePublish(owner, doc.id, new Date("2026-12-20T10:00:00Z"));
     broker.swapMedia(owner, a.id, b.id);
     later(6);
@@ -100,13 +104,13 @@ describe("putting another image in one's place", () => {
 
   it("changes only what the person may change, and says what's left", () => {
     const [mine, next] = [image("mine.jpg", author), image("next.jpg", author)];
-    const theirs = broker.createDraft(owner, "post", {
+    const theirs = broker.createDraft(owner, "posts", {
       title: "Not Sam's",
       slug: "x",
       cover: mine.id,
     });
     broker.publish(owner, theirs.id);
-    const own = broker.createDraft(author, "post", { title: "Sam's", slug: "y", cover: mine.id });
+    const own = broker.createDraft(author, "posts", { title: "Sam's", slug: "y", cover: mine.id });
     const result = broker.swapMedia(author, mine.id, next.id);
     expect(result).toMatchObject({ changed: 1, live: 0 });
     expect(result.left).toHaveLength(1);
@@ -121,13 +125,13 @@ describe("putting another image in one's place", () => {
 
   it("asks for a passkey before anything changes, and refuses agents", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
-    const doc = broker.createDraft(owner, "post", { title: "Live", slug: "live", cover: a.id });
+    const doc = broker.createDraft(owner, "posts", { title: "Live", slug: "live", cover: a.id });
     broker.publish(owner, doc.id);
     expect(() => broker.swapMedia(agent, a.id, b.id)).toThrow(/not allowed/);
     expect(() => broker.trashMedia(agent, b.id)).toThrow(/can't delete/);
     expect(() => broker.swapMedia(owner, a.id, a.id)).toThrow(/can't take this one's place/);
-    broker.setSensitiveActions(owner, ["publish post"]);
-    const draft = broker.createDraft(owner, "post", { title: "D", slug: "d", cover: a.id });
+    broker.setSensitiveActions(owner, ["publish posts"]);
+    const draft = broker.createDraft(owner, "posts", { title: "D", slug: "d", cover: a.id });
     expect(() => broker.swapMedia({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
@@ -137,9 +141,9 @@ describe("putting another image in one's place", () => {
 
   it("asks first for a scheduled page too, so its schedule is never cancelled", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
-    const doc = broker.createDraft(owner, "post", { title: "Soon", slug: "soon", cover: a.id });
+    const doc = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon", cover: a.id });
     broker.schedulePublish(owner, doc.id, new Date("2026-12-20T10:00:00Z"));
-    broker.setSensitiveActions(owner, ["publish post"]);
+    broker.setSensitiveActions(owner, ["publish posts"]);
     expect(() => broker.swapMedia({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
@@ -168,7 +172,7 @@ describe("taking an image out of every page", () => {
       type: "blockquote",
       content: [{ type: "image", attrs: { src: a.url, alt: "", mediaId: a.id } }],
     };
-    const doc = broker.createDraft(owner, "post", {
+    const doc = broker.createDraft(owner, "posts", {
       title: "Live",
       slug: "live",
       cover: a.id,
@@ -198,7 +202,7 @@ describe("the trash, for images", () => {
   it("takes only what nothing uses, stops its address, and brings it back", () => {
     const a = image("a.jpg");
     broker.updateMedia(owner, a.id, { open: true });
-    const doc = broker.createDraft(owner, "post", { title: "P", slug: "p", cover: a.id });
+    const doc = broker.createDraft(owner, "posts", { title: "P", slug: "p", cover: a.id });
     expect(() => broker.trashMedia(owner, a.id)).toThrow(/still used in 1 place/);
     broker.swapMedia(owner, a.id, null);
     expect(broker.mediaIsPublic(a.id)).toBe(true);
@@ -213,7 +217,7 @@ describe("the trash, for images", () => {
 
   it("deletes it after 30 days, unless a page shows it again", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
-    const doc = broker.createDraft(owner, "post", { title: "P", slug: "p", cover: b.id });
+    const doc = broker.createDraft(owner, "posts", { title: "P", slug: "p", cover: b.id });
     broker.swapMedia(owner, b.id, null);
     broker.trashMedia(owner, a.id);
     broker.trashMedia(owner, b.id);

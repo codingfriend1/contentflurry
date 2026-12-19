@@ -40,7 +40,7 @@ Only people who manage the site can set one up, and it asks for your passkey. If
   "site": "https://example.com",
   "data": {
     "id": "019b1f0e-…",
-    "type": "post",
+    "type": "posts",
     "locale": "en",
     "path": "/blog/hello"
   }

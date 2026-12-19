@@ -32,9 +32,9 @@ const packing = { data: { number: "7", status: "packing", total: 50 } };
 
 describe("a role", () => {
   it("opens nothing until a permission does", () => {
-    expect(may(who(), "see", "post")).toBe(false);
+    expect(may(who(), "see", "posts")).toBe(false);
     const editor = who(...(startingRoles.editor?.permissions ?? []));
-    expect(may(editor, "publish", "post", {})).toBe(true);
+    expect(may(editor, "publish", "posts", {})).toBe(true);
     // A new kind of content is closed to everyone but the Owner and Manager.
     expect(may(editor, "see", "order", {})).toBe(false);
     for (const fixed of Object.values(fixedRoles))
@@ -98,42 +98,42 @@ describe("a role", () => {
   it("tells their own items from shared ones and everyone else's", () => {
     const own = who({
       can: ["create", "write"],
-      tables: ["post"],
+      tables: ["posts"],
       fields: ["all"],
       whose: "own",
       if: true,
     });
     const shared = who({
       can: ["create", "write"],
-      tables: ["post"],
+      tables: ["posts"],
       fields: ["all"],
       whose: "shared",
       if: true,
     });
     expect(
       [{ by: ["me"] }, { by: ["you"], sharedWith: ["me"] }, { by: ["you"] }].map((i) =>
-        may(own, "write", "post", i),
+        may(own, "write", "posts", i),
       ),
     ).toEqual([true, false, false]);
     expect(
       [{ by: ["me"] }, { by: ["you"], sharedWith: ["me"] }, { by: ["you"] }].map((i) =>
-        may(shared, "write", "post", i),
+        may(shared, "write", "posts", i),
       ),
     ).toEqual([true, true, false]);
     // Without an item, the question is whether it opens every one there is.
-    expect(may(own, "write", "post")).toBe(false);
-    expect(about(own, "write", "post")).toHaveLength(1);
+    expect(may(own, "write", "posts")).toBe(false);
+    expect(about(own, "write", "posts")).toHaveLength(1);
   });
 
   it("knows what someone in a group made", () => {
     const helper = (whose: Permission["whose"]) =>
-      who({ can: ["delete"], tables: ["post"], whose, if: true });
+      who({ can: ["delete"], tables: ["posts"], whose, if: true });
     const by = (...groups: [string, string][]) => ({
       by: ["you"],
       groups: groups.map(([kind, name]) => ({ kind, name })),
     });
     const can = (whose: Permission["whose"], record: Facts) =>
-      may(helper(whose), "delete", "post", record);
+      may(helper(whose), "delete", "posts", record);
     expect(can({ team: "News" }, by(["team", "News"]))).toBe(true);
     expect(can({ team: "News" }, by(["region", "News"]))).toBe(false);
     expect(can({ team: "News" }, by())).toBe(false);
@@ -147,36 +147,36 @@ describe("a role", () => {
 
   it("only publishes when that's named", () => {
     const writer = (...fields: string[]) =>
-      who({ can: ["write"], tables: ["post"], fields, whose: "any", if: true });
-    expect(may(writer("all"), "publish", "post")).toBe(false);
-    expect(may(writer("all", "published"), "publish", "post")).toBe(true);
-    expect(may(writer("published"), "publish", "post")).toBe(true);
-    expect(may(writer("published"), "write", "post")).toBe(false);
+      who({ can: ["write"], tables: ["posts"], fields, whose: "any", if: true });
+    expect(may(writer("all"), "publish", "posts")).toBe(false);
+    expect(may(writer("all", "published"), "publish", "posts")).toBe(true);
+    expect(may(writer("published"), "publish", "posts")).toBe(true);
+    expect(may(writer("published"), "write", "posts")).toBe(false);
     expect(fieldsIn(writer("title", "published").permissions, "write")).toEqual(["title"]);
   });
 
   it("can depend on whether something is live", () => {
     const reader = who({
       can: ["see"],
-      tables: ["post"],
+      tables: ["posts"],
       fields: ["all"],
       whose: "any",
       if: { published: true },
     });
     // It opens what's live, and not the changes waiting in it.
-    expect(may(reader, "read", "post")).toBe(true);
-    expect(may(reader, "see", "post", { published: true })).toBe(false);
+    expect(may(reader, "read", "posts")).toBe(true);
+    expect(may(reader, "see", "posts", { published: true })).toBe(false);
     const drafts = who({
       can: ["write"],
-      tables: ["post"],
+      tables: ["posts"],
       fields: ["all"],
       whose: "any",
       if: { published: false },
     });
-    expect(may(drafts, "write", "post", { published: false })).toBe(true);
-    expect(may(drafts, "write", "post", { published: true })).toBe(false);
-    expect(may(drafts, "write", "post", {})).toBe(false);
-    expect(may(drafts, "read", "post")).toBe(false);
+    expect(may(drafts, "write", "posts", { published: false })).toBe(true);
+    expect(may(drafts, "write", "posts", { published: true })).toBe(false);
+    expect(may(drafts, "write", "posts", {})).toBe(false);
+    expect(may(drafts, "read", "posts")).toBe(false);
   });
 
   it("opens only items that match, and says no when it can't tell", () => {
@@ -280,7 +280,7 @@ describe("saving a role", () => {
       /no table called toString/,
     ],
     [
-      { can: ["publish"], tables: ["post"], whose: "any", if: true } as never,
+      { can: ["publish"], tables: ["posts"], whose: "any", if: true } as never,
       /nobody can “publish”/,
     ],
     [
@@ -343,7 +343,7 @@ describe("saving a role", () => {
       /Owner and Manager/,
     ],
     [{ can: ["see"], tables: ["images"], fields: ["all"], whose: "own", if: true }, /as a whole/],
-    [{ can: [], tables: ["post"], whose: "any", if: true }, /something to do/],
+    [{ can: [], tables: ["posts"], whose: "any", if: true }, /something to do/],
     [{ can: ["see"], tables: ["order"], fields: [], whose: "any", if: true }, /which fields/],
     [
       { can: ["see"], tables: ["order"], fields: ["secret"], whose: "any", if: true },
@@ -401,7 +401,13 @@ describe("saving a role", () => {
 });
 
 describe("one permission inside another", () => {
-  const base = { can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: true } as const;
+  const base = {
+    can: ["see"],
+    tables: ["posts"],
+    fields: ["all"],
+    whose: "any",
+    if: true,
+  } as const;
   it.each<[Permission, Permission, boolean]>([
     [{ ...base, if: { title: "A" } }, base, true],
     [base, { ...base, if: { title: "A" } }, false],

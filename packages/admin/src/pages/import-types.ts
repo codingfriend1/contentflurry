@@ -1,4 +1,4 @@
-import { type Broker, htmlToText, typeNames as plural, typeName } from "@contentflurry/core";
+import { type Broker, htmlToText, typeNames as plural } from "@contentflurry/core";
 import {
   canHold,
   type KindChoice,
@@ -54,7 +54,7 @@ export function typeQuestions(
       <select id="kind-${i}" name="kindto_${i}" aria-describedby="kind-about-${i}">
         ${option("", "Leave them behind")}
         ${option("new", "A new content type")}
-        <optgroup label="A content type you have">${there.map((t) => option(`into:${t}`, plural(t)))}</optgroup>
+        <optgroup label="A content type you have">${there.map((t) => option(`into:${t}`, broker.called(t).many))}</optgroup>
       </select>
       <div class="kind-name"><label for="kind-name-${i}">What is one of them called?</label><input id="kind-name-${i}" name="kindname_${i}" value="${String(sent[`kindname_${i}`] ?? name)}" maxlength="40" /></div></div>`;
   };
@@ -95,7 +95,7 @@ export function namedType(
   among = holders(broker),
 ): { choice: KindChoice; problem: string | null } {
   const name = called.trim();
-  const same = among.find((t) => typeName(t).toLowerCase() === name.toLowerCase());
+  const same = among.find((t) => broker.called(t).one.toLowerCase() === name.toLowerCase());
   return same
     ? { choice: { into: same }, problem: null }
     : { choice: { add: name }, problem: broker.typeProblem(name) };

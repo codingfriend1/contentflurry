@@ -6,7 +6,7 @@ import { NotFound } from "./Page.tsx";
 /** Everything of a kind, such as `/books`, or the posts that link to one of the owner's own, such as a genre. */
 export function List({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
-  const written = doc.type !== "page";
+  const written = doc.type !== "pages";
   const cover = written && doc.data.cover ? ctx.media(doc.data.cover) : null;
   const posts = ctx.linked(doc, "items");
   return (
@@ -47,15 +47,15 @@ export function List({ ctx, doc }: LayoutProps) {
 
 export function Archive({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
-  const field = doc.type === "tag" ? "tags" : "categories";
+  const field = doc.type === "tags" ? "tags" : "categories";
   const where = { [field]: doc.id };
   // In the order the owner put them, or else the newest first.
   const orderBy: QueryOptions["orderBy"] = doc.data.postOrder
     ? [field, "asc"]
     : ["publishedAt", "desc"];
   // Counted without their texts; only the ones shown are read whole.
-  const total = ctx.query("post", { where, limit: 500, fields: [] }).length;
-  const posts = (limit: number) => ctx.query("post", { where, orderBy, limit });
+  const total = ctx.query("posts", { where, limit: 500, fields: [] }).length;
+  const posts = (limit: number) => ctx.query("posts", { where, orderBy, limit });
   return (
     <>
       <section class="archive-head">

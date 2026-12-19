@@ -41,7 +41,7 @@ export function Home({ ctx }: LayoutProps) {
   const category = mainCategory(ctx, lead, counts);
   // Topics: categories that hold some but not all posts (a catch-all category says nothing).
   const topics = ctx
-    .query("category", { limit: 100 })
+    .query("categories", { limit: 100 })
     .filter((c) => (counts.get(c.id) ?? 0) > 0 && (counts.get(c.id) ?? 0) < counts.total)
     .sort((a, b) =>
       ctx.options.topicsOrder === "name"

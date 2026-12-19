@@ -617,7 +617,7 @@ describe("managing members in the admin", () => {
 
 describe("pages only members can open", () => {
   const page = (slug: string, body: string, members = true, more = {}) => {
-    const doc = site.broker.createDraft(owner, "post", {
+    const doc = site.broker.createDraft(owner, "posts", {
       title: `Title ${slug}`,
       slug,
       excerpt: body,
@@ -698,7 +698,7 @@ describe("pages only members can open", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect((await new Visitor().get(path)).status).toBe(303);
 
-    const draft = site.broker.createDraft(owner, "post", { title: "Draft", slug: "draft" });
+    const draft = site.broker.createDraft(owner, "posts", { title: "Draft", slug: "draft" });
     const edit = await staff.text(`/admin/edit/${draft.id}`);
     const preview = /\/_preview\/[^"]+/.exec(edit)?.[0].replaceAll("&amp;", "&") ?? "";
     const guest = new Visitor();
@@ -752,34 +752,34 @@ describe("pages only members can open", () => {
     site.broker.members.turnOff(owner);
     expect((await staff.get(path)).status).toBe(200);
     expect(await staff.text(`/admin/edit/${id}`)).toContain("Only my team.");
-    expect(await staff.text("/admin/content/post")).toContain(">Team</span>");
+    expect(await staff.text("/admin/content/posts")).toContain(">Team</span>");
   });
 
   it("is chosen in the editor: with the draft before it's live, and with its own button after", async () => {
     const staff = new Visitor();
     const link = new URL(createLoginLink(site.secret, origin));
     await staff.get(link.pathname + link.search);
-    const doc = site.broker.createDraft(owner, "post", { title: "Plans", slug: "plans" });
+    const doc = site.broker.createDraft(owner, "posts", { title: "Plans", slug: "plans" });
     const at = `/admin/edit/${doc.id}`;
     expect(await staff.text(at)).toContain("Who can open it");
     const now = () => site.broker.get(owner, doc.id, { draft: true });
     const save = { title: "Plans", slug: "plans", _audience: "members" };
-    await staff.submit(at, "/admin/save/post", { ...save, _then: "publish" });
+    await staff.submit(at, "/admin/save/posts", { ...save, _then: "publish" });
     expect(now()).toMatchObject({ audience: "members", status: "published" });
     expect((await new Visitor().get("/blog/plans")).status).toBe(303);
     // A form left open from before it was live can't open it to everyone.
     const version = now().versionId;
-    await staff.submit(at, "/admin/save/post", {
+    await staff.submit(at, "/admin/save/posts", {
       ...save,
       _version: version,
       _audience: "everyone",
       _audience_was: "members",
     });
     expect(now().audience).toBe("members");
-    await staff.submit(at, "/admin/save/post", {});
+    await staff.submit(at, "/admin/save/posts", {});
     const _csrf = /name="_csrf" value="([^"]+)"/.exec(await staff.text(at))?.[1] ?? "";
     await staff.post(`/admin/audience/${doc.id}/everyone`, { _csrf });
     expect(now().audience).toBe("everyone");
-    expect(await staff.text("/admin/content/post")).not.toContain(">Members</span>");
+    expect(await staff.text("/admin/content/posts")).not.toContain(">Members</span>");
   });
 });

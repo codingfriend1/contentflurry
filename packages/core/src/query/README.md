@@ -104,7 +104,7 @@ Rows come in the order they were added, unless you choose another. Each step giv
 ```ts
 db.members.add({ id, email, addedAt: now });      // an error if the key is taken
 db.shares.addOnce({ documentId, principalId });   // does nothing if it's there, and says so
-db.addresses.put({ type: "post", prefix });       // adds it, or changes the one with that key
+db.addresses.put({ type: "posts", prefix });       // adds it, or changes the one with that key
 db.members.find({ id }).set({ bannedAt: now });
 db.memberCodes.find({ id }).set({ tries: plus(1) });
 db.sessions.find({ expiresAt: { $lt: now } }).remove();

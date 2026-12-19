@@ -53,7 +53,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
         ? [type]
         : [],
     );
-    const ticked = s?.types ?? (types.includes("post") ? ["post"] : []);
+    const ticked = s?.types ?? (types.includes("posts") ? ["posts"] : []);
     const ready = broker.members.settings() !== null;
     return page(c, {
       title: on ? "How comments work" : "Comments",

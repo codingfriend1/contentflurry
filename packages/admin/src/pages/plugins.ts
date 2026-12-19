@@ -78,13 +78,13 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
   const pluginPlace = (name: string) => {
     const where = options.pluginShelf?.entry(name)?.page;
     if (!where) return "";
-    const found = where.slugs.map((slug) => broker.bySlug(me(), "page", slug)).find(Boolean);
-    const route = broker.types.page?.route;
+    const found = where.slugs.map((slug) => broker.bySlug(me(), "pages", slug)).find(Boolean);
+    const route = broker.types.pages?.route;
     if (found?.slug && route) {
       const path = route.replace(":slug", found.slug);
       return html`<p>It shows on <a href="${path}" target="_blank" rel="noopener">${path}</a>.</p>`;
     }
-    return html`<p class="warning"><strong>It needs a page to show on.</strong> Publish a page with the address <code>${where.slugs[0]}</code>, and the form appears on it. <a href="/admin/new/page">New page</a></p>`;
+    return html`<p class="warning"><strong>It needs a page to show on.</strong> Publish a page with the address <code>${where.slugs[0]}</code>, and the form appears on it. <a href="/admin/new/pages">New page</a></p>`;
   };
 
   app.get("/admin/plugins", async (c) => {

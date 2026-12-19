@@ -25,7 +25,7 @@ const step = 50;
 /** What's filled in for someone who chooses a time of day. */
 const morning = "08:00";
 const usual: SubscriberSettings = {
-  types: ["post"],
+  types: ["posts"],
   place: "footer",
   perDay: perDayLimits.usual,
   heading: "Get new posts by email",

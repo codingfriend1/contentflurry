@@ -42,7 +42,7 @@ const call = (
       : { body: typeof init.body === "string" ? init.body : JSON.stringify(init.body) }),
   });
 const post = (slug: string, publish = false) => {
-  const doc = site.broker.createDraft(owner, "post", { title: slug, slug });
+  const doc = site.broker.createDraft(owner, "posts", { title: slug, slug });
   return publish ? site.broker.publish(owner, doc.id) : doc;
 };
 
@@ -117,8 +117,8 @@ describe("reading", () => {
   it("says what the key can do, and what content looks like", async () => {
     const me = await (await call(key({ roles: ["writer"] }), "/me")).json();
     expect(me.name).toBe("Form");
-    expect(me.content.find((x: { type: string }) => x.type === "post")).toEqual({
-      type: "post",
+    expect(me.content.find((x: { type: string }) => x.type === "posts")).toEqual({
+      type: "posts",
       drafts: true,
       create: true,
       write: true,
@@ -126,12 +126,12 @@ describe("reading", () => {
     });
     const { types } = await (await call(key(), "/types")).json();
     const names = types.map((t: { type: string }) => t.type);
-    expect(names).toContain("post");
+    expect(names).toContain("posts");
     // The site's settings and design aren't content.
     expect(names).not.toContain("site");
     expect(names).not.toContain("design");
     const body = types
-      .find((t: { type: string }) => t.type === "post")
+      .find((t: { type: string }) => t.type === "posts")
       .fields.find((f: { name: string }) => f.name === "body");
     expect(body).toMatchObject({ kind: "richText", format: "markdown" });
   });
@@ -141,14 +141,16 @@ describe("reading", () => {
     post("secret");
     site.broker.updateDraft(owner, live.id, { title: "Next" }, { baseVersionId: live.versionId });
     const viewer = key({ roles: ["writer"] });
-    const list = await (await call(viewer, "/content/post")).json();
+    const list = await (await call(viewer, "/content/posts")).json();
     expect(list.items).toHaveLength(1);
     expect(list.items[0]).toMatchObject({ status: "published", fields: { title: "live" } });
     expect(list.items[0].createdBy).toBeUndefined();
     // An author sees only drafts that are theirs, and this key made none.
-    expect((await (await call(viewer, "/content/post?version=draft")).json()).items).toEqual([]);
-    expect((await call(viewer, `/content/post/${live.id}?version=draft`)).status).toBe(403);
-    expect((await (await call(key(), "/content/post?version=draft")).json()).items).toHaveLength(2);
+    expect((await (await call(viewer, "/content/posts?version=draft")).json()).items).toEqual([]);
+    expect((await call(viewer, `/content/posts/${live.id}?version=draft`)).status).toBe(403);
+    expect((await (await call(key(), "/content/posts?version=draft")).json()).items).toHaveLength(
+      2,
+    );
   });
 
   it("goes through a long list in steps, without skipping or repeating", async () => {
@@ -160,7 +162,7 @@ describe("reading", () => {
     const seen: string[] = [];
     let after = "";
     for (let step = 0; step < 3; step++) {
-      const res = await (await call(token, `/content/post?limit=2&after=${after}`)).json();
+      const res = await (await call(token, `/content/posts?limit=2&after=${after}`)).json();
       seen.push(...res.items.map((x: { id: string }) => x.id));
       // Something new in between doesn't move the rest along.
       post(`new${step}`, true);
@@ -172,12 +174,12 @@ describe("reading", () => {
 
   it("finds through links, and answers with what they lead to", async () => {
     const category = (slug: string, live: boolean) => {
-      const { id } = site.broker.createDraft(owner, "category", { name: slug, slug });
+      const { id } = site.broker.createDraft(owner, "categories", { name: slug, slug });
       if (live) site.broker.publish(owner, id);
       return id;
     };
     const [dinner, secret] = [category("dinner", true), category("secret", false)];
-    const { id } = site.broker.createDraft(owner, "post", {
+    const { id } = site.broker.createDraft(owner, "posts", {
       title: "Soup",
       slug: "soup",
       categories: [dinner, secret],
@@ -186,7 +188,7 @@ describe("reading", () => {
     post("other", true);
     const token = key();
     const found = async (query: string) =>
-      (await (await call(token, `/content/post?${query}`)).json()).items;
+      (await (await call(token, `/content/posts?${query}`)).json()).items;
     const [soup, ...more] = await found("filter[categories.slug]=dinner&with=categories,tags");
     expect(more).toEqual([]);
     expect(soup).toMatchObject({
@@ -199,31 +201,31 @@ describe("reading", () => {
     expect(await found("filter[categories.slug]=dinner")).not.toEqual([
       expect.objectContaining({ linked: expect.anything() }),
     ]);
-    const alone = await (await call(token, `/content/post/${id}?with=categories`)).json();
+    const alone = await (await call(token, `/content/posts/${id}?with=categories`)).json();
     expect(alone.linked).toEqual({ categories: soup.linked.categories });
     for (const bad of ["with=title", "with=constructor", "filter[title.slug]=x"])
-      expect((await call(token, `/content/post?${bad}`)).status, bad).toBe(400);
+      expect((await call(token, `/content/posts?${bad}`)).status, bad).toBe(400);
   });
 
   it("filters by a field, and refuses what it doesn't understand", async () => {
     post("one", true);
     post("two", true);
     const token = key();
-    const res = await (await call(token, "/content/post?filter[slug]=two")).json();
+    const res = await (await call(token, "/content/posts?filter[slug]=two")).json();
     expect(res.items.map((x: { fields: { slug: string } }) => x.fields.slug)).toEqual(["two"]);
     for (const bad of ["limit=0", "limit=x", "version=old", "filter[excerpt]=x", "filter[nope]=x"])
-      expect((await call(token, `/content/post?${bad}`)).status, bad).toBe(400);
-    for (const gone of ["/content/design", "/content/nope", "/nope", "/content/post/nope"])
+      expect((await call(token, `/content/posts?${bad}`)).status, bad).toBe(400);
+    for (const gone of ["/content/design", "/content/nope", "/nope", "/content/posts/nope"])
       expect((await call(token, gone)).status, gone).toBe(404);
-    const page = site.broker.createDraft(owner, "page", { title: "A", slug: "a" });
-    expect((await call(token, `/content/post/${page.id}?version=draft`)).status).toBe(404);
+    const page = site.broker.createDraft(owner, "pages", { title: "A", slug: "a" });
+    expect((await call(token, `/content/posts/${page.id}?version=draft`)).status).toBe(404);
   });
 });
 
 describe("writing", () => {
   it("makes a draft from Markdown that waits for a person", async () => {
     const token = key();
-    const res = await call(token, "/content/post", {
+    const res = await call(token, "/content/posts", {
       body: { fields: { title: "Hello", slug: "hello", body: "Some **bold** text" } },
     });
     expect(res.status).toBe(201);
@@ -231,8 +233,8 @@ describe("writing", () => {
     expect(res.headers.get("etag")).toBe(`"${made.version}"`);
     expect(made).toMatchObject({ status: "draft", fields: { title: "Hello" } });
     expect(made.fields.body).toContain("**bold**");
-    expect((await call(token, `/content/post/${made.id}`)).status).toBe(404);
-    const refused = await call(token, `/content/post/${made.id}/publish`, {
+    expect((await call(token, `/content/posts/${made.id}`)).status).toBe(404);
+    const refused = await call(token, `/content/posts/${made.id}/publish`, {
       method: "POST",
       headers: { "If-Match": `"${made.version}"` },
     });
@@ -244,7 +246,7 @@ describe("writing", () => {
     const token = key({ publish: true });
     const doc = post("hello");
     const change = (body: unknown, version?: string) =>
-      call(token, `/content/post/${doc.id}`, {
+      call(token, `/content/posts/${doc.id}`, {
         method: "PATCH",
         body,
         headers: version ? { "If-Match": `"${version}"` } : {},
@@ -257,13 +259,13 @@ describe("writing", () => {
     expect((await change({ fields: { title: "B" } }, doc.versionId)).status).toBe(412);
 
     const publish = (version: string) =>
-      call(token, `/content/post/${doc.id}/publish`, {
+      call(token, `/content/posts/${doc.id}/publish`, {
         method: "POST",
         headers: { "If-Match": `"${version}"` },
       });
     expect((await publish(doc.versionId)).status).toBe(412);
     expect((await publish(next.version)).status).toBe(200);
-    expect((await call(token, `/content/post/${doc.id}`)).status).toBe(200);
+    expect((await call(token, `/content/posts/${doc.id}`)).status).toBe(200);
   });
 
   it("refuses a body it can't use, and raw HTML in formatted text", async () => {
@@ -280,19 +282,21 @@ describe("writing", () => {
       { fields: { body: html } },
       { fields: { title: { $ne: "" } } },
     ])
-      expect((await call(token, "/content/post", { body })).status).toBe(400);
+      expect((await call(token, "/content/posts", { body })).status).toBe(400);
     const form = { headers: { "Content-Type": "text/plain" } };
-    expect((await call(token, "/content/post", { body: "{}", ...form })).status).toBe(400);
+    expect((await call(token, "/content/posts", { body: "{}", ...form })).status).toBe(400);
     expect(
-      (await call(token, "/content/post", { body: { fields: { title: 5, nope: 1 } } })).status,
+      (await call(token, "/content/posts", { body: { fields: { title: 5, nope: 1 } } })).status,
     ).toBe(422);
     const big = { fields: { title: "x".repeat(apiLimits.bodyBytes) } };
-    expect((await call(token, "/content/post", { body: big })).status).toBe(413);
+    expect((await call(token, "/content/posts", { body: big })).status).toBe(413);
   });
 
   it("has no way to delete", async () => {
     const doc = post("keep", true);
-    const res = await call(key({ publish: true }), `/content/post/${doc.id}`, { method: "DELETE" });
+    const res = await call(key({ publish: true }), `/content/posts/${doc.id}`, {
+      method: "DELETE",
+    });
     expect(res.status).toBe(404);
     expect(site.broker.get(owner, doc.id).id).toBe(doc.id);
   });
@@ -355,7 +359,7 @@ describe("images", () => {
   it("on a live page are described only by a key that may publish there", async () => {
     const token = key();
     const { id } = (await (await add(token)).json()) as { id: string };
-    const doc = site.broker.createDraft(owner, "post", { title: "Garlic", slug: "g", cover: id });
+    const doc = site.broker.createDraft(owner, "posts", { title: "Garlic", slug: "g", cover: id });
     const describeIt = (t: string) =>
       call(t, `/media/${id}`, { method: "PATCH", body: { alt: "Garlic" } });
     expect((await describeIt(token)).status).toBe(200);
@@ -375,13 +379,13 @@ describe("images", () => {
     const role = site.broker.saveRole(owner, {
       name: "Reader",
       permissions: [
-        { can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: { published: true } },
+        { can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: { published: true } },
       ],
     });
     const reader = key({ roles: [role] });
     expect((await call(reader, `/media/${id}`)).status).toBe(404);
     expect(await (await call(reader, "/media")).json()).toMatchObject({ items: [], total: 0 });
-    const doc = site.broker.createDraft(owner, "post", { title: "Garlic", slug: "g", cover: id });
+    const doc = site.broker.createDraft(owner, "posts", { title: "Garlic", slug: "g", cover: id });
     site.broker.publish(owner, doc.id);
     expect((await call(reader, `/media/${id}`)).status).toBe(200);
     expect(await (await call(reader, "/media")).json()).toMatchObject({ total: 1 });
@@ -423,9 +427,9 @@ describe("the description of the API", () => {
     const api = await describeFor(key({ publish: true }));
     const routes = siteApi({ broker: site.broker, gate: async (_c, next) => next() })
       .routes.filter((r) => r.method !== "ALL")
-      .map((r) => `${r.method} ${r.path.replace(":type", "post").replace(":id", "{id}")}`);
+      .map((r) => `${r.method} ${r.path.replace(":type", "posts").replace(":id", "{id}")}`);
     const described = Object.entries(api.paths)
-      .filter(([path]) => !path.startsWith("/content/") || /^\/content\/post(\/|$)/.test(path))
+      .filter(([path]) => !path.startsWith("/content/") || /^\/content\/posts(\/|$)/.test(path))
       .flatMap(([path, methods]) => Object.keys(methods).map((m) => `${m.toUpperCase()} ${path}`));
     expect(described.sort()).toEqual([...new Set(routes)].sort());
     const ids = Object.values(api.paths).flatMap((m) => Object.values(m).map((o) => o.operationId));
@@ -439,19 +443,19 @@ describe("the description of the API", () => {
   it("says what each field holds, and matches what the API answers with", async () => {
     const token = key();
     const { paths, components } = await describeFor(token);
-    const fields = components.schemas["post.fields"]?.properties ?? {};
+    const fields = components.schemas["posts.fields"]?.properties ?? {};
     expect(fields.body?.anyOf).toEqual([
       { type: "string", contentMediaType: "text/markdown" },
       { type: "null" },
     ]);
     expect(fields.categories).toMatchObject({
       anyOf: [{ type: "array", items: { type: "string", format: "uuid" } }, { type: "null" }],
-      description: expect.stringContaining("`category`"),
+      description: expect.stringContaining("`categories`"),
     });
-    expect(JSON.stringify(paths["/content/post"]?.get)).toContain('"filter[slug]"');
-    const answer = await (await call(token, `/content/post/${post("hello", true).id}`)).json();
+    expect(JSON.stringify(paths["/content/posts"]?.get)).toContain('"filter[slug]"');
+    const answer = await (await call(token, `/content/posts/${post("hello", true).id}`)).json();
     expect(Object.keys(answer).sort()).toEqual(
-      Object.keys(components.schemas.post?.properties ?? {}).sort(),
+      Object.keys(components.schemas.posts?.properties ?? {}).sort(),
     );
     for (const name of Object.keys(answer.fields)) expect(fields).toHaveProperty(name);
   });
@@ -459,14 +463,14 @@ describe("the description of the API", () => {
   it("holds only what the key can see and do", async () => {
     const role = site.broker.saveRole(owner, {
       name: "Titles",
-      permissions: [{ can: ["see"], tables: ["post"], fields: ["title"], whose: "any", if: true }],
+      permissions: [{ can: ["see"], tables: ["posts"], fields: ["title"], whose: "any", if: true }],
     });
     const api = await describeFor(key({ roles: [role] }));
-    const fields = Object.keys(api.components.schemas["post.fields"]?.properties ?? {});
+    const fields = Object.keys(api.components.schemas["posts.fields"]?.properties ?? {});
     expect(fields).toContain("title");
     expect(fields).not.toContain("body");
-    expect(Object.keys(api.paths["/content/post"] ?? {})).toEqual(["get"]);
-    expect(api.paths["/content/post/{id}/publish"]).toBeUndefined();
+    expect(Object.keys(api.paths["/content/posts"] ?? {})).toEqual(["get"]);
+    expect(api.paths["/content/posts/{id}/publish"]).toBeUndefined();
     expect((await call(null, "/openapi.json")).status).toBe(401);
   });
 

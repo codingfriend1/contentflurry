@@ -218,7 +218,7 @@ describe("WordPress import", () => {
     });
     await importWordPress(broker, owner, old, { fetcher, authors: new Map([[7, person]]) });
     const by = (b: Broker) => {
-      const [post] = b.query(owner, "post", { where: { slug: "on-grace" }, drafts: true });
+      const [post] = b.query(owner, "posts", { where: { slug: "on-grace" }, drafts: true });
       return [post?.createdBy, b.byline(String(post?.createdBy))];
     };
     expect(by(broker)).toEqual([person, "Ruth & Co"]);
@@ -264,7 +264,7 @@ describe("WordPress import", () => {
     });
     expect(report.counts.comments.created).toBe(4);
     expect(report.steps.map((s) => s.about)).toEqual(["comments"]);
-    const id = String(broker.bySlug(owner, "post", "on-grace")?.id);
+    const id = String(broker.bySlug(owner, "posts", "on-grace")?.id);
     expect(broker.comments.forPage(id)).toBeNull();
 
     broker.saveMail(owner, "secret", {
@@ -275,7 +275,7 @@ describe("WordPress import", () => {
       topics: [],
     });
     broker.members.saveSettings(owner, { join: "anyone", helpAddress: "", waitDays: 3 });
-    broker.comments.saveSettings(owner, { types: ["post"], approve: "first" });
+    broker.comments.saveSettings(owner, { types: ["posts"], approve: "first" });
     const shown = broker.comments.forPage(id);
     expect(shown?.threads).toMatchObject([
       {
@@ -293,7 +293,7 @@ describe("WordPress import", () => {
     for (const kept of ["ann.example", "avatars", "ben@", "spam.example"])
       expect(JSON.stringify(shown)).not.toContain(kept);
     expect(broker.comments.isClosed(id)).toBe(false);
-    const closed = String(broker.bySlug(owner, "post", "on-peace")?.id);
+    const closed = String(broker.bySlug(owner, "posts", "on-peace")?.id);
     expect(broker.comments.isClosed(closed)).toBe(true);
 
     // Again: one that was removed here stays removed, and a new answer finds its place.
@@ -329,7 +329,7 @@ describe("WordPress import", () => {
     expect(report.counts.images.created).toBe(2);
     expect(report.notes.some((n) => n.includes("1 non-image file"))).toBe(true);
 
-    const post = broker.bySlug(owner, "post", "on-grace");
+    const post = broker.bySlug(owner, "posts", "on-grace");
     expect(post?.status).toBe("published");
     expect(post?.data).toMatchObject({
       title: "On grace & truth",
@@ -338,8 +338,8 @@ describe("WordPress import", () => {
     });
     const cover = broker.media(owner, String(post?.data.cover));
     expect(cover).toMatchObject({ alt: "A coin", width: 900, height: 600, mime: "image/jpeg" });
-    expect(post?.data.categories).toEqual([broker.bySlug(owner, "category", "faith")?.id]);
-    expect(post?.data.tags).toEqual([broker.bySlug(owner, "tag", "hope")?.id]);
+    expect(post?.data.categories).toEqual([broker.bySlug(owner, "categories", "faith")?.id]);
+    expect(post?.data.tags).toEqual([broker.bySlug(owner, "tags", "hope")?.id]);
 
     // Links and images in content point at the new site.
     const body = JSON.stringify(post?.data.body);
@@ -359,7 +359,10 @@ describe("WordPress import", () => {
   it("keeps old addresses working", async () => {
     const { fetcher } = fakeWordPress();
     await importWordPress(broker, owner, site, { fetcher, publish: true });
-    const cover = broker.media(owner, String(broker.bySlug(owner, "post", "on-grace")?.data.cover));
+    const cover = broker.media(
+      owner,
+      String(broker.bySlug(owner, "posts", "on-grace")?.data.cover),
+    );
     expect(broker.resolvePath(owner, "/articles/on-grace/")).toEqual({
       kind: "redirect",
       to: "/articles/on-grace",
@@ -391,7 +394,7 @@ describe("WordPress import", () => {
     expect(again.counts.images.created).toBe(0);
     // Images imported before aren't downloaded again.
     expect(requests.some((r) => r.endsWith("coin.jpg"))).toBe(false);
-    expect(broker.query(owner, "post", { limit: 10 })).toHaveLength(3);
+    expect(broker.query(owner, "posts", { limit: 10 })).toHaveLength(3);
   });
 
   it("keeps the old site's addresses on a new site", async () => {
@@ -406,8 +409,8 @@ describe("WordPress import", () => {
   });
 
   it("leaves the addresses alone on a site that has posts, or whose owner chose", async () => {
-    broker.createDraft(owner, "post", { title: "Mine", slug: "mine" });
-    broker.setAddresses(owner, { category: "subjects" });
+    broker.createDraft(owner, "posts", { title: "Mine", slug: "mine" });
+    broker.setAddresses(owner, { categories: "subjects" });
     await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher, publish: true });
     expect(broker.resolvePath(owner, "/articles/on-grace/")).toMatchObject({
       to: "/blog/on-grace",
@@ -420,15 +423,15 @@ describe("WordPress import", () => {
   it("doesn't touch the owner's own page when an imported one wants its address", async () => {
     const mine = broker.publish(
       owner,
-      broker.createDraft(owner, "page", { title: "Mine", slug: "about" }).id,
+      broker.createDraft(owner, "pages", { title: "Mine", slug: "about" }).id,
     );
     const report = await importWordPress(broker, owner, site, {
       fetcher: fakeWordPress().fetcher,
       publish: true,
     });
     expect(report.counts.pages).toEqual({ created: 1, alreadyImported: 0, failed: 0 });
-    expect(broker.bySlug(owner, "page", "about")?.id).toBe(mine.id);
-    expect(broker.bySlug(owner, "page", "about-2")?.data.title).toBe("About");
+    expect(broker.bySlug(owner, "pages", "about")?.id).toBe(mine.id);
+    expect(broker.bySlug(owner, "pages", "about-2")?.data.title).toBe("About");
     expect(broker.resolvePath(owner, "/about/")).toEqual({
       kind: "redirect",
       to: "/about-2",
@@ -445,8 +448,8 @@ describe("WordPress import", () => {
   it("leaves everything as drafts when asked", async () => {
     const report = await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher });
     expect(report.published).toBe(0);
-    expect(broker.query(owner, "post", { limit: 10 })).toHaveLength(0);
-    expect(broker.query(owner, "post", { drafts: true, limit: 10 })).toHaveLength(2);
+    expect(broker.query(owner, "posts", { limit: 10 })).toHaveLength(0);
+    expect(broker.query(owner, "posts", { drafts: true, limit: 10 })).toHaveLength(2);
     expect(report.notes.some((n) => n.includes("arrived as drafts"))).toBe(true);
   });
 
@@ -474,7 +477,7 @@ describe("WordPress import", () => {
       fetcher: fakeWordPress().fetcher,
       publish: true,
     });
-    const nav = broker.bySlug(owner, "navigation", "main");
+    const nav = broker.bySlug(owner, "menus", "main");
     expect(nav?.data.items).toEqual([
       {
         label: "Articles",
@@ -497,8 +500,8 @@ describe("WordPress import", () => {
     );
     broker.publish(owner, edited.id);
     await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher, publish: true });
-    expect(broker.query(owner, "navigation", { limit: 5 })).toHaveLength(1);
-    expect(broker.bySlug(owner, "navigation", "main")?.data.items).toEqual([
+    expect(broker.query(owner, "menus", { limit: 5 })).toHaveLength(1);
+    expect(broker.bySlug(owner, "menus", "main")?.data.items).toEqual([
       { label: "Home", url: "/" },
     ]);
   });

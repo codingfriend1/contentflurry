@@ -133,7 +133,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
           : JSON.stringify(value);
     const titles = (order: unknown) => {
       const ids = Array.isArray(order) ? order.map(String) : [];
-      const names = new Map(broker.choices(me(), "post", ids).map((o) => [o.id, o.name]));
+      const names = new Map(broker.choices(me(), "posts", ids).map((o) => [o.id, o.name]));
       return ids.map((id) => names.get(id) ?? "One you can't see").join(" → ");
     };
     const changes = Object.entries(def.fields).flatMap(([field, f]) => {
@@ -399,7 +399,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         ? fieldShown(name, field, doc?.data[name])
         : type === "design" && name === "themeSettings"
           ? settingsPicker(settings, themeSettingsFor(doc?.data, currentThemeId()))
-          : type === "navigation" && name === "items"
+          : type === "menus" && name === "items"
             ? menuInput(doc?.data[name])
             : name === "postOrder"
               ? postOrderInput(doc, doc?.data[name])

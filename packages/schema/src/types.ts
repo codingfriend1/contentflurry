@@ -155,20 +155,24 @@ export const pageType = (prefix: string): TypeDef =>
   });
 
 export const builtInTypes: Record<string, TypeDef> = {
-  page: type.collection({
+  pages: type.collection({
+    label: "Pages",
+    one: "Page",
     route: "/:slug",
     title: "title",
     fields: {
       title: f.text({ required: true }),
       slug: f.slug({ from: "title", unique: true, required: true }),
       body: f.richText(),
-      parent: f.reference("page"),
+      parent: f.reference("pages"),
       excerpt: f.text({ multiline: true }),
       cover: f.media({ accept: ["image/*"] }),
       ...seoFields,
     },
   }),
-  post: type.collection({
+  posts: type.collection({
+    label: "Posts",
+    one: "Post",
     route: "/blog/:slug",
     title: "title",
     fields: {
@@ -177,14 +181,16 @@ export const builtInTypes: Record<string, TypeDef> = {
       excerpt: f.text({ multiline: true }),
       body: f.richText(),
       cover: f.media({ accept: ["image/*"] }),
-      categories: f.reference("category", { many: true }),
-      tags: f.reference("tag", { many: true }),
+      categories: f.reference("categories", { many: true }),
+      tags: f.reference("tags", { many: true }),
       publishedAt: publishedAt(),
       featured: f.boolean(),
       ...seoFields,
     },
   }),
-  category: type.collection({
+  categories: type.collection({
+    label: "Categories",
+    one: "Category",
     route: "/category/:slug",
     title: "name",
     fields: {
@@ -194,7 +200,9 @@ export const builtInTypes: Record<string, TypeDef> = {
       postOrder: postOrder(),
     },
   }),
-  tag: type.collection({
+  tags: type.collection({
+    label: "Tags",
+    one: "Tag",
     route: "/tag/:slug",
     title: "name",
     fields: {
@@ -204,7 +212,9 @@ export const builtInTypes: Record<string, TypeDef> = {
       postOrder: postOrder(),
     },
   }),
-  navigation: type.collection({
+  menus: type.collection({
+    label: "Menus",
+    one: "Menu",
     title: "name",
     fields: {
       name: f.text({ required: true }),
@@ -238,7 +248,7 @@ export const builtInTypes: Record<string, TypeDef> = {
         help: "Decides the day shown on a post, and when scheduled posts go live.",
       }),
       dateStyle: f.choice(dateStyles, { ...dates, label: "How dates look" }),
-      homePage: f.reference("page", {
+      homePage: f.reference("pages", {
         group: "Home page",
         label: "Show this page first",
         help: "Leave empty for the theme's own home page. If you choose one, your posts are listed where their addresses start, such as /blog.",

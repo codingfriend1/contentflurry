@@ -226,7 +226,7 @@ export class Broker extends Services {
       });
     if (!changes.length) return { moved: 0 };
     for (const { type } of changes)
-      this.allow(p, { can: "publish", table: type, to: `move every ${type}` });
+      this.allow(p, { can: "publish", table: type, to: `move every ${this.one(type)}` });
 
     const moves: { id: string; locale: string; from: string; to: string }[] = [];
     this.change(() => {
@@ -248,7 +248,7 @@ export class Broker extends Services {
           p,
           "addresses.set",
           `type:${type}`,
-          `Moved every ${type} to /${prefix}${prefix ? "/" : ""}…`,
+          `Moved every ${this.one(type)} to /${prefix}${prefix ? "/" : ""}…`,
         );
     });
     this.prefixes = null;
@@ -423,7 +423,7 @@ export class Broker extends Services {
             keeping,
             "content.expire",
             id,
-            `Took the personal details out of a ${type} kept as long as its kind says`,
+            `Took the personal details out of a ${this.one(type)} kept as long as its kind says`,
           );
         }
         for (const { id, type } of released) {
@@ -435,7 +435,7 @@ export class Broker extends Services {
               keeping,
               "content.expire",
               id,
-              `Took out the details the law needed on a ${type} for ${years} years`,
+              `Took out the details the law needed on a ${this.one(type)} for ${years} years`,
             );
         }
       });

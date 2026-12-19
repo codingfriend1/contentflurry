@@ -66,7 +66,7 @@ describe("the activity log's seals", () => {
   });
 
   it("show that the whole log went, on a site with something in it", () => {
-    site.broker.createDraft(owner, "page", { title: "About", slug: "about" });
+    site.broker.createDraft(owner, "pages", { title: "About", slug: "about" });
     site.db.exec("DELETE FROM audit_log; DELETE FROM activity_end");
     expect(check().broken).toEqual({ at: null });
   });

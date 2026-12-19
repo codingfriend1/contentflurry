@@ -283,16 +283,16 @@ export function importRoutes(app: Hono, admin: Admin): void {
         <p class="welcome-skip"><a class="button" href="/admin/welcome?step=4">Do this later</a></p>`,
       );
     }
-    const posts = broker.browse(p, "post", { pageSize: 1 }).total;
+    const posts = broker.browse(p, "posts", { pageSize: 1 }).total;
     const next = (href: string, name: string, text: string) =>
       html`<li><div><strong>${name}</strong> <span class="muted">${text}</span></div><a class="button" href="${href}">Open</a></li>`;
     return page(c, {
       title: site ? "You're set up" : "Finding your way around",
       lede: "Here's where things are. Everything stays a draft until you publish it, and you can undo any change from its history.",
       body: html`<section class="card"><h2>Good places to start</h2><ul class="list attention">
-          ${posts ? next("/admin/compare", "Compare with your old site", "See each old page beside its new one.") : next("/admin/new/post", "Write your first post", "Under Content, with your pages, images and menus.")}
+          ${posts ? next("/admin/compare", "Compare with your old site", "See each old page beside its new one.") : next("/admin/new/posts", "Write your first post", "Under Content, with your pages, images and menus.")}
           ${next("/admin/theme", "Choose how it looks", "Under Design: themes, colors and fonts, with a live preview.")}
-          ${next("/admin/singleton/navigation", posts ? "Check your menu" : "Make a menu", "The links at the top of your site.")}
+          ${next("/admin/singleton/menus", posts ? "Check your menu" : "Make a menu", "The links at the top of your site.")}
           ${next("/admin/claude", "Decide what Claude can do", "It can only make drafts until you say otherwise.")}
           ${next("/admin/area/settings", "Look through the settings", "Addresses, search engines, email and more.")}
         </ul></section>
@@ -411,7 +411,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const { posts, pages, ...rest } = counts;
     const rows = [
       ...Object.entries({ posts, pages }),
-      ...Object.entries(others).map(([type, n]) => [typeNames(type), n] as const),
+      ...Object.entries(others).map(([type, n]) => [broker.called(type).many, n] as const),
       ...Object.entries(rest),
     ].map(([k, n]) => {
       return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;
@@ -497,19 +497,19 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const oldBase = `https://${source.slice("wordpress:".length)}`;
     const oldPathOf = new Map<string, string>();
     for (const r of broker.redirects(p)) if (!oldPathOf.has(r.to)) oldPathOf.set(r.to, r.from);
-    const latest = broker.query(p, "post", { orderBy: ["publishedAt", "desc"], limit: 1 })[0];
-    const category = broker.query(p, "category", { limit: 1 })[0];
+    const latest = broker.query(p, "posts", { orderBy: ["publishedAt", "desc"], limit: 1 })[0];
+    const category = broker.query(p, "categories", { limit: 1 })[0];
     const about =
-      broker.query(p, "page", { limit: 20 }).find((d) => d.slug === "about") ??
-      broker.query(p, "page", { limit: 1 })[0];
+      broker.query(p, "pages", { limit: 20 }).find((d) => d.slug === "about") ??
+      broker.query(p, "pages", { limit: 1 })[0];
     const urlOf = (type: string, slug: string | null) =>
       (broker.types[type]?.route ?? "").replace(":slug", slug ?? "");
     const choices = [
       { label: "Home", path: "/" },
-      ...(latest ? [{ label: "Newest post", path: urlOf("post", latest.slug) }] : []),
-      ...(category ? [{ label: "A category", path: urlOf("category", category.slug) }] : []),
+      ...(latest ? [{ label: "Newest post", path: urlOf("posts", latest.slug) }] : []),
+      ...(category ? [{ label: "A category", path: urlOf("categories", category.slug) }] : []),
       ...(about
-        ? [{ label: String(about.data.title ?? "A page"), path: urlOf("page", about.slug) }]
+        ? [{ label: String(about.data.title ?? "A page"), path: urlOf("pages", about.slug) }]
         : []),
     ];
     const asked = c.req.query("path");

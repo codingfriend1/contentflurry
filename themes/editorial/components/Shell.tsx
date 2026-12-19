@@ -35,7 +35,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
   const tagline = ctx.site.tagline ? String(ctx.site.tagline) : "";
   const logo = ctx.site.logo ? ctx.media(ctx.site.logo) : null;
   const items = mainMenu(ctx);
-  const oldest = ctx.query("post", { orderBy: ["publishedAt", "asc"], limit: 1 })[0];
+  const oldest = ctx.query("posts", { orderBy: ["publishedAt", "asc"], limit: 1 })[0];
   const since =
     typeof oldest?.data.publishedAt === "string" ? oldest.data.publishedAt.slice(0, 4) : "";
   const year = ctx.now.slice(0, 4);

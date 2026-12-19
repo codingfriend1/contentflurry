@@ -59,7 +59,7 @@ describe("the address AI agents connect to", () => {
       expect(names).not.toContain(name);
 
     const made = await call("content_create_draft", {
-      type: "post",
+      type: "posts",
       fields: { title: "Hello", slug: "hello", body: "Some **bold** text" },
     });
     const { id, preview } = JSON.parse(made.text) as { id: string; preview: string };
@@ -74,7 +74,7 @@ describe("the address AI agents connect to", () => {
   it("keeps a key away from settings, the design and what plugins keep", async () => {
     const { call } = await connect(key({ publish: true }));
     const info = JSON.parse((await call("site_info")).text) as { types: object };
-    expect(Object.keys(info.types)).toContain("post");
+    expect(Object.keys(info.types)).toContain("posts");
     expect(Object.keys(info.types)).not.toContain("site");
     expect((await call("content_list", { type: "site" })).isError).toBe(true);
     const doc = site.broker.createDraft(owner, "site", { title: "Mine" });

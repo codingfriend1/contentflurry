@@ -306,7 +306,7 @@ describe("passkeys", () => {
     const { principal: sam } = broker.acceptInvite(
       broker.createInvite(owner, { name: "Sam", roles: ["editor"] }),
     );
-    const post = broker.createDraft(owner, "post", { title: "A", slug: "a" });
+    const post = broker.createDraft(owner, "posts", { title: "A", slug: "a" });
     time += 11 * 60_000;
     const _csrf = await csrf();
     const id = encodeURIComponent(sam.id);
@@ -316,8 +316,8 @@ describe("passkeys", () => {
       [`/admin/people/${id}/remove`, {}],
       [`/admin/people/${id}/data`, {}],
       ["/admin/roles/save", { name: "Helper" }],
-      ["/admin/roles/type/page", { like: "post" }],
-      ["/admin/roles/permission", { role: "writer", table: "page", can: "write", whose: "any" }],
+      ["/admin/roles/type/pages", { like: "posts" }],
+      ["/admin/roles/permission", { role: "writer", table: "pages", can: "write", whose: "any" }],
       ["/admin/claude", { role: "editor" }],
       ["/admin/backups/restore", { confirm: "yes", name: "x" }],
     ] as [string, Record<string, string>][]) {
@@ -339,10 +339,10 @@ describe("passkeys", () => {
   it("asks before the actions the owner chose, without losing what was typed", async () => {
     await signInWithLink();
     const owner = broker.principal(ownerPrincipal);
-    const set = { ask: "publish post", _csrf: await csrf() };
+    const set = { ask: "publish posts", _csrf: await csrf() };
     expect((await send("/admin/roles/confirm", set)).status).toBe(302);
     time += 4 * 60_000;
-    const first = await send("/admin/save/post", {
+    const first = await send("/admin/save/posts", {
       _csrf: set._csrf,
       title: "One",
       slug: "one",
@@ -351,7 +351,7 @@ describe("passkeys", () => {
     expect(first.status).toBe(302);
     time += 2 * 60_000;
 
-    const asked = await send("/admin/save/post", {
+    const asked = await send("/admin/save/posts", {
       _csrf: set._csrf,
       title: "Two",
       slug: "two",
@@ -360,10 +360,10 @@ describe("passkeys", () => {
     expect(asked.status).toBe(403);
     expect(await asked.text()).toContain("Confirm it&#39;s you");
     // The draft is kept, and only publishing is left.
-    const two = broker.browse(owner, "post", { search: "Two" }).docs[0];
+    const two = broker.browse(owner, "posts", { search: "Two" }).docs[0];
     expect(two?.status).toBe("draft");
 
-    const bulk = await send("/admin/bulk/post", {
+    const bulk = await send("/admin/bulk/posts", {
       _csrf: set._csrf,
       action: "publish",
       ids: two?.id ?? "",

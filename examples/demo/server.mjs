@@ -93,10 +93,10 @@ function seed(site) {
     tagline: "A sample site running on ContentFlurry",
     timezone: "UTC",
   });
-  publish("page", { title: "About", slug: "about", body: markdownToDoc(aboutText) });
+  publish("pages", { title: "About", slug: "about", body: markdownToDoc(aboutText) });
   const day = 24 * 60 * 60 * 1000;
   samplePosts.forEach((post, i) => {
-    publish("post", {
+    publish("posts", {
       title: post.title,
       slug: post.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
       excerpt: post.excerpt,

@@ -32,7 +32,7 @@ describe("desktop extension start-up", () => {
       const r = (await client.callTool({
         name: "content_create_draft",
         arguments: {
-          type: "post",
+          type: "posts",
           fields: { title: "Hello from Claude", slug: "hello", body: "First **draft**." },
         },
       })) as { content: { text: string }[] };

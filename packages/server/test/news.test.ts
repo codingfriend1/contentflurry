@@ -46,7 +46,7 @@ async function siteWith(email: string) {
     topics: [],
   });
   broker.subscribers.saveSettings(owner, {
-    types: ["post"],
+    types: ["posts"],
     place: "",
     perDay: 100,
     heading: "News",
@@ -59,7 +59,7 @@ async function siteWith(email: string) {
     pictures: true,
   });
   broker.subscribers.bringOver(owner, { emails: ["sam@example.com", "kim@example.com"] });
-  const doc = broker.createDraft(owner, "post", { title: "Soup", slug: "soup" });
+  const doc = broker.createDraft(owner, "posts", { title: "Soup", slug: "soup" });
   broker.publish(owner, doc.id);
   return site;
 }
@@ -72,7 +72,7 @@ it("lets the theme draw the email, and gives each person their own link to stop"
   await siteWith(`import type { EmailProps } from "@contentflurry/theme-sdk";
 export default ({ ctx, posts, opening, stopUrl }: EmailProps) => (
   <html><body><b>{opening}</b>{posts.map((p) => <a href={p.url}>{String(p.data.title)}</a>)}
-  <i>{ctx.query("post").length}</i><a href={stopUrl}>Enough</a></body></html>
+  <i>{ctx.query("posts").length}</i><a href={stopUrl}>Enough</a></body></html>
 );`);
   await vi.advanceTimersByTimeAsync(11 * 60_000);
   // The page is drawn in its own thread, which fake time doesn't hurry.

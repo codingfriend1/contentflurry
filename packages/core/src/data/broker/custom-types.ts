@@ -10,7 +10,7 @@ import { Rules } from "./rules.ts";
 const mostTypes = 30;
 
 /** The kinds every site has that it can add fields to, and call something else. */
-const usual = ["post", "page", "category", "tag"];
+const usual = ["posts", "pages", "categories", "tags"];
 
 /** “In short” becomes `in_short`. */
 export const nameFrom = (label: string) =>
@@ -83,10 +83,10 @@ export abstract class CustomTypes extends Rules {
   /**
    * Call posts, pages, categories or tags something else in the admin, or what they were called first:
    *
-   *     broker.callType(p, "category", { one: "Book", many: "Books" });
-   *     broker.callType(p, "category", null);
+   *     broker.callType(p, "categories", { one: "Book", many: "Books" });
+   *     broker.callType(p, "categories", null);
    *
-   * Only the words change. Code, addresses and the web API still say `category`.
+   * Only the words change. Code, addresses and the web API still say `categories`.
    */
   callType(p: Principal, type: string, to: Called | null): void {
     this.allow(p, { can: "write", table: "settings", to: "rename a content type", person: true });

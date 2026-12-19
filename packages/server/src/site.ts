@@ -8,6 +8,7 @@ import {
   Broker,
   ContentFlurryError,
   checkToken,
+  createBackup,
   type Doc,
   designCss,
   type Env,
@@ -255,6 +256,7 @@ export async function createSite(
 ): Promise<Site> {
   const config = await loadConfig(siteDir);
   const dataDir = resolve(siteDir, env.dataDir);
+  const places = { mediaDir: join(dataDir, "media"), backupDir: join(dataDir, "backups") };
   mkdirSync(dataDir, { recursive: true });
   // Everything logged as an error is also kept for the owner's Errors page.
   const errors = options.noErrorLog ? undefined : new ErrorLog(join(dataDir, "errors.json"));
@@ -288,7 +290,10 @@ export async function createSite(
       notLoaded(entry, err);
     }
   }
-  const db = openDatabase(join(dataDir, "site.db"));
+  const db = openDatabase(join(dataDir, "site.db"), (before) => {
+    const { name } = createBackup(before, places, "before-update", new Date());
+    log.info("Backed up the site, to bring its database up to date", { backup: name });
+  });
   const secret = ensureSecret(dataDir, env.secret);
   const broker = new Broker({
     db,
@@ -296,8 +301,7 @@ export async function createSite(
     types: config.content,
     defaultLocale: config.site.defaultLocale,
     siteUrl: env.publicUrl ?? config.site.url,
-    mediaDir: join(dataDir, "media"),
-    backupDir: join(dataDir, "backups"),
+    ...places,
     keepVersions: config.site.keepVersions,
     keepActivityDays: config.site.keepActivityDays,
     onActivity: logActivity(log),

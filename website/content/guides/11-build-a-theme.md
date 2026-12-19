@@ -88,10 +88,10 @@ export default defineTheme({
 
 ### A layout for each type
 
-A layout has the name of the content type it's for: `post`, `page`, or one of the site's own, such as `book`. There's also `home`, `notFound`, and three you can leave out:
+A layout has the name of the content type it's for: `posts`, `pages`, or one of the site's own, such as `book`. There's also `home`, `notFound`, and three you can leave out:
 
-- `default` is for types without a layout. One made in the admin uses `post` first, since it has the same fields to start with.
-- `list` is for a page such as `/books`, which lists everything of a type. `doc.data.title` is "Books", `doc.data.type` is `book`, and `ctx.linked(doc, "items")` gives the books, newest first. Without it, the page is a plain list of links in your `page` or `default` layout. It's also for the page of something that posts link to, if its type was made in the admin, such as `/genres/crime`. Then `doc` is the genre with its own fields, and `items` are its posts. Without it, the page looks like a post.
+- `default` is for types without a layout. One made in the admin uses `posts` first, since it has the same fields to start with.
+- `list` is for a page such as `/books`, which lists everything of a type. `doc.data.title` is "Books", `doc.data.type` is `book`, and `ctx.linked(doc, "items")` gives the books, newest first. Without it, the page is a plain list of links in your `pages` or `default` layout. It's also for the page of something that posts link to, if its type was made in the admin, such as `/genres/crime`. Then `doc` is the genre with its own fields, and `items` are its posts. Without it, the page looks like a post.
 - `search` is for the search page.
 
 A `search` layout gets `ctx.search`: the visitor's `query` and the `results`. If `close` is true, no page had every word and these are the nearest, so say that. If `more` has an address, link to it with "Show more", and give the results the ids `result-1`, `result-2` and so on, so the page opens at the first new one. The themes that come with ContentFlurry show how.
@@ -119,13 +119,13 @@ export function Article({ ctx, doc }: LayoutProps) {
 
 Layouts get `ctx`, which reads the site's published content:
 
-- `ctx.query("post", { orderBy: ["publishedAt", "desc"], limit: 10 })` lists items. Add `where: { categories: doc.id }` for the posts in a category, or `where: { categories: { slug: "dinner" } }` when you know its slug but not its id.
-- Owners can put the posts of a category or tag [in order by hand](/guides/writing-and-publishing#put-a-series-in-order). `ctx.query("post", { where: { categories: doc.id }, orderBy: ["categories", "asc"] })` follows that order, and `"desc"` is its reverse. Posts without a place come after it, oldest first. `doc.data.postOrder` is empty when the owner goes by date.
+- `ctx.query("posts", { orderBy: ["publishedAt", "desc"], limit: 10 })` lists items. Add `where: { categories: doc.id }` for the posts in a category, or `where: { categories: { slug: "dinner" } }` when you know its slug but not its id.
+- Owners can put the posts of a category or tag [in order by hand](/guides/writing-and-publishing#put-a-series-in-order). `ctx.query("posts", { where: { categories: doc.id }, orderBy: ["categories", "asc"] })` follows that order, and `"desc"` is its reverse. Posts without a place come after it, oldest first. `doc.data.postOrder` is empty when the owner goes by date.
 - A plugin's content without pages, such as videos from another site, is read the same way: `ctx.query("feed_video", { limit: 1 })`. Its `url` is null.
 - Each item has `editedAt`, when what it says last changed, for an “Updated” date: `formatDate(doc.editedAt)`. Publishing alone doesn't change it, and an import keeps the old site's.
-- Owners can also put [all posts in order](/guides/writing-and-publishing#put-all-your-posts-in-order), for a home page. `ctx.query("post", { orderBy: ["postOrder", "asc"] })` follows it. Posts without a place come first, newest first, so without an order it's the same as `["publishedAt", "desc"]`.
+- Owners can also put [all posts in order](/guides/writing-and-publishing#put-all-your-posts-in-order), for a home page. `ctx.query("posts", { orderBy: ["postOrder", "asc"] })` follows it. Posts without a place come first, newest first, so without an order it's the same as `["publishedAt", "desc"]`.
 - Add `fields: ["categories"]` when you need only some fields, such as to count the posts in each category. Each item's `data` then has only those, and a long list is much quicker to read. A list that shows a reading time, a summary or a video can ask for `"words"`, `"summary"` (the start of the text, about 300 characters) and `"embeds"` (the addresses of its videos) instead of the text: they're on each item, as `post.words`, and `readingTime(post.words)` takes the number. On 200 long posts, that's about ten times faster.
-- `ctx.get(id)` and `ctx.bySlug("page", "about")` fetch one. Asking for the same item again in one page costs nothing.
+- `ctx.get(id)` and `ctx.bySlug("pages", "about")` fetch one. Asking for the same item again in one page costs nothing.
 - `ctx.linked(doc, "categories")` gives the items a field links to, always as a list, without those that aren't live.
 - `ctx.media(doc.data.cover)` gives an image's address, size and alt text. Crop it with `object-fit: cover`, and the part its owner chose stays in view by itself. Its `srcset` lists WebP copies 160, 320, 480, 720, 960 and 1600 pixels wide, as many as are smaller than the original. Give the `<img>` a `sizes` that says how wide it's shown, and a browser takes the smallest copy that's sharp enough.
 - `mainMenu(ctx)`, from the SDK, gives the menu the owner made, with its dropdowns, or the site's pages when there's none.
@@ -229,7 +229,7 @@ Both built-in themes offer them with a switch, `darkToo`, which adds a class to 
   name="latest"
   step={9}
   class="cards"
-  items={(limit) => ctx.query("post", { orderBy: ["publishedAt", "desc"], limit })}
+  items={(limit) => ctx.query("posts", { orderBy: ["publishedAt", "desc"], limit })}
 >
   {(post, id) => <Card id={id} post={post} />}
 </ShowMore>
@@ -249,8 +249,8 @@ A list shows 500 items at most.
 `most` puts what's read or liked most first. Those with the same number go newest first:
 
 ```tsx
-ctx.query("post", { most: "read", limit: 5 });
-ctx.query("post", { most: "liked", where: { categories: doc.id } });
+ctx.query("posts", { most: "read", limit: 5 });
+ctx.query("posts", { most: "liked", where: { categories: doc.id } });
 ```
 
 The order is worked out every ten minutes. Reads count once the owner [turns that on](/guides/readers), and likes come from plugins such as Reactions. Until then you get the newest, so the list is never empty.
@@ -272,7 +272,7 @@ It's `{ total, by }`, where `by` has the number for each answer, such as `{ yes:
 ```tsx
 const read = ctx.view === "most-read";
 const posts = (limit) =>
-  ctx.query("post", read ? { most: "read", limit } : { orderBy: ["publishedAt", "desc"], limit });
+  ctx.query("posts", read ? { most: "read", limit } : { orderBy: ["publishedAt", "desc"], limit });
 
 <nav aria-label="Order">
   <a href={ctx.path} aria-current={read ? undefined : "true"}>Newest</a>

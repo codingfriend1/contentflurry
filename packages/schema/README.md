@@ -16,7 +16,7 @@ export const recipes: ContentType = {
     cover: f.media(),
     minutes: f.int({ min: 1, indexed: true }),
     level: f.choice({ easy: "Easy", hard: "Takes practice" }),
-    categories: f.reference("category", { many: true }),
+    categories: f.reference("categories", { many: true }),
     method: f.richText(),
   },
 };
@@ -61,6 +61,6 @@ intro: f.text({ renamedFrom: "excerpt" }),
 | `typeToZod(type)` | Checks an item. A draft can leave required fields empty; publishing can't |
 | `startingData(type)` | What a new item starts with |
 | `plainFieldSchema(field)` | JSON Schema for the web API |
-| `builtInTypes` | `page`, `post`, `person`, `category`, `tag`, `navigation`, `design` and `site` |
+| `builtInTypes` | `pages`, `posts`, `person`, `categories`, `tags`, `menus`, `design` and `site` |
 
 [`f.ts`](src/f.ts) imports nothing, because plugins load it inside their sandbox.

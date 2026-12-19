@@ -42,10 +42,14 @@ describe("editorial theme", () => {
   });
 
   it("renders home with a lead story, topics and cards, hiding catch-all categories", async () => {
-    const all = publish("category", { name: "Everything", slug: "all" });
-    const grace = publish("category", { name: "Grace", slug: "grace", description: "About grace" });
+    const all = publish("categories", { name: "Everything", slug: "all" });
+    const grace = publish("categories", {
+      name: "Grace",
+      slug: "grace",
+      description: "About grace",
+    });
     for (const [i, title] of ["Older", "Newer", "Newest"].entries()) {
-      publish("post", {
+      publish("posts", {
         title,
         slug: title.toLowerCase(),
         body: markdownToDoc("Some words here."),
@@ -63,7 +67,7 @@ describe("editorial theme", () => {
   });
 
   it("gives articles a table of contents that links to heading anchors", async () => {
-    publish("post", {
+    publish("posts", {
       title: "Long read",
       slug: "long",
       body: markdownToDoc("## One\n\nA\n\n### Two\n\nB\n\n## One\n\nC"),
@@ -79,9 +83,14 @@ describe("editorial theme", () => {
   });
 
   it("lists a category's posts on its archive", async () => {
-    const cat = publish("category", { name: "Grace", slug: "grace" });
-    publish("post", { title: "In it", slug: "in", body: markdownToDoc("x"), categories: [cat.id] });
-    publish("post", { title: "Not in it", slug: "out", body: markdownToDoc("x") });
+    const cat = publish("categories", { name: "Grace", slug: "grace" });
+    publish("posts", {
+      title: "In it",
+      slug: "in",
+      body: markdownToDoc("x"),
+      categories: [cat.id],
+    });
+    publish("posts", { title: "Not in it", slug: "out", body: markdownToDoc("x") });
     const r = await renderer.render("/category/grace");
     expect(r.html).toContain("In it");
     expect(r.html).not.toContain("Not in it");
@@ -90,7 +99,7 @@ describe("editorial theme", () => {
 
   it("keeps older articles within reach, and gives ones without a picture bigger words", async () => {
     for (let n = 1; n <= 12; n++)
-      publish("post", {
+      publish("posts", {
         title: `Post ${n}`,
         slug: `post-${n}`,
         body: markdownToDoc("Words."),

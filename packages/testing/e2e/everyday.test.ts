@@ -85,7 +85,7 @@ describe("writing", () => {
     await page.getByRole("button", { name: "Add field" }).click();
     await page.getByRole("heading", { name: "“Level” is saved" }).waitFor();
     await shot(page, "fields");
-    await page.goto("/admin/new/post");
+    await page.goto("/admin/new/posts");
     await page.getByLabel("Title", { exact: true }).fill("Grafting roses");
     await section(page, "Details");
     await page.getByLabel("Level").selectOption("Hard");
@@ -95,7 +95,7 @@ describe("writing", () => {
     await page.waitForURL(/\/admin\/edit\//);
     await section(page, "Details");
     expect(await page.getByLabel("Level").inputValue()).toBe("hard");
-    await page.goto("/admin/types/field?type=post&name=level");
+    await page.goto("/admin/types/field?type=posts&name=level");
     await shot(page, "field-change");
   });
 
@@ -139,7 +139,7 @@ describe("writing", () => {
 
   it("keeps a draft private, publishes it, and keeps later changes back until they're published", async () => {
     const page = await (await s.signedIn()).newPage();
-    await page.goto("/admin/new/post");
+    await page.goto("/admin/new/posts");
     await page.getByLabel("Title", { exact: true }).fill("First frost");
     await page.getByRole("textbox", { name: "Body" }).click();
     await page.keyboard.type("The garden is ");
@@ -180,7 +180,7 @@ describe("writing", () => {
     });
     const refused: string[] = [];
     page.on("console", (m) => /Content Security/.test(m.text()) && refused.push(m.text()));
-    await page.goto("/admin/new/post");
+    await page.goto("/admin/new/posts");
     await page.getByLabel("Title", { exact: true }).fill("Two films");
     await page.getByRole("textbox", { name: "Body" }).click();
     await page.keyboard.type("/video");
@@ -247,7 +247,7 @@ describe("writing", () => {
     const page = await (await s.signedIn()).newPage();
     const keys = page.keyboard;
     const bar = (name: string) => page.getByRole("group", { name });
-    await page.goto("/admin/new/post");
+    await page.goto("/admin/new/posts");
     await page.getByLabel("Title", { exact: true }).fill("Open day");
     await page.getByRole("textbox", { name: "Body" }).click();
 
@@ -310,7 +310,7 @@ describe("writing", () => {
     const page = await (await s.signedIn()).newPage();
     const keys = page.keyboard;
     const bar = page.getByRole("group", { name: /key.points/i });
-    await page.goto("/admin/new/post");
+    await page.goto("/admin/new/posts");
     await page.getByLabel("Title", { exact: true }).fill("Soil");
     await page.getByRole("textbox", { name: "Body" }).click();
     await keys.type("/key");
@@ -335,7 +335,7 @@ describe("writing", () => {
     expect((await visit("/blog/soil")).text).toContain(
       '<div class="block block-key-points"><h2>In short</h2><ul><li><p>Feed it</p></li></ul></div>',
     );
-    const { id } = s.site.broker.query(s.owner, "post", { where: { slug: "soil" } })[0] ?? {};
+    const { id } = s.site.broker.query(s.owner, "posts", { where: { slug: "soil" } })[0] ?? {};
     await page.goto(`/admin/edit/${id}`);
     await page.locator(".cf-theme-block").getByText("Feed it").click();
     await bar.getByText("Your theme doesn't have this block").waitFor();
@@ -346,7 +346,7 @@ describe("writing", () => {
     await site.pluginVersions.add(owner, "contact", ["email:send"]);
     const page = await (await s.signedIn()).newPage();
     const keys = page.keyboard;
-    await page.goto("/admin/new/post");
+    await page.goto("/admin/new/posts");
     await page.getByLabel("Title", { exact: true }).fill("Letters");
     await page.getByRole("textbox", { name: "Body" }).click();
     await keys.type("Want more?");
@@ -371,7 +371,7 @@ describe("writing", () => {
 
     site.broker.disablePlugin(owner, "contact");
     expect((await visit("/blog/letters")).text).not.toContain("cf-piece");
-    const post = site.broker.bySlug(owner, "post", "letters");
+    const post = site.broker.bySlug(owner, "posts", "letters");
     await page.goto(`/admin/edit/${post?.id}`);
     await page.getByText("Visitors see nothing here, because this plugin isn't on.").waitFor();
     await page.locator(".cf-plugin").click();
@@ -406,7 +406,7 @@ describe("writing", () => {
     // Saving has a shortcut, so nobody has to go back through the page.
     await page.keyboard.press("ControlOrMeta+s");
     await expect
-      .poll(() => s.site.broker.query(s.owner, "post", { drafts: true }).map((p) => p.data.title))
+      .poll(() => s.site.broker.query(s.owner, "posts", { drafts: true }).map((p) => p.data.title))
       .toContain("All about garlic");
   });
 });
@@ -442,7 +442,7 @@ describe("pictures", () => {
 
     // Two at once into a folder, then out of the library. The one on a page stays.
     const used = s.site.broker.listMedia(s.owner, { search: "rainy-forest" }).items[0];
-    s.site.broker.createDraft(s.owner, "post", { title: "Rows", slug: "rows", cover: used?.id });
+    s.site.broker.createDraft(s.owner, "posts", { title: "Rows", slug: "rows", cover: used?.id });
     const other = await (await s.signedIn()).newPage();
     await other.goto("/admin/media");
     for (const name of ["rainy-forest.webp", "autumn-valley.webp"])
@@ -559,7 +559,7 @@ describe("pictures", () => {
   it("picks a cover and adds a picture to the text from the same library", async () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();
-    await page.goto("/admin/new/post");
+    await page.goto("/admin/new/posts");
     await page.getByLabel("Title").first().fill("A walk");
     await page.locator(".rt-content").first().click();
     await page.getByRole("button", { name: "Image", exact: true }).click();
@@ -579,7 +579,7 @@ describe("pictures", () => {
       .poll(
         () => {
           const post = s.site.broker
-            .query(s.owner, "post", { drafts: true })
+            .query(s.owner, "posts", { drafts: true })
             .find((p) => p.data.title === "A walk");
           return Boolean(post?.data.cover) && JSON.stringify(post?.data).includes("/media/");
         },
@@ -592,7 +592,7 @@ describe("pictures", () => {
     const page = await (await s.signedIn()).newPage();
     const keys = page.keyboard;
     const words = "The path goes up through the trees and over the hill to the sea. ".repeat(12);
-    await page.goto("/admin/new/post");
+    await page.goto("/admin/new/posts");
     await page.getByLabel("Title", { exact: true }).fill("Over the hill");
     await page.getByRole("textbox", { name: "Body" }).click();
     await page.getByRole("button", { name: "Image", exact: true }).click();
@@ -718,7 +718,7 @@ describe("a plugin that warns before publishing", () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();
     const { broker } = s.site;
-    const { id } = broker.createDraft(s.owner, "post", { title: "Unready", slug: "unready" });
+    const { id } = broker.createDraft(s.owner, "posts", { title: "Unready", slug: "unready" });
     await page.goto(`/admin/edit/${id}`);
     expect(await page.getByText("Give it a better title.").count()).toBe(1);
     await section(page, "Publish");
@@ -747,7 +747,7 @@ describe("rules before publishing", () => {
     expect(await pages.getByLabel("There must be a summary.").inputValue()).toBe("stop");
 
     const { broker } = s.site;
-    const { id } = broker.createDraft(s.owner, "page", { title: "Bare", slug: "bare" });
+    const { id } = broker.createDraft(s.owner, "pages", { title: "Bare", slug: "bare" });
     await page.goto(`/admin/edit/${id}`);
     await section(page, "Publish");
     await page.getByText("Fix before publishing").waitFor();
@@ -766,7 +766,7 @@ describe("rules before publishing", () => {
     await page.getByRole("button", { name: "Save and publish now" }).click();
     await page.getByRole("button", { name: "Publish anyway" }).click();
     await page.waitForURL(/done=published/);
-    broker.setRules(s.owner, { "ready:page:summary": "off" });
+    broker.setRules(s.owner, { "ready:pages:summary": "off" });
   });
 });
 
@@ -791,7 +791,7 @@ describe("a rule put together by hand", () => {
 
     const { broker } = s.site;
     const data = { title: "Too long", slug: "too-long", excerpt: "Hi" };
-    const { id } = broker.createDraft(s.owner, "page", data);
+    const { id } = broker.createDraft(s.owner, "pages", data);
     expect(() => broker.publish(s.owner, id)).toThrow(/shorter than 5 letters/);
     await page.getByLabel(said, { exact: true }).selectOption("off");
     await page.getByRole("button", { name: "Save rules" }).click();
@@ -869,9 +869,9 @@ describe("custom fields from WordPress", () => {
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.getByRole("heading", { name: "Imported Old" }).waitFor();
     const { broker } = s.site;
-    const pie = broker.query(s.owner, "post", { where: { slug: "pie" }, drafts: true })[0];
+    const pie = broker.query(s.owner, "posts", { where: { slug: "pie" }, drafts: true })[0];
     expect(pie?.data).toMatchObject({ excerpt: "Sweet and quick", baking_minutes: 40 });
-    broker.removeField(s.owner, "post", "baking_minutes");
+    broker.removeField(s.owner, "posts", "baking_minutes");
     const dessert = broker.query(s.owner, "course", {})[0];
     expect(dessert?.data.title).toBe("Dessert");
     expect(pie?.data.course).toEqual([dessert?.id]);
@@ -885,7 +885,7 @@ describe("a richer rule", () => {
   it("measures, looks at the parent page, and takes either", async () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();
-    await page.goto("/admin/rules/one?type=page");
+    await page.goto("/admin/rules/one?type=pages");
     const add = page.getByLabel("Add something it must have");
     await add.selectOption("Excerpt");
     await page.getByLabel("Excerpt", { exact: true }).first().selectOption("longer");
@@ -980,7 +980,7 @@ describe("looking after the site", () => {
     const page = await (await s.signedIn()).newPage();
     await page.goto("/admin/trash");
     await page.getByRole("button", { name: "Restore Old idea" }).click();
-    await page.goto("/admin/content/post");
+    await page.goto("/admin/content/posts");
     await page.getByRole("link", { name: "Old idea" }).first().waitFor();
 
     await page.goto("/admin/media");
@@ -995,7 +995,7 @@ describe("looking after the site", () => {
     await page.goto("/admin/backups");
     await page.getByRole("button", { name: "Back up now" }).click();
     await page.getByRole("listitem").filter({ hasText: "Made by you" }).nth(1).waitFor();
-    const { id } = s.site.broker.query(s.owner, "post")[0] ?? { id: "" };
+    const { id } = s.site.broker.query(s.owner, "posts")[0] ?? { id: "" };
     s.site.broker.trash(s.owner, id);
     expect((await visit("/blog/planting-garlic")).status).toBe(404);
     await page
@@ -1017,7 +1017,7 @@ describe("quick edit", () => {
   it("changes a post's title and categories in the list, with the keyboard", async () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();
-    await page.goto("/admin/content/post");
+    await page.goto("/admin/content/posts");
     const row = page.getByRole("row").filter({ hasText: "Loop" });
     await row.getByRole("link", { name: /Quick edit/ }).focus();
     await page.keyboard.press("Enter");
@@ -1039,14 +1039,14 @@ describe("saved views", () => {
   it("keeps the filter that's open, and opens it again", async () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();
-    await page.goto("/admin/content/post");
+    await page.goto("/admin/content/posts");
     await page.getByLabel("Sort").selectOption("title");
     await page.getByText("Save this view").click();
     await page.getByLabel("Name").fill("By title");
     await page.getByRole("button", { name: "Save view" }).click();
     await page.getByText("View saved").waitFor();
     await shot(page, "saved-view");
-    await page.goto("/admin/content/post");
+    await page.goto("/admin/content/posts");
     await page.getByRole("link", { name: "By title" }).click();
     await page.getByRole("button", { name: "Remove this view" }).click();
     await page.getByText("View removed").waitFor();
@@ -1059,7 +1059,7 @@ describe("checks before publishing", () => {
   it("finds problems while you write, and a picture is described right there", async () => {
     await fill(s);
     const image = s.site.broker.listMedia(s.owner, { limit: 1 }).items[0];
-    const doc = s.site.broker.createDraft(s.owner, "post", {
+    const doc = s.site.broker.createDraft(s.owner, "posts", {
       title: "Garlic",
       slug: "garlic",
       body: {
@@ -1107,7 +1107,7 @@ describe("checks before publishing", () => {
     await page.getByText("Live. Everything saved is on the site.").waitFor({ state: "attached" });
     expect((await visit("/blog/garlic")).text).toContain('alt="Garlic in rows"');
 
-    await page.goto("/admin/content/post");
+    await page.goto("/admin/content/posts");
     await page.getByRole("link", { name: "Worth fixing" }).click();
     await page.getByText("A heading skips a level").waitFor();
     if (process.env.CF_SHOTS)
@@ -1296,7 +1296,7 @@ describe("on a phone", () => {
     const page = await (
       await s.signedIn({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true })
     ).newPage();
-    await page.goto("/admin/new/post");
+    await page.goto("/admin/new/posts");
     await page.getByLabel("Title", { exact: true }).fill("From the bus");
     await page.getByRole("button", { name: "Save draft" }).tap();
     await page.waitForURL(/\/admin\/edit\//);
@@ -1310,9 +1310,9 @@ describe("a series", () => {
   it("is put in order by dragging, and with the keyboard", async () => {
     const live = (type: string, data: Record<string, unknown>) =>
       s.site.broker.publish(s.owner, s.site.broker.createDraft(s.owner, type, data).id).id;
-    const bread = live("category", { name: "Bread", slug: "bread" });
+    const bread = live("categories", { name: "Bread", slug: "bread" });
     for (const [i, title] of ["Knead", "Bake", "Mix"].entries())
-      live("post", {
+      live("posts", {
         title,
         slug: title.toLowerCase(),
         categories: [bread],
@@ -1325,7 +1325,7 @@ describe("a series", () => {
     expect(await onSite()).toEqual(["mix", "bake", "knead"]);
 
     const page = await (await s.signedIn()).newPage();
-    await page.goto(`/admin/content/post?in_categories=${bread}`);
+    await page.goto(`/admin/content/posts?in_categories=${bread}`);
     await page.getByRole("link", { name: "Put these in order" }).click();
     const own = page.getByLabel("Use my own order");
     expect(await own.isChecked()).toBe(false);
@@ -1365,7 +1365,7 @@ describe("a series", () => {
 describe("a long list", () => {
   it("grows in place, also by its plain link", async () => {
     for (let n = 1; n <= 25; n++) {
-      const post = s.site.broker.createDraft(s.owner, "post", {
+      const post = s.site.broker.createDraft(s.owner, "posts", {
         title: `Post ${n}`,
         slug: `post-${n}`,
         publishedAt: new Date(Date.UTC(2026, 0, n)).toISOString(),
@@ -1402,7 +1402,7 @@ describe("a long list", () => {
 describe("counting readers", () => {
   it("says how long someone was there and how far they got, and stores nothing on their device", async () => {
     const paragraph = { type: "paragraph", content: [{ type: "text", text: "word ".repeat(80) }] };
-    const post = s.site.broker.createDraft(s.owner, "post", {
+    const post = s.site.broker.createDraft(s.owner, "posts", {
       title: "A long read",
       slug: "a-long-read",
       body: { type: "doc", content: Array.from({ length: 12 }, () => paragraph) },
@@ -1585,7 +1585,7 @@ export default function Ask({ question }) {
     broker.approvePlugin(b.owner, "quiz", asks);
     try {
       const data = { title: "Cups", slug: "cups", body: markdownToDoc("Warm them.") };
-      broker.publish(b.owner, broker.createDraft(b.owner, "post", data).id);
+      broker.publish(b.owner, broker.createDraft(b.owner, "posts", data).id);
       const page = await (await b.visitor()).newPage();
       await page.goto("/blog/cups");
       await leftAlone(page);
@@ -1629,7 +1629,7 @@ describe("pieces that answer", () => {
       ["Tea", "Warm the pot first."],
       ["Best", "::plugin reactions/content"],
     ] as const) {
-      const type = title === "Tea" ? "post" : "page";
+      const type = title === "Tea" ? "posts" : "pages";
       const data = { title, slug: title.toLowerCase(), body: markdownToDoc(text) };
       broker.publish(s.owner, broker.createDraft(s.owner, type, data).id);
     }

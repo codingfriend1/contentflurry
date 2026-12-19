@@ -1,4 +1,6 @@
 import { schemaOf } from "../query/bind.ts";
+import type { Bare } from "./database.ts";
+import { pluralNames } from "./plural-names.ts";
 import { tables } from "./tables.ts";
 
 // The site's database. A new site starts with `schema`, which is what `tables.ts` says now. Sites that
@@ -8,7 +10,7 @@ import { tables } from "./tables.ts";
 export const firstVersion = 75;
 
 /** What changed since `firstVersion`, oldest first. Each makes the next version. */
-export const upgrades: readonly string[] = [
+export const upgrades: readonly (string | ((db: Bare) => void))[] = [
   // 0.7.0: counting how often pages are read.
   `
 CREATE TABLE view_settings (
@@ -235,6 +237,8 @@ CREATE TABLE record_settings (
   years INTEGER NOT NULL,
   PRIMARY KEY (id)
 );`,
+  // 0.15.0: posts, pages, categories, tags and menus are called by their plural names.
+  pluralNames,
 ];
 
 /** The version of a database that has everything. */

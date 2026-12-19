@@ -75,7 +75,7 @@ describe("a plugin's types with pages", () => {
 
   it("can't replace the site's own", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
-    expect(() => broker.setPluginTypes({ post: paged })).toThrow(/already has one/);
+    expect(() => broker.setPluginTypes({ posts: paged })).toThrow(/already has one/);
   });
 });
 
@@ -90,7 +90,7 @@ describe("private types", () => {
       broker.createDraft(agent, "newsletter_subscriber", { email: "x@y.example" }),
     ).toThrow();
     expect(broker.may(agent, "read", "newsletter_subscriber")).toBe(false);
-    expect(broker.may(agent, "read", "post")).toBe(true);
+    expect(broker.may(agent, "read", "posts")).toBe(true);
   });
 
   it("open to an agent only when its role names them", () => {

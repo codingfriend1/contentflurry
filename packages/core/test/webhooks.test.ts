@@ -61,7 +61,7 @@ const hook = (
 ) => broker.saveWebhook(by, { name: "Chat", url, events });
 const sent = (id: string) => broker.webhookDeliveries(owner, id).reverse();
 const names = (id: string) => sent(id).map((d) => d.event);
-const post = (p: Principal, slug: string) => broker.createDraft(p, "post", { title: slug, slug });
+const post = (p: Principal, slug: string) => broker.createDraft(p, "posts", { title: slug, slug });
 
 describe("what a webhook is told", () => {
   it("hears about a post from draft to trash, by id, never what it says or who did it", () => {
@@ -90,7 +90,7 @@ describe("what a webhook is told", () => {
     const first = broker.takeMessage(id);
     expect(first?.data).toEqual({
       id: doc.id,
-      type: "post",
+      type: "posts",
       locale: "en",
       path: expect.stringContaining("a-secret-title"),
     });

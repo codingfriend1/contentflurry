@@ -10,7 +10,7 @@ let db: ReturnType<typeof openDatabase>;
 let a: string;
 let b: string;
 const post = (slug: string) =>
-  broker.publish(owner, broker.createDraft(owner, "post", { title: slug, slug }).id).id;
+  broker.publish(owner, broker.createDraft(owner, "posts", { title: slug, slug }).id).id;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
@@ -52,7 +52,7 @@ describe("votes", () => {
   });
 
   it("is only for what's live, and goes when the page is deleted for good", () => {
-    const draft = broker.createDraft(owner, "post", { title: "c", slug: "c" }).id;
+    const draft = broker.createDraft(owner, "posts", { title: "c", slug: "c" }).id;
     expect(broker.votes.cast(hearts, "heart", draft, "yes", "one")).toBe(false);
     for (const who of ["one", "two"]) broker.votes.cast(hearts, "heart", b, "yes", who);
     broker.votes.cast(hearts, "heart", a, "yes", "one");

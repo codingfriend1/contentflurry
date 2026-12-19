@@ -12,7 +12,7 @@ const author: Principal = {
   permissions: [
     {
       can: ["create", "write", "delete"],
-      tables: ["post"],
+      tables: ["posts"],
       fields: ["all"],
       whose: "own",
       if: true,
@@ -59,7 +59,7 @@ beforeEach(() => {
 });
 
 const post = (title: string, slug: string, by = owner) =>
-  broker.createDraft(by, "post", { title, slug });
+  broker.createDraft(by, "posts", { title, slug });
 
 describe("the trash", () => {
   it("brings a live page back as a draft, with its history and no old schedule", () => {
@@ -76,14 +76,14 @@ describe("the trash", () => {
     expect(broker.trashed(owner)).toEqual([
       {
         id: doc.id,
-        type: "post",
+        type: "posts",
         title: "Hello again",
         wasLive: true,
         deletedAt: "2026-12-15T10:00:00.000Z",
         goesAt: "2027-01-14T10:00:00.000Z",
       },
     ]);
-    expect(broker.untrash(owner, doc.id)).toEqual({ type: "post", slug: "hello", moved: false });
+    expect(broker.untrash(owner, doc.id)).toEqual({ type: "posts", slug: "hello", moved: false });
     const back = broker.get(owner, doc.id, { draft: true });
     expect(back).toMatchObject({
       status: "draft",
@@ -91,10 +91,10 @@ describe("the trash", () => {
       publishedVersionId: null,
     });
     expect(broker.scheduleOf(owner, doc.id)).toBeNull();
-    expect(broker.query(site, "post")).toHaveLength(0);
+    expect(broker.query(site, "posts")).toHaveLength(0);
     expect(broker.search(site, "hello")).toHaveLength(0);
     broker.publish(owner, doc.id);
-    expect(broker.query(site, "post")).toHaveLength(1);
+    expect(broker.query(site, "posts")).toHaveLength(1);
     expect(() => broker.untrash(owner, doc.id)).toThrow(
       expect.objectContaining({ code: "CF-DOC010" }),
     );

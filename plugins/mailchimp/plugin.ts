@@ -46,7 +46,7 @@ export default definePlugin({
   version: "1.0.0",
   description:
     "Adds a signup form for your Mailchimp audience, and makes an email in Mailchimp for each new post.",
-  permissions: ["content:read:post"],
+  permissions: ["content:read:posts"],
   services: {
     mailchimp: {
       host: "api.mailchimp.com",
@@ -96,7 +96,7 @@ export default definePlugin({
   },
   fragments: { footer: { run: "form", label: "Signup form" } },
   routes: { subscribe: "subscribe" },
-  on: { "content.published:post": "email" },
+  on: { "content.published:posts": "email" },
   handlers: {
     form: (_, { settings }) =>
       // Nobody can sign up before there's an audience to sign up to.

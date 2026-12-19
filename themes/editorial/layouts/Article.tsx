@@ -11,7 +11,7 @@ export function Article({ ctx, doc }: LayoutProps) {
   const toc = headings(doc.data.body);
   const related = category
     ? ctx
-        .query("post", {
+        .query("posts", {
           where: { categories: category.id },
           orderBy: ["publishedAt", "desc"],
           limit: 4,

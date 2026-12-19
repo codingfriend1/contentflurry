@@ -30,7 +30,7 @@ beforeEach(async () => {
   );
   const env = readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") });
   site = await createSite(dir, env, createLogger({ sink: () => {} }));
-  const draft = site.broker.createDraft(owner(), "post", {
+  const draft = site.broker.createDraft(owner(), "posts", {
     title: "Soup",
     slug: "soup",
     body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A" }] }] },

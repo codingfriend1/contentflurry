@@ -177,7 +177,7 @@ export abstract class CustomFields extends CustomTypes {
    * Add a field to a kind of content, and get its name. It's made from the label unless you have one,
    * such as the name an old site used:
    *
-   *     broker.addField(p, "post", f.text({ label: "In short", multiline: true })); // "in_short"
+   *     broker.addField(p, "posts", f.text({ label: "In short", multiline: true })); // "in_short"
    */
   addField(p: Principal, type: string, field: FieldDef, wanted?: string): string {
     this.allowFields(p, type);
@@ -186,7 +186,7 @@ export abstract class CustomFields extends CustomTypes {
       p,
       "add",
       type,
-      `Added the field “${oneLine(field.label ?? "", 60)}” to every ${type}`,
+      `Added the field “${oneLine(field.label ?? "", 60)}” to every ${this.one(type)}`,
       () => {
         name = this.saveField(type, field, wanted);
       },
@@ -247,7 +247,7 @@ export abstract class CustomFields extends CustomTypes {
       p,
       "change",
       type,
-      `Changed the field “${clean.label}” of every ${type}`,
+      `Changed the field “${clean.label}” of every ${this.one(type)}`,
       () => this.db.customFields.find({ type, name }).set({ field: clean }),
     );
   }
@@ -273,7 +273,7 @@ export abstract class CustomFields extends CustomTypes {
       p,
       "remove",
       type,
-      `Removed the field “${field.label}” from every ${type}`,
+      `Removed the field “${field.label}” from every ${this.one(type)}`,
       () => this.db.customFields.find({ type, name }).set({ removed: true }),
     );
   }

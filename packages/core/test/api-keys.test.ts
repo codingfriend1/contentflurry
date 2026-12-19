@@ -44,7 +44,7 @@ const as = (token: string): Principal => {
   if (!p) throw new Error("the key doesn't work");
   return p;
 };
-const post = (p: Principal, slug: string) => broker.createDraft(p, "post", { title: slug, slug });
+const post = (p: Principal, slug: string) => broker.createDraft(p, "posts", { title: slug, slug });
 const role = (...permissions: Permission[]) =>
   broker.saveRole(owner, { name: "For a tool", permissions });
 
@@ -75,7 +75,7 @@ describe("a key for an outside tool", () => {
     const doc = post(owner, "mine");
     const only = role({
       can: ["create", "write"],
-      tables: ["post"],
+      tables: ["posts"],
       fields: ["excerpt"],
       whose: "any",
       if: true,
@@ -201,7 +201,7 @@ describe("a key for an outside tool", () => {
   it("keeps a role it uses from being deleted", () => {
     const only = role({
       can: ["create", "write"],
-      tables: ["post"],
+      tables: ["posts"],
       fields: ["all"],
       whose: "any",
       if: true,
@@ -215,7 +215,7 @@ describe("a key for an outside tool", () => {
       broker
         .apiKeySummary(owner, { roles: ["editor"], publish })
         .permissions.map((s) => s.permission)
-        .filter((p) => p.tables.includes("post"))
+        .filter((p) => p.tables.includes("posts"))
         .map((p) => [p.can, p.fields]);
     const draft = [[["see", "create", "write"], ["all"]]];
     expect(summary(false)).toEqual(draft);
@@ -226,7 +226,7 @@ describe("a key for an outside tool", () => {
       ],
     ]);
     // Publishing that asks for a passkey is for people only.
-    broker.setSensitiveActions(owner, ["publish post"]);
+    broker.setSensitiveActions(owner, ["publish posts"]);
     expect(summary(true)).toEqual(draft);
   });
 });

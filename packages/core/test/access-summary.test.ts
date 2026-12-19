@@ -17,7 +17,7 @@ describe("a summary of what roles add up to", () => {
     const pages = broker.saveRole(owner, {
       name: "Pages",
       permissions: [
-        { can: ["create", "write"], tables: ["page"], fields: ["all"], whose: "any", if: true },
+        { can: ["create", "write"], tables: ["pages"], fields: ["all"], whose: "any", if: true },
       ],
     });
     const group = broker.saveGroup(owner, { name: "News", roles: ["writer"], members: [] });
@@ -28,7 +28,7 @@ describe("a summary of what roles add up to", () => {
       role: pages,
       permission: {
         can: ["create", "write"],
-        tables: ["page"],
+        tables: ["pages"],
         fields: ["all"],
         whose: "any",
         if: true,

@@ -41,7 +41,8 @@ export abstract class Documents extends CustomFields {
     const def = this.typeDef(type);
     // Which of them it fits is checked below, once it's known what's in it.
     const can = this.makes(type);
-    if (!this.may(p, can, type)) this.allow(p, { can, table: type, to: `create ${type} drafts` });
+    if (!this.may(p, can, type))
+      this.allow(p, { can, table: type, to: `create ${this.one(type)} drafts` });
     const clean = this.validate(type, { ...startingData(def), ...data }, "draft");
     this.checkCreate(p, type, clean);
     this.checkHtml(p, {}, clean);
@@ -77,7 +78,7 @@ export abstract class Documents extends CustomFields {
       this.insertVersion(versionId, id, clean, p, now, options.message ?? null, null, {
         editedAt: editedAt === now ? null : editedAt,
       });
-      this.audit(p, "content.create", id, `Created ${type} draft`);
+      this.audit(p, "content.create", id, `Created ${this.one(type)} draft`);
       if (this.collectedTypes.has(type)) {
         if (p.kind === "plugin") this.notify("form.received", { id, type });
       } else if (this.leavesForReview(p, type, origin)) {
@@ -110,7 +111,12 @@ export abstract class Documents extends CustomFields {
     },
   ): Doc {
     const row = this.row(id);
-    this.allow(p, { can: "write", table: row.type, to: `edit this ${row.type}`, record: row });
+    this.allow(p, {
+      can: "write",
+      table: row.type,
+      to: `edit this ${this.one(row.type)}`,
+      record: row,
+    });
     const head = row.draftVersionId ?? row.publishedVersionId;
     if (head !== options.baseVersionId) {
       throw new ContentFlurryError("CF-DOC003", {
@@ -151,7 +157,12 @@ export abstract class Documents extends CustomFields {
         this.db.documents
           .find({ id })
           .set({ draftVersionId: null, status: "published", updatedAt: now });
-        this.audit(p, "content.update", id, `Edited ${row.type} back to the live version`);
+        this.audit(
+          p,
+          "content.update",
+          id,
+          `Edited ${this.one(row.type)} back to the live version`,
+        );
       });
       return this.view(p, this.load(id, "head"));
     }
@@ -203,7 +214,7 @@ export abstract class Documents extends CustomFields {
         slug: slugOf(this.typeDef(row.type), clean),
         updatedAt: now,
       });
-      this.audit(p, "content.update", id, `Saved ${row.type} draft`);
+      this.audit(p, "content.update", id, `Saved ${this.one(row.type)} draft`);
       // A scheduled publish follows edits by someone who could publish them anyway; anyone else's
       // edit (an agent's, by default) cancels it, so nothing goes live that wasn't approved.
       const scheduled = this.db.schedules.find({ documentId: id }).any();
@@ -244,7 +255,12 @@ export abstract class Documents extends CustomFields {
    */
   publish(p: Principal, id: string, options: { heed?: boolean } = {}): Doc {
     const row = this.row(id);
-    this.allow(p, { can: "publish", table: row.type, to: `publish this ${row.type}`, record: row });
+    this.allow(p, {
+      can: "publish",
+      table: row.type,
+      to: `publish this ${this.one(row.type)}`,
+      record: row,
+    });
     this.checkWaiting(p, row);
     const draft = row.draftVersionId;
     if (!draft) throw new ContentFlurryError("CF-DOC007", { action: "publish" });
@@ -299,7 +315,7 @@ export abstract class Documents extends CustomFields {
         p,
         "content.publish",
         id,
-        `Published ${row.type}${path ? ` at ${path}` : ""}${warned ? `. ${warned}` : ""}`,
+        `Published ${this.one(row.type)}${path ? ` at ${path}` : ""}${warned ? `. ${warned}` : ""}`,
       );
       if (warned && p.id === scheduler.id) this.warnedOnSchedule(id, title, warned);
       this.notifyContent(
@@ -327,7 +343,12 @@ export abstract class Documents extends CustomFields {
    */
   schedulePublish(p: Principal, id: string, at: Date): Schedule {
     const row = this.row(id);
-    this.allow(p, { can: "publish", table: row.type, to: `publish this ${row.type}`, record: row });
+    this.allow(p, {
+      can: "publish",
+      table: row.type,
+      to: `publish this ${this.one(row.type)}`,
+      record: row,
+    });
     this.checkWaiting(p, row);
     if (!row.draftVersionId) throw new ContentFlurryError("CF-DOC007", { action: "schedule" });
     if (Number.isNaN(at.getTime()) || at.getTime() <= this.clock().getTime()) {
@@ -353,7 +374,7 @@ export abstract class Documents extends CustomFields {
         p,
         "content.schedule",
         id,
-        `Scheduled ${row.type} to publish at ${schedule.publishAt}`,
+        `Scheduled ${this.one(row.type)} to publish at ${schedule.publishAt}`,
       );
       this.notifyContent("content.scheduled", row, null, { publishAt: schedule.publishAt });
     });
@@ -362,7 +383,12 @@ export abstract class Documents extends CustomFields {
 
   cancelSchedule(p: Principal, id: string): void {
     const row = this.row(id);
-    this.allow(p, { can: "publish", table: row.type, to: `publish this ${row.type}`, record: row });
+    this.allow(p, {
+      can: "publish",
+      table: row.type,
+      to: `publish this ${this.one(row.type)}`,
+      record: row,
+    });
     this.change(() => {
       const gone = this.db.schedules.find({ documentId: id }).remove();
       if (gone)
@@ -370,7 +396,7 @@ export abstract class Documents extends CustomFields {
           p,
           "content.unschedule",
           id,
-          `Cancelled the scheduled publish of this ${row.type}`,
+          `Cancelled the scheduled publish of this ${this.one(row.type)}`,
         );
     });
   }
@@ -381,7 +407,7 @@ export abstract class Documents extends CustomFields {
     this.allow(p, {
       can: "see",
       table: row.type,
-      to: `see this ${row.type}'s drafts`,
+      to: `see this ${this.one(row.type)}'s drafts`,
       record: row,
     });
     const s = this.db.schedules.find({ documentId: id }).first();
@@ -487,7 +513,7 @@ export abstract class Documents extends CustomFields {
     this.allow(p, {
       can: live ? "publish" : "write",
       table: row.type,
-      to: `choose who can open this ${row.type}`,
+      to: `choose who can open this ${this.one(row.type)}`,
       record: row,
     });
     if (p.kind !== "user")
@@ -496,7 +522,7 @@ export abstract class Documents extends CustomFields {
       });
     if (!this.typeDef(row.type).route)
       throw new ContentFlurryError("CF-MEM009", {
-        reason: `a ${row.type} has no page of its own to open`,
+        reason: `a ${this.one(row.type)} has no page of its own to open`,
       });
     if (row.audience === audience && (row.level ?? null) === level)
       return this.view(p, this.load(id, "head"));
@@ -510,7 +536,7 @@ export abstract class Documents extends CustomFields {
         p,
         "content.audience",
         id,
-        `Let ${audience === "everyone" ? audience : `only ${audience === "team" ? "the team" : level ? `members with the level ${level}` : audience}`} open this ${row.type}`,
+        `Let ${audience === "everyone" ? audience : `only ${audience === "team" ? "the team" : level ? `members with the level ${level}` : audience}`} open this ${this.one(row.type)}`,
       );
       if (live) this.notifyContent("content.published", changed, path);
       // Pages open to everyone aren't found by the name of one that isn't.
@@ -526,7 +552,12 @@ export abstract class Documents extends CustomFields {
    */
   setAuthor(p: Principal, id: string, personId: string): Doc {
     const row = this.row(id);
-    this.allow(p, { can: "write", table: row.type, to: `change this ${row.type}`, record: row });
+    this.allow(p, {
+      can: "write",
+      table: row.type,
+      to: `change this ${this.one(row.type)}`,
+      record: row,
+    });
     this.allow(p, { can: "write", table: "people", to: "change who made something" });
     const person = this.userRow(personId);
     if (row.createdBy !== person.id) {
@@ -534,7 +565,7 @@ export abstract class Documents extends CustomFields {
         this.db.documents.find({ id }).set({ createdBy: person.id, updatedAt: this.now() });
         // It's theirs now, so it isn't also shared with them.
         this.db.shares.find({ documentId: id, principalId: person.id }).remove();
-        this.audit(p, "content.author", id, `Changed who a ${row.type} is by`);
+        this.audit(p, "content.author", id, `Changed who a ${this.one(row.type)} is by`);
       });
       if (row.publishedVersionId) this.emit(row.type, id);
     }
@@ -546,7 +577,7 @@ export abstract class Documents extends CustomFields {
     this.allow(p, {
       can: "publish",
       table: row.type,
-      to: `unpublish this ${row.type}`,
+      to: `unpublish this ${this.one(row.type)}`,
       record: row,
     });
     const path = this.livePath(id);
@@ -559,7 +590,7 @@ export abstract class Documents extends CustomFields {
         status: "archived",
         updatedAt: this.now(),
       });
-      this.audit(p, "content.unpublish", id, `Unpublished ${row.type}`);
+      this.audit(p, "content.unpublish", id, `Unpublished ${this.one(row.type)}`);
       if (row.publishedVersionId) this.notifyContent("content.unpublished", row, path);
     });
     this.emit(row.type, id);
@@ -571,7 +602,7 @@ export abstract class Documents extends CustomFields {
     this.allow(p, {
       can: "write",
       table: row.type,
-      to: `discard changes to this ${row.type}`,
+      to: `discard changes to this ${this.one(row.type)}`,
       record: row,
     });
     if (!row.draftVersionId || !row.publishedVersionId) {
@@ -588,7 +619,7 @@ export abstract class Documents extends CustomFields {
         .find({ id })
         .set({ draftVersionId: null, status: "published", updatedAt: this.now() });
       this.db.schedules.find({ documentId: id }).remove();
-      this.audit(p, "content.discard", id, `Discarded ${row.type} changes`);
+      this.audit(p, "content.discard", id, `Discarded ${this.one(row.type)} changes`);
     });
     return this.view(p, this.load(id, "published"));
   }
@@ -596,7 +627,12 @@ export abstract class Documents extends CustomFields {
   /** One-click rollback: any earlier version becomes the new draft. Publish to make it live. */
   restoreVersion(p: Principal, id: string, versionId: string): Doc {
     const row = this.row(id);
-    this.allow(p, { can: "write", table: row.type, to: `restore this ${row.type}`, record: row });
+    this.allow(p, {
+      can: "write",
+      table: row.type,
+      to: `restore this ${this.one(row.type)}`,
+      record: row,
+    });
     const head = row.draftVersionId ?? row.publishedVersionId;
     const then = this.versionData(versionId, id);
     // Only what differs counts, or a field they can't change would always stop them.
@@ -613,7 +649,7 @@ export abstract class Documents extends CustomFields {
     this.allow(p, {
       can: "delete",
       table: row.type,
-      to: `move this ${row.type} to the trash`,
+      to: `move this ${this.one(row.type)} to the trash`,
       record: row,
     });
     const users = this.whereUsed(id);
@@ -623,7 +659,7 @@ export abstract class Documents extends CustomFields {
       this.db.routes.find({ documentId: id }).remove();
       this.db.schedules.find({ documentId: id }).remove();
       this.db.documents.find({ id }).set({ deletedAt: this.now() });
-      this.audit(p, "content.trash", id, `Moved ${row.type} to the trash`);
+      this.audit(p, "content.trash", id, `Moved ${this.one(row.type)} to the trash`);
       this.notifyContent("content.trashed", row, path);
     });
     if (row.publishedVersionId) this.emit(row.type, id);
@@ -672,7 +708,7 @@ export abstract class Documents extends CustomFields {
           head,
           { editedAt: this.versionEditedAt(head) },
         );
-      this.audit(p, "content.untrash", id, `Took ${row.type} out of the trash`);
+      this.audit(p, "content.untrash", id, `Took ${this.one(row.type)} out of the trash`);
     });
     return { type: row.type, slug, moved };
   }
@@ -696,7 +732,12 @@ export abstract class Documents extends CustomFields {
         rows.map((row) => row.id),
       );
       for (const row of rows)
-        this.audit(p, "content.purge", row.id, `Deleted ${row.type} from the trash forever`);
+        this.audit(
+          p,
+          "content.purge",
+          row.id,
+          `Deleted ${this.one(row.type)} from the trash forever`,
+        );
     });
   }
 

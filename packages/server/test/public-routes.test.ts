@@ -17,21 +17,21 @@ async function site(dir = fixture, more: Record<string, string> = {}) {
   const s = await createSite(dir, env, createLogger({ sink: () => {} }));
   const info = s.broker.createDraft(owner, "site", { title: "Fixture & Co", tagline: "Notes" });
   s.broker.publish(owner, info.id);
-  const post = s.broker.createDraft(owner, "post", {
+  const post = s.broker.createDraft(owner, "posts", {
     title: "Grace <today>",
     slug: "grace",
     excerpt: "A short note on grace.",
     publishedAt: "2026-12-01T10:00:00.000Z",
   });
   s.broker.publish(owner, post.id);
-  s.broker.createDraft(owner, "post", { title: "Secret draft", slug: "secret" });
+  s.broker.createDraft(owner, "posts", { title: "Secret draft", slug: "secret" });
   return s;
 }
 
 describe("public-site basics", () => {
   it("draws an HTML block cleaned, and never what a document says is clean", async () => {
     const { app, broker } = await site();
-    const doc = broker.createDraft(owner, "post", {
+    const doc = broker.createDraft(owner, "posts", {
       title: "Raw",
       slug: "raw",
       body: {
@@ -76,10 +76,10 @@ describe("public-site basics", () => {
   it("tells search engines the trail to a page, its dates and where to search", async () => {
     const { app, broker } = await site();
     const text = async (path: string) => (await app.request(`http://localhost${path}`)).text();
-    const soups = broker.createDraft(owner, "category", { name: "Soups", slug: "soups" });
+    const soups = broker.createDraft(owner, "categories", { name: "Soups", slug: "soups" });
     broker.publish(owner, soups.id);
     const long = "Warm lentils with onion and a little lemon for a cold night. ".repeat(6);
-    const post = broker.createDraft(owner, "post", {
+    const post = broker.createDraft(owner, "posts", {
       title: "Lentil",
       slug: "lentil",
       categories: [soups.id],
@@ -130,7 +130,7 @@ describe("public-site basics", () => {
     });
     expect(again.status).toBe(304);
     expect(await again.text()).toBe("");
-    const post = broker.bySlug(owner, "post", "grace") as { id: string; versionId: string };
+    const post = broker.bySlug(owner, "posts", "grace") as { id: string; versionId: string };
     broker.updateDraft(owner, post.id, { title: "Mercy" }, { baseVersionId: post.versionId });
     broker.publish(owner, post.id);
     const changed = await app.request("http://localhost/blog/grace", {
@@ -182,7 +182,7 @@ describe("public-site basics", () => {
       broker.updateDraft(owner, info.id, data, { baseVersionId: now.versionId });
       broker.publish(owner, info.id);
     };
-    const late = broker.createDraft(owner, "post", {
+    const late = broker.createDraft(owner, "posts", {
       title: "Late",
       slug: "late",
       publishedAt: "2024-03-05T02:00:00.000Z",
@@ -200,7 +200,7 @@ describe("public-site basics", () => {
   it("uses the owner's own titles, icon and share picture, and keeps hidden pages out", async () => {
     const { app, broker } = await site();
     const text = async (path: string) => (await app.request(`http://localhost${path}`)).text();
-    const post = broker.bySlug(owner, "post", "grace") as { id: string; versionId: string };
+    const post = broker.bySlug(owner, "posts", "grace") as { id: string; versionId: string };
     broker.updateDraft(
       owner,
       post.id,
@@ -244,7 +244,7 @@ describe("public-site basics", () => {
     const { app, broker } = await site();
     const get = (path: string) => app.request(`http://localhost${path}`);
     expect((await get("/blog")).status).toBe(404);
-    const page = broker.createDraft(owner, "page", { title: "Welcome in", slug: "welcome" });
+    const page = broker.createDraft(owner, "pages", { title: "Welcome in", slug: "welcome" });
     const info = broker.query(owner, "site", { limit: 1 })[0] as { id: string; versionId: string };
     broker.updateDraft(owner, info.id, { homePage: page.id }, { baseVersionId: info.versionId });
     broker.publish(owner, info.id);
@@ -260,7 +260,7 @@ describe("public-site basics", () => {
     expect(map).toContain("<loc>http://localhost/blog</loc>");
     expect(map).not.toContain("/welcome");
     // Anything else the owner puts at that address wins.
-    broker.publish(owner, broker.createDraft(owner, "page", { title: "Mine", slug: "blog" }).id);
+    broker.publish(owner, broker.createDraft(owner, "pages", { title: "Mine", slug: "blog" }).id);
     expect(await (await get("/blog")).text()).toContain("Mine</h1>");
     broker.unpublish(owner, page.id);
     expect((await get("/")).status).toBe(200);
@@ -289,12 +289,15 @@ describe("public-site basics", () => {
   it("has a feed for each category, which its page points to", async () => {
     const { app, broker } = await site();
     const get = (path: string) => app.request(`http://localhost${path}`);
-    const category = broker.createDraft(owner, "category", { name: "Soup & bread", slug: "soup" });
+    const category = broker.createDraft(owner, "categories", {
+      name: "Soup & bread",
+      slug: "soup",
+    });
     broker.publish(owner, category.id);
     const post = { title: "Leek soup", slug: "leek", categories: [category.id] };
-    broker.publish(owner, broker.createDraft(owner, "post", post).id);
+    broker.publish(owner, broker.createDraft(owner, "posts", post).id);
     const draft = { title: "Not yet", slug: "not-yet", categories: [category.id] };
-    broker.createDraft(owner, "post", draft);
+    broker.createDraft(owner, "posts", draft);
     const page = await (await get("/category/soup")).text();
     const feeds = [...page.matchAll(/rss\+xml" title="([^"]+)" href="([^"]+)"/g)];
     expect(feeds.map((m) => [m[1], m[2]])).toEqual([
@@ -317,9 +320,9 @@ describe("public-site basics", () => {
     const { app, broker } = await site();
     const read = () => app.request("http://localhost/llms.txt");
     const page = { title: "About [us]\n## Not a heading", slug: "about" };
-    broker.publish(owner, broker.createDraft(owner, "page", page).id);
+    broker.publish(owner, broker.createDraft(owner, "pages", page).id);
     const quiet = { title: "Quiet", slug: "quiet", hideFromSearch: true };
-    broker.publish(owner, broker.createDraft(owner, "page", quiet).id);
+    broker.publish(owner, broker.createDraft(owner, "pages", quiet).id);
     expect(await (await read()).text()).toBe(`# Fixture & Co
 
 > Notes
@@ -384,7 +387,7 @@ describe("public-site basics", () => {
   it("shows more results on the same page, and says when they're only close", async () => {
     const { app, broker } = await site();
     for (let i = 1; i <= 25; i++) {
-      const d = broker.createDraft(owner, "post", {
+      const d = broker.createDraft(owner, "posts", {
         title: `Garden ${i}`,
         slug: `garden-${i}`,
       });

@@ -92,7 +92,7 @@ describe("content types of your own", () => {
     broker.purge(owner, [id]);
     broker.removeType(owner, "book");
     expect(broker.types.book).toBeUndefined();
-    expect(() => broker.removeType(owner, "post")).toThrow();
+    expect(() => broker.removeType(owner, "posts")).toThrow();
     // Made again, it starts empty.
     broker.addType(owner, "Book");
     expect(broker.types.book?.route).toBe("/books/:slug");
@@ -181,11 +181,11 @@ describe("content types of your own", () => {
       }),
     });
     expect(() => broker.removeType(owner, "film")).toThrow();
-    broker.pluginGone(["film", "scene", "navigation"]);
+    broker.pluginGone(["film", "scene", "menus"]);
     expect(broker.customTypes(owner)).toEqual(["film"]);
     expect(broker.types.scene).toBeUndefined();
     expect(broker.types.film?.fields).toHaveProperty("crew");
-    expect(broker.types.navigation).toBeDefined();
+    expect(broker.types.menus).toBeDefined();
     broker.removeType(owner, "film");
   });
 
@@ -209,7 +209,7 @@ describe("content types of your own", () => {
     expect(Object.keys(broker.types.film?.fields ?? {})).toEqual(["title", "slug", "minutes"]);
     expect(plugin.film.fields).not.toHaveProperty("minutes");
     expect(broker.takesFields("signup")).toBe(false);
-    expect(broker.takesFields("navigation")).toBe(false);
+    expect(broker.takesFields("menus")).toBe(false);
   });
 });
 
@@ -218,35 +218,40 @@ describe("calling categories something else", () => {
 
   it("changes the words and nothing else, until they're changed back", async () => {
     const { broker, open } = site();
-    broker.callType(owner, "category", books);
-    expect(broker.called("category")).toEqual(books);
-    expect(open().types.post?.fields.categories).toMatchObject({ label: "Books", to: "category" });
-    expect(broker.types.category?.route).toBe("/category/:slug");
+    broker.callType(owner, "categories", books);
+    expect(broker.called("categories")).toEqual(books);
+    expect(open().types.posts?.fields.categories).toMatchObject({
+      label: "Books",
+      to: "categories",
+    });
+    expect(broker.types.categories?.route).toBe("/category/:slug");
     const backup = broker.backup(owner);
-    broker.callType(owner, "category", null);
-    expect(broker.called("category")).toEqual({ one: "Category", many: "Categories" });
-    expect(broker.types.post?.fields.categories?.label).toBeUndefined();
+    broker.callType(owner, "categories", null);
+    expect(broker.called("categories")).toEqual({ one: "Category", many: "Categories" });
+    expect(broker.types.posts?.fields.categories?.label).toBeUndefined();
     await broker.restore(owner, backup.name);
-    expect(broker.types.post?.fields.categories?.label).toBe("Books");
+    expect(broker.types.posts?.fields.categories?.label).toBe("Books");
   });
 
   it("never gives two the same name", () => {
     const { broker } = site();
-    broker.callType(owner, "category", books);
-    expect(fix(() => broker.callType(owner, "tag", books))).toContain("already one called");
-    expect(fix(() => broker.callType(owner, "tag", { one: "Post", many: "Topics" }))).toContain(
+    broker.callType(owner, "categories", books);
+    expect(fix(() => broker.callType(owner, "tags", books))).toContain("already one called");
+    expect(fix(() => broker.callType(owner, "tags", { one: "Post", many: "Topics" }))).toContain(
       "already one called",
     );
     expect(fix(() => broker.addType(owner, "Book"))).toContain("already one called");
-    expect(fix(() => broker.callType(owner, "tag", { one: "", many: "Topics" }))).toContain("name");
+    expect(fix(() => broker.callType(owner, "tags", { one: "", many: "Topics" }))).toContain(
+      "name",
+    );
     // What they were called first is free for something else.
-    broker.callType(owner, "tag", { one: "Category", many: "Categories" });
+    broker.callType(owner, "tags", { one: "Category", many: "Categories" });
   });
 
   it("is for the owner and managers, and for what every site has", () => {
     const { broker } = site();
-    expect(() => broker.callType(editor, "category", books)).toThrow();
-    expect(() => broker.callType(owner, "navigation", books)).toThrow();
+    expect(() => broker.callType(editor, "categories", books)).toThrow();
+    expect(() => broker.callType(owner, "menus", books)).toThrow();
     broker.addType(owner, "Recipe");
     expect(() => broker.callType(owner, "recipe", books)).toThrow();
   });

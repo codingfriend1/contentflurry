@@ -23,7 +23,7 @@ function site() {
   return { broker: open(), open };
 }
 const post = (broker: Broker, data: Record<string, unknown> = {}) =>
-  broker.createDraft(owner, "post", { title: "Garlic", slug: "garlic", ...data });
+  broker.createDraft(owner, "posts", { title: "Garlic", slug: "garlic", ...data });
 const fix = (run: () => unknown) => {
   try {
     run();
@@ -36,7 +36,7 @@ const fix = (run: () => unknown) => {
 describe("fields of your own", () => {
   it("is a field like any other, also after the site starts again", () => {
     const { broker, open } = site();
-    const name = broker.addField(owner, "post", f.text({ label: "In short", multiline: true }));
+    const name = broker.addField(owner, "posts", f.text({ label: "In short", multiline: true }));
     expect(name).toBe("in_short");
     const { id } = post(broker, { in_short: "Plant it in autumn." });
     broker.publish(owner, id);
@@ -44,32 +44,32 @@ describe("fields of your own", () => {
     expect(broker.search(visitor, "autumn")).toHaveLength(1);
     expect(fix(() => post(broker, { in_short: 5, slug: "x" }))).toContain("in_short");
     // Only this site has it.
-    expect(builtInTypes.post?.fields).not.toHaveProperty("in_short");
-    expect(broker.types.page?.fields).not.toHaveProperty("in_short");
-    expect(site().broker.types.post?.fields).not.toHaveProperty("in_short");
+    expect(builtInTypes.posts?.fields).not.toHaveProperty("in_short");
+    expect(broker.types.pages?.fields).not.toHaveProperty("in_short");
+    expect(site().broker.types.posts?.fields).not.toHaveProperty("in_short");
   });
 
   it("is kept for the owner and managers", () => {
     const { broker } = site();
     for (const p of [editor, claude, visitor])
-      expect(() => broker.addField(p, "post", f.text({ label: "Mood" }))).toThrow();
-    expect(() => broker.addField(owner, "navigation", f.text({ label: "Mood" }))).toThrow();
+      expect(() => broker.addField(p, "posts", f.text({ label: "Mood" }))).toThrow();
+    expect(() => broker.addField(owner, "menus", f.text({ label: "Mood" }))).toThrow();
   });
 
   it("goes on categories and tags too", () => {
     const { broker, open } = site();
-    broker.addField(owner, "category", f.text({ label: "Subtitle" }));
+    broker.addField(owner, "categories", f.text({ label: "Subtitle" }));
     const data = { name: "Soups", slug: "soups", subtitle: "For cold days" };
-    const { id } = broker.createDraft(owner, "category", data);
+    const { id } = broker.createDraft(owner, "categories", data);
     broker.publish(owner, id);
     expect(open().get(visitor, id).data).toEqual(data);
-    expect(broker.types.tag?.fields).not.toHaveProperty("subtitle");
+    expect(broker.types.tags?.fields).not.toHaveProperty("subtitle");
   });
 
   it("gets a name that nothing else uses", () => {
     const { broker } = site();
     const add = (label: string, wanted?: string) =>
-      broker.addField(owner, "post", f.text({ label }), wanted);
+      broker.addField(owner, "posts", f.text({ label }), wanted);
     expect(add("Author")).toBe("author_2");
     expect(add("Constructor")).toBe("constructor_2");
     expect(add("Published")).toBe("published_2");
@@ -82,29 +82,29 @@ describe("fields of your own", () => {
 
   it("hides what's in a removed field everywhere, and brings it back", () => {
     const { broker } = site();
-    broker.addField(owner, "post", f.text({ label: "Mood" }));
+    broker.addField(owner, "posts", f.text({ label: "Mood" }));
     const { id, versionId } = post(broker, { mood: "sunny" });
     broker.publish(owner, id);
-    broker.removeField(owner, "post", "mood");
+    broker.removeField(owner, "posts", "mood");
     expect(broker.get(visitor, id).data).not.toHaveProperty("mood");
     expect(broker.get(owner, id, { draft: true }).data).not.toHaveProperty("mood");
     expect(broker.search(visitor, "sunny")).toHaveLength(0);
     // Editing and publishing go on as usual, and don't lose it.
     broker.updateDraft(owner, id, { title: "More garlic" }, { baseVersionId: versionId });
     broker.publish(owner, id);
-    broker.bringBackField(owner, "post", "mood");
+    broker.bringBackField(owner, "posts", "mood");
     expect(broker.get(visitor, id).data).toMatchObject({ title: "More garlic", mood: "sunny" });
     // A new one with the same name doesn't get the old one's values.
-    broker.removeField(owner, "post", "mood");
-    expect(broker.addField(owner, "post", f.number({ label: "Mood" }))).toBe("mood_2");
+    broker.removeField(owner, "posts", "mood");
+    expect(broker.addField(owner, "posts", f.number({ label: "Mood" }))).toBe("mood_2");
   });
 
   it("keeps a choice that's in use", () => {
     const { broker } = site();
-    broker.addField(owner, "post", f.choice({ easy: "Easy", hard: "Hard" }, { label: "Level" }));
+    broker.addField(owner, "posts", f.choice({ easy: "Easy", hard: "Hard" }, { label: "Level" }));
     post(broker, { level: "hard" });
     const change = (choices: Record<string, string>) =>
-      broker.changeField(owner, "post", "level", { choices });
+      broker.changeField(owner, "posts", "level", { choices });
     expect(fix(() => change({ easy: "Easy" }))).toContain("1 item has “Hard” chosen");
     change({ hard: "Difficult" });
     expect(broker.customFields(owner)[0]?.field).toMatchObject({ choices: { hard: "Difficult" } });
@@ -113,12 +113,12 @@ describe("fields of your own", () => {
 
   it("moves them, and tells pages to draw again", () => {
     const { broker } = site();
-    for (const label of ["One", "Two", "Three"]) broker.addField(owner, "post", f.text({ label }));
+    for (const label of ["One", "Two", "Three"]) broker.addField(owner, "posts", f.text({ label }));
     const told: string[][] = [];
     broker.onPublicChange((tags) => told.push(tags));
-    broker.moveField(owner, "post", "three", "up");
-    broker.moveField(owner, "post", "one", "up");
-    const all = Object.keys(broker.types.post?.fields ?? {});
+    broker.moveField(owner, "posts", "three", "up");
+    broker.moveField(owner, "posts", "one", "up");
+    const all = Object.keys(broker.types.posts?.fields ?? {});
     // Right before the ones about search engines.
     expect(all.slice(all.indexOf("one"))).toEqual([
       "one",
@@ -133,13 +133,13 @@ describe("fields of your own", () => {
 
   it("comes back with a backup", async () => {
     const { broker } = site();
-    broker.addField(owner, "page", f.text({ label: "Mood" }));
+    broker.addField(owner, "pages", f.text({ label: "Mood" }));
     const backup = broker.backup(owner);
-    broker.removeField(owner, "page", "mood");
-    broker.addField(owner, "page", f.text({ label: "Color" }));
+    broker.removeField(owner, "pages", "mood");
+    broker.addField(owner, "pages", f.text({ label: "Color" }));
     await broker.restore(owner, backup.name);
-    expect(broker.types.page?.fields).toHaveProperty("mood");
-    expect(broker.types.page?.fields).not.toHaveProperty("color");
+    expect(broker.types.pages?.fields).toHaveProperty("mood");
+    expect(broker.types.pages?.fields).not.toHaveProperty("color");
   });
 });
 
@@ -150,7 +150,7 @@ describe("choices that become content of their own", () => {
     const { broker } = made;
     const name = broker.addField(
       owner,
-      "post",
+      "posts",
       many
         ? f.choice(genres, { label: "Genre", many: true })
         : f.choice(genres, { label: "Genre" }),
@@ -165,7 +165,7 @@ describe("choices that become content of their own", () => {
     const before = broker.get(owner, id);
     broker.updateDraft(owner, id, { genre: ["a"] }, { baseVersionId: before.versionId });
     const unused = post(broker, { slug: "none" });
-    expect(broker.linkChoices(owner, "post", name, { add: "Genre" })).toEqual({
+    expect(broker.linkChoices(owner, "posts", name, { add: "Genre" })).toEqual({
       to: "genre",
       made: 2,
       waiting: 0,
@@ -176,11 +176,15 @@ describe("choices that become content of their own", () => {
       expect(crime && love).toBeTruthy();
       expect(b.get(visitor, id).data.genre).toEqual([love, crime]);
       expect(b.get(owner, id, { draft: true }).data.genre).toEqual([crime]);
-      expect(b.query(visitor, "post", { where: { genre: { slug: "love-story" } } })).toHaveLength(
+      expect(b.query(visitor, "posts", { where: { genre: { slug: "love-story" } } })).toHaveLength(
         1,
       );
       expect(b.get(owner, unused.id, { draft: true }).data.genre ?? null).toBeNull();
-      expect(b.types.post?.fields.genre).toMatchObject({ to: "genre", many: true, label: "Genre" });
+      expect(b.types.posts?.fields.genre).toMatchObject({
+        to: "genre",
+        many: true,
+        label: "Genre",
+      });
     }
     // It's still in use, so it can't just go.
     const crime = broker.bySlug(visitor, "genre", "crime");
@@ -191,36 +195,36 @@ describe("choices that become content of their own", () => {
     const { broker, name, id } = start(false);
     broker.addType(owner, "Shelf");
     const love = broker.createDraft(owner, "shelf", { title: "love story", slug: "romance" });
-    expect(broker.linkChoices(owner, "post", name, "shelf").made).toBe(1);
+    expect(broker.linkChoices(owner, "posts", name, "shelf").made).toBe(1);
     expect(broker.get(owner, id).data.genre).toBe(love.id);
     expect(broker.query(owner, "shelf", { drafts: true })).toHaveLength(2);
   });
 
   it("changes nothing when it can't", () => {
     const { broker, name } = start();
-    const text = broker.addField(owner, "post", f.text({ label: "Mood" }));
-    expect(fix(() => broker.linkChoices(owner, "post", text, { add: "Mood" }))).toContain(
+    const text = broker.addField(owner, "posts", f.text({ label: "Mood" }));
+    expect(fix(() => broker.linkChoices(owner, "posts", text, { add: "Mood" }))).toContain(
       "only a field with choices",
     );
-    expect(fix(() => broker.linkChoices(owner, "post", name, "category"))).toContain(
+    expect(fix(() => broker.linkChoices(owner, "posts", name, "categories"))).toContain(
       "can't become",
     );
-    expect(fix(() => broker.linkChoices(owner, "post", name, { add: "Post" }))).toContain(
+    expect(fix(() => broker.linkChoices(owner, "posts", name, { add: "Post" }))).toContain(
       "already one",
     );
     for (const p of [editor, claude, visitor])
-      expect(() => broker.linkChoices(p, "post", name, { add: "Genre" })).toThrow();
+      expect(() => broker.linkChoices(p, "posts", name, { add: "Genre" })).toThrow();
     // A role that goes by the choices would open something else afterwards.
     broker.saveRole(owner, {
       name: "Crime writer",
       permissions: [
-        { can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: { genre: "a" } },
+        { can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: { genre: "a" } },
       ],
     });
-    expect(fix(() => broker.linkChoices(owner, "post", name, { add: "Genre" }))).toContain(
+    expect(fix(() => broker.linkChoices(owner, "posts", name, { add: "Genre" }))).toContain(
       "the role “Crime writer”",
     );
     expect(broker.types.genre).toBeUndefined();
-    expect(broker.types.post?.fields.genre?.kind).toBe("choice");
+    expect(broker.types.posts?.fields.genre?.kind).toBe("choice");
   });
 });

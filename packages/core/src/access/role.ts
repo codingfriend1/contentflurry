@@ -8,7 +8,7 @@ import type { Plain, Test } from "../query/compare.ts";
  *     role("Writer", [
  *       {
  *         can: ["see", "create", "write"],
- *         tables: ["post"],
+ *         tables: ["posts"],
  *         fields: ["all"],
  *         whose: "shared",
  *         if: true,
@@ -20,7 +20,7 @@ import type { Plain, Test } from "../query/compare.ts";
  * written here is what the database keeps and what the admin's form edits.
  */
 export type Permission = {
-  /** Kinds of content by their id, such as `post`, or parts of the site (`areas`). */
+  /** Kinds of content by their id, such as `posts`, or parts of the site (`areas`). */
   tables: readonly string[];
   whose: Whose;
   if: If;

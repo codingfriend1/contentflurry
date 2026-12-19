@@ -16,7 +16,7 @@ function setup() {
 describe("autosave", () => {
   it("keeps one version per writing session", () => {
     const { broker, advance } = setup();
-    const draft = broker.createDraft(owner, "post", { title: "A", slug: "a" });
+    const draft = broker.createDraft(owner, "posts", { title: "A", slug: "a" });
     let doc = broker.updateDraft(
       owner,
       draft.id,
@@ -63,7 +63,7 @@ describe("autosave", () => {
 
   it("never rewrites the live version or a scheduled one", () => {
     const { broker, advance } = setup();
-    const draft = broker.createDraft(owner, "post", { title: "A", slug: "a" });
+    const draft = broker.createDraft(owner, "posts", { title: "A", slug: "a" });
     let doc = broker.updateDraft(
       owner,
       draft.id,

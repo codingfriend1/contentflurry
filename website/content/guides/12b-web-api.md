@@ -39,11 +39,11 @@ That answers with the key's name and what it can do with each kind of content. K
 | `GET /api/v1/me` | What this key can do |
 | `GET /api/v1/types` | Each kind of content and its fields |
 | `GET /api/v1/openapi.json` | This whole API described for tools, see [below](#let-a-tool-read-the-api) |
-| `GET /api/v1/content/post` | A list of posts, newest first |
-| `GET /api/v1/content/post/ID` | One post |
-| `POST /api/v1/content/post` | Make a draft |
-| `PATCH /api/v1/content/post/ID` | Change some fields of a draft |
-| `POST /api/v1/content/post/ID/publish` | Publish the draft |
+| `GET /api/v1/content/posts` | A list of posts, newest first |
+| `GET /api/v1/content/posts/ID` | One post |
+| `POST /api/v1/content/posts` | Make a draft |
+| `PATCH /api/v1/content/posts/ID` | Change some fields of a draft |
+| `POST /api/v1/content/posts/ID/publish` | Publish the draft |
 | `GET /api/v1/search?q=garlic` | Live pages with those words, best first |
 | `GET /api/v1/media` | A list of images, newest first |
 | `GET /api/v1/media/ID` | One image, with its address and description |
@@ -51,7 +51,7 @@ That answers with the key's name and what it can do with each kind of content. K
 | `POST /api/v1/media?filename=photo.jpg` | Add an image |
 | `PATCH /api/v1/media/ID` | Change its description (`alt`), `caption` or `focus`, the part that stays in view where it's cropped, such as `{"x": 70, "y": 20}` in percent |
 
-Use `page`, or any other kind from `/api/v1/types`, in place of `post`.
+Use `pages`, or any other kind from `/api/v1/types`, in place of `posts`.
 
 ### Read
 
@@ -72,7 +72,7 @@ Add `?with=categories,tags` to get what those fields link to in the same answer.
 Send the fields as JSON. Formatted text, such as a post's body, is Markdown both ways.
 
 ```bash
-curl https://example.com/api/v1/content/post \
+curl https://example.com/api/v1/content/posts \
   -H "Authorization: Bearer YOUR_KEY" \
   -H "Content-Type: application/json" \
   -d '{"fields": {"title": "Hello", "slug": "hello", "body": "Some **bold** text"}}'
@@ -81,7 +81,7 @@ curl https://example.com/api/v1/content/post \
 To change or publish something, say which version you last saw, in quotes, in an `If-Match` header. It's the `version` in the last answer, and also its `ETag`. If someone has changed it since, you get a 412 and nothing is overwritten: read it again, then repeat your change.
 
 ```bash
-curl -X PATCH https://example.com/api/v1/content/post/ID \
+curl -X PATCH https://example.com/api/v1/content/posts/ID \
   -H "Authorization: Bearer YOUR_KEY" \
   -H "Content-Type: application/json" \
   -H 'If-Match: "VERSION"' \
@@ -117,7 +117,7 @@ It's made for the key that asks, from your site's own content types. It leaves o
 
 ### Hear about changes
 
-To find out when something is published without asking over and over, add a [webhook](/guides/webhooks). Its message holds the item's id, ready for `GET /api/v1/content/post/ID`.
+To find out when something is published without asking over and over, add a [webhook](/guides/webhooks). Its message holds the item's id, ready for `GET /api/v1/content/posts/ID`.
 
 ### When something goes wrong
 

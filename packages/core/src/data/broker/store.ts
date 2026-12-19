@@ -2,6 +2,7 @@ import { builtInTypes, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
 import { type Conditions, fieldNameProblem, kindNameProblem, matches } from "../../access/role.ts";
+import { typeName } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
 import { shortIp } from "../../security/short-ip.ts";
@@ -99,6 +100,14 @@ export abstract class Store {
     members: Map<string, Set<string | null>>;
   } | null = null;
 
+  /**
+   * What one of this kind is called in the middle of a sentence, such as "post". Doesn't ask the database,
+   * so it can be used on every read. `called` gives the words the owner chose.
+   */
+  protected one(type: string): string {
+    return (this.types[type]?.one ?? typeName(type)).toLowerCase();
+  }
+
   constructor(options: BrokerOptions) {
     this.siteUrl = options.siteUrl;
     this.confirmChanges = options.confirmChanges ?? true;
@@ -193,7 +202,7 @@ export abstract class Store {
 
   /** A type whose address the owner can change. Others come back as they are. */
   protected addressed(type: string, def: TypeDef): TypeDef {
-    const usual = def.kind === "collection" && type !== "page" ? prefixOf(def.route) : null;
+    const usual = def.kind === "collection" && type !== "pages" ? prefixOf(def.route) : null;
     if (usual === null) {
       this.usualPrefixes.delete(type);
       return def;

@@ -21,7 +21,7 @@ const claude: Principal = {
   ],
 };
 const on = {
-  types: ["post"],
+  types: ["posts"],
   place: "footer",
   perDay: 100,
   heading: "New posts by email",
@@ -83,7 +83,7 @@ const join_ = (email: string) => {
   return id;
 };
 const publish = (title: string, data: object = {}, p = owner) => {
-  const doc = broker.createDraft(p, "post", { title, slug: title.toLowerCase(), ...data });
+  const doc = broker.createDraft(p, "posts", { title, slug: title.toLowerCase(), ...data });
   broker.publish(p, doc.id);
   return doc.id;
 };
@@ -290,7 +290,7 @@ describe("a new page", () => {
   });
 
   it("goes out when it's published on schedule too", () => {
-    const doc = broker.createDraft(owner, "post", { title: "Later", slug: "later" });
+    const doc = broker.createDraft(owner, "posts", { title: "Later", slug: "later" });
     broker.schedulePublish(owner, doc.id, new Date(clock.getTime() + 3_600_000));
     minutes(61);
     broker.publishDue();
@@ -303,7 +303,7 @@ describe("a new page", () => {
     [
       "another kind",
       () => {
-        const page = broker.createDraft(owner, "page", { title: "About", slug: "about" });
+        const page = broker.createDraft(owner, "pages", { title: "About", slug: "about" });
         broker.publish(owner, page.id);
         return page.id;
       },
@@ -311,7 +311,7 @@ describe("a new page", () => {
     [
       "one for the team",
       () => {
-        const doc = broker.createDraft(owner, "post", { title: "Inside", slug: "inside" });
+        const doc = broker.createDraft(owner, "posts", { title: "Inside", slug: "inside" });
         broker.setAudience(owner, doc.id, "team");
         broker.publish(owner, doc.id);
         return doc.id;
@@ -320,7 +320,7 @@ describe("a new page", () => {
     [
       "an imported one",
       () => {
-        const doc = broker.createDraft(owner, "post", { title: "Moved", slug: "moved" });
+        const doc = broker.createDraft(owner, "posts", { title: "Moved", slug: "moved" });
         broker.recordImport(owner, "old.example", "post:1", doc.id);
         broker.publish(owner, doc.id);
         return doc.id;
@@ -345,7 +345,7 @@ describe("a new page", () => {
   });
 
   it("can be left out before it's published", () => {
-    const doc = broker.createDraft(owner, "post", { title: "Quiet", slug: "quiet" });
+    const doc = broker.createDraft(owner, "posts", { title: "Quiet", slug: "quiet" });
     broker.subscribers.choose(owner, doc.id, false);
     broker.publish(owner, doc.id);
     minutes(11);

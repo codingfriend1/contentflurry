@@ -14,7 +14,7 @@ Most tests are beside the code, in each package's `test` folder. This package ha
 import { testSite } from "@contentflurry/testing/test-site.ts";
 
 const { site, owner, close } = await testSite();
-const post = site.broker.createDraft(owner, "post", { title: "Hello", slug: "hello" });
+const post = site.broker.createDraft(owner, "posts", { title: "Hello", slug: "hello" });
 const page = await site.app.request("/blog/hello");
 close();
 ```

@@ -211,7 +211,7 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
       .roleTypes()
       .map((t) => [t, broker.types[t]] as const)
       .filter((e): e is readonly [string, NonNullable<(typeof e)[1]>] => Boolean(e[1]))
-      .map(([t]) => [t, t === "navigation" ? "Menus" : plural(t)] as const);
+      .map(([t]) => [t, plural(t)] as const);
   const fieldName = (type: string, name: string) =>
     broker.types[type]?.fields[name]?.label ?? label(name);
   const describeCondition = (type: string, w: Condition): string => {

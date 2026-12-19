@@ -15,7 +15,6 @@ import {
   sharedPlaces,
   type ThemeBlock,
   themeIdProblem,
-  typeNames,
 } from "@contentflurry/core";
 import { isThemeSource, maxFontBytes, type RenderResult } from "@contentflurry/render";
 import { builtInTypes, type FieldDef, type TypeDef } from "@contentflurry/schema";
@@ -120,6 +119,7 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
   };
   const item = (type: string, def: TypeDef, full: boolean) => {
     const title = def.title ?? "title";
+    const slug = (def.one ?? type).toLowerCase().replace(/[^a-z0-9]+/g, "-");
     const data: Data = {};
     for (const [name, field] of Object.entries(def.fields)) {
       if (name === "hideFromSearch") continue;
@@ -132,8 +132,8 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
       const v =
         field.kind === "slug"
           ? full
-            ? `${type.replaceAll("_", "-")}-full`
-            : `${type.replaceAll("_", "-")}-bare`
+            ? `${slug}-full`
+            : `${slug}-bare`
           : full || field.required || name === title
             ? value(field, words)
             : undefined;
@@ -159,11 +159,11 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
   };
   const pages: { name: string; path: string }[] = [];
   for (const [type, def] of Object.entries(broker.types)) {
-    for (const path of add(type)?.paths ?? []) pages.push({ name: typeNames(type), path });
+    for (const path of add(type)?.paths ?? []) pages.push({ name: broker.called(type).many, path });
     const list = /^(\/[\w-]+)\/:slug$/.exec(def.route ?? "")?.[1];
     // The ones that come with ContentFlurry have pages of their own for that.
     if (list && !(type in builtInTypes))
-      pages.push({ name: t("themeListOf", { type: typeNames(type) }), path: list });
+      pages.push({ name: t("themeListOf", { type: broker.called(type).many }), path: list });
   }
   return pages;
 }
@@ -247,7 +247,7 @@ export async function testTheme(siteDir: string, out: Out): Promise<number> {
     await draw(t("themeNotFound"), "/not-here", at("/not-here"), 404);
 
     try {
-      const ids = renderer.newest(["post"], 2);
+      const ids = renderer.newest(["posts"], 2);
       const words = { opening: "Hello", footer: "Goodbye", stopUrl: "/subscribe/stop" };
       if ((await renderer.email(ids, words)) !== null) say("checkPassed", t("themeEmail"));
     } catch (err) {
