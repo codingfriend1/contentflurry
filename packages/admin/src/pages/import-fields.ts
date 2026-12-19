@@ -83,31 +83,25 @@ export interface LikeAnswer extends VoteAnswer {
 /** The built-in plugin's, offered also when it isn't on the site yet. */
 const heart: LikeAnswer = {
   plugin: "reactions",
-  name: "heart",
+  name: "hearts",
   value: "yes",
   label: "Hearts in the Reactions plugin",
 };
 
-/** What each plugin on the site has for likes. Where there's more than one answer, a count doesn't say which. */
+/** The votes of each plugin on the site. Not its polls, since a count doesn't say which answer. */
 export function likeAnswers(
   plugins: readonly {
     name: string;
-    votes: Record<string, { what: string; values: string[]; likes: string[] }>;
+    votes: Record<string, { label: string }>;
   }[],
 ): LikeAnswer[] {
   const here = plugins.flatMap(({ name: plugin, votes }) =>
-    Object.entries(votes).flatMap(([name, { what, values, likes }]) =>
-      likes[0] && values.length === 1
-        ? [
-            {
-              plugin,
-              name,
-              value: likes[0],
-              label: `${sentence(what)} in the ${sentence(plugin)} plugin`,
-            },
-          ]
-        : [],
-    ),
+    Object.entries(votes).map(([name, { label }]) => ({
+      plugin,
+      name,
+      value: "yes",
+      label: `${sentence(label)} in the ${sentence(plugin)} plugin`,
+    })),
   );
   return here.some((it) => it.plugin === heart.plugin) ? here : [heart, ...here];
 }

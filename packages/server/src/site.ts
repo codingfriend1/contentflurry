@@ -1009,7 +1009,7 @@ export async function createSite(
     },
     { after: 0 },
   );
-  timers.every(10 * minutes, "Working out what's read most", () => broker.views.rank(), {
+  timers.every(10 * minutes, "Working out what's read most", () => broker.insights.rank(), {
     after: 0,
   });
   // Personal data past its stated lifetime (see the Privacy page) goes before the backup is taken,

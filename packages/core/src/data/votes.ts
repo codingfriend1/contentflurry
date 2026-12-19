@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
+import { sumOf } from "./insights.ts";
 import type { BrokerHost } from "./members.ts";
 
 /**
@@ -50,26 +51,11 @@ export class Votes {
     this.host = host;
   }
 
-  /** What was chosen on one page, and what this visitor chose, if it's known who's asking. */
-  count(
-    p: Principal,
-    name: string,
-    id: string,
-    voter?: VoterKey,
-  ): VoteCount & { mine: string | null } {
+  /** What this visitor chose on one page, or null. */
+  mine(p: Principal, name: string, id: string, voter: VoterKey): string | null {
     const here = { plugin: pluginOf(p), name, documentId: id };
-    const by: Record<string, number> = {};
-    for (const { value, n } of this.host.db.ask(
-      "SELECT value, COUNT(*) AS n FROM votes WHERE plugin = ? AND name = ? AND document_id = ? GROUP BY value",
-      here.plugin,
-      name,
-      id,
-    ) as { value: string; n: number }[])
-      by[value] = n;
-    const mine = voter
-      ? this.host.db.votes.find({ ...here, voter: scrambled(voter, here) }).first()
-      : null;
-    return { total: totalOf(by), by, mine: mine?.value ?? null };
+    const row = this.host.db.votes.find({ ...here, voter: scrambled(voter, here) }).first();
+    return row?.value ?? null;
   }
 
   /** Choose something on a page that's live, or take it back with `null`. Whether it could be done. */
@@ -101,30 +87,40 @@ export class Votes {
     });
   }
 
-  /** The live pages with the most of these, the first one the most. */
-  most(p: Principal, name: string, limit: number): VotedPage[] {
-    return this.top(pluginOf(p), name, limit);
+  /** Start one again at nothing, on every page. */
+  clear(p: Principal, plugin: string, name: string): void {
+    this.host.allow(p, {
+      can: "write",
+      table: "plugins",
+      to: "clear what visitors chose",
+      person: true,
+    });
+    this.host.change(() => {
+      const n = this.host.db.votes.find({ plugin: `plugin:${plugin}`, name }).remove();
+      this.host.audit(
+        p,
+        "votes.clear",
+        `plugin:${plugin}`,
+        `Cleared ${n} of what visitors chose in the ${plugin} plugin (${name})`,
+      );
+    });
   }
 
-  /** The same, for the people who look after plugins. */
+  /** The live pages with the most of these, the first one the most, for who looks after plugins. */
   forOwner(p: Principal, plugin: string, name: string, limit = 10): VotedPage[] {
     this.host.allow(p, { can: "write", table: "plugins", to: "see what visitors chose" });
-    return this.top(`plugin:${plugin}`, name, limit);
-  }
-
-  private top(plugin: string, name: string, limit: number): VotedPage[] {
     const rows = this.host.db.ask(
       `SELECT v.document_id AS id, v.value, COUNT(*) AS n FROM votes v
        JOIN documents d ON d.id = v.document_id AND d.deleted_at IS NULL AND d.audience = 'everyone'
          AND d.status IN ('published', 'published_with_changes')
        WHERE v.plugin = ? AND v.name = ? GROUP BY v.document_id, v.value`,
-      plugin,
+      `plugin:${plugin}`,
       name,
     ) as { id: string; value: string; n: number }[];
     const pages = new Map<string, Record<string, number>>();
     for (const { id, value, n } of rows) pages.set(id, { ...pages.get(id), [value]: n });
     return [...pages]
-      .map(([id, by]) => ({ id, by, total: totalOf(by) }))
+      .map(([id, by]) => ({ id, by, total: sumOf(by) }))
       .sort((a, b) => b.total - a.total)
       .slice(0, limit)
       .map((page) => ({
@@ -134,8 +130,6 @@ export class Votes {
       }));
   }
 }
-
-const totalOf = (by: Record<string, number>) => Object.values(by).reduce((sum, n) => sum + n, 0);
 
 function pluginOf(p: Principal): string {
   if (p.kind !== "plugin") throw new Error("Only a plugin has votes of its own.");

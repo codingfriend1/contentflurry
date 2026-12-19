@@ -1,17 +1,18 @@
 import {
   Chart,
+  type Days,
   definePlugin,
   f,
+  type GroupBy,
   grouped,
+  type InsightsRow,
   Layout,
-  type StatsQuestion,
-  type StatsRow,
   type,
 } from "@contentflurry/plugin-sdk";
 import { type Ctx, copySearch, Numbers, SearchSection, searchType } from "./search.tsx";
 
 // A page of charts made from the site's own count of readers. It's an example of an admin page: it
-// asks `stats.views` a few questions, and the admin draws the answers. Nothing here knows who anyone is,
+// asks `insights` a few questions, and the admin draws the answers. Nothing here knows who anyone is,
 // because the site never does.
 
 const ranges: Record<string, string> = {
@@ -46,8 +47,7 @@ const times: Record<string, string> = {
 };
 const devices: Record<string, string> = { phone: "Phone", tablet: "Tablet", computer: "Computer" };
 
-type Range = { from: string; to: string };
-type Ranges = { now: Range; before: Range | null; all: string[] };
+type Ranges = { now: Days; before: Days | null; all: string[] };
 
 const dayMs = 86_400_000;
 /** How many days the site keeps. */
@@ -69,13 +69,18 @@ function rangeOf(day: string, days: number): Ranges {
 const share = (part: number, whole: number) => (whole ? Math.round((100 * part) / whole) : 0);
 const minutes = (seconds: number) =>
   seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-const totals = (ctx: Ctx, q: StatsQuestion) =>
-  ctx.stats.views(q)[0] ?? { key: "all", views: 0, reads: 0, seconds: 0, depth: 0 };
+/** One group of views, by whatever they're grouped by. */
+interface Part {
+  name: string;
+  views: number;
+}
+const partsOf = <B extends GroupBy>(rows: InsightsRow<B>[], by: B): Part[] =>
+  rows.map((row) => ({ name: String(row[by]), views: row.views }));
 
 /** Parts of the whole in the order given, with words for each key. */
 const Split = (props: {
   label: string;
-  rows: StatsRow[];
+  rows: Part[];
   words: Record<string, string>;
   order?: string[];
 }) => (
@@ -83,19 +88,19 @@ const Split = (props: {
     label={props.label}
     parts={(props.order ?? Object.keys(props.words)).map((key) => ({
       name: props.words[key] ?? key,
-      value: props.rows.find((r) => r.key === key)?.views ?? 0,
+      value: props.rows.find((r) => r.name === key)?.views ?? 0,
     }))}
   />
 );
 
 /** Bars with words for each key and its share of the whole. */
-const Bars = (props: { label: string; rows: StatsRow[]; words: Record<string, string> }) => {
+const Bars = (props: { label: string; rows: Part[]; words: Record<string, string> }) => {
   const all = props.rows.reduce((t, r) => t + r.views, 0);
   return (
     <Chart.Bars
       label={props.label}
-      bars={props.rows.map(({ key, views }) => ({
-        name: props.words[key] ?? key,
+      bars={props.rows.map(({ name, views }) => ({
+        name: props.words[name] ?? name,
         value: views,
         note: `${share(views, all)}%`,
       }))}
@@ -115,11 +120,12 @@ const RangeLinks = ({ days, page }: { days: string; page?: string }) => (
 );
 
 /** The numbers at the top, each with the period before and a line of every day. */
-function headline(ctx: Ctx, range: Ranges, only: Partial<StatsQuestion>) {
-  const now = totals(ctx, { ...range.now, ...only });
-  const before = range.before && totals(ctx, { ...range.before, ...only });
+async function headline({ insights }: Ctx, range: Ranges, id?: string) {
+  const query = id ? { query: { id } } : {};
+  const now = await insights.get({ ...range.now, ...query });
+  const before = range.before && (await insights.get({ ...range.before, ...query }));
   const days = new Map(
-    ctx.stats.views({ ...range.now, ...only, by: "day" }).map((d) => [d.key, d]),
+    (await insights.find({ ...range.now, ...query, by: "day" })).map((d) => [d.day, d] as const),
   );
   const each = range.all.map((d) => days.get(d) ?? { views: 0, reads: 0 });
   return {
@@ -157,8 +163,8 @@ function headline(ctx: Ctx, range: Ranges, only: Partial<StatsQuestion>) {
   };
 }
 
-function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Ranges }) {
-  const top = headline(ctx, range, {});
+async function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Ranges }) {
+  const top = await headline(ctx, range);
   if (!top.now.views)
     return (
       <>
@@ -172,12 +178,17 @@ function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Ranges }) 
         <SearchSection ctx={ctx} days={range.all} />
       </>
     );
-  const views = (by: StatsQuestion["by"], limit?: number) =>
-    ctx.stats.views({ ...range.now, by, ...(limit ? { limit } : {}) } as StatsQuestion);
-  const pages = views("page", 25);
-  const sites = views("site", 10).filter((r) => r.key);
-  const campaigns = views("campaign", 10).filter((r) => r.key);
-  const leftOut = views("leftOut").reduce((t, r) => t + r.views, 0);
+  const { insights } = ctx;
+  const parts = async <B extends GroupBy>(by: B) =>
+    partsOf(await insights.find({ ...range.now, by }), by);
+  const pages = await insights.find({ ...range.now, by: "page", limit: 25 });
+  const sites = (await insights.find({ ...range.now, by: "site", limit: 10 })).filter(
+    (r) => r.site,
+  );
+  const campaigns = (await insights.find({ ...range.now, by: "campaign", limit: 10 })).filter(
+    (r) => r.campaign,
+  );
+  const leftOut = (await parts("leftOut")).reduce((t, r) => t + r.views, 0);
   return (
     <>
       <RangeLinks days={days} />
@@ -188,9 +199,9 @@ function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Ranges }) 
           head={["Page", "Views", "Reads", "Read rate", "Time on it", "How far"]}
           rows={pages.map((p) => [
             p.id ? (
-              <a href={`?days=${days}&page=${encodeURIComponent(p.id)}`}>{p.title ?? p.key}</a>
+              <a href={`?days=${days}&page=${encodeURIComponent(p.id)}`}>{p.title ?? p.page}</a>
             ) : (
-              (p.title ?? p.key)
+              (p.title ?? p.page)
             ),
             <Chart.Meter
               key="views"
@@ -207,29 +218,29 @@ function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Ranges }) 
       </Layout.Card>
       <Layout.Columns>
         <Layout.Card title="Where readers came from">
-          <Bars label="How they found you" rows={views("source")} words={sources} />
+          <Bars label="How they found you" rows={await parts("source")} words={sources} />
           {sites.length > 0 && (
             <Numbers
               head={["Website or app", "Views", "Reads"]}
-              rows={sites.map((s) => [s.key, s.views, s.reads])}
+              rows={sites.map((s) => [s.site, s.views, s.reads])}
             />
           )}
           {campaigns.length > 0 && (
             <Numbers
               head={["Campaign", "Views", "Reads"]}
-              rows={campaigns.map((s) => [s.key, s.views, s.reads])}
+              rows={campaigns.map((s) => [s.campaign, s.views, s.reads])}
             />
           )}
         </Layout.Card>
         <Layout.Card title="How they read">
           <Split
             label="How far down they got"
-            rows={views("depth")}
+            rows={await parts("depthRange")}
             words={depths}
             order={depthOrder}
           />
-          <Split label="How long they stayed" rows={views("time")} words={times} />
-          <Split label="On what" rows={views("device")} words={devices} />
+          <Split label="How long they stayed" rows={await parts("timeRange")} words={times} />
+          <Split label="On what" rows={await parts("device")} words={devices} />
         </Layout.Card>
       </Layout.Columns>
       <SearchSection ctx={ctx} days={range.all} />
@@ -242,10 +253,14 @@ function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Ranges }) 
   );
 }
 
-function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: string }) {
+async function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: string }) {
   const { ctx, days, range, id } = props;
-  const top = headline(ctx, range, { page: id });
-  const about = ctx.stats.views({ ...range.now, by: "page", page: id, limit: 1 })[0];
+  const { insights } = ctx;
+  const one = { ...range.now, query: { id } };
+  const parts = async <B extends GroupBy>(by: B) =>
+    partsOf(await insights.find({ ...one, by }), by);
+  const top = await headline(ctx, range, id);
+  const [about] = await insights.find({ ...one, by: "page", limit: 1 });
   const back = (
     <p>
       <a href={`?days=${days}`}>← All pages</a>
@@ -259,11 +274,11 @@ function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: string }) {
         <Layout.Card title="No views of this page in these days" />
       </>
     );
-  const path = about.url ?? about.key;
-  const next = ctx.stats.views({ ...range.now, by: "page", cameFrom: path, limit: 8 });
-  const before = ctx.stats
-    .views({ ...range.now, by: "cameFrom", page: id, limit: 8 })
-    .filter((r) => r.key);
+  const path = about.url ?? about.page;
+  const next = await insights.find({ ...range.now, by: "page", cameFrom: path, limit: 8 });
+  const before = (await insights.find({ ...one, by: "cameFrom", limit: 8 })).filter(
+    (r) => r.cameFrom,
+  );
   return (
     <>
       {back}
@@ -277,35 +292,27 @@ function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: string }) {
         <Layout.Card title="How they read it">
           <Split
             label="How far down they got"
-            rows={ctx.stats.views({ ...range.now, page: id, by: "depth" })}
+            rows={await parts("depthRange")}
             words={depths}
             order={depthOrder}
           />
-          <Split
-            label="How long they stayed"
-            rows={ctx.stats.views({ ...range.now, page: id, by: "time" })}
-            words={times}
-          />
+          <Split label="How long they stayed" rows={await parts("timeRange")} words={times} />
         </Layout.Card>
         <Layout.Card title="Where readers came from">
-          <Bars
-            label="How they found it"
-            rows={ctx.stats.views({ ...range.now, page: id, by: "source" })}
-            words={sources}
-          />
+          <Bars label="How they found it" rows={await parts("source")} words={sources} />
         </Layout.Card>
       </Layout.Columns>
       <Layout.Card title="Before and after">
         {before.length > 0 && (
           <Numbers
             head={["Read just before", "Views"]}
-            rows={before.map((r) => [r.key, r.views])}
+            rows={before.map((r) => [r.cameFrom, r.views])}
           />
         )}
         {next.length > 0 && (
           <Numbers
             head={["Read next", "Views"]}
-            rows={next.map((r) => [r.title ?? r.key, r.views])}
+            rows={next.map((r) => [r.title ?? r.page, r.views])}
           />
         )}
         {!before.length && !next.length && (

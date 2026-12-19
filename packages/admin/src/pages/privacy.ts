@@ -127,7 +127,8 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
                 .plugins(me())
                 .some(
                   (p) =>
-                    p.status === "active" && p.approved.some((a) => /^(votes|remembers):/.test(a)),
+                    p.status === "active" &&
+                    p.approved.some((a) => /^(votes|polls|remembers):/.test(a)),
                 ),
             subscribers: broker.subscribers.settings() !== null,
             viewDays: broker.views.since() ? viewDays : null,

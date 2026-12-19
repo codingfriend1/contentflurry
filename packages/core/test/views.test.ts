@@ -128,43 +128,52 @@ describe("views", () => {
     broker.views.turn(owner, true);
     const [a, b, c] = [post("a", 1), post("b", 2), post("c", 3)] as [string, string, string];
     // Without any, the newest first.
-    expect(order({ most: "read" })).toEqual(["c", "b", "a"]);
+    expect(order({ most: "reads" })).toEqual(["c", "b", "a"]);
     for (const id of [a, a, b]) broker.views.add(view(id));
-    expect(order({ most: "read" })).toEqual(["c", "b", "a"]);
+    expect(order({ most: "reads" })).toEqual(["c", "b", "a"]);
     tags = [];
-    broker.views.rank();
-    expect(tags).toEqual(["popularity"]);
-    expect(order({ most: "read" })).toEqual(["a", "b", "c"]);
-    expect(order({ most: "read", limit: 1, where: { slug: "b" } })).toEqual(["b"]);
+    broker.insights.rank();
+    expect(tags.sort()).toEqual(
+      [`insights:${a}`, `insights:${b}`, "insights:by:views", "insights:by:reads"].sort(),
+    );
+    expect(order({ most: "reads" })).toEqual(["a", "b", "c"]);
+    expect(order({ most: "reads", limit: 1, where: { slug: "b" } })).toEqual(["b"]);
     tags = [];
-    broker.views.rank();
+    broker.insights.rank();
     expect(tags).toEqual([]);
 
     const stars: Principal = { id: "plugin:stars", kind: "plugin", name: "stars" };
     broker.votes.cast(stars, "given", b, "5", "one");
     broker.votes.cast(stars, "given", c, "1", "one");
     broker.votes.cast(stars, "given", c, "1", "two");
-    broker.views.rank();
-    expect(order({ most: "liked" })).toEqual(["c", "b", "a"]);
+    broker.insights.rank();
+    expect(order({ most: "likes" })).toEqual(["c", "b", "a"]);
     let on = true;
-    broker.views.setVoteKinds(() =>
-      on ? [{ plugin: "stars", name: "given", likes: ["4", "5"] }] : [],
-    );
+    broker.insights.counted = () =>
+      on ? [{ plugin: "stars", votes: [], polls: { given: ["4", "5"] }, tallies: [] }] : [];
     tags = [];
-    broker.views.rank();
-    expect(tags.sort()).toEqual(["popularity", `votes:${b}`, `votes:${c}`].sort());
-    expect(broker.views.votesOn(c, "stars", "given")).toEqual({ total: 2, by: { 1: 2 } });
-    expect(broker.views.votesOn(a, "stars", "given")).toEqual({ total: 0, by: {} });
+    broker.insights.rank();
+    expect(tags.sort()).toEqual(
+      [
+        `insights:${b}`,
+        `insights:${c}`,
+        "insights:counted",
+        "insights:by:likes",
+        "insights:by:polls.stars:given",
+      ].sort(),
+    );
+    const shown = () => broker.insights.shown([c]).get(c)?.polls;
+    expect(shown()).toEqual({ "stars:given": { 1: 2 } });
     // Pages say the same until it's worked out again.
     broker.votes.cast(stars, "given", c, "1", "three");
-    expect(broker.views.votesOn(c, "stars", "given")?.total).toBe(2);
-    expect(order({ most: "liked" })).toEqual(["b", "c", "a"]);
+    expect(shown()).toEqual({ "stars:given": { 1: 2 } });
+    expect(order({ most: "likes" })).toEqual(["b", "c", "a"]);
     // Off, its likes don't count.
     on = false;
-    broker.views.rank();
-    expect(broker.views.votesOn(c, "stars", "given")).toBeNull();
-    expect(order({ most: "liked" })).toEqual(["c", "b", "a"]);
-    expect(() => order({ most: "read; DROP TABLE views" })).toThrow(/no order called/);
+    broker.insights.rank();
+    expect(shown()).toEqual({});
+    expect(order({ most: "likes" })).toEqual(["c", "b", "a"]);
+    expect(() => order({ most: "reads; DROP TABLE views" })).toThrow(/can't be in order of/);
   });
 
   it("forgets old views but not the totals, and everything when asked", () => {
@@ -178,10 +187,10 @@ describe("views", () => {
     now = new Date("2027-04-07T12:00:00Z");
     expect(broker.views.prune()).toBe(1);
     expect(db.viewsLeftOut.all()).toEqual([]);
-    broker.views.rank();
-    expect(order({ most: "read" })).toEqual(["a", "b"]);
+    broker.insights.rank();
+    expect(order({ most: "reads" })).toEqual(["a", "b"]);
     broker.views.clear(owner);
-    expect(order({ most: "read" })).toEqual(["b", "a"]);
+    expect(order({ most: "reads" })).toEqual(["b", "a"]);
   });
 
   it("goes with the page when that's deleted for good", () => {
@@ -261,7 +270,7 @@ it("tells a phone, a tablet and a computer apart, and a robot from a browser", (
     expect(isRobot(robot), robot).toBe(true);
 });
 
-describe("stats for plugins", () => {
+describe("views in groups", () => {
   it("groups views by day, page, source and how far, for whoever may see readers", () => {
     broker.views.turn(owner, true);
     const a = post("a", 1, 100);
@@ -274,54 +283,54 @@ describe("stats for plugins", () => {
     broker.views.leaveOut("/x", "robot");
     const range = { from: "2026-03-01", to: "2026-03-02" };
 
-    expect(broker.views.stats(owner, range)).toEqual([
+    expect(broker.views.group(owner, range)).toEqual([
       { key: "all", views: 4, reads: 2, seconds: 215, depth: 70 },
     ]);
-    expect(broker.views.stats(owner, { ...range, by: "day" }).map((r) => [r.key, r.views])).toEqual(
+    expect(broker.views.group(owner, { ...range, by: "day" }).map((r) => [r.key, r.views])).toEqual(
       [
         ["2026-03-01", 3],
         ["2026-03-02", 1],
       ],
     );
-    const pages = broker.views.stats(owner, { ...range, by: "page" });
+    const pages = broker.views.group(owner, { ...range, by: "page" });
     expect(pages.map((r) => [r.title, r.views, r.reads])).toEqual([
       ["a", 2, 1],
       ["/tags/x", 1, 0],
       ["b", 1, 1],
     ]);
     expect(pages[0]).toMatchObject({ id: a, url: "/blog/a" });
-    expect(broker.views.stats(owner, { ...range, by: "depth" }).map((r) => r.key)).toEqual([
+    expect(broker.views.group(owner, { ...range, by: "depthRange" }).map((r) => r.key)).toEqual([
       "100",
       "25-49",
       "50-74",
     ]);
-    expect(broker.views.stats(owner, { ...range, by: "time" }).map((r) => r.key)).toEqual([
+    expect(broker.views.group(owner, { ...range, by: "timeRange" }).map((r) => r.key)).toEqual([
       "0-1",
       "1-3",
       "10+",
     ]);
     // What people read after a page.
     expect(
-      broker.views.stats(owner, { ...range, by: "page", cameFrom: "/a" }).map((r) => r.title),
+      broker.views.group(owner, { ...range, by: "page", cameFrom: "/a" }).map((r) => r.title),
     ).toEqual(["b"]);
-    expect(broker.views.stats(owner, { ...range, by: "site", source: "search" })).toEqual([
+    expect(broker.views.group(owner, { ...range, by: "site", source: "search" })).toEqual([
       { key: "Google", views: 1, reads: 1, seconds: 60, depth: 100 },
     ]);
-    expect(broker.views.stats(owner, { ...range, by: "leftOut" })).toEqual([
+    expect(broker.views.group(owner, { ...range, by: "leftOut" })).toEqual([
       { key: "robot", views: 1, reads: 0, seconds: 0, depth: 0 },
     ]);
-    expect(broker.views.stats(owner, { from: "2026-04-01", to: "2026-04-02" })).toEqual([
+    expect(broker.views.group(owner, { from: "2026-04-01", to: "2026-04-02" })).toEqual([
       { key: "all", views: 0, reads: 0, seconds: 0, depth: 0 },
     ]);
 
-    expect(() => broker.views.stats(owner, { from: "March", to: "2026-03-02" })).toThrow(
+    expect(() => broker.views.group(owner, { from: "March", to: "2026-03-02" })).toThrow(
       /days like/,
     );
-    expect(() => broker.views.stats(owner, { ...range, by: "person" as "day" })).toThrow(
+    expect(() => broker.views.group(owner, { ...range, by: "person" as "day" })).toThrow(
       /by: "person"/,
     );
     const writer: Principal = { id: "user:w", kind: "user", name: "W", roles: ["writer"] };
-    expect(() => broker.views.stats(writer, range)).toThrow(/see how often pages are read/);
+    expect(() => broker.views.group(writer, range)).toThrow(/see how often pages are read/);
   });
 
   it("has every day of a year, and doesn't name pages that aren't open to everyone", () => {
@@ -331,7 +340,7 @@ describe("stats for plugins", () => {
       broker.views.add(view(null));
     }
     const range = { from: "2026-03-01", to: "2026-12-01" };
-    expect(broker.views.stats(owner, { ...range, by: "day" })).toHaveLength(90);
+    expect(broker.views.group(owner, { ...range, by: "day" })).toHaveLength(90);
     const a = post("a", 1);
     const b = post("b", 2);
     broker.views.add(view(a, { path: "/blog/a" }));
@@ -350,14 +359,14 @@ describe("stats for plugins", () => {
       name: "x",
       permissions: [{ can: ["see"], tables: ["readers"], fields: ["all"], whose: "any", if: true }],
     };
-    const pages = broker.views.stats(plugin, { ...range, by: "page" });
+    const pages = broker.views.group(plugin, { ...range, by: "page" });
     expect(pages.map((row) => [row.title, row.id])).toEqual([
       ["/x", undefined],
       ["/blog/a", undefined],
       ["/blog/b", undefined],
     ]);
     expect(pages.map((row) => row.key)).not.toContain("Secret draft");
-    expect(() => broker.views.stats(owner, { from: "2026-99-99", to: "2026-99-99" })).toThrow(
+    expect(() => broker.views.group(owner, { from: "2026-99-99", to: "2026-99-99" })).toThrow(
       /400 days/,
     );
     expect(() =>

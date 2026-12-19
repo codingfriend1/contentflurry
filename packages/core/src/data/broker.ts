@@ -32,6 +32,7 @@ const keeping: Principal = {
 };
 
 import { Groups } from "./groups.ts";
+import { Insights } from "./insights.ts";
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import { prefixProblem } from "./prefix.ts";
 import { Remembered } from "./remembered.ts";
@@ -112,7 +113,14 @@ export class Broker extends Services {
     pathOf: (id) => this.livePath(id),
   });
 
-  /** How often pages are read, and the orders of lists that come from it. */
+  /** Every total about an item, and the orders of lists that come from them. */
+  readonly insights = new Insights({
+    ...this.lent(),
+    today: () => this.today(),
+    changed: (tags) => this.emitTags(tags),
+  });
+
+  /** How often pages are read. */
   readonly views = new Views({
     ...this.lent(),
     today: () => this.today(),
@@ -130,6 +138,7 @@ export class Broker extends Services {
     isOpen: (id) =>
       this.livePath(id) !== null && this.db.documents.find({ id, audience: "everyone" }).any(),
     changed: (tags) => this.emitTags(tags),
+    rank: () => this.insights.rank(),
   });
 
   /** The day it is where the site is, such as `2026-12-01`. */

@@ -253,8 +253,8 @@ export const errorCodes = {
     fix: "Give the value it should have instead.",
   },
   "CF-QRY003": {
-    message: "There is no order called `most: {most}`.",
-    fix: 'Use `most: "read"` or `most: "liked"`.',
+    message: "A list can't be in order of `{most}`.",
+    fix: "Use `views`, `reads`, `likes`, or a vote or tally with its plugin's name, such as `votes.reactions:hearts`.",
   },
   "CF-QRY004": {
     message: "The {type} list can't follow the order of `{field}` without knowing which one.",
@@ -370,8 +370,8 @@ export const errorCodes = {
     fix: "Open one you don't use and choose Remove this view, then save again.",
   },
   "CF-READ001": {
-    message: "That question about readers can't be answered: {reason}.",
-    fix: "Ask with `from` and `to` as days like 2026-12-01, at most 400 days apart, and `by` as one of day, page, source, site, campaign, device, cameFrom, depth, time or leftOut.",
+    message: "That question about insights can't be answered: {reason}.",
+    fix: "Ask with an id or a `query`, `from` and `to` as days like 2026-12-01, at most 400 days apart, and `by` as one of day, page, source, site, campaign, device, cameFrom, depthRange, timeRange or leftOut.",
   },
   "CF-RED001": {
     message: "A redirect from {from} to {to} can't be saved: {reason}.",

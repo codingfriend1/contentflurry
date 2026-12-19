@@ -213,26 +213,39 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
   it("lets a theme show how often something was chosen, and draws those pages again", async () => {
     const own = compileTheme({
       "index.tsx": `import { defineTheme } from "@contentflurry/theme-sdk";
-const Home = async ({ content, votes }) => <ul>{(await content.posts.find()).map((p) =>
-  <li>{p.title}: {JSON.stringify(votes.get("shop:thumb", p.id))}</li>)}
-  <li>Nobody: {JSON.stringify(votes.get("shop:thumb", "draft-id"))}</li></ul>;
+const Home = async ({ content, insights }) => {
+  const posts = await content.posts.find({ with: { insights: true }, sort: { "insights.votes.shop:thumbs": -1 } });
+  return <ul>{posts.map((p) => <li>{p.title}: {JSON.stringify(p.insights)}</li>)}
+    <li>Same: {String(JSON.stringify(await insights.get(posts[0].id)) === JSON.stringify(posts[0].insights))}</li>
+    <li>Nobody: {JSON.stringify(await insights.get("draft-id"))}</li></ul>;
+};
 export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts: { home: Home, notFound: Home } });`,
     });
     const post = publish("posts", { title: "Soup", slug: "soup" });
     const r = new Renderer({ broker, theme: own, clock });
     const shown = async () => (await r.render("/")).html?.replaceAll("&quot;", '"');
-    // No plugin asks for it.
-    expect(await shown()).toContain("Soup: null");
-    broker.views.setVoteKinds(() => [{ plugin: "shop", name: "thumb", likes: ["up"] }]);
-    broker.approvePlugin(owner, "shop", []);
-    expect(await shown()).toContain('Soup: {"total":0,"by":{}}');
-    expect(await shown()).toContain("Nobody: null");
+    broker.insights.rank();
+    const zero = '"views":0,"reads":0,"likes":0';
+    // No plugin counts anything.
+    expect(await shown()).toContain(`Soup: {${zero},"votes":{},"polls":{}}`);
+    broker.insights.counted = () => [
+      { plugin: "shop", votes: ["thumbs"], polls: { why: ["good"] }, tallies: ["shares"] },
+    ];
+    broker.insights.rank();
+    const start = `Soup: {${zero},"shop:shares":0,"votes":{"shop:thumbs":0},"polls":{"shop:why":{}}}`;
+    const html = await shown();
+    expect(html).toContain(start);
+    expect(html).toContain("Same: true");
+    expect(html).toContain("Nobody: null");
     const shop: Principal = { id: "plugin:shop", kind: "plugin", name: "shop" };
-    broker.votes.cast(shop, "thumb", post.id, "up", "one");
-    broker.votes.cast(shop, "thumb", post.id, "down", "two");
-    expect(await shown()).toContain('{"total":0');
-    broker.views.rank();
-    expect(await shown()).toContain('Soup: {"total":2,"by":{"down":1,"up":1}}');
+    broker.votes.cast(shop, "thumbs", post.id, "yes", "one");
+    broker.votes.cast(shop, "why", post.id, "good", "two");
+    expect(broker.insights.add(shop, post.id, "shares", 3)).toBe(3);
+    expect(await shown()).toContain(start);
+    broker.insights.rank();
+    expect(await shown()).toContain(
+      '"likes":2,"shop:shares":3,"votes":{"shop:thumbs":1},"polls":{"shop:why":{"good":1}}',
+    );
   });
 
   it("has lists that grow on their own, in a view of the theme's", async () => {

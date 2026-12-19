@@ -13,6 +13,7 @@ import {
   type Doc,
   errorFields,
   htmlToText,
+  InsightsService,
   isContentFlurryError,
   isTimeZone,
   type Logger,
@@ -286,6 +287,10 @@ export function compileTheme(
     "content.ts",
     "content.js",
   ]);
+  modules["@contentflurry/schema/insights"] = shared("@contentflurry/schema", [
+    "insights.ts",
+    "insights.js",
+  ]);
   modules["@contentflurry/schema/money"] = shared("@contentflurry/schema", [
     "money.ts",
     "money.js",
@@ -302,7 +307,7 @@ export function compileTheme(
     blocks: parseThemeBlocks(sources["theme.json"]),
     places: themePlaces(sources),
     comments: says(/<Comments\b|\bcommentsOf\(|\.comments\b|\bcomments:\s*true/),
-    mostRead: says(/\breads:\s*-1/),
+    mostRead: says(/\binsights\.(?:reads|views)["']\s*:\s*-1/),
     interactive: interactiveFiles("theme", modules, css),
   };
 }
@@ -321,6 +326,7 @@ const start = `
 import { Fragment, h, options as preact } from "preact";
 import { renderToString } from "preact-render-to-string";
 import { contentFor, itemsFor } from "@contentflurry/schema/content";
+import { insightsFor } from "@contentflurry/schema/insights";
 const input = JSON.parse(globalThis.__cf_input);
 globalThis.__cf_dates = input.dates;
 // What's live can't change during one drawing, and themes ask for the same things often, such as each
@@ -345,7 +351,7 @@ const ctx = Object.freeze({
   settings: Object.freeze({ site: Object.freeze(input.site), theme: options }),
   media: Object.freeze({ get: (id) => (id ? call("media", { id: String(id) }) : null) }),
   user: Object.freeze({ isSignedIn: input.signedIn }),
-  votes: Object.freeze({ get: (name, id) => call("votes", { name, id }) }),
+  insights: Object.freeze({ get: insightsFor((_, { id }) => call("insights", { id })).get }),
   path: input.path, locale: input.locale, now: input.now, today: input.today,
   search: input.search && { ...input.search, results: item(input.search.results) },
   static: input.static === true, view: input.view, more: Object.freeze(input.more),
@@ -1154,8 +1160,14 @@ export class Renderer {
     const design =
       preview?.type === "design" ? preview : this.broker.query(viewer, "design", { limit: 1 })[0];
     const options = resolveThemeOptions(theme.options, themeSettingsFor(design?.data, theme.id));
+    const insights = new InsightsService(this.broker, viewer, {
+      onRead: (tag) => tags.add(tag),
+      page: true,
+      all: true,
+    });
     const content = new ContentService(this.broker, viewer, {
       locale,
+      insights,
       onRead: (tag) => tags.add(tag),
       live: true,
       preview,
@@ -1212,24 +1224,15 @@ export class Renderer {
           const comments = this.broker.comments.forPage(id);
           return comments && { ...comments, open: comments.open && !this.staticSite && !preview };
         }
-        case "votes": {
+        case "insights": {
           const id = String(a.id);
-          const [, plugin, name] = /^([^:]+):(.+)$/.exec(String(a.name)) ?? [];
-          if (!plugin || !name)
-            throw new SandboxError(
-              "error",
-              `votes.get("${a.name}"): name the plugin too, such as "reactions:heart".`,
-            );
-          tags.add(`votes:${id}`);
-          // It says nothing while the plugin is off.
-          tags.add(`plugin:${plugin}`);
           try {
             this.broker.get(viewer, id); // Only for a page this visitor can open.
           } catch {
             tags.add(`doc:${id}`);
             return null;
           }
-          return this.broker.views.votesOn(id, plugin, name);
+          return insights.of([id]).get(id) ?? null;
         }
         default:
           throw new SandboxError("error", `Unknown host function ${name}`);

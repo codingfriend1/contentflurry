@@ -492,6 +492,20 @@ describe("where plugins show", () => {
     }
   });
 
+  it("lets the owner clear what visitors chose", async () => {
+    const s = await filled();
+    await s.press("/admin/plugins/add/reactions", "/admin/plugins/add/reactions");
+    const post = s.broker.bySlug(s.owner, "posts", "soup")?.id ?? "";
+    const reactions = { id: "plugin:reactions", kind: "plugin" as const, name: "reactions" };
+    s.broker.votes.cast(reactions, "hearts", post, "yes", "one");
+    const page = "/admin/plugins/reactions/settings";
+    const before = await s.look(page);
+    expect(before).toContain("<h3>Hearts</h3>");
+    expect(before).not.toContain("<h3>Stars</h3>");
+    await s.press(page, "/admin/plugins/reactions/votes", { vote: "hearts" });
+    expect(await s.look(page)).toContain("Nothing yet.");
+  });
+
   it("shows in the text where someone put it, instead of its usual place", async () => {
     const s = await filled();
     const { broker, owner } = s;
@@ -869,7 +883,7 @@ describe("the reactions plugin", () => {
       await p.action("give", { value: name === "a" ? "5" : "4" }, { page: many, name });
     expect(await p.widget("ask", { page: many })).toContain("4.2 of 5, from 5 ratings");
     expect(await p.widget("best")).toMatch(/Many.*Few/);
-    await expect(p.action("give", { value: "6" }, { page: few })).rejects.toThrow(/values/);
+    await expect(p.action("give", { value: "6" }, { page: few })).rejects.toThrow(/choices/);
   });
 
   it("can be for members only, and for pages too", async () => {

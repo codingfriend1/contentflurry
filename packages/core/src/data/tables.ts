@@ -17,6 +17,7 @@ import {
   yesNo,
 } from "../query/table.ts";
 import type { ExtensionBase } from "./broker/types.ts";
+import type { Totals } from "./insights.ts";
 import { keepMailDays, mailRetries } from "./mail.ts";
 import type { MemberMail } from "./members.ts";
 import { jobRetries, keepJobDays } from "./plugin-jobs.ts";
@@ -565,6 +566,19 @@ const votes = table({
   },
 });
 
+/** What plugins add up on each item and day, such as shares (D-224). */
+const tallies = table({
+  about: "nothing",
+  restore: "replace",
+  columns: {
+    plugin: text().key(),
+    name: text().key(),
+    documentId: text().key(),
+    day: text().key(),
+    value: number(),
+  },
+});
+
 /** Numbers a plugin keeps, such as what's left in stock (D-207). Keys are for things, not people. */
 const pluginCounts = table({
   about: "nothing",
@@ -639,10 +653,8 @@ const popularity = table({
     documentId: text().key(),
     views: number().default(0),
     reads: number().default(0),
-    mostRead: number().default(0),
-    mostLiked: number().default(0),
-    /** `reactions/heart` → how many chose each answer, for themes. */
-    votes: json<Record<string, Record<string, number>>>().default({}),
+    /** Everything pages show and lists go by, as of the last time it was worked out. */
+    shown: json<Partial<Totals>>().default({}),
   },
 });
 
@@ -1074,6 +1086,7 @@ export const tables = {
   views,
   viewsLeftOut,
   popularity,
+  tallies,
   memberSettings,
   members,
   users,

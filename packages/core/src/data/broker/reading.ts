@@ -5,7 +5,7 @@ import { ContentFlurryError, isContentFlurryError } from "../../errors/content-f
 import { testsOf } from "../../query/asked.ts";
 import { isTest, type Plain, signs } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
-import { mostColumn } from "../views.ts";
+import { orderSql } from "../insights.ts";
 import { dateField, originOf, sitePostOrder, trashDays } from "./helpers.ts";
 import { Images } from "./images.ts";
 import type {
@@ -167,6 +167,14 @@ export abstract class Reading extends Images {
     );
   }
 
+  /** Every item of a type, such as to add up what's counted about them. */
+  idsOfType(type: string): string[] {
+    return this.db.documents
+      .find({ type, deletedAt: { $exists: false } })
+      .all()
+      .map(({ id }) => id);
+  }
+
   query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {
     const def = this.typeDef(type);
     const { version, clauses, params } = this.matching(p, type, options);
@@ -176,7 +184,7 @@ export abstract class Reading extends Images {
         def.fields[dateField]?.kind === "datetime"
           ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
           : "d.created_at";
-      order = `COALESCE((SELECT ${mostColumn(options.most)} FROM popularity WHERE document_id = d.id), 0) DESC, ${newest} DESC, d.id DESC`;
+      order = `${orderSql(options.most)} DESC, ${newest} DESC, d.id DESC`;
     } else if (
       options.orderBy?.[0] === sitePostOrder &&
       type === "posts" &&

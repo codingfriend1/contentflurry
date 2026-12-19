@@ -93,7 +93,7 @@ sign: async ({ req, content, options }) => { /* … */ }
 | `event` | What happened, in [events](#react-to-what-happens) and schedules: its `id`, `name`, `at` and `data` |
 | `widget.area` | The place on the page a widget is drawn for, such as `footer` |
 | `path` | The address of the page, such as `/about` |
-| `events`, `services`, `votes`, `counts`, `stats` | Each is described below |
+| `events`, `services`, `insights`, `counts` | Each is described below |
 | `email` | [Email someone](#email-people) who gave you their address |
 | `now`, `today`, `siteUrl`, `money`, `log` | The time, the day where the site is, its address, an amount written for people, and a line in the site's log |
 
@@ -109,7 +109,7 @@ sign: async ({ req, content, options }) => { /* … */ }
 - **`admin`**: pages of its own in the admin. See [below](#add-a-page-to-the-admin).
 - **`notes`**: words in the text that open a note. See [below](#explain-words-in-the-text).
 - **`interactive/`**: a folder of parts that run in the visitor's browser. See [below](#run-code-in-the-visitors-browser).
-- **`votes`**: what visitors can choose on a page, such as a heart. See [below](#let-visitors-press-something).
+- **`votes`**, **`polls`** and **`insights`**: what visitors can give an item, what they answer, and tallies you keep. See [below](#let-visitors-press-something).
 - **`before`**: what it checks before something is published, to warn about it. See [below](#check-before-publishing).
 - **`suggests`**: rules for publishing the owner can turn on. See [below](#suggest-rules-for-publishing).
 - **`events`**: things on the site the plugin reacts to. See [below](#react-to-what-happens).
@@ -216,12 +216,12 @@ await posts.find({ query: { status: "draft" } }).publish(); // how many it publi
 await posts.find({ query: { categories: id } }).count();
 ```
 
-An item has its fields on it: `post.title`, next to `id`, `type`, `slug`, `url`, `status` and `editedAt`. So a field of your own can't be called one of those, or `comments`, `authors` or `related`.
+An item has its fields on it: `post.title`, next to `id`, `type`, `slug`, `url`, `status` and `editedAt`. So a field of your own can't be called one of those, or `comments`, `insights`, `authors` or `related`.
 
 - **`query`** takes the value of an indexed field, or a comparison: `$gt`, `$gte`, `$lt`, `$lte`, `$ne`, `$in` and `$exists`. For a field that links to other content, give an id, or what the linked item has to have.
-- **`sort`** takes one indexed field: `1` is A to Z and oldest first, `-1` the other way around. `{ reads: -1 }` is what's read most, and `{ likes: -1 }` what's liked most.
+- **`sort`** takes one indexed field: `1` is A to Z and oldest first, `-1` the other way around. `{ "insights.reads": -1 }` is what's read most. `insights.views`, `insights.likes` and your own, such as `insights.votes.hearts`, work too.
 - **`fields`** brings only those that are `true`. With only `false` ones, it's all but those: `{ body: false }`.
-- **`with`** puts linked items in place of their ids, so `post.categories[0].name` works. It can go on: `with: { categories: { fields: { name: true } } }`.
+- **`with`** puts linked items in place of their ids, so `post.categories[0].name` works. It can go on: `with: { categories: { fields: { name: true } } }`. `with: { insights: true }` brings [what's counted](#see-whats-counted) about each, as `post.insights`.
 - **`related`** follows a link from either side: `await post.related("categories")`, and `await category.related("posts", { limit: 5 })`.
 - **Drafts** stay out, except in a kind without pages, which is never published. Ask with `drafts: true` or `query: { status: "draft" }`.
 - **`update`, `publish` and `remove` after `find`** change every match or, when one can't be, none of them. They change 1,000 items at most, so give a `limit` when there can be more.
@@ -338,7 +338,7 @@ In a test, give them with the widget: `await plugin.widget("recent", { options: 
 
 ## Let visitors press something
 
-A heart, a rating, or a question that leads to another one: give the widget `answers: true`, and say in `votes` what can be chosen. This one asks whether a post helped, and then why:
+A heart, a rating, or a question that leads to another one: give the widget `answers: true`, and say in `votes` and `polls` what's counted. A vote is given once, like a heart. A poll has choices. This one asks whether a post helped, and then why:
 
 ```tsx
 import { definePlugin } from "@contentflurry/plugin-sdk";
@@ -347,25 +347,24 @@ export default definePlugin({
   name: "helpful",
   version: "1.0.0",
   description: "Asks whether a post helped, and why.",
-  votes: {
-    helped: { what: "people it helped" },
-    why: { what: "reasons it helped", values: ["clear", "new"] },
-  },
+  votes: { helped: { label: "People it helped" } },
+  polls: { why: { label: "What did you like?", choices: ["clear", "new"] } },
   widgets: {
     ask: {
       areas: ["article.end"],
       answers: true,
-      render: ({ doc, votes, actions }) => {
+      render: async ({ doc, user, insights, actions }) => {
         if (!doc) return null;
-        const helped = votes.get("helped", doc.id);
-        if (!helped.mine)
+        if (!(await user.voted(doc.id))) {
+          const { votes } = await insights.get(doc.id);
           return (
             <form action={actions.answer} method="post">
               <button type="submit" name="helped" value="yes">This helped me</button>
-              <span>{helped.total} so far</span>
+              <span>{votes.helped} so far</span>
             </form>
           );
-        if (!votes.get("why", doc.id).mine)
+        }
+        if (!(await user.polled(doc.id)))
           return (
             <form action={actions.answer} method="post">
               <p>Thanks! What did you like?</p>
@@ -378,11 +377,11 @@ export default definePlugin({
     },
   },
   actions: {
-    answer: ({ req, doc, votes }) => {
+    answer: async ({ req, doc, user }) => {
       if (!doc) return;
       const { helped, why } = req.form();
-      if (helped) votes.set("helped", doc.id, "yes");
-      if (why) votes.set("why", doc.id, why);
+      if (helped) await user.vote(doc.id);
+      if (why) await user.poll(doc.id, why);
     },
   },
 });
@@ -390,38 +389,40 @@ export default definePlugin({
 
 After a form is sent, the widget draws itself again for that visitor, and the rest of the page stays as it is. You write no script for this. Without scripts, the same form opens the answer as a page.
 
-- **`votes.get(name, id)`** gives the `total`, how many chose each value as `by`, and `mine`: what this visitor chose. Other people never see `mine`, so keep the page right for someone who hasn't pressed yet.
-- **`votes.set(name, id, value)`** chooses for the visitor, and works only in an action. A second choice replaces the first. `null` takes it back. Without `values`, the only one is `"yes"`.
-- **`votes.top(name, { limit })`** lists the pages with the most, with their title and address.
-- **`likes`** says which values mean someone likes the page, as in `heart: { what: "hearts", likes: ["yes"] }` or `stars: { what: "stars", values: ["1", "2", "3", "4", "5"], likes: ["4", "5"] }`. They count for `content.posts.find({ sort: { likes: -1 } })`, in themes and plugins.
-- **Only what's in `values` is stored**, so nothing a visitor types can end up there. The site never tells you who pressed, and can't tell itself: each page and question gets its own scrambled number.
+- **`user.vote(id)`** and **`user.poll(id, choice)`** count for the visitor who pressed something, and work only in an action. Answering again changes the answer. **`user.unvote(id)`** and **`user.unpoll(id)`** take it back.
+- **`user.voted(id)`** says whether this visitor gave it, and **`user.polled(id)`** what they chose, or null. In a page everyone gets they're `false` and null, so keep it right for someone who hasn't pressed yet.
+- **With more than one vote or poll**, name it last: `user.vote(doc.id, "hearts")`, `user.poll(doc.id, "clear", "why")`.
+- **`insights.get(id)`** gives the totals: `votes.helped`, and `polls.why`, such as `{ clear: 9, new: 2 }`.
+- **`label`** is what the owner reads when they approve it. Without one, it's the name.
+- **`likes`** on a poll names the choices that say someone likes the item, as in `stars: { choices: ["1", "2", "3", "4", "5"], likes: ["4", "5"] }`. Those and every vote count as `insights.likes`, which lists can be in order of.
+- **Only a poll's `choices` are stored**, so nothing a visitor types can end up there. The site never tells you who pressed, and can't tell itself: each page and question gets its own scrambled number.
 - **`doc`** in an action is the page the form was on. The site works it out, so a visitor can't make one up.
 - **An action can return** `{ show: <p>…</p> }` for the widget to say something once, such as the result of a quiz, or `{ message }` as in any form.
 - **Others see new numbers** within 60 seconds. Set `fresh` to change that.
 - **Give each button an `id`**, so someone using a keyboard stays where they were.
 - **`user.isSignedIn`** says whether they're a member who signed in. It's null on a site without members.
 
-The owner finds the totals on your plugin's **Settings** page.
+The owner finds the totals on your plugin's **Settings** page, and can clear them there. A plugin can't: votes only change through whoever gave them.
 
 ## Keep counts, such as stock
 
-Some numbers must never go wrong when two people act at once: what's left in stock, seats at an event, places in a class. Keep them with `counts.add`, which changes several at once, all or nothing:
+Some numbers must never go wrong when two people act at once: what's left in stock, seats at an event, places in a class. Keep them in `counts`, by a name you choose and the id of what it's about. None goes below 0:
 
 ```ts
 actions: {
   buy: ({ req, counts }) => {
-    const cart: string[] = req.form().ids.split(",");
-    const left = counts.add(cart.map((id) => ({ name: "stock", key: id, by: -1, min: 0 })));
-    if (!left) return { message: "Sorry, one of those just sold out." };
+    const left = counts.stock.add(req.form().id, -1);
+    if (left === null) return { message: "Sorry, that just sold out." };
     // …hand over to payment
   },
 },
 ```
 
-- **`counts.add`** returns what each became, or null when one would go below its `min` or above its `max`. Then nothing changed, so a cart either gets everything in it or nothing. Two people can't both get the last one.
-- **`by`** adds a whole number, or takes it away when it's below 0. **`counts.set("stock", id, 12)`** sets one, such as when the owner counts the shelf again.
-- **`counts.get("stock", id)`** reads one, and `counts.get("stock", ids)` several by their keys, 0 for one never set. A page that shows them is cached like any other, so give the widget `fresh` if it should keep up.
-- **Name** each count with lowercase letters, digits and dashes, and choose its keys, such as a product's id. Keys are for things, not people.
+- **`counts.stock.add(id, -1)`** returns what's left, or null when there's none, and then nothing changed. Two people can't both get the last one. `{ max: 20 }` after it is the most it may become, such as the places in a class.
+- **`counts.add`** changes several, all or nothing, so a cart gets everything in it or nothing: `counts.add(cart.map((id) => ({ name: "stock", id, by: -1 })))`. It returns what each became, or null.
+- **`counts.stock.set(id, 12)`** sets one, such as when the owner counts the shelf again.
+- **`counts.stock.get(id)`** reads one, and `get(ids)` several by their ids, 0 for one never set. A page that shows them is cached like any other, so give the widget `fresh` if it should keep up.
+- **Name** each count with lowercase letters, digits and dashes, except `add`. Ids are for things, not people.
 - Counts are the plugin's own, need no permission, and stay if the plugin is removed and added again. `add` and `set` work in actions, webhooks, events and schedules, not while a page or a check waits.
 
 ## Send buyers to pay, and email them a receipt
@@ -820,17 +821,49 @@ export default definePlugin({
 - **Nothing of yours runs in the admin.** An [interactive part](#run-code-in-the-visitors-browser) shows only what it has for browsers without scripts.
 - **Think about who sees it.** Your plugin reads with its own permissions, so the page can show people more than their role lets them open.
 
+## See what's counted
+
+Every number about an item is in one place, `insights`: how often it was viewed and read, votes, poll answers, and any tally a plugin keeps.
+
+```ts
+await insights.get(doc.id);
+// { views: 3400, reads: 2100, likes: 48, shares: 12, votes: { hearts: 48 }, polls: { helped: { clear: 9 } } }
+```
+
+- **Your own need no permission.** Views, reads, likes and what other plugins count need `readers:read`, and aren't there without it. Another plugin's have its name in front: `votes["reactions:hearts"]`.
+- **A view** counts once the owner turns that on under **Readers**, after 30 seconds of someone really being there. It's a read when they got most of the way down, in at least a third of the time the text takes to read.
+- **Several items together:** `insights.get({ query: { type: "posts" } })`. `query` takes what `content.posts.find` does, beside the `type`. For each on its own, use `content.posts.find({ query }).insights()`.
+- **What has the most:** `insights.find({ sort: { "votes.hearts": -1 }, limit: 10 })` lists the pages everyone can open, with their `title`, `url` and totals.
+- **In a widget**, everything but your own is as of the last ten minutes, and so is the order of a list.
+- **Only ever totals.** The site never knows who read or pressed what, so there's no count of different or returning visitors.
+
+### Keep a tally
+
+To count something yourself, such as how often a post was shared, name it in `insights`:
+
+```ts
+insights: { shares: {} },
+actions: {
+  share: async ({ doc, insights }) => {
+    if (doc) await insights.add(doc.id, "shares");
+  },
+},
+```
+
+`insights.add(doc.id, "shares", 5)` adds more at once, and `insights.subtract` takes away, never below 0. Both return the new total. Only your own tallies can change: views, reads and votes can't be added to. They don't work while a page or a check waits.
+
 ### Chart how often pages are read
 
-Once the owner counts readers under **Readers**, a plugin that asks for `readers:read` can chart what came of it with `stats.views`. Each answer is a list of rows, grouped one way:
+With `readers:read`, ask about some days, at most 400 of them. Leave out `by` for one set of totals, with `insights.get`:
 
 ```tsx
 const month = { from: "2026-11-17", to: "2026-12-16" };
-const days = stats.views({ ...month, by: "day" });
+const total = await insights.get(month);
+const days = await insights.find({ ...month, query: { type: "posts" }, by: "day" });
 return (
   <Chart.Line
     label="Views and reads"
-    x={days.map((d) => d.key)}
+    x={days.map((d) => d.day)}
     series={[
       { name: "Views", values: days.map((d) => d.views) },
       { name: "Reads", values: days.map((d) => d.reads) },
@@ -839,13 +872,12 @@ return (
 );
 ```
 
-- **A row** has `key`, the number of `views`, how many were `reads`, and on average how many `seconds` they stayed and how far down they got (`depth`, 0 to 100). A view counts after 30 seconds of someone really being there. It's a read when they got most of the way down, in at least a third of the time the text takes to read.
-- **`by`**: `day`, `page` (with `title`, `url` and the item's `id`), `source` (`search`, `social`, `ai`, `email`, `referral`, `internal` or `direct`), `site` (such as Google), `campaign`, `device` (`phone`, `tablet` or `computer`), `cameFrom` (the page of your site before), `depth`, `time` (minutes: `0-1`, `1-3`, `3-10`, `10+`) and `leftOut` (robots, or too many from one place, as `views`). Leave it out for the totals in one row.
-- **Narrow it** with `page` for one item, `cameFrom` for what people read after a page, and `source`. You get every day there is, and the first 50 rows of anything else unless you give a `limit`.
+- **A row** has what it's about under the name of `by`, such as `row.day`, then `views`, `reads`, and on average how many `seconds` they stayed and how far down they got (`depth`, 0 to 100). With `by: "day"` and `by: "page"` it has tallies too. Votes and polls have no date, so nobody can guess whose they are.
+- **`by`**: `day`, `page` (with `title`, `url` and the item's `id`), `source` (`search`, `social`, `ai`, `email`, `referral`, `internal` or `direct`), `site` (such as Google), `campaign`, `device` (`phone`, `tablet` or `computer`), `cameFrom` (the page of your site before), `depthRange`, `timeRange` (minutes: `0-1`, `1-3`, `3-10`, `10+`) and `leftOut` (robots, or too many from one place, as `views`).
+- **Narrow it** with `query`, such as `{ id: doc.id }` for one item, `cameFrom` for what people read after a page, and `source`. You get every day there is, and the first 50 rows of anything else unless you give a `limit`.
 - **Days come in order, with the days nobody came left out**, so fill those in for a chart. Days are by the site's clock, where today is `today`, and are kept for 400 days.
 - **A page that isn't open to everyone** goes by its address instead of its title, and has no `id`.
-- **Nothing in it is about one person**, because the site never knows who read what. There's no count of different or returning visitors.
-- **Only on admin pages, in actions, events and schedules.** A widget would be out of date after every reader. To list what's read most on a page, use `content.posts.find({ sort: { reads: -1 } })`.
+- **Not in a widget**, which would be out of date after every reader.
 
 ## Check before publishing
 
@@ -1144,7 +1176,7 @@ test("keeps a message", async () => {
 - **`run(schedule)`**: runs one of its schedules now.
 - **`stored(type)`**: what the plugin stored.
 - **`emails()`**: what it sent the owner.
-- **`views(...views)`**: counts views for `stats.views`, such as `plugin.views({ day: "2026-12-01", documentId: post.id, depth: 90 })`. What you leave out is a phone opening `/` directly for a minute.
+- **`views(...views)`**: counts views for `insights`, such as `plugin.views({ day: "2026-12-01", documentId: post.id, depth: 90 })`, and works out again what a widget shows. What you leave out is a phone opening `/` directly for a minute.
 - **`adminPage(name, query)`**: the HTML of one of its admin pages.
 
 `testPlugin` takes options too: `approved` for the permissions the owner approved (all of them if you leave it out), `settings` for what the owner chose, `types` for content types of the site, `answer` for what outside services answer, `connected` for which of them the owner filled in (all of them if you leave it out), `now` for the time the plugin sees, and `siteUrl` for the site's address.

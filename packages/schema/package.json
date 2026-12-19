@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./content": "./src/content.ts",
     "./f": "./src/f.ts",
+    "./insights": "./src/insights.ts",
     "./people": "./src/people.ts",
     "./money": "./src/money.ts",
     "./video": "./src/video.ts",

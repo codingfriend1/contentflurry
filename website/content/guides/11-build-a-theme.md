@@ -130,7 +130,7 @@ export async function Article({ doc, media }: LayoutProps) {
 | `user.isSignedIn` | Whether the visitor is signed in as a member |
 | `search` | The results, on the search page |
 | `path`, `locale`, `now`, `today` | The page's address and language, and the time and day it's drawn |
-| `view`, `votes`, `static` | [The order asked for](#more-than-one-order), [what visitors chose](#whats-read-and-liked-most), and whether the site is exported as files |
+| `view`, `insights`, `static` | [The order asked for](#more-than-one-order), [what's counted](#whats-read-and-liked-most), and whether the site is exported as files |
 
 `Document` gets all of it too, with the page's `title` and `children`. So does `title`, a function that gives the words for the browser's tab.
 
@@ -292,21 +292,22 @@ A list shows 500 items at most.
 Two more ways to sort put what's read or liked most first. Those with the same number go newest first:
 
 ```tsx
-content.posts.find({ sort: { reads: -1 }, limit: 5 });
-content.posts.find({ sort: { likes: -1 }, query: { categories: doc.id } });
+content.posts.find({ sort: { "insights.reads": -1 }, limit: 5 });
+content.posts.find({ sort: { "insights.likes": -1 }, query: { categories: doc.id } });
 ```
 
-The order is worked out every ten minutes. Reads count once the owner [turns that on](/guides/readers), and likes come from plugins such as Reactions. Until then you get the newest, so the list is never empty.
+The order is worked out every ten minutes. Reads count once the owner [turns that on](/guides/readers), and likes are the votes plugins such as Reactions count. `insights.views` and one kind of vote, such as `insights.votes.reactions:hearts`, work too. Until then you get the newest, so the list is never empty.
 
-To show a number beside a title, ask for what visitors chose with a plugin:
+To show the numbers, ask for them with the list, or for one item:
 
 ```tsx
-const hearts = votes.get("reactions:heart", doc.id);
+const posts = await content.posts.find({ limit: 5, with: { insights: true } });
+const hearts = posts[0].insights.votes["reactions:hearts"] ?? 0;
 
-{hearts && hearts.total > 0 && <span>{hearts.total} hearts</span>}
+const here = await insights.get(doc.id);
 ```
 
-It's `{ total, by }`, where `by` has the number for each answer, such as `{ yes: 12 }`, and `null` when that plugin isn't on. Reactions counts `heart`, `like` and `stars`. These numbers are from the last ten minutes too.
+Each has `views`, `reads`, `likes`, `votes` and `polls`, and a plugin's own tallies, such as `insights["sharing:shares"]`. What a plugin counts has its name in front, and isn't there while that plugin is off. Reactions counts the votes `reactions:hearts` and `reactions:likes`, and the poll `reactions:stars`, such as `{ "4": 2, "5": 9 }`. These numbers are from the last ten minutes too.
 
 ### More than one order
 
@@ -314,7 +315,7 @@ It's `{ total, by }`, where `by` has the number for each answer, such as `{ yes:
 
 ```tsx
 const read = view === "most-read";
-const posts = (limit) => content.posts.find({ sort: read ? { reads: -1 } : { publishedAt: -1 }, limit });
+const posts = (limit) => content.posts.find({ sort: read ? { "insights.reads": -1 } : { publishedAt: -1 }, limit });
 
 <nav aria-label="Order">
   <a href={path} aria-current={read ? undefined : "true"}>Newest</a>

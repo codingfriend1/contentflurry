@@ -65,6 +65,7 @@ function canSend(info: {
   actions: Record<string, unknown>;
   webhooks: Record<string, unknown>;
   votes: Record<string, unknown>;
+  polls: Record<string, unknown>;
   groups: Record<string, unknown>;
   people: Record<string, unknown>;
 }): string[] {
@@ -75,7 +76,7 @@ function canSend(info: {
     ...(Object.keys(info.actions).length ? ["forms"] : []),
     ...(Object.keys(info.webhooks).length ? ["hooks"] : []),
     ...(Object.keys(info.types).length ? ["stored"] : []),
-    ...(Object.keys(info.votes).length ? ["votes"] : []),
+    ...(Object.keys({ ...info.votes, ...info.polls }).length ? ["votes"] : []),
     ...(Object.keys(info.groups).length || info.permissions.includes("groups:create")
       ? ["groups"]
       : []),
@@ -163,7 +164,9 @@ export function asksOf(info: {
   >;
   actions: Record<string, unknown>;
   webhooks: Record<string, { from: string }>;
-  votes: Record<string, { what: string }>;
+  insights: Record<string, { label: string }>;
+  votes: Record<string, { label: string }>;
+  polls: Record<string, { label: string }>;
   remembers: Record<string, { what: string; days: number }>;
   emails?: { what: string } | undefined;
   groups: Record<string, { label: string; what: string }>;
@@ -178,7 +181,9 @@ export function asksOf(info: {
     ...Object.keys(info.before).map((name) => `check:${name}`),
     ...Object.keys(info.events).map(eventAsk),
     ...Object.entries(info.sends).map(([name, sent]) => sendAsk(name, sent)),
-    ...Object.entries(info.votes).map(([name, { what }]) => `votes:${name}:${what}`),
+    ...(["insights", "votes", "polls"] as const).flatMap((kind) =>
+      Object.entries(info[kind]).map(([name, { label }]) => `${kind}:${name}:${label}`),
+    ),
     ...Object.entries(info.remembers).map(
       ([name, { what, days }]) => `remembers:${name}:${days}:${what}`,
     ),
@@ -210,7 +215,7 @@ export function asksOf(info: {
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
 export const isAsk = (p: string): boolean =>
-  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|redirects|emails|personal|groups|kinds|browser):/.test(
+  /^(event|schedule|send|check|service|hooks|pages|shown|insights|votes|polls|remembers|redirects|emails|personal|groups|kinds|browser):/.test(
     p,
   );
 
@@ -323,8 +328,12 @@ export function describePermission(
     const [, , days = "", ...what] = p.split(":");
     return `Keep ${what.join(":")} for each visitor who hasn't signed in, for ${days} ${days === "1" ? "day" : "days"} after they last change it. Nobody can tell who it belongs to`;
   }
-  if (p.startsWith("votes:"))
-    return `Count ${p.slice(p.indexOf(":", 6) + 1)}. Each visitor counts once, and nobody can see who it was`;
+  if (p.startsWith("insights:"))
+    return `Keep count of “${p.split(":").slice(2).join(":")}” for each of your pages`;
+  if (p.startsWith("votes:") || p.startsWith("polls:")) {
+    const [kind, , ...label] = p.split(":");
+    return `Count ${kind === "polls" ? "answers to " : ""}“${label.join(":")}”. Each visitor counts once, and nobody can see who it was`;
+  }
   const [area, action, target = "*"] = p.split(":");
   if (area === "content") {
     switch (action) {
@@ -357,7 +366,7 @@ export function describePermission(
   if (p === "media:read") return "See your images";
   if (p === "media:write") return "Add images";
   if (p === "readers:read")
-    return "See how often your pages are read: views, reads, how long and how far, where readers came from and their kind of device. Never who they are";
+    return "See what's counted about your pages: views, reads, what other plugins count, how long and how far, where readers came from and their kind of device. Never who they are";
   return p;
 }
 

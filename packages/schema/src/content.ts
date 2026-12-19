@@ -1,6 +1,8 @@
 // How code asks for content: the same in a theme, a plugin and the admin. It runs in the sandbox too, so
-// it imports nothing. Every call goes to the site as a type, a verb and what it's about, and the site
+// it imports only types. Every call goes to the site as a type, a verb and what it's about, and the site
 // checks who asks (see `ContentService` in the core).
+
+import type { Insights } from "./insights.ts";
 
 type Plain = string | number | boolean;
 
@@ -28,7 +30,10 @@ export interface Query {
 /** Which fields come along: `{ title: true }` is only those, and `{ body: false }` is all but those. */
 export type Fields = Record<string, boolean>;
 
-/** Linked items that come along in place of their ids, such as `{ categories: true }`. */
+/**
+ * Linked items that come along in place of their ids, such as `{ categories: true }`. `comments` and
+ * `insights` work for everything.
+ */
 export interface With {
   [field: string]: boolean | { fields?: Fields; with?: With };
 }
@@ -61,8 +66,8 @@ export interface FindOptions<K extends Kind = AnyKind, W extends With = With>
   extends GetOptions<K, W> {
   query?: Query & Named<K, Query[string]>;
   /**
-   * By an indexed field: 1 is A to Z and oldest first, -1 the other way around. `{ reads: -1 }` is what's
-   * read most, and `{ likes: -1 }` what's liked most. `{ postOrder: 1 }` is the order the owner gave all
+   * By an indexed field: 1 is A to Z and oldest first, -1 the other way around. `{ "insights.reads": -1 }`
+   * is what's read most, and `views`, `likes` and a vote such as `"insights.votes.hearts"` work too. `{ postOrder: 1 }` is the order the owner gave all
    * posts, and `{ categories: 1 }` the one they gave the posts of the category in `query`.
    */
   sort?: Record<string, 1 | -1> & Named<K, 1 | -1>;
@@ -106,6 +111,7 @@ export interface TextFacts {
 export type Item<K extends Kind = AnyKind, W = unknown> = (W extends { comments: unknown }
   ? Omit<ItemBase, "comments"> & { comments: Item<CommentKind>[] }
   : ItemBase) &
+  (W extends { insights: unknown } ? { insights: Insights } : unknown) &
   Omit<TextFacts, keyof K["fields"]> &
   Omit<K["fields"], keyof ItemBase | (keyof W & keyof K["links"])> &
   Pick<K["links"], keyof W & keyof K["links"]>;
@@ -118,6 +124,8 @@ export interface Found<K extends Kind = AnyKind, W = unknown> extends PromiseLik
   /** Move every match to the trash, for 30 days. */
   remove(): Promise<number>;
   count(): Promise<number>;
+  /** What's counted about each, such as `(await content.posts.find().insights())[0].views`. */
+  insights(): Promise<({ id: string } & Insights)[]>;
 }
 
 type Which<K extends Kind> = string | { query: Query & Named<K, Query[string]> };
@@ -185,6 +193,7 @@ export const itemWords = [
   "status",
   "editedAt",
   "comments",
+  "insights",
   "authors",
   "related",
 ];
@@ -232,8 +241,9 @@ export function contentFor(call: ContentCall): Content {
         ),
       ),
     find: (options = {}) => {
-      const all = (verb: string, data?: unknown) =>
-        call(type, verb, { every: true, options, data }) as number;
+      // biome-ignore lint/suspicious/noExplicitAny: each verb below says what it gives
+      const all = (verb: string, data?: unknown): any =>
+        call(type, verb, { every: true, options, data });
       return {
         // biome-ignore lint/suspicious/noThenProperty: awaiting it is how the list is fetched
         then: (done, failed) =>
@@ -243,6 +253,7 @@ export function contentFor(call: ContentCall): Content {
             failed,
           ),
         count: async () => all("count"),
+        insights: async () => all("insights"),
         update: async (data) => all("update", data),
         publish: async () => all("publish"),
         remove: async () => all("remove"),

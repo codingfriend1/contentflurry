@@ -321,6 +321,26 @@ UPDATE versions SET data = replace(data, '"plugin":"reactions","piece":"content"
 UPDATE versions SET data = replace(data, '"plugin":"related-posts","piece":"article.end"', '"plugin":"related-posts","piece":"related"')
   WHERE instr(data, '"plugin":"related-posts","piece":"article.end"');
 `,
+  // 0.15.0: every total about an item in one place, and the Reactions plugin's in the plural.
+  `
+ALTER TABLE popularity DROP COLUMN most_read;
+ALTER TABLE popularity DROP COLUMN most_liked;
+ALTER TABLE popularity DROP COLUMN votes;
+ALTER TABLE popularity ADD COLUMN shown TEXT NOT NULL DEFAULT '{}';
+CREATE TABLE tallies (
+  plugin TEXT NOT NULL,
+  name TEXT NOT NULL,
+  document_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  value INTEGER NOT NULL,
+  PRIMARY KEY (plugin, name, document_id, day)
+);
+UPDATE votes SET name = name || 's' WHERE plugin = 'plugin:reactions' AND name IN ('heart', 'like');
+UPDATE plugins SET approved = replace(replace(replace(approved,
+  '"votes:heart:hearts"', '"votes:hearts:Hearts"'),
+  '"votes:like:likes"', '"votes:likes:Likes"'),
+  '"votes:stars:stars"', '"polls:stars:Stars"') WHERE name = 'reactions';
+`,
 ];
 
 /** The version of a database that has everything. */

@@ -3,7 +3,6 @@ import type { Device } from "../../accounts/sign-ins.ts";
 import type { Plain, Test } from "../../query/compare.ts";
 import type { RowOf } from "../tables.ts";
 import type { PackageVersion } from "../updates.ts";
-import type { Most } from "../views.ts";
 
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
 export type Data = Record<string, unknown>;
@@ -206,8 +205,8 @@ export interface QueryOptions {
    * the order the site gives all of them, with those it doesn't place yet first, newest first.
    */
   orderBy?: [field: string, direction: "asc" | "desc"];
-  /** What's read or liked most first, instead of by a field. Those with the same go newest first. */
-  most?: Most;
+  /** What has the most of something first, such as `reads` (see `orders`). Those with the same go newest first. */
+  most?: string;
   limit?: number;
   /** How many to leave out at the start. */
   skip?: number;
