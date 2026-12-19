@@ -137,7 +137,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
               ${people.filter((x) => x.id !== me().id).map((x) => html`<option value="${x.id}" ${first === x.id ? "selected" : ""}>${x.name}</option>`)}
             </select></div>`;
     })}
-        <p class="muted">A new account can't sign in until you make a sign-in link for it under <strong>People</strong>. What's yours says it's by “${mine}”${broker.publicName(me().id) ? "" : html` until you choose a public name on <a href="/admin/account#public-name" target="_blank" rel="noopener">your account</a>`}.</p>`;
+        <p class="muted">A new account can't sign in until you make a sign-in link for it under <strong>Staff</strong>. What's yours says it's by “${mine}”${broker.publicName(me().id) ? "" : html` until you choose a public name on <a href="/admin/account#public-name" target="_blank" rel="noopener">your account</a>`}.</p>`;
     return ask(
       c,
       kept,

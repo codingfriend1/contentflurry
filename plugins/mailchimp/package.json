@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.0.1",
+      "changes": [
+        "Written in the new, shorter way. Nothing looks different."
+      ]
+    },
+    {
       "version": "1.0.0",
       "changes": [
         "A signup form for your Mailchimp audience, and an email there for each new post."

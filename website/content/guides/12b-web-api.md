@@ -8,7 +8,7 @@ Other apps and scripts can work with your content over the web: a form that file
 
 ## Make a key
 
-In the admin, go to **People → Outside tools** and choose **Make a key**. Say which tool it's for, choose roles, and choose when it ends. The page shows what the key will be able to do before you make it. Making one asks for your passkey, because it gives access.
+In the admin, go to **Staff → Outside tools** and choose **Make a key**. Say which tool it's for, choose roles, and choose when it ends. The page shows what the key will be able to do before you make it. Making one asks for your passkey, because it gives access.
 
 You see the key once. Paste it into the tool straight away. ContentFlurry keeps only a fingerprint of it, so if you lose it, end it and make another.
 

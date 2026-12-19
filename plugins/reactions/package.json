@@ -6,6 +6,13 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.3.0",
+      "changes": [
+        "Clear what visitors chose, on its Settings page.",
+        "Hearts and thumbs up are counted under new names, and what you have is kept. Someone who gave one before can give one more."
+      ]
+    },
+    {
       "version": "1.2.0",
       "changes": [
         "Choose the words beside the heart or thumbs up, and those after the number, such as “12 people found this useful”."

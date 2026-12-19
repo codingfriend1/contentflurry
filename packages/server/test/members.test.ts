@@ -606,9 +606,9 @@ describe("managing members in the admin", () => {
     const manager = await staff([role]);
     const home = await manager.text("/admin");
     expect(home).toContain('href="/admin/members"');
-    expect(home).not.toContain('href="/admin/people"');
+    expect(home).not.toContain('href="/admin/staff"');
     expect(await manager.text("/admin/members")).not.toContain("/admin/members/settings");
-    expect((await manager.get("/admin/people")).status).toBe(403);
+    expect((await manager.get("/admin/staff")).status).toBe(403);
     await manager.submit(at, `${at}/signout`);
     expect(told()).toEqual(["signedOutByStaff"]);
     later(2);

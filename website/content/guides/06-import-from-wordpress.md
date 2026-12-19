@@ -82,8 +82,8 @@ A file doesn't say which time zone your site used, so the import works it out fr
 Before anything is copied, the import lists everyone who wrote on the old site, with how much they wrote. For each one, choose:
 
 - **Me**: their posts are yours.
-- **Someone already here**: anyone under **People**. It's chosen for you when the names match.
-- **A new account**: made with the Writer role and the name visitors knew them by. Nobody can sign in to it until you open it under **People** and make a sign-in link, so you can also leave it as it is, for someone who no longer writes for you.
+- **Someone already here**: anyone under **Staff**. It's chosen for you when the names match.
+- **A new account**: made with the Writer role and the name visitors knew them by. Nobody can sign in to it until you open it under **Staff** and make a sign-in link, so you can also leave it as it is, for someone who no longer writes for you.
 
 Every post then says it's by [that person's public name](/guides/people-and-sign-in#the-name-visitors-see), and they can work on their own posts if they sign in. Many sites hide their authors' names. Then you see how much each one wrote and the title of something they did, to recognize them by.
 

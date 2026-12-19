@@ -1,5 +1,5 @@
 ---
-title: People and sign-in
+title: Staff and sign-in
 section: Use your site
 order: 13
 summary: Passkeys, invitations, roles and getting back in.
@@ -20,11 +20,11 @@ Your site keeps an address only for someone who adds one, and deletes it when th
 
 ## Inviting someone
 
-Go to **People**, choose **Invite someone**, type something that identifies them (a name, username or email; nothing is checked) and pick a role. As you pick, the page shows what they'll be able to do. Copy the one-time link and send it to them however you like, or have your site [email it](/guides/email). It works once, for 7 days. When they open it, they add a passkey and they're in.
+Go to **Staff**, choose **Invite someone**, type something that identifies them (a name, username or email; nothing is checked) and pick a role. As you pick, the page shows what they'll be able to do. Copy the one-time link and send it to them however you like, or have your site [email it](/guides/email). It works once, for 7 days. When they open it, they add a passkey and they're in.
 
 ### One page for each person
 
-Choose anyone under **People** to see everything about them in one place: what they can do with each kind of content, where that comes from, which devices they're signed in on, and how to pause or remove them. It's a short list in plain words, such as "Write posts they made or that are shared with them." Whatever isn't on the list is closed to them.
+Choose anyone under **Staff** to see everything about them in one place: what they can do with each kind of content, where that comes from, which devices they're signed in on, and how to pause or remove them. It's a short list in plain words, such as "Write posts they made or that are shared with them." Whatever isn't on the list is closed to them.
 
 To change it, choose **Change access**. The list updates as you tick roles and teams, before you save.
 
@@ -40,7 +40,7 @@ While someone is paused, nothing they scheduled is published. If it comes due, i
 
 ### Checking who still needs access
 
-**People → Access review** lists everyone who can get in and when the site last saw them. It points out anyone who hasn't been active for 90 days, has no role, or whose access ends within 30 days. Go through it every few months, then choose **I've checked everyone** to note the date. It uses the sign-ins and activity your site keeps anyway, so it collects nothing new.
+**Staff → Access review** lists everyone who can get in and when the site last saw them. It points out anyone who hasn't been active for 90 days, has no role, or whose access ends within 30 days. Go through it every few months, then choose **I've checked everyone** to note the date. It uses the sign-ins and activity your site keeps anyway, so it collects nothing new.
 
 ### When you're asked to confirm it's you
 
@@ -48,7 +48,7 @@ Giving someone access is the change an attacker would want most, so ContentFlurr
 
 Pausing someone, signing them out and turning a plugin off never ask, so you can stop trouble quickly. If you have no passkey yet, sign in again with a new link instead.
 
-You can add more. Under **People → Roles → Actions that ask for a passkey**, tick what else should ask: publishing or deleting any kind of content, changing the design or site settings, or switching the theme. Publishing includes unpublishing and scheduling.
+You can add more. Under **Staff → Roles → Actions that ask for a passkey**, tick what else should ask: publishing or deleting any kind of content, changing the design or site settings, or switching the theme. Publishing includes unpublishing and scheduling.
 
 Claude and plugins can't do anything you tick, even if you let them publish, because nobody is there to confirm. Their work waits as a draft. The actions that always ask can't be turned off.
 
@@ -73,16 +73,16 @@ Owner and Manager never change. The others are only a start: change them, remove
 
 Someone can have several roles. They can do everything any of them allows, because roles only ever add. If Sam is a writer and also has your Page publisher role, Sam drafts posts for someone else to publish and publishes pages.
 
-When several people do the same work, make a team under **People → Teams**. Give it one or more roles and tick who's in it. Change the team's roles and everyone in it changes with it, straight away. People keep their own roles too, and can be in several teams. A team can't be inside another team, so it's always clear who's in it.
+When several people do the same work, make a team under **Staff → Teams**. Give it one or more roles and tick who's in it. Change the team's roles and everyone in it changes with it, straight away. People keep their own roles too, and can be in several teams. A team can't be inside another team, so it's always clear who's in it.
 
 - **Leaving** a team takes away what it gave. Someone left with no role can sign in but can't do anything.
 - **Only the owner** can make a team of managers, or change who's in it.
 - **Inviting** someone can put them in a team from the start.
-- **People → Check access** shows what someone can do with an item, and which role allows it.
+- **Staff → Check access** shows what someone can do with an item, and which role allows it.
 
 ### Your own roles
 
-Go to **People → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then choose **Add a permission**. Each one answers the same questions:
+Go to **Staff → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then choose **Add a permission**. Each one answers the same questions:
 
 1. **Which content.** One or more kinds, such as posts and pages.
 2. **What they can do.** See, create, write, delete or share them. Writing includes seeing.
@@ -120,25 +120,25 @@ Every kind of content has a **Shared with** field, under **Details** for posts a
 
 ### Outside tools
 
-Another app or script can read and write content with a key of its own. Make one under **People → Outside tools**. It stays inside the roles you choose, and can never do more than you can. See [the web API](/guides/web-api).
+Another app or script can read and write content with a key of its own. Make one under **Staff → Outside tools**. It stays inside the roles you choose, and can never do more than you can. See [the web API](/guides/web-api).
 
 The same page is where your site can tell a tool when something happens, such as a post going live. See [Webhooks](/guides/webhooks).
 
 ### New kinds of content
 
-When your site gets a new kind of content, such as books, it's closed: only you and managers can work with it, and Claude can't either. **People → Roles** lists it under **Closed for now**. Choose **Choose who** next to it, then **The same people as** posts, or go role by role. This is about working with the content. Anything published can be seen by everyone who can see your site.
+When your site gets a new kind of content, such as books, it's closed: only you and managers can work with it, and Claude can't either. **Staff → Roles** lists it under **Closed for now**. Choose **Choose who** next to it, then **The same people as** posts, or go role by role. This is about working with the content. Anything published can be seen by everyone who can see your site.
 
 ### Check what someone can do
 
-Go to **People → Check access**, pick a person, Claude or a role, then an item. You'll see a yes or no for seeing, editing, publishing, deleting and sharing it, each with the reason, and what they can do with each field. Checking changes nothing. You can also start from the item itself: choose **Check who can work on this** on its page.
+Go to **Staff → Check access**, pick a person, Claude or a role, then an item. You'll see a yes or no for seeing, editing, publishing, deleting and sharing it, each with the reason, and what they can do with each field. Checking changes nothing. You can also start from the item itself: choose **Check who can work on this** on its page.
 
 You can change someone's role, sign them out of every device, or remove them. What they wrote stays.
 
 ## Downloading and erasing someone's data
 
-Anyone with an account can download everything the site holds about them from their account page. The owner or a manager can do the same for someone else in **People**.
+Anyone with an account can download everything the site holds about them from their account page. The owner or a manager can do the same for someone else in **Staff**.
 
-After you remove someone, they're listed under **Removed** in People. **Erase their data** deletes their name, passkeys, sign-ins and addresses; the activity log keeps what happened under a name like "Former member 1". You choose what happens to their work:
+After you remove someone, they're listed under **Removed** in Staff. **Erase their data** deletes their name, passkeys, sign-ins and addresses; the activity log keeps what happened under a name like "Former member 1". You choose what happens to their work:
 
 - **They asked for it to be deleted, and it's theirs to remove.** The items you leave ticked are deleted for good, with any images they uploaded that nothing else uses. If another page still links to one of them, you're asked to fix that first.
 - **They're happy for it to stay**, or **the site holds the rights to it.** It stays as it is.
@@ -149,7 +149,7 @@ Two things are left to you: their name where someone typed it into a page, such 
 
 ## Lost passkey
 
-- **Someone else:** once you've checked it's really them, the owner or a manager opens their entry in **People** and makes a new sign-in link, or emails them one. They add a new passkey and remove the lost one.
+- **Someone else:** once you've checked it's really them, the owner or a manager opens their entry in **Staff** and makes a new sign-in link, or emails them one. They add a new passkey and remove the lost one.
 - **You, the owner:** run `npx contentflurry setup-link` in the site's folder, on the computer that runs it.
 
 There's no public sign-up page for the admin, so nobody can claim your site by finding it first. Visitors can have an account of their own on your public site, which never opens the admin: see [Members](/guides/members).

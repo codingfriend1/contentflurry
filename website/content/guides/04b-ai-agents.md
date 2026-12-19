@@ -8,7 +8,7 @@ The [Claude desktop app](/guides/claude-desktop) runs your site on your own comp
 
 ## 1. Make a key
 
-In the admin, go to **People → Outside tools** and choose **Make a key**. Name it after the agent, choose what it can work with, and make it. You see the key once, so copy it straight away. [More about keys](/guides/web-api).
+In the admin, go to **Staff → Outside tools** and choose **Make a key**. Name it after the agent, choose what it can work with, and make it. You see the key once, so copy it straight away. [More about keys](/guides/web-api).
 
 Contributor is a good start: the agent writes its own drafts and you publish them.
 

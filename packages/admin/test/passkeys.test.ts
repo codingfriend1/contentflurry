@@ -213,12 +213,12 @@ describe("passkeys", () => {
 
     const token = await csrf();
     const invite = { _csrf: token, name: "Sam <b>", role: "manager" };
-    const asked = await send("/admin/people/invite", invite);
+    const asked = await send("/admin/staff/invite", invite);
     expect(asked.status).toBe(403);
     const html = await asked.text();
     expect(html).toContain("Confirm it&#39;s you");
     // The same form waits behind the passkey, with what was typed kept as plain text.
-    expect(html).toContain('action="/admin/people/invite"');
+    expect(html).toContain('action="/admin/staff/invite"');
     expect(html).toContain("Sam &lt;b&gt;");
     expect(html).not.toContain("Sam <b>");
 
@@ -229,7 +229,7 @@ describe("passkeys", () => {
     // A copy of the session taken earlier stops working instead of becoming confirmed.
     expect((await app.request("/admin", { headers: { cookie: stolen } })).status).toBe(401);
     // The page that was open still works.
-    const sent = await send("/admin/people/invite", invite);
+    const sent = await send("/admin/staff/invite", invite);
     expect(sent.status).toBe(200);
     expect(await sent.text()).toContain("/admin/invite/");
     expect(broker.people(owner)).toHaveLength(1);
@@ -311,10 +311,10 @@ describe("passkeys", () => {
     const _csrf = await csrf();
     const id = encodeURIComponent(sam.id);
     for (const [path, fields] of [
-      [`/admin/people/${id}/role`, { role: "manager" }],
-      [`/admin/people/${id}/link`, {}],
-      [`/admin/people/${id}/remove`, {}],
-      [`/admin/people/${id}/data`, {}],
+      [`/admin/staff/${id}/role`, { role: "manager" }],
+      [`/admin/staff/${id}/link`, {}],
+      [`/admin/staff/${id}/remove`, {}],
+      [`/admin/staff/${id}/data`, {}],
       ["/admin/roles/save", { name: "Helper" }],
       ["/admin/roles/type/pages", { like: "posts" }],
       ["/admin/roles/permission", { role: "writer", table: "pages", can: "write", whose: "any" }],
@@ -328,11 +328,11 @@ describe("passkeys", () => {
     }
     expect(broker.people(owner).find((p) => p.id === sam.id)?.roles).toEqual(["editor"]);
     expect((await send(`/admin/publish/${post.id}`, { _csrf })).status).toBe(302);
-    expect((await send(`/admin/people/${id}/signout`, { _csrf })).status).toBe(303);
+    expect((await send(`/admin/staff/${id}/signout`, { _csrf })).status).toBe(303);
     // A new sign-in link is enough.
     await signInWithLink();
     expect(
-      (await send(`/admin/people/${id}/role`, { role: "manager", _csrf: await csrf() })).status,
+      (await send(`/admin/staff/${id}/role`, { role: "manager", _csrf: await csrf() })).status,
     ).toBe(303);
   });
 
@@ -398,13 +398,13 @@ describe("passkeys", () => {
     expect(made.headers.get("location")).toBe("/admin/teams?done=updated");
     const team = broker.teams(owner)[0];
     expect(team).toMatchObject({ roles: ["designer", "writer"], members: [{ name: "Sam" }] });
-    const form = await app.request(`/admin/people/${sam.principal.id}/access`, {
+    const form = await app.request(`/admin/staff/${sam.principal.id}/access`, {
       headers: { cookie: session },
     });
     expect(await form.text()).toContain("Gives: Designer, Writer");
 
     time += 6 * 60_000;
-    const asked = await post(`/admin/people/${sam.principal.id}/role`, [
+    const asked = await post(`/admin/staff/${sam.principal.id}/role`, [
       ["role", "reviewer"],
       ["role", "editor"],
       ["team", team?.id ?? ""],

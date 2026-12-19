@@ -9,7 +9,7 @@ A webhook is a short message your site sends to another tool when something happ
 ## Add a webhook
 
 1. In the other tool, look for **webhook** or **incoming webhook** in its settings and copy the address it gives you. It has to start with `https://`.
-2. In your site's admin, go to **People → Outside tools** and choose **Add a webhook**.
+2. In your site's admin, go to **Staff → Outside tools** and choose **Add a webhook**.
 3. Give it a name, paste the address, and tick what the tool should hear about.
 4. Your site shows a signing secret once. If the tool asks for one, paste it there. If it doesn't ask, you don't need it.
 5. Choose **Send a test**. The page tells you if it arrived.

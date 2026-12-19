@@ -202,7 +202,7 @@ it("shows the owner the list, what's going out, and how to stop it", async () =>
   const sub = /<div class="subnav" role="group" aria-label="([^"]+)">([\s\S]*?)<\/div>/.exec(page);
   expect(sub?.[1]).toBe("Members");
   expect(sub?.[2]).toContain('href="/admin/members"');
-  expect(sub?.[2]).not.toContain('href="/admin/people"');
+  expect(sub?.[2]).not.toContain('href="/admin/staff"');
   expect(await open("/admin/subscribers/settings")).toContain("The most in 24 hours");
 });
 

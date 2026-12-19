@@ -824,7 +824,7 @@ describe("moving in from WordPress", () => {
     await page.getByRole("heading", { name: "Imported Old" }).waitFor();
     expect((await visit("/blog/soup")).text).toContain("By Ann Lee");
     expect((await visit("/blog/tea")).text).toContain("By Owner");
-    await page.goto("/admin/people");
+    await page.goto("/admin/staff");
     await page.getByRole("link", { name: "Ann Lee" }).click();
     await page.getByText("Not signed in anywhere").waitFor();
     await shot(page, "new-person");

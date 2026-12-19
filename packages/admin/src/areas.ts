@@ -15,7 +15,7 @@ interface Area {
   pages: { label: string; href: string; blurb: string }[];
 }
 // For who runs the site. Other people see only the pages they can use; the broker refuses the rest anyway.
-const adminOnly = new Set(["Plugins", "People", "Settings", "Site health"]);
+const adminOnly = new Set(["Plugins", "Staff", "Settings", "Site health"]);
 const membersPage = {
   label: "Members",
   href: "/admin/members",
@@ -197,14 +197,14 @@ export function adminAreas(admin: Session) {
         ]
       : []),
     {
-      label: "People",
-      href: "/admin/area/people",
-      blurb: "Who can change your site.",
+      label: "Staff",
+      href: "/admin/area/staff",
+      blurb: "Who runs your site, and what each one can do.",
       pages: [
         {
-          label: "People",
-          href: "/admin/people",
-          blurb: "Invite people, and see and change what each one can do.",
+          label: "Staff",
+          href: "/admin/staff",
+          blurb: "Invite someone, and see and change what each one can do.",
         },
         {
           label: "Teams",

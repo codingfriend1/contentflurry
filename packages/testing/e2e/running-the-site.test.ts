@@ -114,7 +114,7 @@ it("makes a role by saying what it opens, in words that follow along", async () 
 
 it("invites someone, who joins and writes but can't publish, and pauses them", async () => {
   const page = await (await s.signedIn()).newPage();
-  await page.goto("/admin/people");
+  await page.goto("/admin/staff");
   await page
     .getByRole("link", { name: /Invite/ })
     .first()
@@ -139,7 +139,7 @@ it("invites someone, who joins and writes but can't publish, and pauses them", a
 
   await page.goto("/admin");
   await page.getByRole("link", { name: "From Robin" }).first().waitFor();
-  await page.goto("/admin/people");
+  await page.goto("/admin/staff");
   await page.getByRole("link", { name: "Robin" }).first().click();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: /Pause/ }).click();

@@ -42,7 +42,7 @@ const said = (
 
 export default definePlugin({
   name: "reactions",
-  version: "1.2.0",
+  version: "1.3.0",
   description: "Lets visitors give a heart, a thumbs up or stars to what you write.",
   votes: { hearts: {}, likes: {} },
   polls: { stars: { choices: stars, likes: ["4", "5"] } },

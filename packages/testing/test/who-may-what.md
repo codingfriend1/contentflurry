@@ -127,16 +127,6 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/passkey/register/options | nothing | nothing | nothing | nothing | nothing | nothing | nothing | sign in |
 | POST /admin/passkey/signin | sign in | sign in | sign in | sign in | sign in | sign in | sign in | sign in |
 | POST /admin/passkey/signin/options | nothing | nothing | nothing | nothing | nothing | nothing | nothing | nothing |
-| GET /admin/people | yes | yes | no | no | no | no | no | sign in |
-| GET /admin/people/:id | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/people/:id/:action | yes | yes | no | no | no | no | no | sign in |
-| GET /admin/people/:id/access | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/people/:id/data | yes | yes | no | no | no | no | no | sign in |
-| GET /admin/people/:id/erase | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/people/:id/erase | yes | yes | no | no | no | no | no | sign in |
-| GET /admin/people/invite | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/people/invite | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/people/preview | nothing | nothing | no | no | no | no | no | sign in |
 | GET /admin/places | yes | yes | not there | not there | yes | not there | not there | sign in |
 | POST /admin/places | yes | yes | not there | not there | yes | not there | not there | sign in |
 | GET /admin/places/:plugin/:id | yes | yes | not there | not there | yes | not there | not there | sign in |
@@ -196,6 +186,16 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/sign-in/link | not there | not there | not there | not there | not there | not there | not there | not there |
 | POST /admin/sign-in/link | not there | not there | not there | not there | not there | not there | not there | not there |
 | GET /admin/singleton/:type | sent on | sent on | no | no | no | no | no | sign in |
+| GET /admin/staff | yes | yes | no | no | no | no | no | sign in |
+| GET /admin/staff/:id | not there | not there | no | no | no | no | no | sign in |
+| POST /admin/staff/:id/:action | not there | not there | no | no | no | no | no | sign in |
+| GET /admin/staff/:id/access | not there | not there | no | no | no | no | no | sign in |
+| POST /admin/staff/:id/data | not there | not there | no | no | no | no | no | sign in |
+| GET /admin/staff/:id/erase | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/staff/:id/erase | yes | yes | no | no | no | no | no | sign in |
+| GET /admin/staff/invite | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/staff/invite | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/staff/preview | nothing | nothing | no | no | no | no | no | sign in |
 | GET /admin/subscribers | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/subscribers/:id/remove | nothing | nothing | no | no | no | no | no | sign in |
 | POST /admin/subscribers/about/:id/:what | not there | not there | not there | not there | not there | not there | not there | sign in |

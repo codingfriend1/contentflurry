@@ -233,7 +233,7 @@ describe("email in the admin", () => {
       const res = await s.app.request(path, { headers: { cookie } });
       return { status: res.status, text: await res.text() };
     };
-    const csrf = /name="_csrf" value="([^"]+)"/.exec((await get("/admin/people/invite")).text)?.[1];
+    const csrf = /name="_csrf" value="([^"]+)"/.exec((await get("/admin/staff/invite")).text)?.[1];
     const post = async (path: string, fields: Record<string, string | string[]>) => {
       const body = new URLSearchParams({ _csrf: csrf ?? "" });
       for (const [k, v] of Object.entries(fields)) for (const x of [v].flat()) body.append(k, x);
@@ -269,7 +269,7 @@ describe("email in the admin", () => {
   it("is set up with a test, and the password is never shown again", async () => {
     const s = await site();
     expect((await s.get("/admin/email")).text).toContain("send email yet");
-    expect((await s.get("/admin/people/invite")).text).toContain("Nothing is emailed");
+    expect((await s.get("/admin/staff/invite")).text).toContain("Nothing is emailed");
     // Where the "Confirm it's you" page sends you on to.
     expect((await s.post("/admin/email/edit", {})).text).toContain("Your mail account");
     const saved = await s.setUp();
@@ -296,7 +296,7 @@ describe("email in the admin", () => {
     const s = await site();
     await s.setUp();
     const invite = { name: "Sam", role: "writer", email: "sam@there.example" };
-    const page = await s.post("/admin/people/invite", invite);
+    const page = await s.post("/admin/staff/invite", invite);
     expect(page.text).toContain("We emailed the link to sam@there.example");
     const link = s.sent[1]?.link?.url ?? "";
     expect(link).toMatch(/\/admin\/invite\/[\w-]/);
@@ -304,7 +304,7 @@ describe("email in the admin", () => {
     expect((await s.app.request(new URL(link).pathname)).status).toBe(200);
 
     s.fail("The mail server refused the message (550)");
-    const failed = await s.post("/admin/people/invite", { ...invite, name: "Al" });
+    const failed = await s.post("/admin/staff/invite", { ...invite, name: "Al" });
     expect(failed.text).toContain("The email didn't go out.");
     expect(failed.text).toContain("/admin/invite/");
 
@@ -312,8 +312,7 @@ describe("email in the admin", () => {
     expect((await s.get("/admin/email")).text).not.toContain("Not working");
     const before = s.sent.length;
     expect(
-      (await s.post("/admin/people/invite", { ...invite, email: "a@b.example,c@d.example" }))
-        .status,
+      (await s.post("/admin/staff/invite", { ...invite, email: "a@b.example,c@d.example" })).status,
     ).toBe(400);
     expect(s.sent).toHaveLength(before);
 
@@ -352,8 +351,8 @@ describe("email in the admin", () => {
     expect((await s.get("/admin/email")).status).toBe(404);
     expect((await s.get("/admin/email/edit")).status).toBe(404);
     expect((await s.post("/admin/email", { provider: "gmail" })).status).toBe(404);
-    expect((await s.get("/admin/people/invite")).text).not.toContain('name="email"');
-    await s.post("/admin/people/invite", { name: "Sam", role: "writer", email: "x@y.example" });
+    expect((await s.get("/admin/staff/invite")).text).not.toContain('name="email"');
+    await s.post("/admin/staff/invite", { name: "Sam", role: "writer", email: "x@y.example" });
     expect(s.sent).toEqual([]);
   });
 });
