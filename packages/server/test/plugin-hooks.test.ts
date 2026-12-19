@@ -9,6 +9,12 @@ import { createSite, type Site } from "../src/index.ts";
 
 // Notes payments that a service confirms, once each, the way a shop or donations plugin would.
 const payments = `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+const paid = async ({ req, content: { pay_payment } }) => {
+  const ref = req.json()?.id;
+  if (!ref) return { status: 400 };
+  if (await pay_payment.get({ query: { ref } })) return;
+  await pay_payment.create({ ref, signed: req.signed });
+};
 export default definePlugin({
   name: "pay", version: "1.0.0", description: "Notes payments.",
   services: {
@@ -16,20 +22,12 @@ export default definePlugin({
     hub: { host: "api.hub.example", why: "hear about orders", signs: { style: "hmac", header: "X-Hub-Signature-256", prefix: "sha256=" } },
     plain: { host: "api.plain.example", why: "hear about orders" },
   },
-  hooks: {
-    paid: { run: "paid", from: "cards" },
-    order: { run: "paid", from: "hub" },
-    told: { run: "paid", from: "plain" },
+  webhooks: {
+    paid: { run: paid, from: "cards" },
+    order: { run: paid, from: "hub" },
+    told: { run: paid, from: "plain" },
   },
   types: { pay_payment: type.collection({ title: "ref", fields: { ref: f.text({ required: true, indexed: true }), signed: f.boolean() } }) },
-  handlers: {
-    paid: async ({ req, content: { pay_payment } }) => {
-      const ref = req.json()?.id;
-      if (!ref) return { status: 400 };
-      if (await pay_payment.get({ query: { ref } })) return;
-      await pay_payment.create({ ref, signed: req.signed });
-    },
-  },
 });
 `;
 

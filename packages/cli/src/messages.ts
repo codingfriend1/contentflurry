@@ -35,7 +35,7 @@ Commands:
   recoverDone:
     "Your site is back. Start it, then run `contentflurry setup-link` to sign in.\nSet these up again in the admin: backups off the server, your email password, and keys for outside tools.",
   pluginMade: `Made {folder} with a working example:
-  plugin.ts       the plugin
+  plugin.tsx      the plugin
   plugin.test.ts  a test for it
   package.json    for sharing it on npm, if you want to
 {added}
@@ -43,7 +43,7 @@ Commands:
 Next:
   1. Start your site, or restart it if it's running: npx contentflurry dev
   2. Open Plugins in the admin, look at what it may do and approve it.
-  3. Change plugin.ts. Each time you save, reload the page to see it.
+  3. Change plugin.tsx. Each time you save, reload the page to see it.
   4. Run its test: npx contentflurry plugin test {name}
 
 Guide: https://contentflurry.com/guides/build-a-plugin`,
@@ -107,7 +107,7 @@ Guide: https://contentflurry.com/guides/build-a-theme`,
   pluginAsksNothing: "nothing beyond its own data",
   pluginNoTests: "  It has no test. Put one in {folder}/plugin.test.ts",
   pluginVersionsDiffer:
-    "{folder}/package.json says version {published}, but plugin.ts says {version}. Give both the same version, or sites can't add it from npm.",
+    "{folder}/package.json says version {published}, but the plugin says {version}. Give both the same version, or sites can't add it from npm.",
   pluginNone: "Your site has no plugin folders. Make one with: contentflurry new plugin <name>",
   pluginTestsFailed: "Something above needs fixing.",
   pluginTestsPassed: "Every plugin loads and its tests pass.",

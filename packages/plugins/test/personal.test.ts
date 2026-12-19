@@ -10,8 +10,7 @@ import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
   types: { shop_order: type.collection({ title: "item", fields: { item: f.text(), email: f.text() }, ${personal} }) },
-  routes: { order: "order", mine: "mine" },
-  handlers: {
+  actions: {
     order: async ({ req, user, content }) => {
       const form = req.form();
       await content.shop_order.create({ item: form.item, email: user.me?.email ?? form.email });
@@ -33,11 +32,11 @@ const folder = (text: string) => {
 describe("a type about people", () => {
   it("lets a plugin file a guest's order and find it again once they've signed in", async () => {
     const p = await testPlugin(folder(shop()));
-    await p.post("order", { item: "Mug", email: "ann@example.com" });
-    await p.post("order", { item: "Cup" }, { email: "ann@example.com" });
-    await p.post("order", { item: "Hat", email: "bob@example.com" });
-    expect(await p.post("mine")).toEqual({ message: "Sign in to see your orders" });
-    expect(await p.post("mine", {}, { email: "ann@example.com" })).toEqual({
+    await p.action("order", { item: "Mug", email: "ann@example.com" });
+    await p.action("order", { item: "Cup" }, { email: "ann@example.com" });
+    await p.action("order", { item: "Hat", email: "bob@example.com" });
+    expect(await p.action("mine")).toEqual({ message: "Sign in to see your orders" });
+    expect(await p.action("mine", {}, { email: "ann@example.com" })).toEqual({
       message: expect.stringMatching(/^(Mug, Cup|Cup, Mug)$/),
     });
     expect(describePermission("personal:shop_order:2555:email:")).toContain(
@@ -50,7 +49,7 @@ describe("a type about people", () => {
 
   it("keeps who's signed in from a plugin that keeps nothing about people", async () => {
     const p = await testPlugin(folder(shop("")));
-    await expect(p.post("mine", {}, { email: "ann@example.com" })).rejects.toThrow(
+    await expect(p.action("mine", {}, { email: "ann@example.com" })).rejects.toThrow(
       /only a plugin that keeps things about people/,
     );
   });

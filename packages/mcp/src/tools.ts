@@ -672,17 +672,19 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     tool(
       "plugin_files",
       "Read the site's plugins: with no arguments, the installed plugins; with `name`, that plugin's files; with " +
-        "`name` and `path`, a file's source. Read one (e.g. contact) before writing your own: plugin.ts default-exports " +
-        "definePlugin({ name, version, description, permissions, types, fragments, routes, on, schedules, handlers }) from @contentflurry/plugin-sdk. " +
-        "Every handler gets one object to take what it needs from, such as async ({ doc, content, options, user, req, event }) => …: " +
+        "`name` and `path`, a file's source. Read one (e.g. contact) before writing your own: plugin.tsx default-exports " +
+        "definePlugin({ name, version, description, permissions, types, widgets, actions, events, schedules }) from @contentflurry/plugin-sdk, with each function written in place. " +
+        "Every function gets one object to take what it needs from, such as async ({ doc, content, options, user, req, event }) => …: " +
         "doc is what it is about, with its fields on it (doc.title), and content.posts.find({ query, sort, limit }) reads the site. " +
-        'To react to something: on: { "content.published:posts": "handler" } (also content.updated, content.unpublished, ' +
-        "content.trashed and media.added); it gets doc, and event: { id, name, at }. To run by itself: " +
-        'schedules: { digest: { every: "day", at: "08:00", run: "handler" } } (or "hour", or "week" with on: "monday"). ' +
-        'To warn about something before it goes live: before: { "publish:posts": "handler" }; return what is wrong as text, or nothing. It never stops publishing; only the owner\'s own rules do. To tell other plugins something: sends: { "order-paid": { when: "an order is paid", data: { email: "the buyer\'s email" } } } ' +
-        'and await events.send("order-paid", { email }); they hear it with on: { "shop:order-paid": "handler" }. ' +
+        'What it shows: widgets: { form: { areas: ["footer", "*"], render: ({ actions }) => <form action={actions.send} method="post">…</form> } }, ' +
+        "with JSX, where areas says where it starts and * lets the owner move it anywhere. What visitors send: actions: { send: async ({ req }) => { req.form() } }. " +
+        'To react to something: events: { "posts.published": async ({ doc }) => … } (also posts.updated, posts.unpublished, ' +
+        "posts.trashed, the same for any other type, *.published and media.added); it gets doc, and event: { id, name, at }. To run by itself: " +
+        'schedules: { digest: { every: "day", at: "08:00", run: async ({ content }) => … } } (or "hour", or "week" with on: "monday"). ' +
+        'To warn about something before it goes live: before: { "publish:posts": ({ doc }) => … }; return what is wrong as text, or nothing. It never stops publishing; only the owner\'s own rules do. To tell other plugins something: sends: { "order-paid": { when: "an order is paid", data: { email: "the buyer\'s email" } } } ' +
+        'and await events.send("order-paid", { email }); they hear it with events: { "shop:order-paid": async ({ event }) => … }. ' +
         "For something that has to run in the visitor's browser, such as a calculator, export a Preact component from interactive/<name>.tsx and return " +
-        'interactive("name", { title, props }, el("p", null, "shown without JavaScript")) in a piece: it runs in a frame of its own, with no network, storage or access to the page. ' +
+        '<Interactive part="name" title="…" props={{ … }}><p>Shown without JavaScript</p></Interactive> in a widget: it runs in a frame of its own, with no network, storage or access to the page. ' +
         updateHelp("plugin"),
       { name: z.string().optional(), path: z.string().optional(), version: sourceVersion },
       ({ name, path, version }) =>
@@ -693,7 +695,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     tool(
       "plugin_propose",
       "Propose a change to a plugin, or a new plugin. Give only the files you change (full new text; null deletes a file; " +
-        "a new plugin needs plugin.ts) and a short note the owner will read. It's checked to load, then saved as a version: " +
+        "a new plugin needs plugin.ts or plugin.tsx) and a short note the owner will read. It's checked to load, then saved as a version: " +
         "nothing runs until the owner switches to it on the admin's Plugins page and approves its permissions. " +
         "Plugins run in a sandbox and may only use the permissions the owner approves; their own types are private to you." +
         proposeHelp("plugin"),

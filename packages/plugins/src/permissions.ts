@@ -29,7 +29,7 @@ const things = (target: string) =>
   target === "*" ? "all your content" : `your ${several(target)}`;
 
 // What a plugin reacts to, and how often it runs by itself, is approved like a permission. It's worked
-// out from the plugin's `on` and `schedules`, so a plugin can't do either without it showing.
+// out from the plugin's `events` and `schedules`, so a plugin can't do either without it showing.
 const eventAsk = (event: string) => `event:${event}`;
 const scheduleAsk = (s: PluginSchedule) => `schedule:${s.every}`;
 
@@ -60,10 +60,10 @@ const serviceAsk = (
 /** Everything a plugin can get hold of, and so could send to a service. */
 function canSend(info: {
   permissions: readonly string[];
-  on: Record<string, string>;
+  events: Record<string, string>;
   types: Record<string, unknown>;
-  routes: Record<string, unknown>;
-  hooks: Record<string, unknown>;
+  actions: Record<string, unknown>;
+  webhooks: Record<string, unknown>;
   votes: Record<string, unknown>;
   groups: Record<string, unknown>;
   people: Record<string, unknown>;
@@ -72,15 +72,15 @@ function canSend(info: {
     ...info.permissions
       .filter((p) => /^(content:(read|readDrafts):|media:read$|readers:read$|people:read:)/.test(p))
       .sort(),
-    ...(Object.keys(info.routes).length ? ["forms"] : []),
-    ...(Object.keys(info.hooks).length ? ["hooks"] : []),
+    ...(Object.keys(info.actions).length ? ["forms"] : []),
+    ...(Object.keys(info.webhooks).length ? ["hooks"] : []),
     ...(Object.keys(info.types).length ? ["stored"] : []),
     ...(Object.keys(info.votes).length ? ["votes"] : []),
     ...(Object.keys(info.groups).length || info.permissions.includes("groups:create")
       ? ["groups"]
       : []),
     ...(Object.keys(info.people).length ? ["people"] : []),
-    ...(Object.keys(info.on).some((e) => pluginEvent.test(e)) ? ["told"] : []),
+    ...(Object.keys(info.events).some((e) => pluginEvent.test(e)) ? ["told"] : []),
   ];
 }
 
@@ -132,7 +132,7 @@ const shownTypes = (
 
 export function asksOf(info: {
   before: Record<string, string>;
-  on: Record<string, string>;
+  events: Record<string, string>;
   sends: Record<string, SentEvent>;
   schedules: Record<string, PluginSchedule>;
   services: Record<
@@ -161,8 +161,8 @@ export function asksOf(info: {
         | undefined;
     }
   >;
-  routes: Record<string, unknown>;
-  hooks: Record<string, { from: string }>;
+  actions: Record<string, unknown>;
+  webhooks: Record<string, { from: string }>;
   votes: Record<string, { what: string }>;
   remembers: Record<string, { what: string; days: number }>;
   emails?: { what: string } | undefined;
@@ -176,7 +176,7 @@ export function asksOf(info: {
     ...shownTypes(info.types).map((type) => `shown:${type}`),
     // First, since it reads what's about to be published.
     ...Object.keys(info.before).map((name) => `check:${name}`),
-    ...Object.keys(info.on).map(eventAsk),
+    ...Object.keys(info.events).map(eventAsk),
     ...Object.entries(info.sends).map(([name, sent]) => sendAsk(name, sent)),
     ...Object.entries(info.votes).map(([name, { what }]) => `votes:${name}:${what}`),
     ...Object.entries(info.remembers).map(
@@ -200,7 +200,7 @@ export function asksOf(info: {
         : [],
     ),
     ...new Set(
-      Object.values(info.hooks).map(({ from }) => {
+      Object.values(info.webhooks).map(({ from }) => {
         const s = info.services[from];
         return `hooks:${from}:${JSON.stringify([s?.host ?? "", Boolean(s?.signs)])}`;
       }),
@@ -220,21 +220,27 @@ const partsAsk = "browser:parts";
 /** Another plugin's event, such as `shop:order-paid`. The site's own have a dot in their first part. */
 const pluginEvent = /^(?!media:)[a-z][a-z0-9-]{0,39}:[a-z][a-z0-9-]{0,39}$/;
 
+const contentEvents = Object.entries(pluginEvents).flatMap(([name, e]) =>
+  e.typed ? [name.slice("content.".length)] : [],
+);
+/** The event the site knows as `content.published:posts`, as a plugin says it: `posts.published`. */
+const contentEvent = new RegExp(`^([a-z][a-z0-9_]*|\\*)\\.(${contentEvents.join("|")})$`);
+
 /** What's wrong with an event a plugin wants to hear about, or null. */
 export function eventProblem(name: string): string | null {
-  if (pluginEvent.test(name)) return null;
-  const [event = "", type, ...more] = name.split(":");
-  const known = Object.hasOwn(pluginEvents, event)
-    ? pluginEvents[event as keyof typeof pluginEvents]
-    : null;
-  if (!known)
-    return `there is no event called "${event}". Use ${Object.entries(pluginEvents)
-      .map(([n, e]) => `"${n}${e.typed ? ":post" : ""}"`)
-      .join(", ")}, or one from another plugin, such as "shop:order-paid"`;
-  if (known.typed && (!type || more.length || !/^([a-z][a-z0-9_]*|\*)$/.test(type)))
-    return `"${name}" has to say for which content: "${event}:post", or "${event}:*" for all of it`;
-  if (!known.typed && type !== undefined) return `"${name}" is just "${event}"`;
-  return null;
+  if (pluginEvent.test(name) || contentEvent.test(name)) return null;
+  if (Object.hasOwn(pluginEvents, name) && !name.startsWith("content.")) return null;
+  return `there is no event called "${name}". Use ${contentEvents
+    .map((e) => `"posts.${e}"`)
+    .join(
+      ", ",
+    )} with any kind of content in place of "posts" or "*" for all of it, "media.added", or one from another plugin, such as "shop:order-paid"`;
+}
+
+/** An event as the site calls it. */
+export function siteEvent(name: string): string {
+  const [, type, what] = contentEvent.exec(name) ?? [];
+  return what ? `content.${what}:${type}` : name;
 }
 
 /**

@@ -6,8 +6,8 @@ export type {
   PlacedPiece,
   PluginAdminPage,
   PluginInfo,
-  PluginPiece,
   PluginStatus,
+  PluginWidget,
   Visitor,
   Voter,
 } from "./host.ts";
@@ -17,6 +17,7 @@ export {
   loadPluginFiles,
   maxFailures,
   PluginHost,
+  pluginStart,
   pluginTypes,
   readPluginSources,
   textPieceName,

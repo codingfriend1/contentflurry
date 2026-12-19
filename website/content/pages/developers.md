@@ -15,8 +15,8 @@ ContentFlurry is a CMS you can read in an afternoon and extend without fear. It'
 
 ## A plugin is one file
 
-```ts
-import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
+```tsx
+import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "guestbook",
@@ -28,14 +28,18 @@ export default definePlugin({
       fields: { message: f.text({ required: true, multiline: true }) },
     }),
   },
-  fragments: { footer: "form" },
-  routes: { sign: "sign" },
-  handlers: {
-    form: () =>
-      el("form", { action: "/_p/guestbook/sign", method: "post" },
-        el("textarea", { name: "message", required: true }),
-        el("button", { type: "submit" }, "Sign"),
+  widgets: {
+    form: {
+      areas: ["footer", "*"],
+      render: ({ actions }) => (
+        <form action={actions.sign} method="post">
+          <textarea name="message" required />
+          <button type="submit">Sign</button>
+        </form>
       ),
+    },
+  },
+  actions: {
     sign: async ({ req, content }) => {
       await content.guestbook_entry.create({ message: req.form().message });
       return { message: "Thanks for signing!" };

@@ -72,6 +72,7 @@ import {
   isSupportedPermission,
   permissionsOf,
   type SentEvent,
+  siteEvent,
 } from "./permissions.ts";
 import {
   type OutsideRequest,
@@ -93,9 +94,11 @@ const maxSends = 20;
 const aheadMs = 250;
 
 /** Something a plugin shows on pages. */
-export interface PluginPiece {
+export interface PluginWidget {
   /** The handler that draws it. */
   run: string;
+  /** Where it starts, when the owner hasn't placed it. */
+  start: string | null;
   /** What the owner calls it, for a plugin with more than one. */
   label?: string | undefined;
   /** The only places it makes sense in, when it can't go just anywhere. */
@@ -111,9 +114,9 @@ export interface PluginPiece {
 /** A piece and where it shows now. */
 export interface PlacedPiece {
   plugin: string;
-  /** The place it starts in, which says which of the plugin's pieces it is. */
+  /** Which of the plugin's widgets it is. */
   slot: string;
-  piece: PluginPiece;
+  piece: PluginWidget;
   /** Null when the owner hid it. */
   place: string | null;
 }
@@ -133,19 +136,20 @@ export interface PluginInfo {
   permissions: string[];
   types: Record<string, TypeDef>;
   settings: Record<string, SettingField>;
-  /** What it shows on pages, by the place each piece starts in. */
-  fragments: Record<string, PluginPiece>;
+  /** What it shows on pages. Here and below, `run` is the group and name a handler has in the definition. */
+  widgets: Record<string, PluginWidget>;
   /** Finds words in the text of a page that open a note, and gets what it needs for them. */
   notes?: { run: string; prepare?: string | undefined } | undefined;
-  routes: Record<string, string>;
+  /** What its forms do → handler. */
+  actions: Record<string, string>;
   /** Where outside services send it messages, by name: the handler and which service (D-206). */
-  hooks: Record<string, { run: string; from: string }>;
+  webhooks: Record<string, { run: string; from: string }>;
   /** Pages it adds to the admin, by the name in their address. */
   admin: Record<string, PluginAdminPage>;
   /** What it checks before it happens, such as `publish:posts` → handler. */
   before: Record<string, string>;
-  /** Event → handler. */
-  on: Record<string, string>;
+  /** Event, as `content.published:posts` → handler. */
+  events: Record<string, string>;
   schedules: Record<string, PluginSchedule & { run: string }>;
   /** Rules for publishing it would like, for the owner to turn on. */
   suggests: Record<string, Rule>;
@@ -163,7 +167,6 @@ export interface PluginInfo {
   remembers: Record<string, { what: string; days: number }>;
   /** Outside services it contacts. */
   services: Record<string, PluginService>;
-  handlers: string[];
   /** The names of its interactive parts. */
   parts: string[];
 }
@@ -200,6 +203,14 @@ const field = z.looseObject({ kind: z.string() }).superRefine((def, ctx) => {
 });
 const condition = ruleConditionSchema as unknown as z.ZodType<RuleCondition>;
 const need = needSchema as unknown as z.ZodType<Need>;
+/** Functions can't leave the sandbox, so what comes out says only that there is one. */
+const handler = z.literal(true, { error: "has to be a function" });
+const handlerName = z
+  .string()
+  .regex(
+    /^[a-z][a-zA-Z0-9-]{0,39}$/,
+    "use letters, digits and dashes, starting with a small letter",
+  );
 const manifestSchema = z.strictObject({
   name,
   version: z.string().regex(/^\d+\.\d+\.\d+$/, "use a version like 1.0.0"),
@@ -272,33 +283,33 @@ const manifestSchema = z.strictObject({
     .record(settingName, settingField)
     .refine((all) => Object.keys(all).length <= 30, "a plugin can have up to 30 settings")
     .default({}),
-  /** Place → handler that returns a fragment, e.g. `{ footer: "signupForm" }`, or more about it. */
-  fragments: z
+  /** Name → what it shows on pages, and where that fits. */
+  widgets: z
     .record(
-      place,
-      z.union([
-        z.string().transform((run) => ({ run, instead: false })),
-        z
-          .strictObject({
-            run: z.string(),
-            label: z.string().min(1).max(60).optional(),
-            places: z.array(place).max(20).optional(),
-            instead: z.boolean().default(false),
-            fresh: z.number().int().min(freshSeconds.least).max(freshSeconds.most).optional(),
-            answers: z.boolean().optional(),
-          })
-          // Whether the theme's own version shows is decided once, when the page is drawn.
-          .refine(
-            (f) => !(f.instead && (f.fresh || f.answers)),
-            "`instead` and `fresh` or `answers` don't go together",
-          ),
-      ]),
+      handlerName,
+      z
+        .strictObject({
+          render: handler,
+          label: z.string().min(1).max(60).optional(),
+          areas: z
+            .array(z.union([place, z.literal("*")]))
+            .max(20)
+            .default(["*"]),
+          instead: z.boolean().default(false),
+          fresh: z.number().int().min(freshSeconds.least).max(freshSeconds.most).optional(),
+          answers: z.boolean().optional(),
+        })
+        // Whether the theme's own version shows is decided once, when the page is drawn.
+        .refine(
+          (f) => !(f.instead && (f.fresh || f.answers)),
+          "`instead` and `fresh` or `answers` don't go together",
+        ),
     )
     .default({}),
   /** Finds words in the text of a page that open a note, and gets what it needs for them. */
-  notes: z.strictObject({ run: z.string(), prepare: z.string().optional() }).optional(),
-  /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
-  routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
+  notes: z.strictObject({ find: handler, prepare: handler.optional() }).optional(),
+  /** Name → what a form does, served at `POST /_p/<plugin>/<name>`. */
+  actions: z.record(handlerName, handler).default({}),
   /** Why it emails people who give it their address, such as receipts (D-209). */
   emails: z.strictObject({ what: z.string().min(1).max(120) }).optional(),
   /** Kinds of people it keeps by address, such as a shop's customers (D-220). */
@@ -339,12 +350,9 @@ const manifestSchema = z.strictObject({
     )
     .default({}),
   /** Name → where a service sends messages, at `POST /_hook/<plugin>/<name>` (D-206). */
-  hooks: z
-    .record(
-      z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
-      z.strictObject({ run: z.string(), from: z.string() }),
-    )
-    .refine((all) => Object.keys(all).length <= 10, "a plugin can have 10 hooks at most")
+  webhooks: z
+    .record(handlerName, z.strictObject({ run: handler, from: z.string() }))
+    .refine((all) => Object.keys(all).length <= 10, "a plugin can have 10 webhooks at most")
     .default({}),
   /** Name → a page in the admin, at `/admin/plugins/<plugin>/pages/<name>`. */
   admin: z
@@ -352,13 +360,13 @@ const manifestSchema = z.strictObject({
       z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
       z.strictObject({
         title: z.string().min(1).max(40),
-        run: z.string(),
+        render: handler,
         lede: z.string().min(1).max(200).optional(),
       }),
     )
     .refine((all) => Object.keys(all).length <= 5, "a plugin can add 5 admin pages at most")
     .default({}),
-  /** What it may stop → handler, e.g. `{ "publish:posts": "needsCover" }`. */
+  /** What it checks before it happens, such as `publish:posts`. */
   before: z
     .record(
       z
@@ -367,11 +375,11 @@ const manifestSchema = z.strictObject({
           /^publish:([a-z][a-z0-9_]*|\*)$/,
           'use "publish:posts", or "publish:*" for all of it',
         ),
-      z.string(),
+      handler,
     )
     .default({}),
-  /** Event → handler, e.g. `{ "content.published:posts": "announce" }`. */
-  on: z.record(z.string(), z.string()).default({}),
+  /** What it reacts to, such as `posts.published`. */
+  events: z.record(z.string(), handler).default({}),
   /** Name → a rule for publishing. The broker checks it against the site's types (D-115). */
   suggests: z
     .record(
@@ -431,28 +439,35 @@ const manifestSchema = z.strictObject({
     .record(
       z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
       z.discriminatedUnion("every", [
-        z.strictObject({ every: z.literal("hour"), run: z.string() }),
-        z.strictObject({ every: z.literal("day"), at: clockTime, run: z.string() }),
+        z.strictObject({ every: z.literal("hour"), run: handler }),
+        z.strictObject({ every: z.literal("day"), at: clockTime, run: handler }),
         z.strictObject({
           every: z.literal("week"),
           on: z.enum(weekdays),
           at: clockTime,
-          run: z.string(),
+          run: handler,
         }),
       ]),
     )
     .default({}),
-  handlers: z.array(z.string()),
 });
 
-const describeEntry = `
-import plugin from "plugin:plugin.ts";
-const { handlers, ...rest } = plugin ?? {};
-globalThis.__cf_result = JSON.stringify({ ...rest, handlers: Object.keys(handlers ?? {}) });
+/** The file a plugin starts in. With JSX in it, it's a `.tsx`. */
+const starts = ["plugin.ts", "plugin.tsx"];
+/** Which of a plugin's files it starts in, if it has one. */
+export const pluginStart = (files: Record<string, unknown>) => starts.find((file) => files[file]);
+const startOf = (modules: Record<string, string>) =>
+  starts.find((file) => `plugin:${file}` in modules) ?? "plugin.ts";
+
+const describeEntry = (start: string) => `
+import plugin from "plugin:${start}";
+globalThis.__cf_result = JSON.stringify(plugin ?? {}, (_, it) => (typeof it === "function" ? true : it));
 `;
 
-const callEntry = `
-import plugin from "plugin:plugin.ts";
+// `handler` is where it is in the definition, such as `actions/send` or `events/posts.published`.
+const callEntry = (start: string) => `
+import plugin from "plugin:${start}";
+import { draw } from "preact/jsx-runtime";
 import { contentFor, itemsFor } from "@contentflurry/schema/content";
 import { groupsFor, peopleFor } from "@contentflurry/schema/people";
 const { handler, doc = null, signedIn, settings, req = {}, ...about } = JSON.parse(globalThis.__cf_input);
@@ -471,7 +486,10 @@ const later = async (name, what, args) => {
 };
 const read = (type, verb, ask) => call("content", { type, verb, ask });
 const options = Object.freeze(settings);
-const value = await plugin.handlers[handler](Object.freeze({
+const at = handler.indexOf("/");
+const found = plugin[handler.slice(0, at)][handler.slice(at + 1)];
+const run = typeof found === "function" ? found : (found.render ?? found.run);
+const value = await run(Object.freeze({
   path: null,
   widget: null,
   event: null,
@@ -499,6 +517,11 @@ const value = await plugin.handlers[handler](Object.freeze({
     subscribe: async (email) => call("subscribe", { email }),
     leaveGroup: async (name) => call("joinGroup", { verb: "removeMembers", name }),
   }),
+  actions: Object.freeze(
+    Object.fromEntries(
+      Object.keys(plugin.actions ?? {}).map((name) => [name, "/_p/" + plugin.name + "/" + name]),
+    ),
+  ),
   events: Object.freeze({ send: async (event, data) => call("send", { event, data }) }),
   req: Object.freeze({
     form: () => req.form ?? {},
@@ -533,7 +556,11 @@ const value = await plugin.handlers[handler](Object.freeze({
   money: (amount, currency) => call("money", { amount, currency }),
   log: (message) => call("log", { message: String(message) }),
 }));
-globalThis.__cf_result = JSON.stringify({ value: value === undefined ? null : value });
+const shown =
+  value && typeof value === "object" && "show" in value
+    ? { ...value, show: await draw(value.show) }
+    : await draw(value);
+globalThis.__cf_result = JSON.stringify({ value: shown === undefined ? null : shown });
 `;
 
 /** What a handler is told, beside what it can do. Each is for some kinds of handler only. */
@@ -542,7 +569,7 @@ export interface Given {
   doc?: About | null;
   /** The address of the page it's for. Null on an error page. */
   path?: string | null;
-  /** The place a piece is drawn for. */
+  /** The widget being drawn. */
   widget?: { area: string };
   visitor?: Visitor;
   /** What was sent to a route or a hook, or what's after `?` in an admin page's address. */
@@ -572,10 +599,10 @@ function fail(dir: string, reason: string): never {
   throw new ContentFlurryError("CF-PLG001", { dir: basename(dir), reason });
 }
 
-/** Whether a path may be part of a plugin's source: code and interactive parts, no tests, nothing outside it. */
+/** Whether a path may be part of a plugin's source: code, no tests, nothing outside it. */
 export function isPluginSource(path: string): boolean {
   return (
-    /^(?:(?:[\w-]+\/)*[\w.-]+\.(?:ts|js)|interactive\/[\w-]+\.[jt]sx)$/.test(path) &&
+    /^(?:[\w-]+\/)*[\w.-]+\.[jt]sx?$/.test(path) &&
     !path.split("/").includes("..") &&
     !/\.test\./.test(path)
   );
@@ -614,7 +641,9 @@ export async function loadPluginFiles(
       fail(dir, explainSyntax(err, rel, sources));
     }
   }
-  if (!modules["plugin:plugin.ts"]) fail(dir, "there is no plugin.ts");
+  const begins = starts.filter((file) => `plugin:${file}` in modules);
+  if (!begins.length) fail(dir, "there is no plugin.ts or plugin.tsx");
+  if (begins.length > 1) fail(dir, "it has both a plugin.ts and a plugin.tsx. Keep one of them");
   Object.assign(modules, sdkModules());
   let interactive: InteractiveParts;
   try {
@@ -627,7 +656,7 @@ export async function loadPluginFiles(
   try {
     raw = JSON.parse(
       await runInSandbox({
-        entry: describeEntry,
+        entry: describeEntry(startOf(modules)),
         modules,
         host: noHost,
         input: null,
@@ -644,7 +673,9 @@ export async function loadPluginFiles(
     const why = (issue?.code === "invalid_key" && issue.issues[0]?.message) || issue?.message;
     fail(dir, `${issue?.path.join(".") || "manifest"}: ${why ?? "is not valid"}`);
   }
-  const info = { ...parsed.data, parts: [...interactive.parts.keys()] };
+  const badEvent = Object.keys(parsed.data.events).map(eventProblem).find(Boolean);
+  if (badEvent) fail(dir, `events: ${badEvent}`);
+  const info = infoOf(parsed.data, [...interactive.parts.keys()]);
   // The address is how a person's items are found, by the site and by the plugin.
   for (const t of Object.values(info.types))
     if (t.personal) Object.assign(t.fields[t.personal.email] ?? {}, { indexed: true });
@@ -654,25 +685,13 @@ export async function loadPluginFiles(
       dir,
       `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:posts", "content:write:posts", "media:read" or "people:email:owner"`,
     );
-  const strange = Object.entries(info.hooks).find(([, h]) => !Object.hasOwn(info.services, h.from));
+  const strange = Object.entries(info.webhooks).find(
+    ([, h]) => !Object.hasOwn(info.services, h.from),
+  );
   if (strange)
-    fail(dir, `hooks.${strange[0]}: "${strange[1].from}" isn't one of the plugin's \`services\``);
-  const badEvent = Object.keys(info.on).map(eventProblem).find(Boolean);
-  if (badEvent) fail(dir, `on: ${badEvent}`);
-  const missing = [
-    ...Object.values(info.fragments).map((f) => f.run),
-    ...Object.values(info.notes ?? {}).flatMap((run) => run ?? []),
-    ...Object.values(info.routes),
-    ...Object.values(info.hooks).map((h) => h.run),
-    ...Object.values(info.admin).map((a) => a.run),
-    ...Object.values(info.before),
-    ...Object.values(info.on),
-    ...Object.values(info.schedules).map((s) => s.run),
-  ].find((h) => !info.handlers.includes(h));
-  if (missing)
     fail(
       dir,
-      `there is no handler called "${missing}"${info.handlers.length ? `. Its handlers are ${info.handlers.map((h) => `"${h}"`).join(", ")}` : ""}`,
+      `webhooks.${strange[0]}: "${strange[1].from}" isn't one of the plugin's \`services\``,
     );
   const prefix = `${info.name.replaceAll("-", "_")}_`;
   const several = pluralOf(prefix.slice(0, -1));
@@ -690,19 +709,62 @@ export async function loadPluginFiles(
       dir,
       `the type "${noSlug}" has a route, so it needs slug: f.slug({ from: "title", unique: true, required: true })`,
     );
-  if (Object.keys(info.on).some((e) => e.startsWith(`${info.name}:`)))
-    fail(dir, "on: a plugin isn't told about its own events");
-  const own = Object.keys(info.on).find((e) => Object.hasOwn(info.types, e.split(":")[1] ?? ""));
+  if (Object.keys(info.events).some((e) => e.startsWith(`${info.name}:`)))
+    fail(dir, "events: a plugin isn't told about its own events");
+  const own = Object.keys(parsed.data.events).find((e) =>
+    Object.hasOwn(info.types, e.split(".")[0] ?? ""),
+  );
   if (own)
-    fail(dir, `on: "${own}" is about the plugin's own data, which isn't announced to any plugin`);
+    fail(
+      dir,
+      `events: "${own}" is about the plugin's own data, which isn't announced to any plugin`,
+    );
   info.permissions.push(...asksOf(info));
   return {
     dir,
-    info: info as PluginInfo,
+    info,
     modules,
     sources,
     interactive,
     ...(version ? { version } : {}),
+  };
+}
+
+/** The definition as the site uses it: each handler by where it is, and events as the site calls them. */
+function infoOf(
+  {
+    widgets,
+    notes,
+    actions,
+    webhooks,
+    admin,
+    before,
+    events,
+    schedules,
+    ...rest
+  }: z.infer<typeof manifestSchema>,
+  parts: string[],
+): PluginInfo {
+  const each = <T, R>(all: Record<string, T>, to: (it: T, name: string) => R): Record<string, R> =>
+    Object.fromEntries(Object.entries(all).map(([name, it]) => [name, to(it, name)]));
+  return {
+    ...(rest as unknown as PluginInfo),
+    parts,
+    widgets: each(widgets, ({ render: _, areas, ...widget }, name) => ({
+      ...widget,
+      run: `widgets/${name}`,
+      start: areas.find((area) => area !== "*") ?? null,
+      places: areas.includes("*") ? undefined : areas,
+    })),
+    notes: notes && { run: "notes/find", prepare: notes.prepare && "notes/prepare" },
+    actions: each(actions, (_, name) => `actions/${name}`),
+    webhooks: each(webhooks, ({ from }, name) => ({ from, run: `webhooks/${name}` })),
+    admin: each(admin, ({ render: _, ...page }, name) => ({ ...page, run: `admin/${name}` })),
+    before: each(before, (_, name) => `before/${name}`),
+    events: Object.fromEntries(
+      Object.keys(events).map((name) => [siteEvent(name), `events/${name}`]),
+    ),
+    schedules: each(schedules, (schedule, name) => ({ ...schedule, run: `schedules/${name}` })),
   };
 }
 
@@ -711,11 +773,13 @@ let sdk: Record<string, string> | undefined;
 function sdkModules(): Record<string, string> {
   const read = (pkg: string, name: string) => {
     const root = join(dirname(require.resolve(`${pkg}/package.json`)), "src");
-    const file = existsSync(join(root, `${name}.ts`)) ? `${name}.ts` : `${name}.js`;
+    const file =
+      [`${name}.ts`, `${name}.tsx`].find((f) => existsSync(join(root, f))) ?? `${name}.js`;
     return compileModule(readFileSync(join(root, file), "utf8"), file);
   };
   sdk ??= {
     "@contentflurry/plugin-sdk": read("@contentflurry/plugin-sdk", "index"),
+    "preact/jsx-runtime": read("@contentflurry/plugin-sdk", "jsx-runtime"),
     "@contentflurry/schema/f": read("@contentflurry/schema", "f"),
     "@contentflurry/schema/content": read("@contentflurry/schema", "content"),
     "@contentflurry/schema/people": read("@contentflurry/schema", "people"),
@@ -1080,7 +1144,7 @@ export class PluginHost {
   ): SandboxRun {
     const principal = this.principalOf(plugin.info.name);
     return {
-      entry: callEntry,
+      entry: callEntry(startOf(plugin.modules)),
       modules: plugin.modules,
       host: (fn, args) => {
         try {
@@ -1119,7 +1183,7 @@ export class PluginHost {
     // Only the site's own events are about a kind of content.
     const type =
       job.kind === "event" && !name.includes(":") ? ((data.type as string) ?? null) : null;
-    const event = { id, at, name, data };
+    const event = { id, at, name: type ? `${type}.${name.split(".")[1]}` : name, data };
     const gone = { "content.unpublished": "draft", "content.trashed": "archived" }[name];
     const [handler, given]: [string | undefined, Given] =
       job.kind === "event"
@@ -1233,9 +1297,6 @@ export class PluginHost {
     if (state.status === "pending" || unapproved.length) {
       throw new ContentFlurryError("CF-PLG002", { name, reason: "it's waiting for your approval" });
     }
-    if (!plugin.info.handlers.includes(handler)) {
-      throw new ContentFlurryError("CF-PLG002", { name, reason: `it has no handler "${handler}"` });
-    }
     let sent = 0;
     const budget: RequestBudget = { requests: 0, waited: 0, failed: false };
     const { signal } = this.stopping;
@@ -1253,18 +1314,18 @@ export class PluginHost {
           if (tags && fn === "stats")
             throw new SandboxError(
               "error",
-              "stats.views changes with every reader, so a piece of a page can't use it. Use it on an admin page, or order a list with `sort: { reads: -1 }`.",
+              "stats.views changes with every reader, so a widget can't use it. Use it on an admin page, or order a list with `sort: { reads: -1 }`.",
             );
           if (fn === "adjust" && (still || tags))
             throw new SandboxError(
               "error",
-              "Changing counts doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.",
+              "Changing counts doesn't work while a page or a check waits. Use it in an action, a webhook, an event or a schedule.",
             );
           if (fn === "connected") {
             if (tags)
               throw new SandboxError(
                 "error",
-                "services.connected doesn't work in a piece of a page, which isn't drawn again when the owner connects something. Use it on an admin page, or in a route, an event or a schedule.",
+                "services.connected doesn't work in a widget, which isn't drawn again when the owner connects something. Use it on an admin page, or in an action, an event or a schedule.",
               );
             const service = String((args as { service?: unknown })?.service);
             const { services } = plugin.info;
@@ -1326,7 +1387,7 @@ export class PluginHost {
               return this.remembering(principal, plugin.info, fn, args, voter, still);
             if (fn !== "send") return this.hostCall(principal, fn, args, tags);
             if (++sent > maxSends)
-              throw new SandboxError("error", `A handler can send ${maxSends} events at most.`);
+              throw new SandboxError("error", `One call can send ${maxSends} events at most.`);
             return this.send(principal, plugin.info, args);
           });
         }),
@@ -1435,7 +1496,7 @@ export class PluginHost {
   private freshPiece(
     name: string,
     own: string,
-    { run, fresh = freshSeconds.usual, answers = false }: PluginInfo["fragments"][string],
+    { run, fresh = freshSeconds.usual, answers = false }: PluginWidget,
     request: Given,
   ): FreshPart {
     const draw = async () => {
@@ -1583,12 +1644,12 @@ export class PluginHost {
     return [...this.plugins]
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .flatMap(([plugin, { info }]) =>
-        Object.entries(info.fragments).map(([slot, piece]) => {
+        Object.entries(info.widgets).map(([slot, piece]) => {
           const at = chosen.findIndex((c) => c.plugin === plugin && c.slot === slot);
-          const place = chosen[at]?.place ?? slot;
+          const place = chosen[at]?.place ?? piece.start;
           // A new version may no longer fit where the owner put the old one.
-          const fits = !place || place === slot || (piece.places?.includes(place) ?? true);
-          return { plugin, slot, piece, place: fits ? place || null : slot, at };
+          const fits = !place || (piece.places?.includes(place) ?? true);
+          return { plugin, slot, piece, place: fits ? place || null : piece.start, at };
         }),
       )
       .sort((a, b) => (a.at < 0 ? chosen.length : a.at) - (b.at < 0 ? chosen.length : b.at))
@@ -1613,7 +1674,7 @@ export class PluginHost {
         reason: "it isn't installed",
       });
     const place = typeof to === "string" ? it.place : to.place;
-    const fits = place === null || place === it.slot || (it.piece.places?.includes(place) ?? true);
+    const fits = place === null || (it.piece.places?.includes(place) ?? true);
     if (!fits || (place && typeof to !== "string" && !places.some((x) => x.id === place)))
       throw new ContentFlurryError("CF-PLG016", {
         name: it.plugin,
@@ -1707,7 +1768,8 @@ export class PluginHost {
   /** The handler for `POST /_hook/<plugin>/<hook>` and the service that sends it, or null. */
   hookOf(name: string, hook: string): { run: string; from: string; service: PluginService } | null {
     const plugin = this.plugins.get(name);
-    const it = plugin && Object.hasOwn(plugin.info.hooks, hook) ? plugin.info.hooks[hook] : null;
+    const it =
+      plugin && Object.hasOwn(plugin.info.webhooks, hook) ? plugin.info.webhooks[hook] : null;
     const service = it && plugin?.info.services[it.from];
     return it && service ? { ...it, service } : null;
   }
@@ -1738,11 +1800,11 @@ export class PluginHost {
     );
   }
 
-  /** The handler for `POST /_p/<plugin>/<route>`, or null when there's none. */
-  routeHandler(name: string, route: string): string | null {
+  /** The handler for `POST /_p/<plugin>/<action>`, or null when there's none. */
+  actionHandler(name: string, action: string): string | null {
     const plugin = this.plugins.get(name);
-    return plugin && Object.hasOwn(plugin.info.routes, route)
-      ? (plugin.info.routes[route] ?? null)
+    return plugin && Object.hasOwn(plugin.info.actions, action)
+      ? (plugin.info.actions[action] ?? null)
       : null;
   }
 
@@ -1766,7 +1828,8 @@ export class PluginHost {
       return this.broker.votes.most(p, name, Math.min(Math.max(Number(limit) || 10, 1), 100));
     if (typeof id !== "string") return stop("it needs the id of a page, such as `page.id`.");
     if (fn === "votes") return this.broker.votes.count(p, name, id, voter?.key);
-    if (still || !voter) return stop("it only works in a route, when a visitor presses something.");
+    if (still || !voter)
+      return stop("it only works in an action, when a visitor presses something.");
     if (value !== null && !known.values.includes(String(value)))
       return stop(`"${String(value)}" isn't one of its \`values\`.`);
     const done = this.broker.votes.cast(
@@ -1787,7 +1850,7 @@ export class PluginHost {
     if (still)
       throw new SandboxError(
         "error",
-        "email doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.",
+        "email doesn't work while a page or a check waits. Use it in an action, a webhook, an event or a schedule.",
       );
     const { to, subject, text } = (isRecord(args) ? args : {}) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -1827,13 +1890,13 @@ export class PluginHost {
     if (piece)
       throw new SandboxError(
         "error",
-        "groups doesn't work in a piece of a page, which isn't drawn again when someone joins. Use it in a route, an event or a schedule.",
+        "groups doesn't work in a widget, which isn't drawn again when someone joins. Use it in an action, an event or a schedule.",
       );
     const reads = GroupService.reads.has(does);
     if (still && !reads)
       throw new SandboxError(
         "error",
-        `groups.${does} doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.`,
+        `groups.${does} doesn't work while a page or a check waits. Use it in an action, a webhook, an event or a schedule.`,
       );
     if (makesGroups.has(does) && !info.permissions.includes("groups:create"))
       throw new SandboxError(
@@ -1860,12 +1923,12 @@ export class PluginHost {
     if (piece)
       throw new SandboxError(
         "error",
-        `${what} doesn't work in a piece of a page, which isn't drawn again when they change. Use it in a route, an event or a schedule.`,
+        `${what} doesn't work in a widget, which isn't drawn again when they change. Use it in an action, an event or a schedule.`,
       );
     if (still && !PeopleService.reads.has(String(verb)))
       throw new SandboxError(
         "error",
-        `${what} doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.`,
+        `${what} doesn't work while a page or a check waits. Use it in an action, a webhook, an event or a schedule.`,
       );
     try {
       const asked = isRecord(ask) ? ask : {};
@@ -1955,7 +2018,7 @@ export class PluginHost {
     if (still || !voter)
       throw new SandboxError(
         "error",
-        "user.set only works in a route, when a visitor presses something.",
+        "user.set only works in an action, when a visitor presses something.",
       );
     this.broker.remembered.remember(p, name, voter.key, value ?? null, kept.days);
     if (value !== null && value !== undefined) voter.voted = true;
@@ -2007,7 +2070,7 @@ export class PluginHost {
     if (options.read && !readVerbs.includes(String(verb)))
       throw new SandboxError(
         "error",
-        `${options.read} can only read, so content.${type}.${verb} doesn't work there. Use it in a route, a hook, an event or a schedule.`,
+        `${options.read} can only read, so content.${type}.${verb} doesn't work there. Use it in an action, a webhook, an event or a schedule.`,
       );
     const { tags, preview } = options;
     return new ContentService(this.broker, p, {
@@ -2090,7 +2153,9 @@ function reasonsIn(value: unknown): string[] {
 
 /** The handler for an event. One for that type goes before one for everything. */
 function handlerFor(info: PluginInfo, event: string, type: string | null): string | undefined {
-  return type === null ? info.on[event] : (info.on[`${event}:${type}`] ?? info.on[`${event}:*`]);
+  return type === null
+    ? info.events[event]
+    : (info.events[`${event}:${type}`] ?? info.events[`${event}:*`]);
 }
 
 /** What only looks at content. */

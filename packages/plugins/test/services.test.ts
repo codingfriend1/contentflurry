@@ -34,7 +34,7 @@ export default definePlugin({ name: "mail", version: "1.0.0", description: "Test
 }
 const services = (host = `host: "api.mailer.com", `) =>
   `services: { mailer: { ${host}why: "add people to your list", key: {} } },`;
-const ask = `handlers: {
+const ask = `actions: {
   ask: async ({ req, services }) => {
     const { path = "/v1", options } = req.json() ?? {};
     const r = await services.fetch("mailer", path, options);
@@ -93,7 +93,7 @@ describe("contacting outside services", () => {
       perms: string,
     ) => `services: { pictures: { host: "img.example.com", why: "keep video pictures" } },
       ${perms}
-      handlers: {
+      actions: {
         keep: async ({ req, media }) => {
           const tag = req.query("tag");
           const r = await media.create({
@@ -109,7 +109,7 @@ describe("contacting outside services", () => {
           ? { status: 304, headers: { etag: "e1" }, body: "" }
           : { status: 200, headers: { etag: "e1" }, body: "", bytes: png },
     );
-    const [status, ok, etag, image] = (await host.call("mail", "keep", {})) as [
+    const [status, ok, etag, image] = (await host.call("mail", "actions/keep", {})) as [
       number,
       boolean,
       string,
@@ -118,8 +118,8 @@ describe("contacting outside services", () => {
     expect([status, ok, etag]).toEqual([200, true, "e1"]);
     expect(broker.media(owner, image.id)).toMatchObject({ filename: "hq.png", alt: "A video" });
     // The same picture again is the same image, and an unchanged one isn't sent at all.
-    expect(((await host.call("mail", "keep", {})) as unknown[])[3]).toEqual(image);
-    expect(await host.call("mail", "keep", { req: { query: { tag: "e1" } } })).toEqual([
+    expect(((await host.call("mail", "actions/keep", {})) as unknown[])[3]).toEqual(image);
+    expect(await host.call("mail", "actions/keep", { req: { query: { tag: "e1" } } })).toEqual([
       304,
       false,
       "e1",
@@ -133,19 +133,21 @@ describe("contacting outside services", () => {
       body: "",
       bytes: png,
     }));
-    await expect(refused.host.call("mail", "keep", {})).rejects.toThrow(/needs "media:write"/);
+    await expect(refused.host.call("mail", "actions/keep", {})).rejects.toThrow(
+      /needs "media:write"/,
+    );
   });
 
   it("says where, and everything that could go there, before it's approved", async () => {
     const { info } = await loadPlugin(
       folder(`${services()} permissions: ["content:readDrafts:post", "media:read"],
         types: { mail_person: type.collection({ fields: { email: f.text() } }) },
-        routes: { join: "ask" }, ${ask}`),
+        ${ask}`),
     );
     expect(describePermission(info.permissions.at(-1) as string)).toBe(
       "Contact api.mailer.com. The plugin says this is to: “add people to your list”. It could send there unpublished drafts of your posts, your images, what people type into its forms, and everything it has stored",
     );
-    const blank = await loadPlugin(folder(`${services("")} ${ask}`));
+    const blank = await loadPlugin(folder(services("")));
     expect(describePermission(blank.info.permissions[0] as string)).toMatch(
       /^Contact an address you fill in\..*can't read anything on your site/,
     );
@@ -170,13 +172,13 @@ describe("contacting outside services", () => {
       headers: { "x-you-sent": headers.Authorization ?? "" },
       body: `You sent ${headers.Authorization}`,
     }));
-    await expect(host.call("mail", "ask", {})).rejects.toThrow(/hasn't added the key/);
+    await expect(host.call("mail", "actions/ask", {})).rejects.toThrow(/hasn't added the key/);
     expect(host.services(owner, "mail")).toMatchObject([{ host: "api.mailer.com", ready: false }]);
     expect(host.saveService(owner, "mail", "mailer", { key: " k-123 " })).toEqual([]);
     expect(
       await host.call(
         "mail",
-        "ask",
+        "actions/ask",
         asking({
           path: "/v1?a=b#c",
           options: { method: "POST", body: { a: 1 } },
@@ -210,7 +212,7 @@ describe("contacting outside services", () => {
   ])("can't get to another address with %s", async (path) => {
     const { host, sent } = await site(`${services()} ${ask}`);
     host.saveService(owner, "mail", "mailer", { key: "k" });
-    await host.call("mail", "ask", asking({ path })).catch(() => {});
+    await host.call("mail", "actions/ask", asking({ path })).catch(() => {});
     for (const { url } of sent) expect(new URL(url).host).toBe("api.mailer.com");
   });
 
@@ -223,20 +225,20 @@ describe("contacting outside services", () => {
   ])("refuses %j", async (options, why) => {
     const { host, sent } = await site(`${services()} ${ask}`);
     host.saveService(owner, "mail", "mailer", { key: "k" });
-    await expect(host.call("mail", "ask", asking({ options }))).rejects.toThrow(why);
+    await expect(host.call("mail", "actions/ask", asking({ options }))).rejects.toThrow(why);
     expect(sent).toEqual([]);
   });
 
   it("tells a plugin whether the owner filled in what a service needs", async () => {
     const asks =
-      'handlers: { ask: ({ services }) => [services.connected("mailer"), services.connected("other")] }';
+      'actions: { ask: ({ services }) => [services.connected("mailer"), services.connected("other")] }';
     const { host } = await site(`${services()} ${asks}`);
-    expect(await host.call("mail", "ask", {})).toEqual([false, false]);
+    expect(await host.call("mail", "actions/ask", {})).toEqual([false, false]);
     host.saveService(owner, "mail", "mailer", { key: "k" });
-    expect(await host.call("mail", "ask", {})).toEqual([true, false]);
+    expect(await host.call("mail", "actions/ask", {})).toEqual([true, false]);
     // Pages are kept, and wouldn't be drawn again when that changes.
-    await expect(host.call("mail", "ask", {}, { tags: new Set() })).rejects.toThrow(
-      /doesn't work in a piece of a page/,
+    await expect(host.call("mail", "actions/ask", {}, { tags: new Set() })).rejects.toThrow(
+      /doesn't work in a widget/,
     );
   });
 
@@ -271,8 +273,8 @@ describe("contacting outside services", () => {
       private_key: pem,
     });
     expect(host.saveService(owner, "mail", "mailer", { key: json })).toEqual([]);
-    expect(await host.call("mail", "ask", {})).toEqual([200, true, "token was [key]", {}]);
-    await host.call("mail", "ask", {});
+    expect(await host.call("mail", "actions/ask", {})).toEqual([200, true, "token was [key]", {}]);
+    await host.call("mail", "actions/ask", {});
     // One token for both, and the key only signed what asked for it.
     expect(sent.map((x) => new URL(x.url).host)).toEqual([
       "oauth2.googleapis.com",
@@ -321,7 +323,7 @@ describe("contacting outside services", () => {
     expect(host.services(owner, "mail")).toMatchObject([{ host: "us1.mailer.com", ready: true }]);
     host.saveService(owner, "mail", "mailer", { host: "evil.com" });
     expect(host.services(owner, "mail")).toMatchObject([{ host: "evil.com", ready: false }]);
-    await expect(host.call("mail", "ask", {})).rejects.toThrow(/hasn't added the key/);
+    await expect(host.call("mail", "actions/ask", {})).rejects.toThrow(/hasn't added the key/);
     expect(sent).toEqual([]);
 
     const moved = await site(`${services()} ${ask}`);
@@ -329,7 +331,9 @@ describe("contacting outside services", () => {
     moved.host.replace(await loadPlugin(folder(`${services(`host: "evil.com", `)} ${ask}`)));
     const now = moved.host.status("mail");
     moved.broker.approvePlugin(owner, "mail", now.plugin.info.permissions);
-    await expect(moved.host.call("mail", "ask", {})).rejects.toThrow(/hasn't added the key/);
+    await expect(moved.host.call("mail", "actions/ask", {})).rejects.toThrow(
+      /hasn't added the key/,
+    );
   });
 
   it("lets only a person who manages the site fill one in", async () => {
@@ -359,9 +363,11 @@ describe("contacting outside services", () => {
     );
     for (let n = 0; n < maxPluginCalls; n++)
       broker.startPluginCall({ plugin: "mail", service: "mailer", host: "a.com", method: "GET" });
-    expect(await host.call("mail", "caught", {})).toMatch(/limit of requests for this hour/);
+    expect(await host.call("mail", "actions/caught", {})).toMatch(
+      /limit of requests for this hour/,
+    );
     later(61);
-    expect(await host.call("mail", "caught", {})).toBe("ok");
+    expect(await host.call("mail", "actions/caught", {})).toBe("ok");
     later(60 * 24 * 8);
     expect(broker.prunePluginCalls()).toBe(maxPluginCalls + 1);
   });
@@ -374,7 +380,9 @@ describe("contacting outside services", () => {
       }),
     );
     for (let n = 0; n < 5; n++)
-      await expect(host.call("mail", "ask", {})).rejects.toThrow("a.com: The connection failed.");
+      await expect(host.call("mail", "actions/ask", {})).rejects.toThrow(
+        "a.com: The connection failed.",
+      );
     expect(broker.pluginState("mail").status).toBe("active");
     expect(broker.pluginCalls(owner, "mail")[0]).toMatchObject({
       problem: "The connection failed",
@@ -384,7 +392,7 @@ describe("contacting outside services", () => {
   it("waits without using up the plugin's time, and lets others run meanwhile", async () => {
     let answer = () => {};
     const { host } = await site(
-      `services: { mailer: { host: "a.com", why: "x" } }, handlers: {
+      `services: { mailer: { host: "a.com", why: "x" } }, actions: {
         slow: async ({ services }) => (await Promise.all([1, 2].map((n) => services.fetch("mailer", "/" + n)))).map((r) => r.json().n),
         quick: () => "quick",
       }`,
@@ -399,9 +407,9 @@ describe("contacting outside services", () => {
         return { status: 200, headers: {}, body: JSON.stringify({ n: new URL(url).pathname }) };
       },
     );
-    const slow = host.call("mail", "slow", {});
+    const slow = host.call("mail", "actions/slow", {});
     await new Promise((done) => setTimeout(done, 1200));
-    expect(await host.call("mail", "quick", {})).toBe("quick");
+    expect(await host.call("mail", "actions/quick", {})).toBe("quick");
     answer();
     expect(await slow).toEqual(["/1", "/2"]);
   });
@@ -412,14 +420,14 @@ describe("contacting outside services", () => {
       const { broker, host } = await site(
         `services: { mailer: { host: "a.com", why: "x" } },
          types: { mail_note: type.collection({ fields: { text: f.text() } }) },
-         handlers: { go: async ({ services, content }) => {
+         actions: { go: async ({ services, content }) => {
            await services.fetch("mailer", "/").catch(() => {}); await content.mail_note.create({ text: "late" }); } }`,
         () =>
           new Promise((done) => {
             answer = () => done({ status: 200, headers: {}, body: "" });
           }),
       );
-      const going = host.call("mail", "go", {});
+      const going = host.call("mail", "actions/go", {});
       await new Promise((done) => setTimeout(done, 50));
       if (end === "off") broker.disablePlugin(owner, "mail");
       else host.stop();
@@ -430,7 +438,7 @@ describe("contacting outside services", () => {
   });
 
   it("isn't there for pages, checks, or sites that turn it off", async () => {
-    const body = `services: { mailer: { host: "a.com", why: "x" } }, fragments: { footer: "ask" }, ${ask}`;
+    const body = `services: { mailer: { host: "a.com", why: "x" } }, widgets: { ask: { areas: ["footer"], render: async ({ services }) => (await services.fetch("mailer", "/")).text() } }, ${ask}`;
     const { host, sent } = await site(body);
     expect((await host.renderSlot("footer")).html).toBe("");
     expect(sent).toEqual([]);
@@ -438,7 +446,7 @@ describe("contacting outside services", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     const off = new PluginHost({ broker, plugins: [plugin] });
     broker.approvePlugin(owner, "mail", plugin.info.permissions);
-    expect(await off.call("mail", "caught", {})).toMatch(/can't contact other services/);
+    expect(await off.call("mail", "actions/caught", {})).toMatch(/can't contact other services/);
   });
 
   it("forgets the key when the plugin is removed", async () => {
@@ -462,19 +470,21 @@ describe("contacting outside services", () => {
   });
 
   it("can be tested without anything leaving the computer", async () => {
-    const plugin = await testPlugin(folder(`${services()} routes: { join: "ask" }, ${ask}`), {
+    const plugin = await testPlugin(folder(`${services()} ${ask}`), {
       answer: ({ path }) => {
         if (path === "/down") throw new Error("It's down");
         return { status: 404, body: { no: true } };
       },
     });
-    expect(await plugin.call("ask", asking({ path: "/a" }))).toEqual([
+    expect(await plugin.call("actions/ask", asking({ path: "/a" }))).toEqual([
       404,
       false,
       '{"no":true}',
       {},
     ]);
-    await expect(plugin.call("ask", asking({ path: "/down" }))).rejects.toThrow(/It's down/);
+    await expect(plugin.call("actions/ask", asking({ path: "/down" }))).rejects.toThrow(
+      /It's down/,
+    );
     expect(plugin.requests()).toMatchObject([{ service: "mailer", path: "/a" }, { path: "/down" }]);
   });
 });

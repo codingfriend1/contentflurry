@@ -1,4 +1,4 @@
-import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 
 // A contact form on the page whose address ends in /contact or /contact-us, or wherever someone
 // puts it in the text of a page. Messages are stored on
@@ -52,65 +52,70 @@ export default definePlugin({
       required: true,
     }),
   },
-  // By itself it's only on the contact page, so the places in articles would never show it. In the
-  // text of any page, it's there because someone put it there.
-  fragments: { footer: { run: "form", places: ["top", "footer", "content"] } },
-  routes: { send: "send" },
-  handlers: {
-    form: ({ path, widget, options }) => {
-      if (widget.area !== "content" && !isContactPage(path)) return "";
-      return el(
-        "section",
-        { class: "cf-contact", "aria-label": "Contact form" },
-        el(
-          "div",
-          { class: "cf-contact-inner" },
-          options.heading && el("h2", null, options.heading),
-          options.intro && el("p", null, options.intro),
-          el(
-            "form",
-            { action: "/_p/contact/send", method: "post" },
-            options.askName && el("label", { for: "cf-contact-name" }, "Your name (optional)"),
-            options.askName &&
-              el("input", {
-                id: "cf-contact-name",
-                type: "text",
-                name: "name",
-                autocomplete: "name",
-                maxlength: 100,
-              }),
-            el("label", { for: "cf-contact-email" }, "Your email address"),
-            el("input", {
-              id: "cf-contact-email",
-              type: "email",
-              name: "email",
-              autocomplete: "email",
-              required: true,
-              maxlength: 254,
-            }),
-            el("label", { for: "cf-contact-message" }, "Your message"),
-            el("textarea", {
-              id: "cf-contact-message",
-              name: "message",
-              rows: 7,
-              required: true,
-              maxlength: maxMessage,
-            }),
-            // Left empty by people; bots fill every field.
-            el("input", {
-              type: "text",
-              name: "website",
-              class: "cf-hp",
-              tabindex: -1,
-              autocomplete: "off",
-              "aria-hidden": "true",
-            }),
-            el("button", { type: "submit" }, options.button),
-          ),
-          options.note && el("p", null, el("small", null, options.note)),
+  widgets: {
+    // By itself it's only on the contact page, so the areas in articles would never show it. In the
+    // text of any page, it's there because someone put it there.
+    form: {
+      areas: ["footer", "top", "content"],
+      render: ({ path, widget, options, actions }) =>
+        (widget.area === "content" || isContactPage(path)) && (
+          <section class="cf-contact" aria-label="Contact form">
+            <div class="cf-contact-inner">
+              {options.heading && <h2>{options.heading}</h2>}
+              {options.intro && <p>{options.intro}</p>}
+              <form action={actions.send} method="post">
+                {options.askName && (
+                  <>
+                    <label for="cf-contact-name">Your name (optional)</label>
+                    <input
+                      id="cf-contact-name"
+                      type="text"
+                      name="name"
+                      autocomplete="name"
+                      maxlength={100}
+                    />
+                  </>
+                )}
+                <label for="cf-contact-email">Your email address</label>
+                <input
+                  id="cf-contact-email"
+                  type="email"
+                  name="email"
+                  autocomplete="email"
+                  required
+                  maxlength={254}
+                />
+                <label for="cf-contact-message">Your message</label>
+                <textarea
+                  id="cf-contact-message"
+                  name="message"
+                  rows={7}
+                  required
+                  maxlength={maxMessage}
+                />
+                {/* Left empty by people; bots fill every field. */}
+                {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: it's out of sight, and Tab goes past it */}
+                <input
+                  type="text"
+                  name="website"
+                  class="cf-hp"
+                  tabindex={-1}
+                  autocomplete="off"
+                  aria-hidden="true"
+                />
+                <button type="submit">{options.button}</button>
+              </form>
+              {options.note && (
+                <p>
+                  <small>{options.note}</small>
+                </p>
+              )}
+            </div>
+          </section>
         ),
-      );
     },
+  },
+  actions: {
     send: async ({ req, options, content, people }) => {
       const form = req.form();
       const thanks = { message: options.thanks };

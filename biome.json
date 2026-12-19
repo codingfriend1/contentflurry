@@ -35,6 +35,7 @@
         "themes/*/index.tsx",
         "website/theme/index.tsx",
         "**/plugin.ts",
+        "**/plugin.tsx",
         "**/*.d.ts"
       ],
       "linter": {

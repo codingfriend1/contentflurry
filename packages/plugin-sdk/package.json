@@ -5,8 +5,11 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
+    ".": "./src/index.tsx",
     "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "preact": "11.3.0"
   },
   "devDependencies": {
     "@contentflurry/schema": "workspace:*"

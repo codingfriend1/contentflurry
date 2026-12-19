@@ -705,7 +705,7 @@ describe("a plugin that contacts other services", () => {
     await page.getByRole("button", { name: "Save chat" }).click();
     await page.getByText("digest has what it needs").waitFor();
     expect(await page.content()).not.toContain("not-a-real-key");
-    await s.site.plugins.call("digest", "send", {});
+    await s.site.plugins.call("digest", "schedules/morning", {});
     await page.reload();
     await page.getByText("POST api.sender.example").waitFor();
     await page.getByText("Worked (200)").waitFor();
@@ -1544,12 +1544,11 @@ describe("a plugin's interactive parts", () => {
       name: "quiz",
       note: "Added",
       files: {
-        "plugin.ts": `import { definePlugin, el, interactive } from "@contentflurry/plugin-sdk";
+        "plugin.tsx": `import { definePlugin, Interactive } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "quiz", version: "1.0.0", description: "A quiz.",
-  fragments: { "article.end": "draw" },
-  handlers: { draw: () => interactive("ask", { title: "Quiz", props: { question: 'Is "tea" <hot>?' } },
-    el("p", null, "Tea is hot.")) },
+  widgets: { quiz: { areas: ["article.end"], render: () =>
+    <Interactive part="ask" title="Quiz" props={{ question: 'Is "tea" <hot>?' }}><p>Tea is hot.</p></Interactive> } },
 });`,
         "interactive/ask.tsx": `import { useEffect, useState } from "preact/hooks";
 import { right } from "./words.ts";
@@ -1611,23 +1610,23 @@ export default function Ask({ question }) {
   });
 });
 
-describe("pieces that answer", () => {
+describe("widgets that answer", () => {
   it("counts a heart in place, remembers it, and leads from one question to the next", async () => {
     const { broker, plugins, pluginVersions } = s.site;
     const all = (name: string) => plugins.status(name).plugin.info.permissions;
     await pluginVersions.add(s.owner, "reactions", []);
     broker.approvePlugin(s.owner, "reactions", all("reactions"));
-    const helpful = new URL("../fixtures/helpful/plugin.ts", import.meta.url);
+    const helpful = new URL("../fixtures/helpful/plugin.tsx", import.meta.url);
     const made = broker.proposeVersion(s.owner, "plugin", {
       name: "helpful",
       note: "Added",
-      files: { "plugin.ts": readFileSync(helpful, "utf8") },
+      files: { "plugin.tsx": readFileSync(helpful, "utf8") },
     });
     await broker.useVersion(s.owner, "plugin", "helpful", made.id);
     broker.approvePlugin(s.owner, "helpful", all("helpful"));
     for (const [title, text] of [
       ["Tea", "Warm the pot first."],
-      ["Best", "::plugin reactions/content"],
+      ["Best", "::plugin reactions/best"],
     ] as const) {
       const type = title === "Tea" ? "posts" : "pages";
       const data = { title, slug: title.toLowerCase(), body: markdownToDoc(text) };

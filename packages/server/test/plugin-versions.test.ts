@@ -27,13 +27,12 @@ const start = (dir: string) =>
     createLogger({ sink: () => {} }),
   );
 
-const hello = `import { definePlugin, el } from "@contentflurry/plugin-sdk";
+const hello = `import { definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "hello",
   version: "1.0.0",
   description: "Says hello in the footer.",
-  fragments: { footer: "say" },
-  handlers: { say: () => el("p", null, "Hello from a plugin Claude wrote") },
+  widgets: { hello: { areas: ["footer"], render: () => "Hello from a plugin Claude wrote" } },
 });
 `;
 
@@ -48,11 +47,11 @@ describe("plugin versions", () => {
     );
     expect(await (await site.app.request("/")).text()).toContain("Get new articles by email");
 
-    const plugin = site.pluginVersions.sources("newsletter")["plugin.ts"] ?? "";
+    const plugin = site.pluginVersions.sources("newsletter")["plugin.tsx"] ?? "";
     const { id } = await site.pluginVersions.propose(
       agent,
       "newsletter",
-      { "plugin.ts": plugin.replace("Get new articles by email", "Join the list") },
+      { "plugin.tsx": plugin.replace("Get new articles by email", "Join the list") },
       "Shorter heading",
     );
     // Proposed is not live, and an agent can't switch.

@@ -11,18 +11,18 @@ function folder(files: Record<string, string>): string {
 }
 
 const plugin = (form: string, more = "", head = "") => `${head}
-import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "probe",
   version: "1.0.0",
   description: "For tests.",${more}
   types: { probe_note: type.collection({ fields: { text: f.text() } }) },
-  fragments: { footer: "form" },
-  routes: { send: "send" },
-  handlers: {
-    form: async (ctx: any) => {
+  widgets: {
+    form: { areas: ["footer"], render: async (ctx: any) => {
       ${form}
-    },
+    } },
+  },
+  actions: {
     send: async ({ req, content, people, now }: any) => {
       const { text } = req.form();
       await content.probe_note.create({ text });
@@ -38,21 +38,21 @@ describe("testPlugin", () => {
     const site = await testPlugin(
       folder({
         "plugin.ts": plugin(
-          'return el("p", null, ctx.path, ...(await ctx.content.posts.find()).map((d: any) => d.title));',
+          "return [ctx.path, ...(await ctx.content.posts.find()).map((d: any) => d.title)];",
           '\n  permissions: ["content:read:posts", "people:email:owner"],',
         ),
       }),
       { now: "2030-01-02T03:04:05.000Z" },
     );
     site.add("posts", { title: "First <post>" });
-    expect(await site.slot("footer", "/about")).toContain("/aboutFirst &lt;post&gt;");
-    expect(await site.post("send", { text: "Hi" })).toEqual({
+    expect(await site.widget("form", { page: "/about" })).toContain("/aboutFirst &lt;post&gt;");
+    expect(await site.action("send", { text: "Hi" })).toEqual({
       message: "2030-01-02T03:04:05.000Z",
     });
     expect(site.stored("probe_note")).toEqual([{ text: "Hi" }]);
     expect(site.emails()).toEqual([{ subject: "New note", text: "Hi" }]);
-    await expect(site.post("sned")).rejects.toThrow('no route called "sned". It has: send.');
-    await expect(site.slot("header")).rejects.toThrow("It has: footer.");
+    await expect(site.action("sned")).rejects.toThrow('no action called "sned". It has: send.');
+    await expect(site.widget("from")).rejects.toThrow("It has: form.");
   });
 
   it("answers with an image for media.create, and shows the headers sent", async () => {
@@ -64,8 +64,7 @@ export default definePlugin({
   permissions: ["media:write"],
   services: { pictures: { host: "img.example.com", why: "keep pictures" } },
   types: { pics_kept: type.collection({ fields: { picture: f.media() } }) },
-  routes: { keep: "keep" },
-  handlers: {
+  actions: {
     keep: async ({ media, content }: any) => {
       const r = await media.create({ from: "pictures", path: "/a.jpg", headers: { "If-None-Match": "x" } });
       await content.pics_kept.create({ picture: r.image.id });
@@ -81,7 +80,7 @@ export default definePlugin({
         }),
       },
     );
-    expect(await site.post("keep")).toEqual({ message: "e1" });
+    expect(await site.action("keep")).toEqual({ message: "e1" });
     expect(site.requests()).toMatchObject([{ path: "/a.jpg", headers: { "if-none-match": "x" } }]);
     expect(site.stored("pics_kept")).toEqual([{ picture: expect.any(String) }]);
   });
@@ -89,8 +88,8 @@ export default definePlugin({
   it("keeps running a plugin that keeps failing, and says where it fails", async () => {
     const site = await testPlugin(folder({ "plugin.ts": plugin("return nope.x;") }));
     for (let i = 0; i < 5; i++)
-      await expect(site.slot("footer")).rejects.toThrow(
-        "'nope' is not defined (plugin.ts, line 12: return nope.x;)",
+      await expect(site.widget("form")).rejects.toThrow(
+        "'nope' is not defined (plugin.ts, line 10: return nope.x;)",
       );
   });
 });
@@ -104,8 +103,7 @@ export default definePlugin({
   version: "1.0.0",
   description: "For tests.",
   types: { probe_video: type.collection({ title: "title", shown: true, fields: { title: f.text() } }) },
-  routes: { add: "add", rename: "rename", drop: "drop" },
-  handlers: {
+  actions: {
     add: async ({ content: { probe_video } }: any) => {
       const { id } = await probe_video.create({ title: "Old" });
       await probe_video.publish(id);
@@ -121,17 +119,17 @@ export default definePlugin({
     });
     expect((await loadPlugin(dir)).info.permissions).toContain("shown:probe_video");
     const site = await testPlugin(dir);
-    const { message: id } = (await site.post("add")) as { message: string };
-    await site.post("rename", { id });
+    const { message: id } = (await site.action("add")) as { message: string };
+    await site.action("rename", { id });
     expect(site.stored("probe_video")).toEqual([{ title: "New" }]);
-    await site.post("drop", { id });
+    await site.action("drop", { id });
     expect(site.stored("probe_video")).toEqual([]);
   });
 });
 
 describe("errors for the plugin's author", () => {
   it.each([
-    ["a typing mistake", plugin('return el("p", null, "x";'), /\(plugin\.ts, line 12: return el/],
+    ["a typing mistake", plugin('return ["x";'), /\(plugin\.ts, line 10: return \["x/],
     [
       "a crash while loading",
       plugin("return 1;", "", "const z = (undefined as any).q;"),
@@ -144,9 +142,9 @@ describe("errors for the plugin's author", () => {
       /has nothing called "qq"/,
     ],
     [
-      "a missing handler",
-      plugin("return 1;").replace('"form" }', '"frm" }'),
-      /Its handlers are "form", "send"/,
+      "a handler that is only a name",
+      plugin("return 1;").replace(/render: .*/, 'render: "form", x: () => {'),
+      /widgets\.form\.render: has to be a function/,
     ],
     [
       "a misspelled permission",
@@ -164,13 +162,13 @@ describe("errors for the plugin's author", () => {
         "lib.ts": 'export const x = (): string => {\n\n  throw new Error("boom");\n};',
       }),
     );
-    await expect(lib.slot("footer")).rejects.toThrow(
+    await expect(lib.widget("form")).rejects.toThrow(
       'boom (lib.ts, line 3: throw new Error("boom");)',
     );
     const query = await testPlugin(
       folder({ "plugin.ts": plugin("return (await ctx.content.posts.find()).length;") }),
     );
-    await expect(query.slot("footer")).rejects.toThrow(
+    await expect(query.widget("form")).rejects.toThrow(
       /needs "content:read:posts" in its permissions/,
     );
   });
@@ -186,7 +184,7 @@ export default definePlugin({
   version: "1.0.0",
   description: "For tests.",
   settings: { ${settings} },
-  handlers: { read: ({ options }) => options },
+  actions: { read: ({ options }) => options },
 });
 `,
     });
@@ -199,7 +197,7 @@ export default definePlugin({
 
   it("reach handlers as the owner's choices over the defaults", async () => {
     const dir = withSettings(all);
-    expect(await (await testPlugin(dir)).call("read")).toEqual({
+    expect(await (await testPlugin(dir)).call("actions/read")).toEqual({
       title: "Hi",
       many: 3,
       on: true,
@@ -207,7 +205,9 @@ export default definePlugin({
       days: [],
     });
     const chosen = { title: "Yo", many: 9, on: false, side: "right", days: ["tue"] };
-    expect(await (await testPlugin(dir, { settings: chosen })).call("read")).toEqual(chosen);
+    expect(await (await testPlugin(dir, { settings: chosen })).call("actions/read")).toEqual(
+      chosen,
+    );
     await expect(testPlugin(dir, { settings: { title: "Too long", many: 12 } })).rejects.toThrow(
       "“Title” can have up to 5 characters. It has 8. “How many” has to be between 1 and 9.",
     );
@@ -235,31 +235,27 @@ export default definePlugin({
 describe("reader stats", () => {
   const stats = (permissions: string) =>
     folder({
-      "plugin.ts": `import { chart, definePlugin } from "@contentflurry/plugin-sdk";
+      "plugin.tsx": `import { Chart, definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "counts",
   version: "1.0.0",
   description: "For tests.",
   permissions: ${permissions},
-  admin: { stats: { title: "Stats", run: "page" } },
-  fragments: { footer: "piece" },
-  handlers: {
-    page: ({ req, stats }: any) => {
-      const days = stats.views({ from: req.query("from") ?? "2026-03-01", to: "2026-03-02", by: "day" });
-      return chart.line({ label: "Views", x: days.map((d: any) => d.key), series: [{ name: "Views", values: days.map((d: any) => d.views) }] });
-    },
-    piece: ({ stats }: any) => String(stats.views({ from: "2026-03-01", to: "2026-03-02" })[0].views),
-  },
+  admin: { stats: { title: "Stats", render: ({ req, stats }: any) => {
+    const days = stats.views({ from: req.query("from") ?? "2026-03-01", to: "2026-03-02", by: "day" });
+    return <Chart.Line label="Views" x={days.map((d: any) => d.key)} series={[{ name: "Views", values: days.map((d: any) => d.views) }]} />;
+  } } },
+  widgets: { views: { render: ({ stats }: any) => stats.views({ from: "2026-03-01", to: "2026-03-02" })[0].views } },
 });`,
     });
 
-  it("lets an admin page chart them, once the owner allows it, but never a piece of a page", async () => {
+  it("lets an admin page chart them, once the owner allows it, but never a widget", async () => {
     const t = await testPlugin(stats('["readers:read"]'), { now: "2026-03-02T12:00:00Z" });
     t.views({ day: "2026-03-01" }, { day: "2026-03-01" }, {});
     const html = await t.adminPage("stats");
     expect(html).toContain('aria-label="Views: Views 3 in all, 2026-03-01 to 2026-03-02"');
     expect(await t.adminPage("stats", { from: "2026-03-02" })).toContain("Views 1 in all");
-    await expect(t.slot("footer")).rejects.toThrow(/a piece of a page can't use it/);
+    await expect(t.widget("views")).rejects.toThrow(/a widget can't use it/);
 
     const without = await testPlugin(stats('["readers:read"]'), { approved: [] });
     await expect(without.adminPage("stats")).rejects.toThrow(/waiting for your approval/);
@@ -279,11 +275,10 @@ export default definePlugin({
   version: "1.0.0",
   description: "For tests.",
   permissions: [],
-  fragments: { footer: "piece" },
-  handlers: { piece: ({ today, settings }: any) => today + " " + settings.site.title },
+  widgets: { today: { render: ({ today, settings }: any) => today + " " + settings.site.title } },
 });`,
   });
   const t = await testPlugin(dir, { now: "2026-03-02T01:00:00Z" });
   t.add("site", { title: "Away", timezone: "America/Chicago" });
-  expect(await t.slot("footer")).toContain("2026-03-01 Away");
+  expect(await t.widget("today")).toContain("2026-03-01 Away");
 });

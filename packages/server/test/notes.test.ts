@@ -18,9 +18,8 @@ export default definePlugin({
     slug: f.slug({ from: "title", unique: true, required: true }),
     meaning: f.text({ required: true }),
   } }) },
-  notes: { run: "explain", prepare: "lookUp" },
-  handlers: {
-    explain: async ({ texts, content }) => {
+  notes: {
+    find: async ({ texts, content }) => {
       const notes = [];
       const missing = [];
       for (const term of ["roux", "braise"]) {
@@ -31,7 +30,7 @@ export default definePlugin({
       }
       return { notes, missing };
     },
-    lookUp: async ({ missing, services, content }) => {
+    prepare: async ({ missing, services, content }) => {
       for (const term of missing) {
         const answer = await services.fetch("dictionary", "/words/" + term);
         if (!answer.ok) throw new Error("The dictionary answered " + answer.status + ".");
@@ -63,12 +62,14 @@ describe("notes on words in the text", () => {
       answer: ({ path }) => (down ? { status: 503 } : { body: meaningOf(path) }),
     });
     const texts = ["Start with a roux."];
-    const first = (await p.call("explain", { texts })) as { missing: string[] };
+    const first = (await p.call("notes/find", { texts })) as { missing: string[] };
     expect(first).toEqual({ notes: [], missing: ["roux"] });
-    await expect(p.call("lookUp", { missing: first.missing })).rejects.toThrow(/answered 503/);
+    await expect(p.call("notes/prepare", { missing: first.missing })).rejects.toThrow(
+      /answered 503/,
+    );
     down = false;
-    await p.call("lookUp", { missing: first.missing });
-    expect(await p.call("explain", { texts })).toEqual({
+    await p.call("notes/prepare", { missing: first.missing });
+    expect(await p.call("notes/find", { texts })).toEqual({
       notes: [{ find: "roux", title: "roux", text: "What roux means" }],
       missing: [],
     });

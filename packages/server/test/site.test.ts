@@ -190,7 +190,7 @@ export default definePlugin({
   name: "good", version: "1.0.0", description: "Counts things.",
   permissions: ["content:read:posts"],
   types: { good_count: type.collection({ fields: { n: f.int() } }) },
-  handlers: { ping: () => "pong" },
+  actions: { ping: () => "pong" },
 });`,
     );
     writeFileSync(join(dir, "plugins/broken/plugin.ts"), "export default { name: 'Bad Name' };");
@@ -204,7 +204,7 @@ export default definePlugin({
     expect((await app.request("/")).status).toBe(200);
     expect(log.join("\n")).toContain("Plugin not loaded");
     expect(broker.types.good_count).toBeDefined();
-    await expect(plugins.call("good", "ping", {})).rejects.toThrow(/approval/);
+    await expect(plugins.call("good", "actions/ping", {})).rejects.toThrow(/approval/);
 
     const link = new URL(createLoginLink(secret, "http://localhost"));
     const login = await app.request(link.pathname + link.search);
@@ -224,7 +224,7 @@ export default definePlugin({
       },
     });
     expect(approve.status).toBe(302);
-    expect(await plugins.call("good", "ping", {})).toBe("pong");
+    expect(await plugins.call("good", "actions/ping", {})).toBe("pong");
   });
 
   it("runs the newsletter plugin: a signup form on every page that stores subscribers", async () => {

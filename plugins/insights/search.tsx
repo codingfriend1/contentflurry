@@ -1,12 +1,11 @@
 import {
-  chart,
-  el,
+  Chart,
   type Fields,
-  type FragmentNode,
-  layout,
+  Layout,
   type PluginContext,
   type SettingValue,
 } from "@contentflurry/plugin-sdk";
+import type { ComponentChildren } from "preact";
 
 // What Google Search Console knows about the site: how often it showed up in Google and was clicked.
 // Admin pages can't wait for another service, so a schedule copies each day into one stored item,
@@ -208,24 +207,38 @@ const share = (part: number, whole: number) =>
   whole ? `${Math.round((1000 * part) / whole) / 10}%` : "0%";
 const place = (n: number) => (n ? n.toFixed(1) : "–");
 
-/** The Google part of the page, for the days in `all`. */
-export async function searchSection(
-  ctx: Ctx,
-  all: string[],
-  table: (head: string[], rows: (string | number | FragmentNode)[][]) => FragmentNode,
-): Promise<FragmentNode> {
-  const title = "In Google search";
-  const say = (...words: (string | FragmentNode)[]) =>
-    layout.card({ title }, el("p", null, ...words));
-  const settings = el("a", { href: "/admin/plugins/insights/settings" }, "Open the settings");
+/** A table with its first column words and the rest numbers. */
+export const Numbers = (props: { head: string[]; rows: ComponentChildren[][] }) => (
+  <Layout.Table
+    columns={props.head.map((label, i) => (i ? { label, numbers: true } : label))}
+    rows={props.rows}
+  />
+);
+
+const title = "In Google search";
+const Say = ({ children }: { children: ComponentChildren }) => (
+  <Layout.Card title={title}>
+    <p>{children}</p>
+  </Layout.Card>
+);
+const Settings = () => <a href="/admin/plugins/insights/settings">Open the settings</a>;
+
+/** The Google part of the page, for these days. */
+export async function SearchSection({ ctx, days: all }: { ctx: Ctx; days: string[] }) {
   if (!ctx.services.connected("google"))
-    return say(
-      "Connect Google Search Console under this plugin's settings to see how often your pages show up in Google, and for what. ",
-      settings,
+    return (
+      <Say>
+        Connect Google Search Console under this plugin's settings to see how often your pages show
+        up in Google, and for what. <Settings />
+      </Say>
     );
   const property = propertyOf(ctx);
   if (!property)
-    return say("Type your Search Console property under this plugin's settings. ", settings);
+    return (
+      <Say>
+        Type your Search Console property under this plugin's settings. <Settings />
+      </Say>
+    );
   const stored = new Map(
     (await storedDays(ctx, property, all[0] as string, all.at(-1) as string)).map((d) => [
       d.day,
@@ -233,8 +246,11 @@ export async function searchSection(
     ]),
   );
   if (!stored.size)
-    return say(
-      "Nothing from Google for these days yet. It's copied once an hour, and Google takes two or three days to count a day. If something goes wrong, Home says so.",
+    return (
+      <Say>
+        Nothing from Google for these days yet. It's copied once an hour, and Google takes two or
+        three days to count a day. If something goes wrong, Home says so.
+      </Say>
     );
   // Later days aren't counted yet, so they'd look like days nobody came.
   const newest = [...stored.keys()].sort().at(-1) as string;
@@ -245,46 +261,46 @@ export async function searchSection(
   const impressions = have.reduce((t, d) => t + d.impressions, 0);
   const position =
     impressions && have.reduce((t, d) => t + d.position * d.impressions, 0) / impressions;
-  const rows = (pick: (d: Day) => Row[], name: string, link: boolean) =>
-    table(
-      [name, "Clicks", "Shown", "Clicked", "Place"],
-      addUp(have.map(pick)).map((r) => [
-        link ? el("a", { href: r.key }, r.key.replace(/^https?:\/\/[^/]+/, "") || "/") : r.key,
+  const missing = shown.length - have.length;
+  const Top = (props: { name: string; pick: (d: Day) => Row[]; link?: boolean }) => (
+    <Numbers
+      head={[props.name, "Clicks", "Shown", "Clicked", "Place"]}
+      rows={addUp(have.map(props.pick)).map((r) => [
+        props.link ? <a href={r.key}>{r.key.replace(/^https?:\/\/[^/]+/, "") || "/"}</a> : r.key,
         r.clicks,
         r.impressions,
         share(r.clicks, r.impressions),
         place(r.position),
-      ]),
-    );
-  return layout.card(
-    { title },
-    chart.stats(
-      chart.stat({ label: "Clicks", value: clicks }),
-      chart.stat({ label: "Shown in results", value: impressions }),
-      chart.stat({ label: "Clicked", value: share(clicks, impressions) }),
-      chart.stat({ label: "Average place", value: place(position) }),
-    ),
-    // Each has its own scale: next to how often pages are shown, clicks would look like none.
-    chart.line({
-      label: "Clicks a day",
-      x: shown,
-      series: [{ name: "Clicks", values: days.map((d) => d?.clicks ?? 0) }],
-    }),
-    chart.line({
-      label: "Times shown a day",
-      x: shown,
-      series: [{ name: "Shown", values: days.map((d) => d?.impressions ?? 0) }],
-    }),
-    rows((d) => d.queries, "What people searched for", false),
-    rows((d) => d.pages, "Page", true),
-    el(
-      "p",
-      { class: "muted" },
-      `From Google Search Console, up to ${newest}. Google takes two or three days to count a day, and leaves out rare searches.${
-        have.length < shown.length
-          ? ` ${shown.length - have.length} of these days are still missing. Older ones are copied every hour, a few weeks at a time.`
-          : ""
-      }`,
-    ),
+      ])}
+    />
+  );
+  return (
+    <Layout.Card title={title}>
+      <Chart.Stats>
+        <Chart.Stat label="Clicks" value={clicks} />
+        <Chart.Stat label="Shown in results" value={impressions} />
+        <Chart.Stat label="Clicked" value={share(clicks, impressions)} />
+        <Chart.Stat label="Average place" value={place(position)} />
+      </Chart.Stats>
+      {/* Each has its own scale: next to how often pages are shown, clicks would look like none. */}
+      <Chart.Line
+        label="Clicks a day"
+        x={shown}
+        series={[{ name: "Clicks", values: days.map((d) => d?.clicks ?? 0) }]}
+      />
+      <Chart.Line
+        label="Times shown a day"
+        x={shown}
+        series={[{ name: "Shown", values: days.map((d) => d?.impressions ?? 0) }]}
+      />
+      <Top name="What people searched for" pick={(d) => d.queries} />
+      <Top name="Page" pick={(d) => d.pages} link />
+      <p class="muted">
+        From Google Search Console, up to {newest}. Google takes two or three days to count a day,
+        and leaves out rare searches.
+        {missing > 0 &&
+          ` ${missing} of these days are still missing. Older ones are copied every hour, a few weeks at a time.`}
+      </p>
+    </Layout.Card>
   );
 }

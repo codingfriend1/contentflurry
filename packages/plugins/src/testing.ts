@@ -9,8 +9,14 @@ import {
   openDatabase,
   type View,
 } from "@contentflurry/core";
-import type { EventName, HookResponse, RouteResponse, TypeDef } from "@contentflurry/plugin-sdk";
+import type {
+  ActionResponse,
+  EventName,
+  TypeDef,
+  WebhookResponse,
+} from "@contentflurry/plugin-sdk";
 import { type Given, loadPlugin, PluginHost, pluginTypes } from "./host.ts";
+import { siteEvent } from "./permissions.ts";
 import { accountTokenAddress } from "./services.ts";
 
 const owner: CorePrincipal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
@@ -71,32 +77,41 @@ export interface TestVisitor {
 }
 
 export interface TestPlugin {
-  /** The HTML the plugin adds to a theme slot, on the page at a path or of something you `add`ed. */
-  slot(name: string, page?: string | TestItem, as?: TestVisitor): Promise<string>;
-  /** Send a form to one of the plugin's routes; returns what the handler answered. */
-  post(
-    route: string,
-    form?: Record<string, string>,
-    /** The page a piece that `answers` was on, and who sent it. Default: someone called `sam`. */
-    from?: TestVisitor & { page?: TestItem },
-  ): Promise<RouteResponse>;
   /**
-   * A service sends a message to one of the plugin's hooks. It arrives `signed` unless you say not,
+   * The HTML of one of its widgets, on the `page` at a path or of something you `add`ed, and for whom.
+   * Default: on the home page, in the area it starts in.
+   */
+  widget(
+    name: string,
+    on?: TestVisitor & { page?: string | TestItem; area?: string },
+  ): Promise<string>;
+  /** Send a form to one of the plugin's actions. Returns what the action answered. */
+  action(
+    name: string,
+    form?: Record<string, string>,
+    /** The page a widget that `answers` was on, and who sent it. Default: someone called `sam`. */
+    from?: TestVisitor & { page?: TestItem },
+  ): Promise<ActionResponse>;
+  /**
+   * A service sends a message to one of the plugin's webhooks. It arrives `signed` unless you say not,
    * as the site passes on only what it checked when the service signs. Returns what the handler answered.
    */
-  hook(
+  webhook(
     name: string,
     body: unknown,
     options?: { headers?: Record<string, string>; signed?: boolean },
-  ): Promise<HookResponse>;
-  /** Call any handler directly, with what it's told, such as `{ doc: plugin.add("posts", {…}) }`. */
+  ): Promise<WebhookResponse>;
+  /**
+   * Call any handler directly, by where it is in the definition, with what it's told, such as
+   * `plugin.call("notes/find", { doc: plugin.add("posts", {…}), texts: ["…"] })`.
+   */
   call(handler: string, given?: Given): Promise<unknown>;
   /**
    * Put a published item on the site for the plugin to find. Its address is made up if you give none.
    * Returns what the plugin would be told about it, for `happen`.
    */
   add(type: string, data: Record<string, unknown>): TestItem;
-  /** Tell the plugin something happened, the way the site does: `happen("content.published:posts", plugin.add("posts", {...}))`. */
+  /** Tell the plugin something happened, the way the site does: `happen("posts.published", plugin.add("posts", {...}))`. */
   happen(event: EventName, about: TestItem | Record<string, unknown>): Promise<void>;
   /** Ask the plugin about something before it's published. Returns its reasons to stop it, or none. */
   check(type: string, data: Record<string, unknown>, live?: boolean): string[];
@@ -125,7 +140,7 @@ export async function testPlugin(
   options: TestPluginOptions = {},
 ): Promise<TestPlugin> {
   const plugin = await loadPlugin(dir);
-  const { name, permissions, fragments, routes, on, schedules } = plugin.info;
+  const { name, permissions, widgets, actions, events, schedules } = plugin.info;
   const clock = options.now ? { clock: () => new Date(options.now as string) } : {};
   const db = openDatabase(":memory:");
   // Images a plugin saves go in a folder that's thrown away with the system's other temporary files.
@@ -212,28 +227,27 @@ export async function testPlugin(
     member === undefined ? null : member ? "member" : "guest";
   return {
     call,
-    async slot(slot, at = "/", as = {}) {
-      const inText = Object.values(fragments).find((f) => f.places?.includes(slot) ?? true);
-      const handler = (fragments[slot] ?? (slot === inTheText ? inText : undefined))?.run;
-      if (!handler) throw new Error(listed(`fragment for the slot "${slot}"`, fragments));
+    async widget(widget, { page = "/", area, ...as } = {}) {
+      const it = Object.hasOwn(widgets, widget) ? widgets[widget] : undefined;
+      if (!it) throw new Error(listed(`widget called "${widget}"`, widgets));
       const on =
-        typeof at === "string"
-          ? { path: at, doc: null }
-          : { path: at.path ?? null, doc: aboutOf(at) };
+        typeof page === "string"
+          ? { path: page, doc: null }
+          : { path: page.path ?? null, doc: aboutOf(page) };
       const voter = as.name === undefined ? undefined : { key: as.name };
       return explained(() =>
         host.fragment(
           name,
-          handler,
-          { widget: { area: slot }, ...on, visitor: kindOf(as) },
+          it.run,
+          { widget: { area: area ?? it.start ?? inTheText }, ...on, visitor: kindOf(as) },
           new Set(),
           { voter },
         ),
       );
     },
-    async post(route, form = {}, { page, name: who = "sam", email, ...as } = {}) {
-      const handler = routes[route];
-      if (!handler) throw new Error(listed(`route called "${route}"`, routes));
+    async action(action, form = {}, { page, name: who = "sam", email, ...as } = {}) {
+      const handler = Object.hasOwn(actions, action) ? actions[action] : undefined;
+      if (!handler) throw new Error(listed(`action called "${action}"`, actions));
       const about = page ? aboutOf(page) : null;
       return explained(() =>
         host.call(
@@ -247,11 +261,11 @@ export async function testPlugin(
           },
           { voter: { key: who }, member: email ? { id: who, email } : null },
         ),
-      ) as Promise<RouteResponse>;
+      ) as Promise<ActionResponse>;
     },
-    async hook(hook, sent, { headers = {}, signed } = {}) {
-      const it = plugin.info.hooks[hook];
-      if (!it) throw new Error(listed(`hook called "${hook}"`, plugin.info.hooks));
+    async webhook(hook, sent, { headers = {}, signed } = {}) {
+      const it = plugin.info.webhooks[hook];
+      if (!it) throw new Error(listed(`webhook called "${hook}"`, plugin.info.webhooks));
       const body = typeof sent === "string" ? sent : JSON.stringify(sent);
       const lower = Object.fromEntries(
         Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]),
@@ -269,7 +283,7 @@ export async function testPlugin(
           },
           { visitor: true },
         ),
-      ) as Promise<HookResponse>;
+      ) as Promise<WebhookResponse>;
     },
     add(type, data) {
       // An address is required to publish, but seldom what a test is about.
@@ -284,15 +298,24 @@ export async function testPlugin(
       return { id, type, locale: doc.locale, ...(path ? { path } : {}) };
     },
     async happen(event, data) {
-      const [first = "", type] = event.split(":");
-      const what = first.includes(".") ? first : event;
-      const handler = on[event] ?? (type && what === first ? on[`${what}:*`] : undefined);
-      if (!handler) throw new Error(listed(`handler for "${event}"`, on));
+      const known = siteEvent(event);
+      const [what = "", type] = known.split(":");
+      const content = what.startsWith("content.");
+      const handler = events[known] ?? (content && type ? events[`${what}:*`] : undefined);
+      if (!handler)
+        throw new Error(
+          listed(
+            `handler for "${event}"`,
+            Object.fromEntries(
+              Object.values(events).map((run) => [run.slice("events/".length), run]),
+            ),
+          ),
+        );
       const about = data as TestItem;
       await call(handler, {
-        event: { id: "test", name: what, at: at(), data: { ...data } },
-        doc: what.startsWith("content.") ? aboutOf(about) : null,
-        path: what.startsWith("content.") ? (about.path ?? null) : null,
+        event: { id: "test", name: event, at: at(), data: { ...data } },
+        doc: content ? aboutOf(about) : null,
+        path: content ? (about.path ?? null) : null,
       });
     },
     check(type, data, live = false) {

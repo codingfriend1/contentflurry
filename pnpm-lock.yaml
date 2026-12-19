@@ -381,6 +381,10 @@ importers:
         version: 1.32.2(zod@4.6.7)
 
   packages/plugin-sdk:
+    dependencies:
+      preact:
+        specifier: 11.3.0
+        version: 11.3.0(preact-render-to-string@6.8.4)
     devDependencies:
       '@contentflurry/schema':
         specifier: workspace:*
@@ -512,6 +516,10 @@ importers:
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@5.0.3)
+    devDependencies:
+      preact:
+        specifier: 11.3.0
+        version: 11.3.0(preact-render-to-string@6.8.4)
 
   packages/theme-sdk:
     dependencies:
@@ -527,30 +535,45 @@ importers:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      preact:
+        specifier: 11.3.0
+        version: 11.3.0(preact-render-to-string@6.8.4)
 
   plugins/insights:
     devDependencies:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      preact:
+        specifier: 11.3.0
+        version: 11.3.0(preact-render-to-string@6.8.4)
 
   plugins/mailchimp:
     devDependencies:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      preact:
+        specifier: 11.3.0
+        version: 11.3.0(preact-render-to-string@6.8.4)
 
   plugins/reactions:
     devDependencies:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      preact:
+        specifier: 11.3.0
+        version: 11.3.0(preact-render-to-string@6.8.4)
 
   plugins/related-posts:
     devDependencies:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      preact:
+        specifier: 11.3.0
+        version: 11.3.0(preact-render-to-string@6.8.4)
 
   themes/editorial:
     dependencies:
