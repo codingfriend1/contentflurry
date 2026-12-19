@@ -20,8 +20,8 @@ function placeText(file: string, line: number, sources: Record<string, string>):
 /** What went wrong in a plugin's code and where, for its author and the site's owner. */
 export function explain(err: unknown, sources: Record<string, string>): string {
   const message = (err instanceof Error ? err.message : String(err)).replaceAll("plugin:", "");
-  if (/export 'default' in module 'plugin\.ts'/.test(message))
-    return "plugin.ts has to contain `export default definePlugin({ ... })`";
+  if (/export 'default' in module 'plugin\.tsx?'/.test(message))
+    return "plugin.ts (or plugin.tsx) has to contain `export default definePlugin({ ... })`";
   const missing = /^Could not find export '(\w+)' in module '([^']+)'/.exec(message);
   if (missing) return `${missing[2]} has nothing called "${missing[1]}" to import`;
   const place = placeOf(err);

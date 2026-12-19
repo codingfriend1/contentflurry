@@ -1,6 +1,5 @@
 import {
   definePlugin,
-  el,
   f,
   type PluginContext,
   type ServiceAnswer,
@@ -92,53 +91,53 @@ export default definePlugin({
       multiline: true,
     }),
   },
-  fragments: { footer: { run: "form", label: "Signup form" } },
-  routes: { subscribe: "subscribe" },
-  on: { "content.published:posts": "email" },
-  handlers: {
-    form: ({ options }) =>
+  widgets: {
+    form: {
+      label: "Signup form",
+      areas: ["footer", "*"],
       // Nobody can sign up before there's an audience to sign up to.
-      options.audience.trim() &&
-      el(
-        "section",
-        { class: "cf-newsletter", "aria-label": "Subscribe" },
-        el(
-          "div",
-          { class: "cf-newsletter-inner" },
-          options.heading && el("h2", null, options.heading),
-          options.intro && el("p", null, options.intro),
-          el(
-            "form",
-            { action: "/_p/mailchimp/subscribe", method: "post" },
-            el(
-              "label",
-              { for: "cf-mailchimp-email", class: "cf-visually-hidden" },
-              "Email address",
-            ),
-            el("input", {
-              id: "cf-mailchimp-email",
-              type: "email",
-              name: "email",
-              placeholder: "Email address",
-              autocomplete: "email",
-              required: true,
-              maxlength: 254,
-            }),
-            // Left empty by people; bots fill every field.
-            el("input", {
-              type: "text",
-              name: "website",
-              class: "cf-hp",
-              tabindex: -1,
-              autocomplete: "off",
-              "aria-hidden": "true",
-            }),
-            el("button", { type: "submit" }, options.button),
-          ),
-          options.note && el("p", null, el("small", null, options.note)),
+      render: ({ options, actions }) =>
+        options.audience.trim() && (
+          <section class="cf-newsletter" aria-label="Subscribe">
+            <div class="cf-newsletter-inner">
+              {options.heading && <h2>{options.heading}</h2>}
+              {options.intro && <p>{options.intro}</p>}
+              <form action={actions.subscribe} method="post">
+                <label for="cf-mailchimp-email" class="cf-visually-hidden">
+                  Email address
+                </label>
+                <input
+                  id="cf-mailchimp-email"
+                  type="email"
+                  name="email"
+                  placeholder="Email address"
+                  autocomplete="email"
+                  required
+                  maxlength={254}
+                />
+                {/* Left empty by people; bots fill every field. */}
+                {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: it's out of sight, and Tab goes past it */}
+                <input
+                  type="text"
+                  name="website"
+                  class="cf-hp"
+                  tabindex={-1}
+                  autocomplete="off"
+                  aria-hidden="true"
+                />
+                <button type="submit">{options.button}</button>
+              </form>
+              {options.note && (
+                <p>
+                  <small>{options.note}</small>
+                </p>
+              )}
+            </div>
+          </section>
         ),
-      ),
-
+    },
+  },
+  actions: {
     subscribe: async (ctx) => {
       const form = ctx.req.form();
       // The same for everyone, so nobody can find out who is on the list.
@@ -161,9 +160,10 @@ export default definePlugin({
       if (answer.status !== 400) check(answer, "a new signup");
       return thanks;
     },
-
+  },
+  events: {
     // Events wait in a queue, and one that fails is tried again later.
-    email: async (ctx) => {
+    "posts.published": async (ctx) => {
       if (ctx.options.posts === "nothing") return;
       const post = ctx.doc;
       // It has no title when it was taken down in the meantime, or isn't for everyone.

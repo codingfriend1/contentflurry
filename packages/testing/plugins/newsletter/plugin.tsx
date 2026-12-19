@@ -1,4 +1,4 @@
-import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 
 // Only for tests: a plugin with a form on every page, a private list, and news for other plugins.
 
@@ -43,55 +43,56 @@ export default definePlugin({
       required: true,
     }),
   },
-  fragments: { footer: "signupForm" },
-  routes: { subscribe: "subscribe" },
   sends: {
     subscribed: {
       when: "someone signs up for your newsletter",
       data: { email: "their email address" },
     },
   },
-  handlers: {
-    signupForm: ({ options }) =>
-      el(
-        "section",
-        { class: "cf-newsletter", "aria-label": "Newsletter" },
-        el(
-          "div",
-          { class: "cf-newsletter-inner" },
-          options.heading && el("h2", null, options.heading),
-          options.intro && el("p", null, options.intro),
-          el(
-            "form",
-            { action: "/_p/newsletter/subscribe", method: "post" },
-            el(
-              "label",
-              { for: "cf-newsletter-email", class: "cf-visually-hidden" },
-              "Email address",
-            ),
-            el("input", {
-              id: "cf-newsletter-email",
-              type: "email",
-              name: "email",
-              placeholder: "Email address",
-              autocomplete: "email",
-              required: true,
-              maxlength: 254,
-            }),
-            // Left empty by people; bots fill every field.
-            el("input", {
-              type: "text",
-              name: "website",
-              class: "cf-hp",
-              tabindex: -1,
-              autocomplete: "off",
-              "aria-hidden": "true",
-            }),
-            el("button", { type: "submit" }, options.button),
-          ),
-          options.note && el("p", null, el("small", null, options.note)),
-        ),
+  widgets: {
+    form: {
+      areas: ["footer", "*"],
+      render: ({ options, actions }) => (
+        <section class="cf-newsletter" aria-label="Newsletter">
+          <div class="cf-newsletter-inner">
+            {options.heading && <h2>{options.heading}</h2>}
+            {options.intro && <p>{options.intro}</p>}
+            <form action={actions.subscribe} method="post">
+              <label for="cf-newsletter-email" class="cf-visually-hidden">
+                Email address
+              </label>
+              <input
+                id="cf-newsletter-email"
+                type="email"
+                name="email"
+                placeholder="Email address"
+                autocomplete="email"
+                required
+                maxlength={254}
+              />
+              {/* Left empty by people; bots fill every field. */}
+              {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: it's out of sight, and Tab goes past it */}
+              <input
+                type="text"
+                name="website"
+                class="cf-hp"
+                tabindex={-1}
+                autocomplete="off"
+                aria-hidden="true"
+              />
+              <button type="submit">{options.button}</button>
+            </form>
+            {options.note && (
+              <p>
+                <small>{options.note}</small>
+              </p>
+            )}
+          </div>
+        </section>
       ),
+    },
+  },
+  actions: {
     subscribe: async ({ req, options, content, people, events }) => {
       const form = req.form();
       const thanks = { message: options.thanks };

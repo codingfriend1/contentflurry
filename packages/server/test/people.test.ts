@@ -14,7 +14,7 @@ export default definePlugin({
   name: "${name}", version: "1.0.0", description: "Tries things.",
   permissions: ${JSON.stringify(permissions)},
   ${more}
-  handlers: {
+  actions: {
     run: async ({ req, people, user, groups, content }) =>
       ({ message: JSON.stringify((await steps[req.form().step]({ people, user, groups, content, email: req.form().email })) ?? null) }),
     look: async ({ people }) => (await people.members.find()).length,
@@ -54,8 +54,7 @@ ${plugin(
   `people: { customers: { label: "Customers", one: "Customer", days: 30 } },
   emails: { what: "you bought something here" },
   groups: { vip: { label: "VIP", what: "our best customers" } },
-  types: { shop_orders: type.collection({ title: "title", fields: { title: f.text(), email: f.text() }, personal: { email: "email", days: 90 } }) },
-  routes: { run: "run", change: "change" },`,
+  types: { shop_orders: type.collection({ title: "title", fields: { title: f.text(), email: f.text() }, personal: { email: "email", days: 90 } }) },`,
 )}`;
 const desk = `
 const steps = {
@@ -75,21 +74,17 @@ const steps = {
   ad: ({ people }) => people.subscribers.find().email({ subject: "Buy", text: "Now" }),
   stop: ({ people, email }) => people.members.get({ query: { email } }).unsubscribe(),
 };
-${plugin(
-  "desk",
-  [
-    "people:read:members",
-    "people:ban:members",
-    "people:remove:members",
-    "people:read:staff",
-    "people:read:subscribers",
-    "people:create:subscribers",
-    "people:email:owner",
-    "people:email:subscribers",
-    "people:remove:subscribers",
-  ],
-  `routes: { run: "run" },`,
-)}`;
+${plugin("desk", [
+  "people:read:members",
+  "people:ban:members",
+  "people:remove:members",
+  "people:read:staff",
+  "people:read:subscribers",
+  "people:create:subscribers",
+  "people:email:owner",
+  "people:email:subscribers",
+  "people:remove:subscribers",
+])}`;
 
 let site: Site;
 let letters: Letter[];
@@ -138,7 +133,9 @@ const as =
   (name: string) =>
   async (step: string, email = sam) => {
     const form = { step, email };
-    const out = (await site.plugins.call(name, "run", { req: { form } })) as { message: string };
+    const out = (await site.plugins.call(name, "actions/run", { req: { form } })) as {
+      message: string;
+    };
     return JSON.parse(out.message);
   };
 const inShop = as("shop");
@@ -271,8 +268,8 @@ describe("people, by kind", () => {
 
   it("only looks while a page waits", async () => {
     const still = { still: true };
-    expect(await site.plugins.call("desk", "look", {}, still)).toBe(0);
-    await expect(site.plugins.call("shop", "change", {}, still)).rejects.toThrow(
+    expect(await site.plugins.call("desk", "actions/look", {}, still)).toBe(0);
+    await expect(site.plugins.call("shop", "actions/change", {}, still)).rejects.toThrow(
       "while a page or a check waits",
     );
   });
@@ -333,7 +330,7 @@ describe("people, by kind", () => {
     }
     const member = { id: "x", email: sam };
     const form = { step: "receipt" };
-    const out = await site.plugins.call("shop", "run", { req: { form } }, { member });
+    const out = await site.plugins.call("shop", "actions/run", { req: { form } }, { member });
     expect(out).toEqual({ message: "true" });
     const last = (await arrived(101)).at(-1);
     expect(last).toMatchObject({ to: sam, subject: "Thanks" });

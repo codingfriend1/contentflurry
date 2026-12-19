@@ -101,7 +101,7 @@ try {
   const look = () => spawnSync(tsc, ["--project", "."], { cwd: site, encoding: "utf8" });
   const clean = look();
   if (clean.status !== 0) throw new Error(`Code editors would mark mistakes:\n${clean.stdout}`);
-  const plugin = join(site, "plugins/guestbook/plugin.ts");
+  const plugin = join(site, "plugins/guestbook/plugin.tsx");
   const text = readFileSync(plugin, "utf8");
   writeFileSync(plugin, text.replace("options.label", "options.lable"));
   if (!/lable.*Did you mean 'label'/.test(look().stdout))

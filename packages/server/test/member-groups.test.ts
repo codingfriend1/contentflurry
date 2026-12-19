@@ -13,8 +13,7 @@ export default definePlugin({
   name: "donations", version: "1.0.0", description: "Takes gifts.",
   groups: { supporters: { label: "Supporters", what: "people who give each month", join: "/give" } },
   permissions: ["groups:create"],
-  routes: { gave: "gave", stopped: "stopped", other: "other", mine: "mine", course: "course" },
-  handlers: {
+  actions: {
     gave: async ({ req, groups }) => {
       const { email, until } = req.form();
       await groups.get("supporters").addMembers([{ email, until: until || null }]);
@@ -250,7 +249,7 @@ describe("groups of members", () => {
   it("answers a plugin about its groups by their own names", async () => {
     site.broker.groups.create(owner(), "vip", { label: "VIPs" });
     await give({ email: sam });
-    const said = await site.plugins.call("donations", "tell", {});
+    const said = await site.plugins.call("donations", "actions/tell", {});
     expect(said).toEqual({
       group: ["supporters", "Supporters"],
       all: ["supporters"],

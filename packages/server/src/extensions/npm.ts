@@ -6,7 +6,7 @@ import {
   type NpmPackage,
   releasesIn,
 } from "@contentflurry/core";
-import { isPluginSource } from "@contentflurry/plugins";
+import { isPluginSource, pluginStart } from "@contentflurry/plugins";
 import { isThemeSource, maxFontBytes } from "@contentflurry/render";
 import type { Files } from "./merge.ts";
 import { type NpmKeys, npmSigned } from "./npm-signature.ts";
@@ -127,8 +127,8 @@ const sourceIn = (inside: Map<string, Buffer>, isSource: (path: string) => boole
 
 function pluginIn(inside: Map<string, Buffer>, cant: Cant): Files {
   const files = sourceIn(inside, isPluginSource);
-  if (!files["plugin.ts"])
-    throw cant("it isn't a ContentFlurry plugin, because it has no plugin.ts");
+  if (!pluginStart(files))
+    throw cant("it isn't a ContentFlurry plugin, because it has no plugin.ts or plugin.tsx");
   return files;
 }
 

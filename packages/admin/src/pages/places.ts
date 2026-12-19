@@ -17,7 +17,7 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     const moved = pieces.find((x) => `${x.plugin}/${x.slot}` === c.req.query("moved"));
     const row = (x: (typeof pieces)[number], i: number, all: typeof pieces) => {
       const choices = places.filter(
-        (p) => p.id !== x.place && (!x.piece.places || [...x.piece.places, x.slot].includes(p.id)),
+        (p) => p.id !== x.place && (!x.piece.places || x.piece.places.includes(p.id)),
       );
       const id = `to-${x.plugin}-${x.slot.replaceAll(".", "-")}`;
       const only = options.pluginShelf?.entry(x.plugin)?.page;

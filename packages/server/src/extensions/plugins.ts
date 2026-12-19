@@ -17,6 +17,7 @@ import {
   type LoadedPlugin,
   loadPluginFiles,
   type PluginHost,
+  pluginStart,
   pluginTypes,
   readPluginSources,
   textPieceName,
@@ -306,7 +307,7 @@ export class SitePlugins extends SiteExtensions {
   }
 
   protected versionIn = (files: Files) =>
-    /\bversion:\s*"(\d+\.\d+\.\d+)"/.exec(files["plugin.ts"] ?? "")?.[1] ?? null;
+    /\bversion:\s*"(\d+\.\d+\.\d+)"/.exec(files[pluginStart(files) ?? ""] ?? "")?.[1] ?? null;
   protected isSource = isPluginSource;
   // One Claude wrote, or the site's own folder: there's nothing newer to look for.
   protected original = () => null;

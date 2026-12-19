@@ -7,7 +7,7 @@ import { sendProblem } from "./errors.ts";
 import { visitorOf } from "./visitors.ts";
 
 /**
- * Forms that plugins put on the site post here, at `/_p/<plugin>/<route>`. Only from the site itself,
+ * Forms that plugins put on the site post here, at `/_p/<plugin>/<action>`. Only from the site itself,
  * with a small body, and a few a minute for each visitor. The plugin gets what was typed, and nothing
  * about who typed it.
  *
@@ -52,10 +52,10 @@ export function pluginForms(
     return html === null ? c.notFound() : c.json({ html }, 200, privately);
   });
 
-  app.post("/_p/:plugin/:route", async (c) => {
+  app.post("/_p/:plugin/:action", async (c) => {
     const name = c.req.param("plugin");
-    const route = c.req.param("route");
-    const handler = plugins.routeHandler(name, route);
+    const action = c.req.param("action");
+    const handler = plugins.actionHandler(name, action);
     if (!handler || !plugins.isActive(name)) return c.notFound();
     const inPlace = c.req.header("accept") === "application/json";
     const refuse = (status: 403 | 429, why?: string) => {

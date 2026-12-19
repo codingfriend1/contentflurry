@@ -1,9 +1,11 @@
-// The plugin SDK runs inside the plugin sandbox (QuickJS in WebAssembly), where the only thing it can
-// import is `f`.
+// The plugin SDK runs inside the plugin sandbox (QuickJS in WebAssembly), where the only things it can
+// import are `f` and what JSX becomes.
 import type { Field, Holds, TypeDef } from "@contentflurry/schema";
 
 import type { Content, ContentOf, Item } from "@contentflurry/schema/content";
 import type { GroupsApi, People } from "@contentflurry/schema/people";
+import type { ComponentChildren, VNode } from "preact";
+import { jsx } from "preact/jsx-runtime";
 
 export type { Field, FieldDef, TypeDef } from "@contentflurry/schema";
 export type { Content, ContentOf, Fields, FindOptions, Item } from "@contentflurry/schema/content";
@@ -34,7 +36,7 @@ export interface MediaData {
  */
 export interface PluginContext<S = Record<string, SettingValue>, T extends string = never> {
   /**
-   * What it's about: the item whose page a piece or a form is on, what an event happened to, or what's
+   * What it's about: the item whose page a widget or a form is on, what an event happened to, or what's
    * about to be published. Null when it's about nothing in particular, such as in a schedule.
    */
   doc: Doc | null;
@@ -70,30 +72,30 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
   /** Whoever is using the site right now. */
   user: {
     /**
-     * Whether they're signed in as a member. Null on a site without members, and in events, hooks and
+     * Whether they're signed in as a member. Null on a site without members, and in events, webhooks and
      * schedules, which nobody is waiting for.
      */
     isSignedIn: boolean | null;
     /**
      * The member who sent this form, or null, such as to file an order under their account or find
-     * their earlier ones by email. Only for a plugin with a `personal` type, in routes.
+     * their earlier ones by email. Only for a plugin with a `personal` type, in actions.
      */
     me: { kind: "member"; id: string; email: string } | null;
     /**
      * What you kept for them, such as `user.get("cart")`, or null. It's null in a page everyone gets:
-     * use a piece that `answers` to show it.
+     * use a widget that `answers` to show it.
      */
     // biome-ignore lint/suspicious/noExplicitAny: the plugin knows what it kept
     get(name: string): any;
     /**
      * Keep something for whoever pressed something, such as their cart, or forget it with null. It has
-     * to be in your `remembers`, works in routes, and goes the number of days you said after it last
+     * to be in your `remembers`, works in actions, and goes the number of days you said after it last
      * changed. Up to 10,000 characters as JSON. Keep ids and amounts, never who they are.
      */
     set(name: string, value: unknown): void;
     /**
      * Put whoever sent this form in one of your groups, such as `await user.joinGroup("supporters",
-     * { until: "2027-12-19" })`. False when they aren't signed in. In routes. You aren't told who it was.
+     * { until: "2027-12-19" })`. False when they aren't signed in. In actions. You aren't told who it was.
      */
     joinGroup(name: string, options?: { until?: string | null }): Promise<boolean>;
     leaveGroup(name: string): Promise<boolean>;
@@ -111,16 +113,18 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
   /**
    * Your own groups of members, such as `await groups.get("supporters").addMembers([{ email, until }])`.
    * Name the ones you always have in `groups` in the definition. Making others, such as one for each
-   * course, needs `groups:create`. Not in a piece of a page, and a check can only read.
+   * course, needs `groups:create`. Not in a widget, and a check can only read.
    */
   groups: GroupsApi;
   /**
    * People by kind, such as `await people.members.find({ query: { email } })`. `members`, `staff` and
    * `subscribers` need a permission for what you do, such as `people:read:members`. The kinds in your
-   * own `people` don't: `await people.customers.create({ email })`. Not in a piece of a page, and a
+   * own `people` don't: `await people.customers.create({ email })`. Not in a widget, and a
    * check can only read.
    */
   people: People;
+  /** The address of each of your `actions`, for a form: `<form action={actions.send} method="post">`. */
+  actions: Readonly<Record<string, string>>;
   events: {
     /**
      * Tell other plugins something, such as `await events.send("order-paid", { email })`. It has to be
@@ -128,18 +132,18 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
      */
     send(event: string, data?: Record<string, unknown>): Promise<void>;
   };
-  /** What was sent to a route or a hook, or asked of an admin page. Elsewhere it's empty. */
+  /** What was sent to an action or a webhook, or asked of an admin page. Elsewhere it's empty. */
   req: PluginRequest;
   /** What happened, or which schedule this is. Only in events, schedules and `prepare`. */
   event: PluginEvent;
-  /** The place a piece is drawn for. Only in pieces. */
+  /** The widget being drawn. Only in `widgets`. */
   widget: {
-    /** Such as `footer`. `content` is in the text, where someone put it on purpose. */
+    /** Where it is, such as `footer`. `content` is in the text, where someone put it on purpose. */
     area: string;
   };
   /** The address of the page it's for, such as `/contact`. Null on an error page, and where there's none. */
   path: string | null;
-  /** The text of the page, in pieces, without headings and links. Only for the handler that finds `notes`. */
+  /** The text of the page, in parts, without headings and links. Only for `notes`. */
   texts: string[];
   /** What was missing, in your own words. Only in `prepare`. */
   missing: string[];
@@ -150,7 +154,7 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
      */
     get(name: string, id: string): Votes;
     /**
-     * Choose for the visitor who pressed something, or take it back with null. It works in routes, on a
+     * Choose for the visitor who pressed something, or take it back with null. It works in actions, on a
      * page that's live. A second choice replaces the first.
      */
     set(name: string, id: string, value: string | null): Votes;
@@ -179,17 +183,17 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
     /**
      * Contact an outside service from your `services`, such as `await services.fetch("mailer",
      * "/v1/people", { method: "POST", body: { email } })`. The owner's key is added for you. It works in
-     * routes, events and schedules, never while a page is drawn. It throws when there's no answer.
+     * actions, webhooks, events and schedules, never while a page is drawn. It throws when there's no answer.
      */
     fetch(service: string, path: string, options?: FetchOptions): Promise<ServiceAnswer>;
-    /** Whether the owner has filled in what a service needs. For one that's `optional`. Not in a piece of a page. */
+    /** Whether the owner has filled in what a service needs. For one that's `optional`. Not in a widget. */
     connected(service: string): boolean;
   };
   stats: {
     /**
      * How often pages were read, grouped one way, such as `stats.views({ from, to, by: "day" })`. Needs
-     * `readers:read`. Nothing in it is about one person. It works on admin pages, in routes, events and
-     * schedules, but not in a piece of a page, which would be out of date after every reader.
+     * `readers:read`. Nothing in it is about one person. It works on admin pages, in actions, events and
+     * schedules, but not in a widget, which would be out of date after every reader.
      */
     views(question: StatsQuestion): StatsRow[];
   };
@@ -239,7 +243,7 @@ export interface PluginRequest {
 export interface PluginEvent {
   /** The same each time this is tried again after a failure, so you can tell it's a repeat. */
   id: string;
-  /** Such as `content.published` or `shop:order-paid`, or the name of the schedule. */
+  /** Such as `posts.published` or `shop:order-paid`, or the name of the schedule. */
   name: string;
   /** When it happened or was due, or when the site was back on if it was off then (ISO 8601). */
   at: string;
@@ -374,12 +378,12 @@ export interface Service {
     account?: { scopes: string[] };
   };
   /**
-   * Its own pages a route may send visitors to with `{ redirect: "https://…" }`, such as
+   * Its own pages an action may send visitors to with `{ redirect: "https://…" }`, such as
    * `["checkout.stripe.com"]`. The owner approves them.
    */
   redirects?: string[];
   /**
-   * The service signs what it sends to your `hooks`, with a secret the owner types in. The site checks
+   * The service signs what it sends to your `webhooks`, with a secret the owner types in. The site checks
    * each message before your handler gets it, and your plugin never sees the secret. `stripe` checks
    * a `Stripe-Signature` header. `hmac` checks an HMAC-SHA256 of the body in `header`, such as
    * `X-Hub-Signature-256` with `prefix` `sha256=`.
@@ -399,29 +403,23 @@ export interface Service {
   };
 }
 
-/** Where an outside service tells the plugin something, such as that a payment went through. */
-export interface Hook {
-  /** The handler, which reads the message with `req`. */
-  run: string;
-  /** Which of your `services` sends it. With `signs`, only what it signed arrives. */
-  from: string;
-}
-
-export type Handler<S = Record<string, SettingValue>, T extends string = never> = (
+export type Handler<S = Record<string, SettingValue>, T extends string = never, R = unknown> = (
   ctx: PluginContext<S, T>,
-) => unknown;
+) => R | Promise<R>;
 
 export type SettingValue = string | number | boolean | string[];
 
-/** More about a piece a plugin shows, when its handler's name isn't enough. */
-export interface PluginPiece {
-  /** The handler that draws it. */
-  run: string;
+/** Something a plugin shows on pages. The owner chooses where, and can move or hide it. */
+export interface Widget<S = Record<string, SettingValue>, T extends string = never> {
   /** What the owner calls it, for a plugin with more than one, e.g. `Signup form`. */
   label?: string;
-  /** The only places it makes sense in, e.g. `["article.start", "article.end"]`. Leave it out for any.
-   * `content` is in the text of a page, where whoever writes it puts the piece. */
-  places?: string[];
+  /**
+   * The areas it fits in, e.g. `["article.end", "article.start"]`. It starts in the first. Themes share
+   * `top`, `article.start`, `article.end` and `footer`, and `content` is in the text of a page, where
+   * whoever writes it puts the widget. End with `"*"` when it looks right anywhere else too. Without
+   * any, it fits anywhere and shows once the owner places it.
+   */
+  areas?: string[];
   /** Show it in place of what the theme puts there itself, such as the theme's own list of posts. */
   instead?: boolean;
   /**
@@ -431,18 +429,31 @@ export interface PluginPiece {
    */
   fresh?: number;
   /**
-   * Its forms change the piece itself, not the page. After one is sent, the piece is drawn again for
-   * that visitor, or shows what the route returns. The rest of the time it's `fresh`, every 60
+   * Its forms change the widget itself, not the page. After one is sent, the widget is drawn again for
+   * that visitor, or shows what the action returns. The rest of the time it's `fresh`, every 60
    * seconds unless you say otherwise. Not together with `instead`.
    */
   answers?: boolean;
+  /** What it shows, as JSX, or nothing. The site turns it into safe HTML. */
+  render: Handler<S, T, ComponentChildren>;
+}
+
+/** Where an outside service tells the plugin something, such as that a payment went through. */
+export interface Webhook<S = Record<string, SettingValue>, T extends string = never> {
+  /** Which of your `services` sends it. With `signs`, only what it signed arrives. */
+  from: string;
+  /** Reads the message with `req`. */
+  run: Handler<S, T, WebhookResponse>;
 }
 
 /** What the owner can change, each with a `label`: `f.text`, `number`, `int`, `boolean`, `choice` or `media`. */
 type Settings = Record<string, Field<SettingValue>>;
 export type SettingValues<S extends Settings> = { [K in keyof S]: Holds<S[K]> };
 
-export interface PluginManifest<S extends Settings = Settings, T extends string = string> {
+/** A handler in the definition below. */
+type Does<S extends Settings, T extends string, R = unknown> = Handler<SettingValues<S>, T, R>;
+
+export interface PluginDefinition<S extends Settings = Settings, T extends string = string> {
   /** Lowercase letters, digits and dashes, e.g. `contact`. */
   name: string;
   version: string;
@@ -456,47 +467,48 @@ export interface PluginManifest<S extends Settings = Settings, T extends string 
    * agents work with it like any content. Without one it's private, for what visitors send.
    */
   types?: Record<T, TypeDef>;
-  /** What the owner can change in the admin, made with `setting`. Handlers read it as `options`. */
+  /** What the owner can change in the admin. Handlers read it as `options`. */
   settings?: S;
+  /** What it shows on pages, e.g. `{ signup: { areas: ["footer", "*"], render: ({ options }) => <form>…</form> } }`. */
+  widgets?: Record<string, Widget<SettingValues<S>, T>>;
   /**
-   * Place in the theme → handler returning a fragment (`el(...)` nodes), e.g. `{ footer: "signupForm" }`.
-   * Themes share `top`, `article.start`, `article.end` and `footer`. It's where the piece starts: the
-   * owner can move it, so it should look right anywhere, or say where it fits with `places`.
+   * What its forms do, e.g. `{ send: async ({ req, content }) => … }`. A form sends to one with
+   * `<form action={actions.send} method="post">`, and the action reads it with `req.form()`.
    */
-  fragments?: Record<string, string | PluginPiece>;
+  actions?: Record<string, Does<S, T, ActionResponse>>;
   /**
-   * Words in the text of a page that open a note, such as what a term means. `run` gets the page's
-   * `texts` and returns `FoundNotes`. `prepare` gets what `run` said was `missing`, ten at a time, and
-   * can contact a service. Store what you find, and the page is drawn again with it. Your plugin needs to be allowed to read that content.
+   * Words in the text of a page that open a note, such as what a term means. `find` gets the page's
+   * `texts` and returns `FoundNotes`. `prepare` gets what `find` said was `missing`, ten at a time, and
+   * can contact a service. Store what you find, and the page is drawn again with it. Your plugin needs
+   * to be allowed to read that content.
    */
-  notes?: { run: string; prepare?: string };
-  /** Route name → handler, served at `POST /_p/<plugin>/<route>`. Handlers read the form with `req.form()`. */
-  routes?: Record<string, string>;
+  notes?: { find: Does<S, T>; prepare?: Does<S, T> };
   /**
-   * Name → where a service sends messages, served at `POST /_hook/<plugin>/<name>`, such as
-   * `{ paid: { run: "paid", from: "stripe" } }`. The owner pastes that address into the service.
-   * A service may send the same message twice, so note what you've handled, such as by its id.
+   * Where services send messages, served at `POST /_hook/<plugin>/<name>`, such as
+   * `{ paid: { from: "stripe", run: async ({ req }) => … } }`. The owner pastes that address into the
+   * service. It may send the same message twice, so note what you've handled, such as by its id.
    */
-  hooks?: Record<string, Hook>;
+  webhooks?: Record<string, Webhook<SettingValues<S>, T>>;
   /**
-   * Pages it adds to the admin, such as `{ stats: { title: "Stats", run: "statsPage" } }`, up to 5.
-   * Each is at `/admin/plugins/<plugin>/pages/<name>`, for people whose role lets them see plugins.
-   * Links
-   * that start with `?` go to the same page, where `req.query` reads them. Handlers return what to show, with `chart` for charts.
+   * Pages it adds to the admin, such as `{ stats: { title: "Stats", render: async ({ content }) => … } }`,
+   * up to 5. Each is at `/admin/plugins/<plugin>/pages/<name>`, for people whose role lets them see
+   * plugins. Links that start with `?` go to the same page, where `req.query` reads them. `Chart` and
+   * `Layout` draw in the admin's own look.
    */
-  admin?: Record<string, AdminPage>;
+  admin?: Record<string, AdminPage<SettingValues<S>, T>>;
   /**
-   * What the plugin checks before it's published → handler, e.g. `{ "publish:posts": "needsCover" }`.
-   * `doc`
-   * is as it would be, and `published` when an earlier version is live. Handlers return what's wrong, as text or a list, or nothing when it's fine.
-   * It's a warning: only the site's own rules stop publishing. A check can read, but not change or send.
+   * What the plugin checks before something is published, e.g. `{ "publish:posts": ({ doc }) => … }`,
+   * or `publish:*` for all of it. `doc` is as it would be, and `published` when an earlier version is
+   * live. Return what's wrong, as text or a list, or nothing when it's fine. It's a warning: only the
+   * site's own rules stop publishing. A check can read, but not change or send.
    */
-  before?: Partial<Record<`publish:${string}`, string>>;
+  before?: Partial<Record<`publish:${string}`, Does<S, T>>>;
   /**
-   * What on the site the plugin reacts to → handler, e.g. `{ "content.published:posts": "announce" }`.
-   * Use `:*` for every kind of content. `doc` is what it happened to. The owner approves each one.
+   * What the plugin reacts to, e.g. `{ "posts.published": async ({ doc }) => … }`. Use `*.published`
+   * for every kind of content. `doc` is what it happened to, and `event` says what did. Another plugin's
+   * have its name in front, such as `shop:order-paid`. The owner approves each one.
    */
-  on?: Partial<Record<EventName, string>>;
+  events?: Partial<Record<EventName, Does<S, T>>>;
   /**
    * What the plugin tells other plugins with `events.send`. They hear it as `<your plugin>:<event>`.
    * The owner reads `when` and the words for each piece of data, and approves them.
@@ -531,14 +543,13 @@ export interface PluginManifest<S extends Settings = Settings, T extends string 
   groups?: Record<string, { label: string; what: string; join?: string }>;
   /** Outside services → what `services.fetch` can reach, e.g. `{ mailer: { host: "api.example.com", why: "…", key: {} } }`. */
   services?: Record<string, Service>;
-  /** Handlers that run by themselves, e.g. `{ digest: { every: "day", at: "08:00", run: "sendDigest" } }`. */
-  schedules?: Record<string, Schedule>;
+  /** What runs by itself, e.g. `{ digest: { every: "day", at: "08:00", run: async ({ content }) => … } }`. */
+  schedules?: Record<string, Schedule & { run: Does<S, T> }>;
   /**
    * Rules for publishing your plugin would like, e.g. `{ rating: { type: "review", must: [{ field:
    * "rating", op: "between", value: [1, 5] }] } }`. The owner can change each one, and turns it on.
    */
   suggests?: Record<string, SuggestedRule>;
-  handlers: Record<string, Handler<SettingValues<S>, T>>;
 }
 
 /** When everything in `when` is so, everything in `must` has to be, before it can be published. */
@@ -570,10 +581,9 @@ export type RuleCondition = { field: string } & (
   | { op: "between"; value?: [number, number] | [string, string] }
 );
 
-type ContentEvent =
-  "content.published" | "content.updated" | "content.unpublished" | "content.trashed";
-/** The site's own, or another plugin's, such as `shop:order-paid`. */
-export type EventName = `${ContentEvent}:${string}` | "media.added" | `${string}:${string}`;
+type ContentEvent = "published" | "updated" | "unpublished" | "trashed";
+/** The site's own, such as `posts.published`, or another plugin's, such as `shop:order-paid`. */
+export type EventName = `${string}.${ContentEvent}` | "media.added" | `${string}:${string}`;
 
 export interface SentEvent {
   /** Finishes the sentence "Tell your other plugins when …", e.g. `an order is paid`. */
@@ -582,25 +592,23 @@ export interface SentEvent {
   data?: Record<string, string>;
 }
 
-/** When a handler runs. Times are 24-hour, by the clock of the site's own time zone. */
-export type Schedule = { run: string } & (
+/** When something runs. Times are 24-hour, by the clock of the site's own time zone. */
+export type Schedule =
   | { every: "hour" }
   | { every: "day"; at: string }
   | {
       every: "week";
       on: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
       at: string;
-    }
-);
+    };
 
 /** A page a plugin adds to the admin. */
-export interface AdminPage {
+export interface AdminPage<S = Record<string, SettingValue>, T extends string = never> {
   /** Its heading and its name in the menu, such as `Stats`. */
   title: string;
-  /** The handler that draws it. */
-  run: string;
   /** A sentence under the heading. */
   lede?: string;
+  render: Handler<S, T, ComponentChildren>;
 }
 
 /** Words in the text that open a note. */
@@ -633,58 +641,48 @@ export interface CountChange {
   max?: number;
 }
 
-/** What a hook handler returns: nothing for 200, or the status to answer with. */
+/** What a webhook returns: nothing for 200, or the status to answer with. */
 // biome-ignore lint/suspicious/noConfusingVoidType: a handler may have no `return`
-export type HookResponse = { status: number } | void;
+export type WebhookResponse = { status: number } | void;
 
 /**
- * What a route handler returns: a message to show, a site path to go to, or what a piece that
- * `answers` shows now. Such a piece draws itself again when the route returns nothing.
+ * What an action returns: a message to show, a site path to go to, or what a widget that `answers`
+ * shows now. Such a widget draws itself again when the action returns nothing.
  */
-export type RouteResponse =
+export type ActionResponse =
   | { message: string; back?: string }
   /** A path on your site, or `https://` a page in one of your services' `redirects`. */
   | { redirect: string }
-  | { show: FragmentNode | FragmentNode[] }
+  | { show: ComponentChildren }
   // biome-ignore lint/suspicious/noConfusingVoidType: a handler may have no `return`
   | void;
 
-/** A piece of page a plugin adds to a theme slot. Core turns it into safe HTML. */
-export type FragmentNode =
-  string | { tag: string; attrs?: Record<string, unknown>; children?: FragmentNode[] };
+/** An element the site draws itself, with what it needs to know. */
+const drawnBySite = (tag: string, props: object): VNode => jsx(tag, props as never);
 
-export function el(
-  tag: string,
-  attrs: Record<string, string | number | boolean> | null,
-  // `show && el(...)` adds nothing when `show` is false or empty.
-  ...children: (FragmentNode | false | null | undefined)[]
-): FragmentNode {
-  return {
-    tag,
-    ...(attrs ? { attrs } : {}),
-    children: children.filter((c) => c !== false && c !== null && c !== undefined),
-  };
-}
+/** A picture from the media library, by its id: `<Picture media={post.cover} />`. Nothing when there's none. */
+export const Picture = (props: {
+  media: unknown;
+  /** Instead of its own description. Use `""` when it's only decoration. */
+  alt?: string;
+  class?: string;
+}): VNode => drawnBySite("img", props);
 
 /**
- * A part of a piece that reacts to the visitor, such as a quiz: the Preact component that
+ * A part of a widget that reacts to the visitor, such as a quiz: the Preact component that
  * `interactive/<part>.tsx` exports by default. It runs in the visitor's browser, in a frame with the
  * theme's styles but cut off from the page, cookies and every website. What it needs to know goes in
- * `props`, which has to survive JSON. The rest shows to visitors without JavaScript.
+ * `props`, which has to survive JSON. What's inside shows to visitors without JavaScript.
  */
-export function interactive(
-  part: string,
-  options: {
-    /** What it is, for people using a screen reader, such as "Quiz about soil". */
-    title: string;
-    props?: Record<string, unknown>;
-    /** About how tall it is, so the page doesn't jump before it has measured itself. Default 240. */
-    height?: number;
-  },
-  ...children: FragmentNode[]
-): FragmentNode {
-  return { tag: "interactive", attrs: { part, ...options }, children };
-}
+export const Interactive = (props: {
+  part: string;
+  /** What it is, for people using a screen reader, such as "Quiz about soil". */
+  title: string;
+  props?: Record<string, unknown>;
+  /** About how tall it is, so the page doesn't jump before it has measured itself. Default 240. */
+  height?: number;
+  children?: ComponentChildren;
+}): VNode => drawnBySite("interactive", props);
 
 type ChartLine = { label: string; x: string[]; series: { name: string; values: number[] }[] };
 type ChartSplit = {
@@ -708,129 +706,129 @@ type ChartStat = {
  * Charts for an admin page. Describe one with numbers, and the admin draws it, with its numbers as a
  * table for screen readers. On pages of the site they show nothing.
  *
- * ```ts
- * chart.stat({ label: "Visits", value: 1240, previous: 1100, trend: [40, 52, 38] });
- * chart.line({ label: "Visits a day", x: days, series: [{ name: "Visits", values }] });
- * chart.bars({ label: "Where they came from", bars: [{ name: "Search", value: 610 }] });
+ * ```tsx
+ * <Chart.Stat label="Visits" value={1240} previous={1100} trend={[40, 52, 38]} />
+ * <Chart.Line label="Visits a day" x={days} series={[{ name: "Visits", values }]} />
+ * <Chart.Bars label="Where they came from" bars={[{ name: "Search", value: 610 }]} />
  * ```
  */
-export const chart = {
+export const Chart = {
   /** Values over time, up to 6 series of up to 1000 points each. */
-  line: (options: ChartLine): FragmentNode => ({
-    tag: "chart",
-    attrs: { kind: "line", ...options },
-  }),
+  Line: (props: ChartLine): VNode => drawnBySite("chart", { kind: "line", ...props }),
   /** Amounts side by side, the largest as the longest bar, up to 50. */
-  bars: (options: ChartBars): FragmentNode => ({
-    tag: "chart",
-    attrs: { kind: "bars", ...options },
-  }),
+  Bars: (props: ChartBars): VNode => drawnBySite("chart", { kind: "bars", ...props }),
   /** One number, with the change since `previous` and a small line of `trend`. */
-  stat: (options: ChartStat): FragmentNode => ({
-    tag: "chart",
-    attrs: { kind: "stat", ...options },
-  }),
-  /** Several `stat`s in a row that wraps on small screens. */
-  stats: (...stats: FragmentNode[]): FragmentNode => el("div", { class: "cf-stats" }, ...stats),
+  Stat: (props: ChartStat): VNode => drawnBySite("chart", { kind: "stat", ...props }),
+  /** Several `Chart.Stat`s in a row that wraps on small screens. */
+  Stats: ({ children }: { children: ComponentChildren }): VNode => (
+    <div class="cf-stats">{children}</div>
+  ),
   /** Parts of one whole as one bar, each with its share, up to 6. */
-  split: (options: ChartSplit): FragmentNode => ({
-    tag: "chart",
-    attrs: { kind: "split", ...options },
-  }),
+  Split: (props: ChartSplit): VNode => drawnBySite("chart", { kind: "split", ...props }),
   /** A short bar for a number in a table, as long as `value` is of `max`, then `shown` or the number. */
-  meter: (options: ChartMeter): FragmentNode => ({
-    tag: "chart",
-    attrs: { kind: "meter", ...options },
-  }),
+  Meter: (props: ChartMeter): VNode => drawnBySite("chart", { kind: "meter", ...props }),
 };
 
 /** 12345 as "12,345". The sandbox's own toLocaleString doesn't group digits. */
 export const grouped = (n: number): string =>
   String(n).replace(/^(-?\d+)/, (d) => d.replace(/\B(?=(\d{3})+$)/g, ","));
 
-type Cell = string | number | FragmentNode;
 type Column = string | { label: string; numbers?: boolean };
 
 /**
- * How an admin page is laid out, with the admin's own look. Each is a node like `el` makes.
+ * How an admin page is laid out, with the admin's own look.
  *
- * ```ts
- * layout.choices("Range of days", [{ label: "7 days", href: "?days=7", current: true }]);
- * layout.columns(layout.card({ title: "Sources" }, chart.bars(…)), layout.card({ title: "Pages" }, …));
- * layout.table({ columns: ["Page", { label: "Views", numbers: true }], rows: [["Home", 120]] });
+ * ```tsx
+ * <Layout.Choices label="Range of days" choices={[{ label: "7 days", href: "?days=7", current: true }]} />
+ * <Layout.Columns>
+ *   <Layout.Card title="Sources"><Chart.Bars … /></Layout.Card>
+ *   <Layout.Card title="Pages"><Layout.Table columns={["Page", { label: "Views", numbers: true }]} rows={[["Home", 120]]} /></Layout.Card>
+ * </Layout.Columns>
  * ```
  */
-export const layout = {
+export const Layout = {
   /** A card with a title, and a link at its top for more, such as "All articles". */
-  card: (
-    options: { title: string; more?: { label: string; href: string } },
-    ...children: (FragmentNode | false | null | undefined)[]
-  ): FragmentNode =>
-    el(
-      "section",
-      { class: "cf-card" },
-      el(
-        "div",
-        { class: "cf-card-head" },
-        el("h2", null, options.title),
-        options.more && el("a", { href: options.more.href }, options.more.label),
-      ),
-      ...children,
-    ),
+  Card: ({
+    title,
+    more,
+    children,
+  }: {
+    title: string;
+    more?: { label: string; href: string };
+    children?: ComponentChildren;
+  }): VNode => (
+    <section class="cf-card">
+      <div class="cf-card-head">
+        <h2>{title}</h2>
+        {more && <a href={more.href}>{more.label}</a>}
+      </div>
+      {children}
+    </section>
+  ),
   /** Cards side by side on wide screens, one under another on narrow ones. */
-  columns: (...children: (FragmentNode | false | null | undefined)[]): FragmentNode =>
-    el("div", { class: "cf-columns" }, ...children),
+  Columns: ({ children }: { children: ComponentChildren }): VNode => (
+    <div class="cf-columns">{children}</div>
+  ),
   /** Links to the same page, one of them the one showing, such as a range of days. */
-  choices: (
-    label: string,
-    choices: { label: string; href: string; current?: boolean }[],
-  ): FragmentNode =>
-    el(
-      "div",
-      { class: "cf-choices", role: "group", "aria-label": label },
-      ...choices.map((c) =>
-        c.current
-          ? el("span", { class: "cf-choice", "aria-current": "true" }, c.label)
-          : el("a", { class: "cf-choice", href: c.href }, c.label),
-      ),
-    ),
+  Choices: ({
+    label,
+    choices,
+  }: {
+    label: string;
+    choices: { label: string; href: string; current?: boolean }[];
+  }): VNode => (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset is for a form, and these are links
+    <div class="cf-choices" role="group" aria-label={label}>
+      {choices.map((c) =>
+        c.current ? (
+          <span key={c.href} class="cf-choice" aria-current="true">
+            {c.label}
+          </span>
+        ) : (
+          <a key={c.href} class="cf-choice" href={c.href}>
+            {c.label}
+          </a>
+        ),
+      )}
+    </div>
+  ),
   /** A table whose number columns line up on the right. Numbers are shown as 12,345. */
-  table: (options: { columns: Column[]; rows: Cell[][] }): FragmentNode => {
-    const numbers = options.columns.map((c) => typeof c === "object" && Boolean(c.numbers));
-    const cls = (i: number) => (numbers[i] ? { class: "cf-num" } : null);
-    return el(
-      "table",
-      { class: "cf-table" },
-      el(
-        "thead",
-        null,
-        el(
-          "tr",
-          null,
-          ...options.columns.map((c, i) =>
-            el("th", { scope: "col", ...cls(i) }, typeof c === "string" ? c : c.label),
-          ),
-        ),
-      ),
-      el(
-        "tbody",
-        null,
-        ...options.rows.map((r) =>
-          el(
-            "tr",
-            null,
-            ...r.map((c, i) => el("td", cls(i), typeof c === "number" ? grouped(c) : c)),
-          ),
-        ),
-      ),
+  Table: ({ columns, rows }: { columns: Column[]; rows: ComponentChildren[][] }): VNode => {
+    const cls = (i: number) => {
+      const c = columns[i];
+      return typeof c === "object" && c.numbers ? { class: "cf-num" } : {};
+    };
+    return (
+      <table class="cf-table">
+        <thead>
+          <tr>
+            {columns.map((c, i) => (
+              <th key={i} scope="col" {...cls(i)}>
+                {typeof c === "string" ? c : c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, at) => (
+            <tr key={at}>
+              {row.map((c, i) => (
+                <td key={i} {...cls(i)}>
+                  {typeof c === "number" ? grouped(c) : c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     );
   },
 };
 
 export function definePlugin<S extends Settings = Record<never, never>, T extends string = never>(
-  manifest: PluginManifest<S, T>,
-): PluginManifest<S, T> {
-  return manifest;
+  definition: PluginDefinition<S, T>,
+): PluginDefinition<S, T> {
+  return definition;
 }
 
 export const type = {

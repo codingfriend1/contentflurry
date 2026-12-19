@@ -6,11 +6,11 @@ Loads plugins, runs them in the [sandbox](../render/README.md#the-sandbox), and 
 const plugin = await loadPlugin("./plugins/guestbook");
 plugin.info.permissions; // what it asks for
 
-await host.renderSlot("footer", "/about");
-await host.call("guestbook", "sign", { name: "Ada" });
+await host.renderSlot("footer", "/about"); // the widgets there
+await host.call("guestbook", "actions/sign", { req: { body: "name=Ada" } });
 ```
 
-A handler runs in a new sandbox each time, with a second and 32 MB. It has no memory of the last run: what it wants to keep, it saves as content of its own type.
+Each function in a plugin is written where it's named, and `host.call` runs one by that path, such as `actions/sign` or `widgets/form`. It runs in a new sandbox each time, with a second and 32 MB. It has no memory of the last run: what it wants to keep, it saves as content of its own type.
 
 ## What a plugin may do
 
@@ -38,19 +38,19 @@ The rest can't be left out by mistake or on purpose, because [`permissions.ts`](
 
 `describePermission` writes the line the owner reads. `permissionsOf` turns what was approved into the [permissions](../core/src/access/README.md) of a role, so the broker treats a plugin like anyone else. A plugin runs once everything it asks for is approved. A new version that asks for more waits again.
 
-## A piece that answers
+## A widget that answers
 
-A piece with `answers: true` has forms that change the piece, for the visitor who pressed (D-167).
+A widget with `answers: true` has forms that change the widget, for the visitor who pressed (D-167).
 
-1. The page is the same for everyone and stays cached. The piece is a fresh part of it, drawn again every minute.
-2. A form in it goes to `/_p/<plugin>/<route>`, with the piece and the page in the address. The site finds the page itself, runs the route, and draws the piece again for this visitor.
+1. The page is the same for everyone and stays cached. The widget is a fresh part of it, drawn again every minute.
+2. A form in it goes to `/_p/<plugin>/<action>`, with the widget and the page in the address. The site finds the page itself, runs the action, and draws the widget again for this visitor.
 3. [`answerScript`](../core/src/net/page-policy.ts) puts that in the page. Without scripts, it opens as a page of its own.
 
 `votes.set` counts each browser once. The plugin gets totals, and what the visitor who's asking chose. The number that tells browsers apart stays with [the server](../server/src/plugin-forms.ts), and only what's hashed from it is [stored](../core/src/data/votes.ts).
 
 ## Code in the browser
 
-A `.tsx` file in a plugin's `interactive` folder runs in the visitor's browser (D-127). [`interactive.ts`](../render/src/interactive.ts) makes each into one page with everything it needs, and `interactive(…)` in a piece becomes a frame that shows it. Themes have the same.
+A `.tsx` file in a plugin's `interactive` folder runs in the visitor's browser (D-127). [`interactive.ts`](../render/src/interactive.ts) makes each into one page with everything it needs, and `<Interactive>` in a widget becomes a frame that shows it. Themes have the same.
 
 The browser treats the frame as another website, so it can't reach the page, the cookies or the admin. Its policy loads nothing from elsewhere, the [page's own policy](../core/src/net/page-policy.ts) keeps it from opening another website in its frame, and calls between browsers are removed before its code starts.
 
@@ -58,18 +58,18 @@ The browser treats the frame as another website, so it can't reach the page, the
 
 Nothing a plugin does can stop a page from showing, or something from being saved or published.
 
-- A piece that fails is left out of the page.
+- A widget that fails is left out of the page.
 - After three failures in a row a plugin is turned off and the owner is told. What a visitor sends to a form doesn't count, or anyone could turn it off.
 - A check before publishing can warn, and only that. One that fails is skipped and noted.
 - Reactions and schedules wait in a queue, saved with the change that caused them, and run afterwards.
 
 ## Notes in the text
 
-A plugin's `notes` handler gets the text of a page and says which words open a note. [`notes.ts`](../render/src/notes.ts) in render marks them, and `RichText` draws them. `PluginHost.notes` passes on only text the plugin may read, as the broker says. What it returns as `missing` waits in the queue, for its `prepare` handler.
+A plugin's `notes.find` gets the text of a page and says which words open a note. [`notes.ts`](../render/src/notes.ts) in render marks them, and `RichText` draws them. `PluginHost.notes` passes on only text the plugin may read, as the broker says. What it returns as `missing` waits in the queue, for its `notes.prepare`.
 
 ## Pages in the admin
 
-A plugin's `admin` pages are drawn like its pieces: it returns `el(…)` nodes, and [`fragment.ts`](src/fragment.ts) keeps only what's safe. There, and only there, `chart` nodes become SVG in [`charts.ts`](src/charts.ts), and links that start with `?` go to the same page. No plugin code runs in the admin. Who may open one is the broker's to say (`openPluginPage`, which asks for `see` on `plugins`).
+A plugin's `admin` pages are drawn like its widgets: JSX becomes a tree of plain objects in the sandbox ([`jsx-runtime.ts`](../plugin-sdk/src/jsx-runtime.ts)), and [`fragment.ts`](src/fragment.ts) keeps only what's safe. There, and only there, `chart` nodes become SVG in [`charts.ts`](src/charts.ts), and links that start with `?` go to the same page. No plugin code runs in the admin. Who may open one is the broker's to say (`openPluginPage`, which asks for `see` on `plugins`).
 
 ## Contacting a service
 
@@ -79,10 +79,10 @@ A plugin names a service and a path. [`services.ts`](src/services.ts) adds the a
 
 | | |
 | --- | --- |
-| [`host.ts`](src/host.ts) | Reading a plugin, running its handlers, its pieces on pages |
+| [`host.ts`](src/host.ts) | Reading a plugin, running its functions, its widgets on pages |
 | [`permissions.ts`](src/permissions.ts) | What it asks for, in words and as permissions |
 | [`services.ts`](src/services.ts) | Requests to other companies |
-| [`fragment.ts`](src/fragment.ts) | Turns what `el(…)` describes into safe HTML |
+| [`fragment.ts`](src/fragment.ts) | Turns what its JSX describes into safe HTML |
 | [`charts.ts`](src/charts.ts) | Charts on a plugin's admin page, as SVG and a table |
 | [`where.ts`](src/where.ts) | The file and line of an error |
 | [`testing.ts`](src/testing.ts) | `testPlugin`, a small site in memory for a plugin's tests |

@@ -185,7 +185,7 @@ const pages: Record<string, () => string> = {
 /** Each form filled in, so what comes back is about who sent it and not about what's missing. */
 const forms: Record<string, { to?: string; fields?: Fields }> = {};
 function fillForms(): void {
-  const contact = { plugin: "contact", slot: "footer" };
+  const contact = { plugin: "contact", slot: "form" };
   const ownField = (what: string) => `/admin/types/${what}?type=posts&name=${ids.field}`;
   const oneRule = { type: "posts", must_op_title: "shorter", must_v_title: "60" };
   Object.assign(forms, {

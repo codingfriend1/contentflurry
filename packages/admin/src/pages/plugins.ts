@@ -338,7 +338,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
 
   /** The plugin's hooks that a service sends to (D-206). */
   const hooksFrom = (name: string, service: string) =>
-    Object.entries(options.plugins?.status(name).plugin.info.hooks ?? {})
+    Object.entries(options.plugins?.status(name).plugin.info.webhooks ?? {})
       .filter(([, h]) => h.from === service)
       .map(([hook]) => hook);
 

@@ -15,9 +15,9 @@ import {
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 
-function pluginDir(source: string): string {
+function pluginDir(source: string, file = "plugin.ts"): string {
   const dir = mkdtempSync(join(tmpdir(), "cf-plugin-"));
-  writeFileSync(join(dir, "plugin.ts"), source);
+  writeFileSync(join(dir, file), source);
   return dir;
 }
 
@@ -30,7 +30,7 @@ export default definePlugin({
   description: "Tests the sandbox.",
   permissions: ["content:read:posts"],
   types: { probe_note: type.collection({ fields: { text: f.text() } }) },
-  handlers: { run: async ({ req, ...ctx }) => { const input = req.query("what"); ${body} } },
+  actions: { run: async ({ req, ...ctx }) => { const input = req.query("what"); ${body} } },
 });
 `;
 
@@ -51,7 +51,7 @@ describe("plugin loading", () => {
     expect(p.info).toMatchObject({
       name: "probe",
       permissions: ["content:read:posts"],
-      handlers: ["run"],
+      actions: { run: "actions/run" },
     });
     expect(Object.keys(p.info.types)).toEqual(["probe_note"]);
     expect(describePermission("content:read:posts")).toBe("Read your posts (published)");
@@ -98,18 +98,18 @@ describe("plugin sandbox", () => {
   it("does nothing until the owner approves it, and again when it asks for more", async () => {
     const plugin = await loadPlugin(pluginDir(manifest("return 1;")));
     const h = new PluginHost({ broker, plugins: [plugin] });
-    await expect(h.call("probe", "run", {})).rejects.toThrow(/waiting for your approval/);
+    await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/waiting for your approval/);
     broker.approvePlugin(owner, "probe", []);
-    await expect(h.call("probe", "run", {})).rejects.toThrow(/waiting for your approval/);
+    await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/waiting for your approval/);
     broker.approvePlugin(owner, "probe", ["content:read:posts"]);
-    expect(await h.call("probe", "run", {})).toBe(1);
+    expect(await h.call("probe", "actions/run", {})).toBe(1);
   });
 
   it("has no network, filesystem, process or clock", async () => {
     const { h } = await host(
       "return [typeof fetch, typeof process, typeof require, typeof XMLHttpRequest, typeof setTimeout];",
     );
-    expect(await h.call("probe", "run", {})).toEqual(Array(5).fill("undefined"));
+    expect(await h.call("probe", "actions/run", {})).toEqual(Array(5).fill("undefined"));
   });
 
   it("can only do what was approved, plus its own types", async () => {
@@ -123,12 +123,12 @@ describe("plugin sandbox", () => {
     const post = broker.createDraft(owner, "posts", { title: "Hello", slug: "hello" });
     broker.publish(owner, post.id);
     broker.createDraft(owner, "posts", { title: "Secret", slug: "secret" });
-    expect(await h.call("probe", "run", asked("read"))).toEqual(["Hello"]);
-    expect(await h.call("probe", "run", asked("own"))).toBe("probe_note");
-    await expect(h.call("probe", "run", asked("posts"))).rejects.toThrow(
+    expect(await h.call("probe", "actions/run", asked("read"))).toEqual(["Hello"]);
+    expect(await h.call("probe", "actions/run", asked("own"))).toBe("probe_note");
+    await expect(h.call("probe", "actions/run", asked("posts"))).rejects.toThrow(
       /permission|not allowed|can't/i,
     );
-    await expect(h.call("probe", "run", asked("drafts"))).rejects.toThrow(
+    await expect(h.call("probe", "actions/run", asked("drafts"))).rejects.toThrow(
       /permission|not allowed|can't/i,
     );
     expect(
@@ -148,24 +148,32 @@ describe("plugin sandbox", () => {
       return [await notes.get(note.id), await notes.find().count()];
     `);
     broker.publish(owner, broker.createDraft(owner, "posts", { title: "A", slug: "a" }).id);
-    expect(await h.call("probe", "run", asked("read"))).toEqual([["A", "/blog/a"]]);
-    expect(await h.call("probe", "run", asked("own"))).toEqual([
+    expect(await h.call("probe", "actions/run", asked("read"))).toEqual([["A", "/blog/a"]]);
+    expect(await h.call("probe", "actions/run", asked("own"))).toEqual([
       expect.objectContaining({ type: "probe_note", text: "bye" }),
       1,
     ]);
-    await expect(h.call("probe", "run", asked("drafts"))).rejects.toThrow(
+    await expect(h.call("probe", "actions/run", asked("drafts"))).rejects.toThrow(
       /content:readDrafts:posts/,
     );
     // Three failures in a row would turn it off.
-    await h.call("probe", "run", asked("read"));
-    await expect(h.call("probe", "run", asked("write"))).rejects.toThrow(/content:write:posts/);
-    await expect(h.call("probe", "run", asked("remove"))).rejects.toThrow(/content:delete:posts/);
-    await h.call("probe", "run", asked("read"));
+    await h.call("probe", "actions/run", asked("read"));
+    await expect(h.call("probe", "actions/run", asked("write"))).rejects.toThrow(
+      /content:write:posts/,
+    );
+    await expect(h.call("probe", "actions/run", asked("remove"))).rejects.toThrow(
+      /content:delete:posts/,
+    );
+    await h.call("probe", "actions/run", asked("read"));
     // While a page is drawn, it only reads, even what's its own.
     const tags = new Set<string>();
-    expect(await h.call("probe", "run", asked("read"), { tags })).toEqual([["A", "/blog/a"]]);
+    expect(await h.call("probe", "actions/run", asked("read"), { tags })).toEqual([
+      ["A", "/blog/a"],
+    ]);
     expect(tags).toContain("type:posts");
-    await expect(h.call("probe", "run", asked("own"), { tags })).rejects.toThrow(/can only read/);
+    await expect(h.call("probe", "actions/run", asked("own"), { tags })).rejects.toThrow(
+      /can only read/,
+    );
   });
 
   it("leaves other plugins' lists out of everything it may read, but not its own", async () => {
@@ -188,9 +196,9 @@ describe("plugin sandbox", () => {
     broker.approvePlugin(owner, "probe", [all]);
     for (const type of ["posts", "probe_note", "other_note"])
       broker.createDraft(owner, type, type === "posts" ? { title: "A" } : { text: "A" });
-    expect(await h.call("probe", "run", asked("posts"))).toEqual(["posts"]);
-    expect(await h.call("probe", "run", asked("probe_note"))).toEqual(["probe_note"]);
-    await expect(h.call("probe", "run", asked("other_note"))).rejects.toThrow(
+    expect(await h.call("probe", "actions/run", asked("posts"))).toEqual(["posts"]);
+    expect(await h.call("probe", "actions/run", asked("probe_note"))).toEqual(["probe_note"]);
+    await expect(h.call("probe", "actions/run", asked("other_note"))).rejects.toThrow(
       /permission|not allowed|can't/i,
     );
   });
@@ -205,17 +213,17 @@ describe("plugin sandbox", () => {
     );
     const h = new PluginHost({ broker, plugins: [plugin] });
     broker.approvePlugin(owner, "probe", ["people:email:owner"]);
-    await h.call("probe", "run", {});
+    await h.call("probe", "actions/run", {});
     expect(h.outbox[0]).toMatchObject({ plugin: "probe", subject: "New signup" });
   });
 
   it("stops runaway code and turns a plugin off after repeated failures", async () => {
     const { broker, h } = await host("for (;;) {}");
     for (let i = 0; i < maxFailures; i++) {
-      await expect(h.call("probe", "run", {})).rejects.toThrow(/took too long/);
+      await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/took too long/);
     }
     expect(broker.pluginState("probe")).toMatchObject({ status: "disabled" });
-    await expect(h.call("probe", "run", {})).rejects.toThrow(/failed 3 times/);
+    await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/failed 3 times/);
     expect(broker.auditLog(owner).some((e) => e.action === "plugin.disable")).toBe(true);
   });
 
@@ -226,7 +234,8 @@ describe("plugin sandbox", () => {
       broker.publish(owner, id);
       return id;
     });
-    const about = (type: string, id = "") => h.call("probe", "run", { doc: { type, id } as never });
+    const about = (type: string, id = "") =>
+      h.call("probe", "actions/run", { doc: { type, id } as never });
     expect(await about("posts", ids[0])).toMatchObject({ title: "Soup", url: "/blog/soup" });
     const page = await about("pages", ids[1]);
     expect(page).toMatchObject({ id: ids[1], type: "pages" });
@@ -235,18 +244,18 @@ describe("plugin sandbox", () => {
 
   it("keeps no state between calls", async () => {
     const { h } = await host("globalThis.n = (globalThis.n ?? 0) + 1; return globalThis.n;");
-    expect(await h.call("probe", "run", {})).toBe(1);
-    expect(await h.call("probe", "run", {})).toBe(1);
+    expect(await h.call("probe", "actions/run", {})).toBe(1);
+    expect(await h.call("probe", "actions/run", {})).toBe(1);
   });
 
   it("can't reach the host's own objects through the call bridge", async () => {
     const { h } = await host(
       'return [typeof __cf_call === "function" ? "bridge" : "none", Object.keys(globalThis).filter((k) => k.startsWith("__")).sort()];',
     );
-    const [bridge] = (await h.call("probe", "run", {})) as [string];
+    const [bridge] = (await h.call("probe", "actions/run", {})) as [string];
     expect(bridge).toBe("bridge");
     await expect(
-      (await host('return __cf_call("constructor", "null");')).h.call("probe", "run", {}),
+      (await host('return __cf_call("constructor", "null");')).h.call("probe", "actions/run", {}),
     ).resolves.toContain("Unknown host function");
   });
 });
@@ -261,28 +270,29 @@ describe("plugin folders", () => {
     const plugin = await loadPlugin(dir);
     const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
     broker.approvePlugin(owner, "probe", ["content:read:posts"]);
-    expect(await new PluginHost({ broker, plugins: [plugin] }).call("probe", "run", {})).toBe(
-      "from helper",
-    );
+    expect(
+      await new PluginHost({ broker, plugins: [plugin] }).call("probe", "actions/run", {}),
+    ).toBe("from helper");
   });
 });
 
-describe("a piece that changes by itself", () => {
-  const source = (fragments: string) => `
-import { definePlugin, el } from "@contentflurry/plugin-sdk";
+describe("a widget that changes by itself", () => {
+  const source = (widget: string) => `
+import { definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "hours",
   version: "1.0.0",
   description: "Says whether you're open.",
-  fragments: ${fragments},
-  handlers: { show: ({ now }) => el("p", null, "It is " + now.slice(14, 19)) },
+  widgets: { now: { ${widget}, render: ({ now }) => <p>It is {now.slice(14, 19)}</p> } },
 });
 `;
 
   it("is drawn again while its page is kept, until the plugin is turned off", async () => {
     let now = new Date("2026-12-14T00:00:00Z");
     const clock = () => now;
-    const plugin = await loadPlugin(pluginDir(source('{ footer: { run: "show", fresh: 30 } }')));
+    const plugin = await loadPlugin(
+      pluginDir(source('areas: ["footer", "*"], fresh: 30'), "plugin.tsx"),
+    );
     const broker = new Broker({
       db: openDatabase(":memory:"),
       types: pluginTypes([plugin]),
@@ -319,7 +329,9 @@ export default definePlugin({
   });
 
   it("can't also take the place of what the theme shows", async () => {
-    const both = '{ "article.end": { run: "show", fresh: 30, instead: true } }';
-    await expect(loadPlugin(pluginDir(source(both)))).rejects.toThrow(/don't go together/);
+    const both = 'areas: ["article.end"], fresh: 30, instead: true';
+    await expect(loadPlugin(pluginDir(source(both), "plugin.tsx"))).rejects.toThrow(
+      /don't go together/,
+    );
   });
 });

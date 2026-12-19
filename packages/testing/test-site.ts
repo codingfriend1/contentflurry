@@ -85,14 +85,14 @@ export async function fill({ site, owner }: Pick<TestSite, "site" | "owner">): P
   const category = publish("categories", { name: "Garden", slug: "garden" });
   publish("pages", { title: "Contact", slug: "contact", body: markdownToDoc("Say hello.") });
   // As an older ContentFlurry brought it, so there's an update to look at.
-  const form = readFileSync(join(repo, "plugins/contact/plugin.ts"), "utf8")
+  const form = readFileSync(join(repo, "plugins/contact/plugin.tsx"), "utf8")
     .replace(/version: "[\d.]+"/, 'version: "0.9.0"')
     .replace('permissions: ["people:email:owner"]', "permissions: []");
   const { id } = broker.proposeVersion(owner, "plugin", {
     name: "contact",
-    files: { "plugin.ts": form },
+    files: { "plugin.tsx": form },
     note: "Added Contact form",
-    base: { name: "contact", files: { "plugin.ts": form } },
+    base: { name: "contact", files: { "plugin.tsx": form } },
   });
   await broker.useVersion(owner, "plugin", "contact", id);
   broker.approvePlugin(owner, "contact", []);
@@ -106,8 +106,8 @@ export default definePlugin({
   name: "digest",
   version: "1.0.0",
   description: "Sends you a summary of what went live.",
-  on: { "content.published:posts": "note" },
-  before: { "publish:posts": "check" },
+  events: { "posts.published": () => {} },
+  before: { "publish:posts": ({ doc }) => doc.title === "Unready" ? "Give it a better title." : null },
   suggests: {
     short: { type: "pages", must: [{ field: "title", op: "shorter", value: 60 }] },
     topic: { type: "posts", must: [{ field: "categories", op: "oneOf" }] },
@@ -116,8 +116,7 @@ export default definePlugin({
     sender: { host: "api.sender.example", why: "send the summary to your team", key: { url: "https://sender.example/keys" } },
     chat: { why: "tell your team's chat", help: "It's in your chat's settings, under Apps." },
   },
-  schedules: { morning: { every: "day", at: "08:00", run: "send" } },
-  handlers: { check: ({ doc }) => doc.title === "Unready" ? "Give it a better title." : null, note: () => {}, send: async ({ services }) => { await services.fetch("sender", "/v1/send", { method: "POST", body: {} }); } },
+  schedules: { morning: { every: "day", at: "08:00", run: async ({ services }) => { await services.fetch("sender", "/v1/send", { method: "POST", body: {} }); } } },
 });
 `,
     },
@@ -131,15 +130,14 @@ export default definePlugin({
     package: npmPlugin,
     version: "1.2.0",
     files: {
-      "plugin.ts": `import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
+      "plugin.ts": `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "opening-hours",
   version: "1.2.0",
   description: "Shows when you're open at the bottom of every page.",
   permissions: ["people:email:owner"],
   types: { opening_hours_day: type.collection({ title: "day", fields: { day: f.text() } }) },
-  fragments: { footer: "show" },
-  handlers: { show: () => el("p", null, "Open every day from 9 to 5") },
+  widgets: { hours: { areas: ["footer"], render: () => "Open every day from 9 to 5" } },
 });
 `,
     },

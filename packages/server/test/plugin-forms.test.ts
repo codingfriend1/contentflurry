@@ -12,7 +12,7 @@ const helpful = fileURLToPath(new URL("../../testing/fixtures/helpful", import.m
 
 let site: Site;
 const owner = () => site.broker.principal(ownerPrincipal);
-const at = "?piece=article.end&path=%2Fblog%2Fsoup";
+const at = "?piece=ask&path=%2Fblog%2Fsoup";
 const send = (
   route: string,
   form: Record<string, string>,
@@ -40,7 +40,7 @@ beforeEach(async () => {
 });
 afterEach(() => site.close());
 
-describe("a piece that answers", () => {
+describe("a widget that answers", () => {
   it("leads from one question to the next, for that visitor only", async () => {
     const page = await (await site.app.request("/blog/soup")).text();
     expect(page).toContain(`action="/_p/helpful/answer${at.replace("&", "&amp;")}"`);
@@ -78,7 +78,7 @@ describe("a piece that answers", () => {
     expect(html).not.toContain("<script");
   });
 
-  it("shows what the route says, as safe as any piece", async () => {
+  it("shows what the action says, as safe as any widget", async () => {
     const shown = await send(`show${at}`, { text: "<b>x</b>" });
     expect((await shown.json()).html).toBe("<p>You typed &lt;b&gt;x&lt;/b&gt;</p>");
     const said = await send(`hello${at}`, {});
@@ -94,7 +94,7 @@ describe("a piece that answers", () => {
     );
     expect(other.status).toBe(403);
     expect((await other.json()).problem).toContain("from the site itself");
-    const nowhere = await send("answer?piece=article.end&path=%2Fnope", { helped: "yes" });
+    const nowhere = await send("answer?piece=ask&path=%2Fnope", { helped: "yes" });
     expect(await nowhere.json()).toEqual({ html: "", mine: false });
     expect((await send(`answer${at}`, { why: "sam@example.com" })).status).toBe(500);
     expect(site.broker.votes.forOwner(owner(), "helpful", "helped")).toEqual([]);

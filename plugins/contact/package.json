@@ -43,6 +43,7 @@
     }
   ],
   "devDependencies": {
-    "@contentflurry/plugin-sdk": "workspace:*"
+    "@contentflurry/plugin-sdk": "workspace:*",
+    "preact": "11.3.0"
   }
 }

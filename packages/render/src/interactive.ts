@@ -82,7 +82,8 @@ export function interactiveFiles(
   });
   if (!entries.length) return { files, parts };
   const { "preact-render-to-string": _, ...vendor } = vendorModules();
-  const modules = { ...vendor, ...own };
+  // The browser's own last: a plugin's JSX means something else on the server.
+  const modules = { ...own, ...vendor };
   let styles = "/_theme/styles.css";
   if (css !== undefined) {
     const file = named("styles", css, "css");

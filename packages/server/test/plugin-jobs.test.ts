@@ -16,8 +16,7 @@ export default definePlugin({
   name: "herald", version: "1.0.0", description: "Notes what went live.",
   permissions: ["content:read:posts"],
   types: { herald_note: type.collection({ fields: { text: f.text() } }) },
-  on: { "content.published:posts": "note" },
-  handlers: { note: async ({ doc, content }) => { await content.herald_note.create({ text: String(doc.title) }); } },
+  events: { "posts.published": async ({ doc, content }) => { await content.herald_note.create({ text: String(doc.title) }); } },
 });`,
   );
   writeFileSync(

@@ -2,7 +2,7 @@
 title: Build a plugin
 section: Build
 order: 23
-summary: Add forms, your own data and page pieces, with permissions the owner approves.
+summary: Add forms, your own data and widgets, with permissions the owner approves.
 ---
 A plugin adds features: a signup form, a contact form, a new kind of data. Plugins are TypeScript files that run in the same WebAssembly sandbox as themes. They can only do what the site owner approved.
 
@@ -16,10 +16,10 @@ npx contentflurry new plugin guestbook
 
 This makes `plugins/guestbook` with a plugin that already works and a test for it, and adds it to your settings file. Start your site (or restart it), open **Plugins** in the admin and approve it.
 
-From then on, change `plugin.ts` and save. While your site runs with `npx contentflurry dev`, it picks up the change by itself: reload the page to see it. If you save something that can't work, the site keeps using the plugin as it was, and the terminal says what's wrong, with the file and line:
+From then on, change `plugin.tsx` and save. While your site runs with `npx contentflurry dev`, it picks up the change by itself: reload the page to see it. If you save something that can't work, the site keeps using the plugin as it was, and the terminal says what's wrong, with the file and line:
 
 ```text
-The plugin in guestbook can't be loaded: Expected ',', got ';' (plugin.ts, line 27: return { message: "Thanks" ;)
+The plugin in guestbook can't be loaded: Expected ',', got ';' (plugin.tsx, line 27: return { message: "Thanks" ;)
 ```
 
 Code editors such as VS Code suggest what you can write and mark mistakes as you type, because of the `tsconfig.json` in your site's folder. `new plugin` makes one if your site doesn't have it yet.
@@ -28,10 +28,10 @@ A site that's online doesn't watch its files. Restart it after you change a plug
 
 ## A small plugin
 
-`~/my-site/plugins/guestbook/plugin.ts`:
+`~/my-site/plugins/guestbook/plugin.tsx`:
 
-```ts
-import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
+```tsx
+import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "guestbook",
@@ -43,15 +43,19 @@ export default definePlugin({
       fields: { message: f.text({ required: true, multiline: true }) },
     }),
   },
-  fragments: { footer: "form" },
-  routes: { sign: "sign" },
-  handlers: {
-    form: () =>
-      el("form", { action: "/_p/guestbook/sign", method: "post" },
-        el("label", { for: "gb" }, "Leave a note"),
-        el("textarea", { id: "gb", name: "message", required: true }),
-        el("button", { type: "submit" }, "Sign"),
+  widgets: {
+    form: {
+      areas: ["footer", "*"],
+      render: ({ actions }) => (
+        <form action={actions.sign} method="post">
+          <label for="gb">Leave a note</label>
+          <textarea id="gb" name="message" required />
+          <button type="submit">Sign</button>
+        </form>
       ),
+    },
+  },
+  actions: {
     sign: async ({ req, content }) => {
       const message = (req.form().message ?? "").trim().slice(0, 1000);
       if (message) await content.guestbook_entry.create({ message });
@@ -61,13 +65,15 @@ export default definePlugin({
 });
 ```
 
+A **widget** is something your plugin shows on a page, and an **action** is something visitors can do. Each has its function right where it's named.
+
 `contentflurry new plugin` adds it to your settings file. If you made the folder yourself, add it there with `plugins: ["./plugins/guestbook"]` and restart.
 
 A plugin's name is its own: it decides whose data and events are whose. If two plugins have the same one, the site keeps the first and tells you why the other didn't load.
 
-## What a handler gets
+## What your functions get
 
-Each of your `handlers` gets one object. Take out what you need:
+Each function in your plugin gets one object. Take out what you need:
 
 ```ts
 sign: async ({ req, content, options }) => { /* … */ }
@@ -75,16 +81,17 @@ sign: async ({ req, content, options }) => { /* … */ }
 
 | Name | What it is |
 |---|---|
-| `doc` | What it's about: the item whose page a piece or form is on, what an event happened to, or what's about to be published. Its fields are on it, such as `doc.title`. Null when it's about nothing in particular |
+| `doc` | What it's about: the item whose page a widget or form is on, what an event happened to, or what's about to be published. Its fields are on it, such as `doc.title`. Null when it's about nothing in particular |
 | `content` | The site's content. See [below](#work-with-content) |
 | `media` | Images: `media.get(doc.cover)`, and `media.create` to [keep one from a service](#contact-an-outside-service) |
+| `actions` | The address of each of your actions, for a form: `<form action={actions.sign} method="post">` |
 | `options` | What the owner chose in [your settings](#let-the-owner-change-things) |
 | `settings.site` | The site's own settings, such as `settings.site.title` |
 | `people`, `groups` | [Members, subscribers and kinds of your own](#find-people-and-keep-a-list-of-your-own), and [groups](#put-members-in-a-group-such-as-supporters) to put them in |
 | `user` | Whoever is using the site: `user.isSignedIn`, `user.me`, and [what you keep for them](#keep-something-for-a-visitor-such-as-a-cart) |
 | `req` | What was sent: `req.form()`, `req.query("days")`, `req.header("x-id")`, `req.text()` and `req.json()` |
 | `event` | What happened, in [events](#react-to-what-happens) and schedules: its `id`, `name`, `at` and `data` |
-| `widget.area` | The place on the page a piece is drawn for, such as `footer` |
+| `widget.area` | The place on the page a widget is drawn for, such as `footer` |
 | `path` | The address of the page, such as `/about` |
 | `events`, `services`, `votes`, `counts`, `stats` | Each is described below |
 | `email` | [Email someone](#email-people) who gave you their address |
@@ -96,47 +103,78 @@ sign: async ({ req, content, options }) => { /* … */ }
 
 - **`types`**: content the plugin owns, named after it: `guestbook_entry`, or just `guestbook`. They show up in the admin, and they're private: only people who manage the site can read them, and Claude or another plugin can't unless you grant that type by name. For content that visitors read, [give them pages](#bring-a-kind-of-content).
 - **`settings`**: what the owner can change in the admin, such as a heading. See [below](#let-the-owner-change-things).
-- **`fragments`**: pieces of page, by the place in the theme each starts in, like `footer`. The owner can move or hide them. See [below](#choose-where-it-starts). Build them with `el(...)`; the site turns them into safe HTML. The handler gets the page's address as `path`, so it can show on some pages only, and `doc`, the post or page it is. See [below](#show-something-from-the-site).
-- **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
+- **`widgets`**: what it shows on pages. `areas` says [where each one starts](#choose-where-it-starts), and the owner can move or hide it. `render` returns [JSX](#write-it-in-jsx), text, or nothing. It gets the page's address as `path` and the post or page it is as `doc`, so it can show on some pages only.
+- **`actions`**: what visitors can do, by sending a form to `actions.<name>`, which is `POST /_p/<plugin>/<action>`. The site checks that the form came from itself and limits how often it's sent.
+- **`webhooks`**: what a service tells the site, such as a payment. See [below](#hear-from-a-service).
+- **`admin`**: pages of its own in the admin. See [below](#add-a-page-to-the-admin).
 - **`notes`**: words in the text that open a note. See [below](#explain-words-in-the-text).
 - **`interactive/`**: a folder of parts that run in the visitor's browser. See [below](#run-code-in-the-visitors-browser).
 - **`votes`**: what visitors can choose on a page, such as a heart. See [below](#let-visitors-press-something).
 - **`before`**: what it checks before something is published, to warn about it. See [below](#check-before-publishing).
 - **`suggests`**: rules for publishing the owner can turn on. See [below](#suggest-rules-for-publishing).
-- **`on`**: things on the site the plugin reacts to. See [below](#react-to-what-happens).
+- **`events`**: things on the site the plugin reacts to. See [below](#react-to-what-happens).
 - **`sends`**: what it tells other plugins. See [below](#work-with-other-plugins).
-- **`schedules`**: handlers that run by themselves, such as every morning. See [below](#run-on-a-schedule).
+- **`schedules`**: what it does by itself, such as every morning. See [below](#run-on-a-schedule).
 - **`services`**: other companies' services it contacts. See [below](#contact-an-outside-service).
 - **`permissions`**: anything beyond its own types, like `content:read:posts`. Here's [the full list](https://github.com/codingfriend1/contentflurry/blob/main/packages/plugins/README.md#what-a-plugin-may-do).
 
+## Write it in JSX
+
+What a widget or an admin page shows is written like HTML, with `{…}` around anything that's worked out. Give a file with JSX in it the ending `.tsx`. A plugin starts in `plugin.tsx`, or in `plugin.ts` when it shows nothing.
+
+```tsx
+const Price = ({ cents }: { cents: number }) => <strong>${(cents / 100).toFixed(2)}</strong>;
+
+render: async ({ content }) => {
+  const mugs = await content.shop_mug.find();
+  return (
+    <ul class="cf-mugs">
+      {mugs.map((mug) => (
+        <li key={mug.id}>
+          {mug.title} <Price cents={mug.price} />
+        </li>
+      ))}
+    </ul>
+  );
+},
+```
+
+- **Components** are functions that start with a capital letter. They can be `async`, and can be in other files of your plugin.
+- **It's drawn on the server**, and the site keeps only safe HTML: no scripts, styles or frames. So `onClick` doesn't work, and you're told so. Use a form that sends to an action, or [an interactive part](#run-code-in-the-visitors-browser).
+- **Text is only ever text.** What a visitor typed can't become HTML.
+
 ## Show something from the site
 
-A piece of a page can use what's published. This lists the three newest posts, with their cover pictures:
+A widget can use what's published. This lists the three newest posts, with their cover pictures:
 
-```ts
-import { definePlugin, el } from "@contentflurry/plugin-sdk";
+```tsx
+import { definePlugin, Picture } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "newest",
   version: "1.0.0",
   description: "Lists the newest posts at the bottom of every page.",
   permissions: ["content:read:posts"],
-  fragments: { footer: "list" },
-  handlers: {
-    list: async ({ content }) => {
-      const posts = await content.posts.find({
-        sort: { publishedAt: -1 },
-        limit: 3,
-        fields: { title: true, cover: true },
-      });
-      return el("ul", null,
-        ...posts.map((post) =>
-          el("li", null,
-            el("img", { media: post.cover ?? "", alt: "" }),
-            el("a", { href: post.url ?? "" }, post.title),
-          ),
-        ),
-      );
+  widgets: {
+    list: {
+      areas: ["footer", "*"],
+      render: async ({ content }) => {
+        const posts = await content.posts.find({
+          sort: { publishedAt: -1 },
+          limit: 3,
+          fields: { title: true, cover: true },
+        });
+        return (
+          <ul>
+            {posts.map((post) => (
+              <li key={post.id}>
+                <Picture media={post.cover} alt="" />
+                <a href={post.url ?? ""}>{post.title}</a>
+              </li>
+            ))}
+          </ul>
+        );
+      },
     },
   },
 });
@@ -144,10 +182,10 @@ export default definePlugin({
 
 To follow a link, such as from a post to its categories, use `await post.related("categories")`. It gives a list, without what isn't live. To find through one, use `query: { categories: { slug: "dinner" } }`. Both need permission to read the other kind too, such as `content:read:categories`.
 
-- **Pictures** are the site's own. Give `img` the id from an image field as `media`, and ContentFlurry adds the address, size and alt text. Without a picture, nothing shows. A picture from another site never loads.
+- **Pictures** are the site's own. Give `<Picture>` the id from an image field as `media`, and ContentFlurry adds the address, size and alt text. Without a picture, nothing shows. A picture from another site never loads.
 - **`fields`** keeps it fast: you get only those fields, not the whole text of each post.
 - **Pages are saved** and drawn again when something published that you read changes. Drafts don't do that, so show only what's published.
-- **Looks** are the theme's job. Give your piece a class, such as `cf-newest`, and say in your plugin's description how to style it.
+- **Looks** are the theme's job. Give your widget a class, such as `cf-newest`, and say in your plugin's description how to style it.
 
 The [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) plugin is a complete example.
 
@@ -201,7 +239,7 @@ await post.related("comments");
 
 A plugin needs `content:read:comments` for it, which `content:read:*` doesn't include. It only sees those that show, and only people can approve, answer or remove one.
 
-Each needs its permission: `content:read:posts`, and `readDrafts`, `write`, `publish` or `delete`. `update` starts with what's written so far, so it needs `readDrafts` too. A piece of a page and a check before publishing can only read.
+Each needs its permission: `content:read:posts`, and `readDrafts`, `write`, `publish` or `delete`. `update` starts with what's written so far, so it needs `readDrafts` too. A widget and a check before publishing can only read.
 
 ## Bring a kind of content
 
@@ -225,7 +263,7 @@ types: {
 ```
 
 - **The owner is told** before adding the plugin that it brings content with pages for everyone. They then choose who can work with it.
-- **The theme draws the page**, with its layout for that type if it has one, and its ordinary page if not. The built-in themes show the title, the text and the pieces plugins put at `article.start` and `article.end`. So add what's special, such as the minutes, as a piece. Look at `doc?.type` first: your piece is asked about every page.
+- **The theme draws the page**, with its layout for that type if it has one, and its ordinary page if not. The built-in themes show the title, the text and the widgets at `article.start` and `article.end`. So add what's special, such as the minutes, as a widget. Look at `doc?.type` first: your widget is asked about every page.
 - **Use `excerpt` and `cover`** for a summary and a picture. Search results and link previews pick those up.
 - **Decide before anyone uses it.** A type that stored things in private stays private, even if a later version gives it a `route`, since what's there may be about people. Use a new type instead. Taking a `route` away takes the pages down.
 - **It can take over what the site has.** If the owner made a type with the same name, such as while importing from WordPress, yours takes it over with everything in it. Fields you don't have stay as the site's own. They're told before they approve it.
@@ -249,29 +287,28 @@ A schedule can keep them up to date: `create` and `publish` add one, `update(id,
 
 ## Choose where it starts
 
-Themes share four places: `top` and `footer` on every page, and `article.start` and `article.end` on articles. A piece starts in the one you name, and the owner can move it under **Design → Plugin places**. So make it look right anywhere, or say more about it:
+Themes share four places: `top` and `footer` on every page, and `article.start` and `article.end` on articles. A widget starts in the first of its `areas`, and the owner can move it under **Design → Plugin places**:
 
 ```ts
-fragments: {
-  "article.end": { run: "related", places: ["article.start", "article.end", "content"], instead: true },
+widgets: {
+  related: { areas: ["article.end", "article.start", "content"], instead: true, render: /* … */ },
 },
 ```
 
-- **`run`**: the handler that draws it.
-- **`places`**: the only places it makes sense in. Leave it out if it can go anywhere. `content` is the text of a page, where someone puts the piece while writing. If you list places, add it when your piece works there too.
+- **`areas`**: where it fits. Add `"*"` if it looks right anywhere. `content` is the text of a page, where someone puts the widget while writing. Without `areas` it fits anywhere, and shows only once someone places it.
 - **`instead`**: show it in place of what the theme puts there itself, such as the theme's own list of posts. Without it, yours comes after.
 - **`fresh`**: draw it again once it's this many seconds old, from 1 to 86400, for what changes by itself, such as "Open now". Pages are otherwise kept until your content changes. It can't be used with `instead`.
-- **`answers`**: its forms change the piece, not the page. See [below](#let-visitors-press-something).
-- **`label`**: what the owner calls it, for a plugin with more than one piece.
+- **`answers`**: its forms change the widget, not the page. See [below](#let-visitors-press-something).
+- **`label`**: what the owner calls it, for a plugin with more than one widget.
 
-The place you name also tells the pieces of your plugin apart. If a new version changes it, the owner's choice for that piece is forgotten.
+Keep a widget's name once people use your plugin: the owner's choice of place goes by it.
 
 ## Let visitors press something
 
-A heart, a rating, or a question that leads to another one: give the piece `answers: true`, and say in `votes` what can be chosen. This one asks whether a post helped, and then why:
+A heart, a rating, or a question that leads to another one: give the widget `answers: true`, and say in `votes` what can be chosen. This one asks whether a post helped, and then why:
 
-```ts
-import { definePlugin, el } from "@contentflurry/plugin-sdk";
+```tsx
+import { definePlugin } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "helpful",
@@ -281,27 +318,33 @@ export default definePlugin({
     helped: { what: "people it helped" },
     why: { what: "reasons it helped", values: ["clear", "new"] },
   },
-  fragments: { "article.end": { run: "draw", answers: true } },
-  routes: { answer: "answer" },
-  handlers: {
-    draw: ({ doc, votes }) => {
-      if (!doc) return "";
-      const form = (...inside: ReturnType<typeof el>[]) =>
-        el("form", { action: "/_p/helpful/answer", method: "post" }, ...inside);
-      const helped = votes.get("helped", doc.id);
-      if (!helped.mine)
-        return form(
-          el("button", { type: "submit", name: "helped", value: "yes" }, "This helped me"),
-          el("span", null, `${helped.total} so far`),
-        );
-      if (!votes.get("why", doc.id).mine)
-        return form(
-          el("p", null, "Thanks! What did you like?"),
-          el("button", { type: "submit", name: "why", value: "clear" }, "It was clear"),
-          el("button", { type: "submit", name: "why", value: "new" }, "I learned something"),
-        );
-      return el("p", null, "Thank you!");
+  widgets: {
+    ask: {
+      areas: ["article.end"],
+      answers: true,
+      render: ({ doc, votes, actions }) => {
+        if (!doc) return null;
+        const helped = votes.get("helped", doc.id);
+        if (!helped.mine)
+          return (
+            <form action={actions.answer} method="post">
+              <button type="submit" name="helped" value="yes">This helped me</button>
+              <span>{helped.total} so far</span>
+            </form>
+          );
+        if (!votes.get("why", doc.id).mine)
+          return (
+            <form action={actions.answer} method="post">
+              <p>Thanks! What did you like?</p>
+              <button type="submit" name="why" value="clear">It was clear</button>
+              <button type="submit" name="why" value="new">I learned something</button>
+            </form>
+          );
+        return <p>Thank you!</p>;
+      },
     },
+  },
+  actions: {
     answer: ({ req, doc, votes }) => {
       if (!doc) return;
       const { helped, why } = req.form();
@@ -312,15 +355,15 @@ export default definePlugin({
 });
 ```
 
-After a form is sent, the piece draws itself again for that visitor, and the rest of the page stays as it is. You write no script for this. Without scripts, the same form opens the answer as a page.
+After a form is sent, the widget draws itself again for that visitor, and the rest of the page stays as it is. You write no script for this. Without scripts, the same form opens the answer as a page.
 
 - **`votes.get(name, id)`** gives the `total`, how many chose each value as `by`, and `mine`: what this visitor chose. Other people never see `mine`, so keep the page right for someone who hasn't pressed yet.
-- **`votes.set(name, id, value)`** chooses for the visitor, and works only in a route. A second choice replaces the first. `null` takes it back. Without `values`, the only one is `"yes"`.
+- **`votes.set(name, id, value)`** chooses for the visitor, and works only in an action. A second choice replaces the first. `null` takes it back. Without `values`, the only one is `"yes"`.
 - **`votes.top(name, { limit })`** lists the pages with the most, with their title and address.
 - **`likes`** says which values mean someone likes the page, as in `heart: { what: "hearts", likes: ["yes"] }` or `stars: { what: "stars", values: ["1", "2", "3", "4", "5"], likes: ["4", "5"] }`. They count for `content.posts.find({ sort: { likes: -1 } })`, in themes and plugins.
 - **Only what's in `values` is stored**, so nothing a visitor types can end up there. The site never tells you who pressed, and can't tell itself: each page and question gets its own scrambled number.
-- **`doc`** in a route is the page the form was on. The site works it out, so a visitor can't make one up.
-- **A route can return** `{ show: el(...) }` for the piece to say something once, such as the result of a quiz, or `{ message }` as in any form.
+- **`doc`** in an action is the page the form was on. The site works it out, so a visitor can't make one up.
+- **An action can return** `{ show: <p>…</p> }` for the widget to say something once, such as the result of a quiz, or `{ message }` as in any form.
 - **Others see new numbers** within 60 seconds. Set `fresh` to change that.
 - **Give each button an `id`**, so someone using a keyboard stays where they were.
 - **`user.isSignedIn`** says whether they're a member who signed in. It's null on a site without members.
@@ -332,8 +375,7 @@ The owner finds the totals on your plugin's **Settings** page.
 Some numbers must never go wrong when two people act at once: what's left in stock, seats at an event, places in a class. Keep them with `counts.add`, which changes several at once, all or nothing:
 
 ```ts
-routes: { buy: "buy" },
-handlers: {
+actions: {
   buy: ({ req, counts }) => {
     const cart: string[] = req.form().ids.split(",");
     const left = counts.add(cart.map((id) => ({ name: "stock", key: id, by: -1, min: 0 })));
@@ -345,40 +387,43 @@ handlers: {
 
 - **`counts.add`** returns what each became, or null when one would go below its `min` or above its `max`. Then nothing changed, so a cart either gets everything in it or nothing. Two people can't both get the last one.
 - **`by`** adds a whole number, or takes it away when it's below 0. **`counts.set("stock", id, 12)`** sets one, such as when the owner counts the shelf again.
-- **`counts.get("stock", id)`** reads one, and `counts.get("stock", ids)` several by their keys, 0 for one never set. A page that shows them is cached like any other, so give the piece `fresh` if it should keep up.
+- **`counts.get("stock", id)`** reads one, and `counts.get("stock", ids)` several by their keys, 0 for one never set. A page that shows them is cached like any other, so give the widget `fresh` if it should keep up.
 - **Name** each count with lowercase letters, digits and dashes, and choose its keys, such as a product's id. Keys are for things, not people.
-- Counts are the plugin's own, need no permission, and stay if the plugin is removed and added again. `add` and `set` work in routes, hooks, events and schedules, not while a page or a check waits.
+- Counts are the plugin's own, need no permission, and stay if the plugin is removed and added again. `add` and `set` work in actions, webhooks, events and schedules, not while a page or a check waits.
 
 ## Send buyers to pay, and email them a receipt
 
-A shop, a booking or a donation usually hands the visitor to a payment service's own page, and hears back through a [hook](#hear-from-a-service). Say which pages of the service visitors may be sent to, and why you email people:
+A shop, a booking or a donation usually hands the visitor to a payment service's own page, and hears back through a [webhook](#hear-from-a-service). Say which pages of the service visitors may be sent to, and why you email people:
 
 ```ts
 services: {
   cards: { host: "api.cards.example", why: "take payments", redirects: ["pay.cards.example"], signs: { style: "stripe" } },
 },
 emails: { what: "receipts for what you bought" },
-routes: { buy: "buy" },
-hooks: { paid: { run: "paid", from: "cards" } },
-handlers: {
+actions: {
   buy: async ({ services }) => {
     const session = await services.fetch("cards", "/v1/sessions", { method: "POST" /* … */ });
     return { redirect: session.json().url }; // https://pay.cards.example/…
   },
-  paid: async ({ req, email }) => {
-    const order = req.json();
-    await email({
-      to: order.email,
-      subject: "Your receipt",
-      text: `Thank you. We've got your order ${order.id}.`,
-    });
+},
+webhooks: {
+  paid: {
+    from: "cards",
+    run: async ({ req, email }) => {
+      const order = req.json();
+      await email({
+        to: order.email,
+        subject: "Your receipt",
+        text: `Thank you. We've got your order ${order.id}.`,
+      });
+    },
   },
 },
 ```
 
-- **`redirect`** from a route can be a path on your site, or `https://` one of the hosts in a service's `redirects`. Anything else is ignored, so a link someone slips into a form can't send visitors elsewhere.
+- **`redirect`** from an action can be a path on your site, or `https://` one of the hosts in a service's `redirects`. Anything else is ignored, so a link someone slips into a form can't send visitors elsewhere.
 - **`email({ to, subject, text })`** sends plain text to one address that someone gave you or that the service sent. Core adds your site's name and address, and `emails.what` as the reason they got it. It returns false when email is off, after 100 in an hour from your plugin, or after 5 in an hour to one address. Once sent, only the address is kept, for counting.
-- It works in routes, hooks, events and schedules, not while a page or a check waits.
+- It works in actions, webhooks, events and schedules, not while a page or a check waits.
 
 ## Keep things about people, such as orders
 
@@ -398,7 +443,7 @@ types: {
     personal: { email: "email", fields: ["name", "company"], forTax: ["company"], days: 3650 },
   }),
 },
-handlers: {
+actions: {
   checkout: async ({ req, user, content }) => {
     // A member who's signed in, or a guest who typed their address.
     const { number, email } = req.form();
@@ -430,13 +475,15 @@ A group opens pages the owner keeps for it, such as letters for people who give 
 groups: {
   supporters: { label: "Supporters", what: "people who give each month", join: "/give" },
 },
-hooks: { paid: { run: "paid", from: "cards" } },
-handlers: {
-  paid: async ({ req, groups }) => {
-    const { type, email, paidUntil } = req.json();
-    const supporters = groups.get("supporters");
-    if (type === "renewed") await supporters.addMembers([{ email, until: paidUntil }]);
-    if (type === "cancelled") await supporters.removeMembers([{ email }]);
+webhooks: {
+  paid: {
+    from: "cards",
+    run: async ({ req, groups }) => {
+      const { type, email, paidUntil } = req.json();
+      const supporters = groups.get("supporters");
+      if (type === "renewed") await supporters.addMembers([{ email, until: paidUntil }]);
+      if (type === "cancelled") await supporters.removeMembers([{ email }]);
+    },
   },
 },
 ```
@@ -448,7 +495,7 @@ handlers: {
 - **Whoever sent the form** can go in or out without you learning who they are: `await user.joinGroup("supporters", { until })` and `await user.leaveGroup("supporters")`. Both are false when nobody is signed in.
 - **Only your own groups.** The owner approves each in words, and you can't see or change the owner's or another plugin's. Elsewhere on the site yours has your plugin's name in front, such as `donations:supporters`.
 - **Groups you can't name ahead**, such as one for each course, need `groups:create` in your `permissions`. Then use `await groups.create({ name: "autumn", label: "Autumn course" })`, `groups.update(name, { label })` and `groups.remove(name)`. One that a page is kept for can't be removed.
-- Not in a piece of a page. A check before publishing can only read.
+- Not in a widget. A check before publishing can only read.
 
 ## Find people, and keep a list of your own
 
@@ -456,12 +503,14 @@ handlers: {
 
 ```ts
 people: { customers: { label: "Customers", one: "Customer", days: 730 } },
-hooks: { paid: { run: "paid", from: "cards" } },
-handlers: {
-  paid: async ({ req, people }) => {
-    const { email, total } = req.json();
-    const customer = await people.customers.create({ email });
-    if (total > 500) await customer.joinGroups(["vip"]);
+webhooks: {
+  paid: {
+    from: "cards",
+    run: async ({ req, people }) => {
+      const { email, total } = req.json();
+      const customer = await people.customers.create({ email });
+      if (total > 500) await customer.joinGroups(["vip"]);
+    },
   },
 },
 ```
@@ -491,7 +540,7 @@ await people.customers.find({ query: { group: "vip" } }).leaveGroups(["vip"]);
 - **On someone you awaited**, `email` is their address. To email one person, leave out the first `await`: `await people.customers.get(id).email({ subject, text })`.
 - **`.ban()`, `.unban()` and `.remove()` need a `query`** after `find`, so a mistake is never about everyone. Staff can only be changed in the admin.
 - **Let someone sign up themselves** with `await user.subscribe(form.email)`. Without an address, it's for the member who's signed in.
-- Not in a piece of a page. A check before publishing can only read.
+- Not in a widget. A check before publishing can only read.
 
 ## Email people
 
@@ -499,7 +548,7 @@ Say why people hear from you in `emails`, which the owner approves and every ema
 
 ```ts
 emails: { what: "you bought something in our shop" },
-// in a handler
+// in an action, a webhook, an event or a schedule
 await user.email({ subject: "Your receipt", text });                   // whoever sent the form
 await email({ to: order.email, subject: "Your receipt", text });       // someone who gave you their address
 await people.customers.find({ query: { group: "vip" } }).email({ subject: "New mugs", text });
@@ -521,20 +570,24 @@ Nothing is sent while the site's email is off. A check before publishing can't e
 
 A visitor who hasn't signed in can still have a cart, a half-finished booking or a saved choice. Say what you keep and for how long, and the owner approves it:
 
-```ts
+```tsx
 remembers: { cart: { what: "what's in their cart", days: 30 } },
-routes: { add: "add" },
-fragments: { header: { run: "cart", answers: true } },
-handlers: {
+widgets: {
+  cart: {
+    areas: ["top", "*"],
+    answers: true,
+    render: ({ user }) => <p>{(user.get("cart") ?? []).length} in your cart</p>,
+  },
+},
+actions: {
   add: ({ req, user }) => {
     user.set("cart", [...(user.get("cart") ?? []), req.form().id]);
   },
-  cart: ({ user }) => el("p", null, `${(user.get("cart") ?? []).length} in your cart`),
 },
 ```
 
-- **`user.set(name, value)`** keeps up to 10,000 characters as JSON for the visitor who pressed something, in a route. `null` forgets it. It goes `days` after it last changed, at most 90.
-- **`user.get(name)`** gives it back, or null. A page everyone gets never knows who's looking, so it's null there. Show it in a piece that `answers`.
+- **`user.set(name, value)`** keeps up to 10,000 characters as JSON for the visitor who pressed something, in an action. `null` forgets it. It goes `days` after it last changed, at most 90.
+- **`user.get(name)`** gives it back, or null. A page everyone gets never knows who's looking, so it's null there. Show it in a widget that `answers`.
 - The site finds it by the same random number in the visitor's browser as their votes, scrambled for each plugin and name, so nobody can tell that two belong to the same person. Keep ids and amounts, never a name or an address: ask for those when they check out, and keep them with the order.
 - It isn't in backups, and the privacy notice says it's kept.
 
@@ -558,31 +611,33 @@ export default function Tip({ rate }: { rate: number }) {
 }
 ```
 
-Then show it in a piece:
+Then show it in a widget:
 
-```ts
-import { definePlugin, el, interactive } from "@contentflurry/plugin-sdk";
+```tsx
+import { definePlugin, Interactive } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "tip",
   version: "1.0.0",
   description: "Adds a tip calculator you can put in a text.",
-  fragments: { content: "draw" },
-  handlers: {
-    draw: () =>
-      interactive(
-        "tip",
-        { title: "Tip calculator", height: 80, props: { rate: 15 } },
-        el("p", null, "At 15%, the tip on 20 is 3."),
+  widgets: {
+    calculator: {
+      areas: ["content"],
+      render: () => (
+        <Interactive part="tip" title="Tip calculator" height={80} props={{ rate: 15 }}>
+          <p>At 15%, the tip on 20 is 3.</p>
+        </Interactive>
       ),
+    },
   },
 });
 ```
 
+- **`part`** is the name of its file.
 - **`title`** says what it is to people using a screen reader.
-- **`props`** is all it knows. Read what it needs in your handler and pass it on. Anyone can read it, like the rest of the page.
+- **`props`** is all it knows. Read what it needs in your widget and pass it on. Anyone can read it, like the rest of the page.
 - **`height`** is about how tall it starts. It then grows and shrinks with its content.
-- **What comes after the options** shows to visitors without JavaScript.
+- **What's inside it** shows to visitors without JavaScript.
 
 It runs in a locked frame of its own, with the theme's styles. It can't see or change the page around it, read cookies, call your plugin, keep anything after the visitor leaves, or load from other websites. Links in it open in the page, and like any link, one can carry what was typed to where it goes. The admin is at the same address as the site, so without the frame a plugin's script could do anything the signed-in owner can.
 
@@ -590,7 +645,7 @@ Before they approve it, the owner reads that your plugin runs code in visitors' 
 
 ## Explain words in the text
 
-A plugin can give words in the text a note, such as what a term means. Your handler gets the text of the page, in pieces, and returns the words and what their note says:
+A plugin can give words in the text a note, such as what a term means. `find` gets the text of the page, in parts, and returns the words and what their note says:
 
 ```ts
 import { definePlugin } from "@contentflurry/plugin-sdk";
@@ -604,9 +659,8 @@ export default definePlugin({
   version: "1.0.0",
   description: "Explains cooking terms when someone presses them.",
   permissions: ["content:read:posts"],
-  notes: { run: "explain" },
-  handlers: {
-    explain: ({ texts }) => ({
+  notes: {
+    find: ({ texts }) => ({
       notes: Object.entries(terms)
         .filter(([term]) => texts.some((text) => text.includes(term)))
         .map(([term, text]) => ({ find: term, title: term, text })),
@@ -619,14 +673,13 @@ export default definePlugin({
 - **The note** has a `text`, and can have a `title` and a `link: { href, text }`. It's plain text. The browser opens it without a script, and the theme decides how it looks.
 - **You get only what you may read**, so ask for `content:read:<type>`, or `content:read:*` for all of it. The text of a draft comes only with `content:readDrafts`.
 - **Headings, links, code and HTML blocks** are left out, and never get a note.
-- **What you don't have yet**, return as `missing`, in words of your own. Name a second handler as `prepare`. It gets them a few seconds later, ten at a time, as `missing`, and can use [`services.fetch`](#contact-an-outside-service). Store what you find, and the page is drawn again with it.
+- **What you don't have yet**, return as `missing`, in words of your own. Add a second function, `prepare`. It gets them a few seconds later, ten at a time, as `missing`, and can use [`services.fetch`](#contact-an-outside-service). Store what you find, and the page is drawn again with it.
 
 With a dictionary your plugin contacts as `dictionary`, and a type of its own called `terms_word`, that looks like this:
 
 ```ts
-notes: { run: "explain", prepare: "lookUp" },
-handlers: {
-  explain: async ({ texts, content }) => {
+notes: {
+  find: async ({ texts, content }) => {
     const notes: FoundNotes["notes"] = [];
     const missing: string[] = [];
     for (const term of ["roux", "braise"]) {
@@ -637,7 +690,7 @@ handlers: {
     }
     return { notes, missing };
   },
-  lookUp: async ({ missing, services, content }) => {
+  prepare: async ({ missing, services, content }) => {
     for (const term of missing) {
       const answer = await services.fetch("dictionary", `/words/${term}`);
       if (!answer.ok) throw new Error(`The dictionary answered ${answer.status}.`);
@@ -653,8 +706,8 @@ handlers: {
 
 Describe each setting with a [field](/guides/content-types#field-kinds), the same way as in a content type, with a `label`. ContentFlurry draws the form under **Plugins**, checks what's typed and hands your plugin the result as `options`:
 
-```ts
-import { definePlugin, el, f } from "@contentflurry/plugin-sdk";
+```tsx
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "hello",
@@ -664,9 +717,12 @@ export default definePlugin({
     greeting: f.text({ label: "Greeting", default: "Hello!", required: true }),
     big: f.boolean({ label: "Show it large", default: false }),
   },
-  fragments: { footer: "show" },
-  handlers: {
-    show: ({ options }) => el(options.big ? "h2" : "p", null, options.greeting),
+  widgets: {
+    hello: {
+      areas: ["footer", "*"],
+      render: ({ options }) =>
+        options.big ? <h2>{options.greeting}</h2> : <p>{options.greeting}</p>,
+    },
   },
 });
 ```
@@ -684,41 +740,50 @@ A setting always has a value: what the owner chose or your `default`. Without on
 
 ## Add a page to the admin
 
-A plugin can have pages of its own in the admin, such as one with charts of what it counted. Name each in `admin`, and its handler says what's on it. The admin draws the charts as pictures, with their numbers in a table beside them for screen readers:
+A plugin can have pages of its own in the admin, such as one with charts of what it counted. Name each in `admin`, and its `render` says what's on it. The admin draws the charts as pictures, with their numbers in a table beside them for screen readers:
 
-```ts
-import { chart, definePlugin, el } from "@contentflurry/plugin-sdk";
+```tsx
+import { Chart, definePlugin } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "tally",
   version: "1.0.0",
   description: "Shows how many posts you publish.",
   permissions: ["content:read:posts"],
-  admin: { counts: { title: "Counts", run: "counts" } },
-  handlers: {
-    counts: async ({ req, content }) => {
-      const featured = req.query("only") === "featured";
-      const all = await content.posts.find({ limit: 200 });
-      const posts = all.filter((post) => !featured || post.featured);
-      const years = posts.map((post) => String(post.publishedAt).slice(0, 4));
-      return el("section", null,
-        featured ? el("a", { href: "?" }, "All posts") : el("a", { href: "?only=featured" }, "Only featured posts"),
-        chart.stats(chart.stat({ label: "Posts", value: posts.length })),
-        chart.bars({
-          label: "Posts each year",
-          bars: [...new Set(years)].map((name) => ({ name, value: years.filter((y) => y === name).length })),
-        }),
-      );
+  admin: {
+    counts: {
+      title: "Counts",
+      render: async ({ req, content }) => {
+        const featured = req.query("only") === "featured";
+        const all = await content.posts.find({ limit: 200 });
+        const posts = all.filter((post) => !featured || post.featured);
+        const years = posts.map((post) => String(post.publishedAt).slice(0, 4));
+        return (
+          <section>
+            {featured ? <a href="?">All posts</a> : <a href="?only=featured">Only featured posts</a>}
+            <Chart.Stats>
+              <Chart.Stat label="Posts" value={posts.length} />
+            </Chart.Stats>
+            <Chart.Bars
+              label="Posts each year"
+              bars={[...new Set(years)].map((name) => ({
+                name,
+                value: years.filter((y) => y === name).length,
+              }))}
+            />
+          </section>
+        );
+      },
     },
   },
 });
 ```
 
 - **It's in the menu** for whoever's role lets them see plugins, at `/admin/plugins/<plugin>/pages/<name>`. The Owner and Managers can. To show it to editors too, tick **open plugins' own pages** for their role under **People → Roles**. That doesn't let them change plugins. A page shows what your plugin may read, even to someone who can't open that themselves, so show only what its readers should see. If your plugin asks for `readers:read`, its pages are for the Owner and Managers only.
-- **A link that starts with `?`** goes to the same page, and your handler gets what's after it with `req.query("only")`. Use it for choices such as a range of dates. Anyone who opens the page can type it, so check it.
-- **Charts**: `chart.line` for values over time, `chart.bars` to compare amounts, `chart.split` for the parts of one whole as one coloured bar, and `chart.stat` for one number with the change since before, a short `note` and a small line of how it went. Put several `chart.stat` in `chart.stats` to show them in a row. `chart.meter` is a short bar for a number in a table, and `chart.split` with `compact: true` fits in one too. On pages of the site, charts show nothing.
-- **Layout**: `layout.card({ title, more })` is a card with a title and a link for more, and `layout.columns(...)` puts cards side by side on wide screens. `layout.choices(label, [{ label, href, current }])` is a row of links where one is chosen, such as a range of days. `layout.table({ columns, rows })` draws a table whose number columns, written `{ label, numbers: true }`, line up on the right and show 12345 as 12,345.
-- **Only show things there.** The page is drawn each time someone opens it, so don't create or change anything in its handler. Like a page of the site, it can't wait for an outside service.
+- **A link that starts with `?`** goes to the same page, and your page gets what's after it with `req.query("only")`. Use it for choices such as a range of dates. Anyone who opens the page can type it, so check it.
+- **Charts**: `Chart.Line` for values over time, `Chart.Bars` to compare amounts, `Chart.Split` for the parts of one whole as one coloured bar, and `Chart.Stat` for one number with the change since before, a short `note` and a small line of how it went. Put several `Chart.Stat` in `Chart.Stats` to show them in a row. `Chart.Meter` is a short bar for a number in a table, and `Chart.Split` with `compact` fits in one too. On pages of the site, charts show nothing.
+- **Layout**: `<Layout.Card title="…" more={…}>` is a card with a title and a link for more, and `<Layout.Columns>` puts cards side by side on wide screens. `<Layout.Choices label="…" choices={[{ label, href, current }]} />` is a row of links where one is chosen, such as a range of days. `<Layout.Table columns={…} rows={…} />` draws a table whose number columns, written `{ label, numbers: true }`, line up on the right and show 12345 as 12,345.
+- **Only show things there.** The page is drawn each time someone opens it, so don't create or change anything there. Like a page of the site, it can't wait for an outside service.
 - **Nothing of yours runs in the admin.** An [interactive part](#run-code-in-the-visitors-browser) shows only what it has for browsers without scripts.
 - **Think about who sees it.** Your plugin reads with its own permissions, so the page can show people more than their role lets them open.
 
@@ -726,13 +791,19 @@ export default definePlugin({
 
 Once the owner counts readers under **Readers**, a plugin that asks for `readers:read` can chart what came of it with `stats.views`. Each answer is a list of rows, grouped one way:
 
-```ts
+```tsx
 const month = { from: "2026-11-17", to: "2026-12-16" };
 const days = stats.views({ ...month, by: "day" });
-chart.line({ label: "Views and reads", x: days.map((d) => d.key), series: [
-  { name: "Views", values: days.map((d) => d.views) },
-  { name: "Reads", values: days.map((d) => d.reads) },
-] });
+return (
+  <Chart.Line
+    label="Views and reads"
+    x={days.map((d) => d.key)}
+    series={[
+      { name: "Views", values: days.map((d) => d.views) },
+      { name: "Reads", values: days.map((d) => d.reads) },
+    ]}
+  />
+);
 ```
 
 - **A row** has `key`, the number of `views`, how many were `reads`, and on average how many `seconds` they stayed and how far down they got (`depth`, 0 to 100). A view counts after 30 seconds of someone really being there. It's a read when they got most of the way down, in at least a third of the time the text takes to read.
@@ -741,7 +812,7 @@ chart.line({ label: "Views and reads", x: days.map((d) => d.key), series: [
 - **Days come in order, with the days nobody came left out**, so fill those in for a chart. Days are by the site's clock, where today is `today`, and are kept for 400 days.
 - **A page that isn't open to everyone** goes by its address instead of its title, and has no `id`.
 - **Nothing in it is about one person**, because the site never knows who read what. There's no count of different or returning visitors.
-- **Only on admin pages, in routes, events and schedules.** A piece of a page would be out of date after every reader. To list what's read most on a page, use `content.posts.find({ sort: { reads: -1 } })`.
+- **Only on admin pages, in actions, events and schedules.** A widget would be out of date after every reader. To list what's read most on a page, use `content.posts.find({ sort: { reads: -1 } })`.
 
 ## Check before publishing
 
@@ -754,9 +825,8 @@ export default definePlugin({
   name: "cover-rule",
   version: "1.0.0",
   description: "Makes sure every post has a cover picture.",
-  before: { "publish:posts": "needsCover" },
-  handlers: {
-    needsCover: ({ doc }) => {
+  before: {
+    "publish:posts": ({ doc }) => {
       if (!doc?.cover) return "Add a cover picture.";
     },
   },
@@ -769,7 +839,7 @@ Use a type such as `posts`, or `*` for everything with its own page. `doc` is th
 
 - **People see your words** while they write, beside the other checks. If they publish, they read them first and choose **Fix it** or **Publish anyway**. Say what to do, not only what's wrong.
 - **On a schedule, or through Claude or the API**, it's published and your warning goes in the activity log. For a scheduled post, the owner also sees it on **Home**.
-- **If your handler throws or takes over a second**, it's published too, and the owner sees that the check didn't work.
+- **If your function throws or takes over a second**, it's published too, and the owner sees that the check didn't work.
 - **A check can only read.** `get` and `find` work as usual, so you can make sure another page is live first. Creating, publishing and sending don't. To do something afterwards, [react to it](#react-to-what-happens).
 
 ## Suggest rules for publishing
@@ -807,7 +877,7 @@ The owner reads each one in ContentFlurry's words, changes it if they like, and 
 
 ## React to what happens
 
-`on` says which handler runs when something happens on the site. This plugin emails you each time a post goes live:
+`events` says what to do when something happens on the site. This plugin emails you each time a post goes live:
 
 ```ts
 import { definePlugin } from "@contentflurry/plugin-sdk";
@@ -817,9 +887,8 @@ export default definePlugin({
   version: "1.0.0",
   description: "Emails you when a post goes live.",
   permissions: ["content:read:posts", "people:email:owner"],
-  on: { "content.published:posts": "announce" },
-  handlers: {
-    announce: async ({ doc, people }) => {
+  events: {
+    "posts.published": async ({ doc, people }) => {
       const owners = people.staff.find({ query: { role: "owner" } });
       await owners.email({ subject: "A post is live", text: `${doc?.title} is at ${doc?.url}` });
     },
@@ -829,13 +898,13 @@ export default definePlugin({
 
 | Event | When |
 |---|---|
-| `content.published:<type>` | Something goes live, the first time or again |
-| `content.updated:<type>` | New changes to something live are published |
-| `content.unpublished:<type>` | It's taken off the site |
-| `content.trashed:<type>` | It moves to the trash, live or not |
+| `<type>.published` | Something goes live, the first time or again |
+| `<type>.updated` | New changes to something live are published |
+| `<type>.unpublished` | It's taken off the site |
+| `<type>.trashed` | It moves to the trash, live or not |
 | `media.added` | An image is added |
 
-Use a type such as `posts` or `pages`, or `*` for all of them.
+The type is one such as `posts` or `pages`. `*.published` is all of them.
 
 - **For a full link**, put `siteUrl` before `doc.url`. It's null while the owner hasn't set the site's address.
 - **`doc` is the item as it is now**, with its fields if you ask for `content:read:<type>`. Without that, or once it's off the site, the plugin hears which item it was, not what it says: `doc` has its `id`, `type` and `status`. `event.name` says what happened. Pages only members can open, and what other plugins collect, are never mentioned.
@@ -856,7 +925,7 @@ export default definePlugin({
       data: { email: "the buyer's email address", total: "what they paid" },
     },
   },
-  handlers: {
+  actions: {
     paid: async ({ req, events }) => {
       await events.send("order-paid", { email: req.form().email, total: 25 });
       return { message: "Thank you!" };
@@ -873,9 +942,8 @@ import { definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "receipts",
   // …
-  on: { "shop:order-paid": "receipt" },
-  handlers: {
-    receipt: ({ event, log }) => {
+  events: {
+    "shop:order-paid": ({ event, log }) => {
       log(`Paid: ${event.data.total}`);
     },
   },
@@ -886,19 +954,19 @@ export default definePlugin({
 - **You can only send what `sends` lists.** Adding something to it asks the owner again.
 - **Nobody has to be listening.** Your plugin carries on either way, and isn't told who hears it. If the other plugin isn't on the site, yours hears nothing.
 - **Check what you receive**, the same as a form. A visitor may have typed it.
-- A handler can send 20 events at most, of 10,000 characters each.
+- One call can send 20 events at most, of 10,000 characters each.
 
 ## Run on a schedule
 
 ```ts
 schedules: {
-  morning: { every: "day", at: "08:00", run: "sendDigest" },
-  tidy: { every: "hour", run: "tidyUp" },
-  report: { every: "week", on: "monday", at: "09:30", run: "sendReport" },
+  morning: { every: "day", at: "08:00", run: sendDigest },
+  tidy: { every: "hour", run: tidyUp },
+  report: { every: "week", on: "monday", at: "09:30", run: sendReport },
 },
 ```
 
-Times are 24-hour, in the time zone under **Settings**. If the site was off at that time, the handler runs once when it's back.
+`run` is a function like any other. Times are 24-hour, in the time zone under **Settings**. If the site was off at that time, it runs once when it's back.
 
 ## Contact an outside service
 
@@ -912,8 +980,7 @@ services: {
     key: { label: "API key", url: "https://example.com/account/keys" },
   },
 },
-routes: { join: "join" },
-handlers: {
+actions: {
   join: async ({ req, content, services, log }) => {
     const { email } = req.form();
     await content.signup_person.create({ email });
@@ -932,15 +999,15 @@ handlers: {
 ```
 
 - **The address is exact.** There are no wildcards. Leave `host` out when it's different for each owner, and use `help` to say where they find it. They fill it in under the plugin's **Settings**.
-- **Say when it's `optional`.** The site reminds the owner of what a plugin still needs. With `optional: true` it doesn't, so use that when your plugin is useful without the service. `services.connected("mailer")` tells you if they filled it in, on your admin pages and in routes, events and schedules.
+- **Say when it's `optional`.** The site reminds the owner of what a plugin still needs. With `optional: true` it doesn't, so use that when your plugin is useful without the service. `services.connected("mailer")` tells you if they filled it in, on your admin pages and in actions, events and schedules.
 - **You never see the key.** The owner types it in, and the site adds it to each request. It goes in `Authorization` after `Bearer `, unless you set `header` and `prefix`. For Google, see below.
 - **The owner approves where it goes and what could go there.** "It could send there" lists everything your plugin can read, so ask for as little as you can. If that list or an address changes, it has to be approved again.
 - **`body`** is sent as JSON, or as it is when it's text. Use `form` for services that want form fields.
 - **The answer** has `status`, `ok`, `headers`, `text()` and `json()`. Redirects aren't followed. `services.fetch` throws when there's no answer, so store what matters before you call it.
-- **It works in routes, events and schedules.** Pages and checks before publishing never wait for another service. Fetch on a schedule, store the result, and show that.
+- **It works in actions, webhooks, events and schedules.** Pages and checks before publishing never wait for another service. Fetch on a schedule, store the result, and show that.
 - **Keep a picture of your own** with `await media.create({ from: "pictures", path, alt })`, where `from` is one of your services, such as a video's picture, so pages don't send visitors to another site for it. It needs `media:write`, adds the image to the media library, and answers with `image.id` to put in a `media` field. The same picture saved again is the same image. To check for a new one cheaply, send `If-None-Match` with the `etag` header from last time: an unchanged one answers 304 and `image` is null. An image can be 10 MB.
 
-A request can take 10 seconds, and a handler can make 10 of them and wait 30 seconds in all. An answer can be 1 MB. A plugin can make 500 requests an hour.
+A request can take 10 seconds, and one call can make 10 of them and wait 30 seconds in all. An answer can be 1 MB. A plugin can make 500 requests an hour.
 
 ### Sign in to Google
 
@@ -974,7 +1041,7 @@ If Google says that creating keys isn't allowed, your project is in an organizat
 
 ### Hear from a service
 
-Payment, booking and form services tell you when something happens, such as a payment going through. List each address in `hooks`, with the handler and which of your `services` sends it:
+Payment, booking and form services tell you when something happens, such as a payment going through. List each in `webhooks`, with which of your `services` sends it and what to do:
 
 ```ts
 services: {
@@ -985,24 +1052,26 @@ services: {
     signs: { style: "stripe", url: "https://dashboard.stripe.com/webhooks" },
   },
 },
-hooks: { paid: { run: "paid", from: "cards" } },
-handlers: {
-  paid: async ({ req, content }) => {
-    const message = req.json();
-    if (message?.type !== "checkout.session.completed") return;
-    const payment = message.data.object.id;
-    // A service may send the same message twice.
-    if (await content.shop_order.get({ query: { payment } })) return;
-    await content.shop_order.create({ payment });
+webhooks: {
+  paid: {
+    from: "cards",
+    run: async ({ req, content }) => {
+      const message = req.json();
+      if (message?.type !== "checkout.session.completed") return;
+      const payment = message.data.object.id;
+      // A service may send the same message twice.
+      if (await content.shop_order.get({ query: { payment } })) return;
+      await content.shop_order.create({ payment });
+    },
   },
 },
 ```
 
 - **The address** is `/_hook/<plugin>/<name>` on the site. The owner sees it under the plugin's **Settings**, with a button to copy it, and pastes it into the service.
-- **`signs`** means the service signs what it sends, with a secret the owner types in beside the key. The site checks each message and answers 401 to anything else, so your handler only gets what the service sent, and never sees the secret. `stripe` checks a `Stripe-Signature` header and refuses one more than 5 minutes old. `hmac` checks an HMAC-SHA256 of the body in the `header` you name, after its `prefix`, written in `hex` or `base64`, which is how GitHub, Shopify and many others sign.
+- **`signs`** means the service signs what it sends, with a secret the owner types in beside the key. The site checks each message and answers 401 to anything else, so yours only gets what the service sent, and never sees the secret. `stripe` checks a `Stripe-Signature` header and refuses one more than 5 minutes old. `hmac` checks an HMAC-SHA256 of the body in the `header` you name, after its `prefix`, written in `hex` or `base64`, which is how GitHub, Shopify and many others sign.
 - **Without `signs`**, anyone could send there, and `req.signed` is false. Ask the service with `services.fetch` whether it's so before you act on it.
-- **The handler** reads it with `req.text()`, exactly as sent, or `req.json()`, and `req.header(name)`. It answers 200 unless you return `{ status }` with a 4xx or 5xx status. When it throws, the site answers 500, and most services try again later.
-- A message can be 512 KB, and a plugin can get 120 a minute. In a test, `plugin.hook("paid", { ... })` sends one as signed.
+- **Your function** reads it with `req.text()`, exactly as sent, or `req.json()`, and `req.header(name)`. It answers 200 unless you return `{ status }` with a 4xx or 5xx status. When it throws, the site answers 500, and most services try again later.
+- A message can be 512 KB, and a plugin can get 120 a minute. In a test, `plugin.webhook("paid", { ... })` sends one as signed.
 
 ## When one of these fails
 
@@ -1018,23 +1087,24 @@ npx contentflurry plugin test
 
 This loads each of your plugins the way a site does, says what it asks to do, and runs its tests. To test just one, add its name: `npx contentflurry plugin test guestbook`.
 
-A test file sits next to `plugin.ts` and ends in `.test.ts`. `test` and `assert` are Node.js's own test tools, and `testPlugin` runs the plugin in the real sandbox on a small site in memory. Nothing is saved or sent.
+A test file sits next to `plugin.tsx` and ends in `.test.ts`. `test` and `assert` are Node.js's own test tools, and `testPlugin` runs the plugin in the real sandbox on a small site in memory. Nothing is saved or sent.
 
 ```ts
 import { assert, test, testPlugin } from "contentflurry/testing";
 
 test("keeps a message", async () => {
   const plugin = await testPlugin(import.meta.dirname);
-  await plugin.post("sign", { message: "Hello" });
+  await plugin.action("sign", { message: "Hello" });
   assert.deepEqual(plugin.stored("guestbook_entry"), [{ message: "Hello" }]);
 });
 ```
 
-- **`slot(name, path)`**: the HTML of the piece that starts in that place, on the page at `path`.
-- **`post(route, form)`**: sends a form to one of its routes and returns the answer.
-- **`call(handler, given)`**: calls any handler, with what it needs to know: `plugin.call("counts", { req: { query: { only: "featured" } } })`.
+- **`widget(name, { page })`**: the HTML of a widget, on the page at that address, or of an item you added. `name` draws it for a visitor of that name.
+- **`action(name, form)`**: sends a form to one of its actions and returns the answer.
+- **`webhook(name, body)`**: sends a webhook as its service would, signed.
+- **`call(function, given)`**: calls any function by where it is, with what it needs to know: `plugin.call("notes/find", { texts: ["Start with a roux."] })`.
 - **`add(type, data)`**: puts a published item on the site, such as a post, for the plugin to find.
-- **`happen(event, item)`**: tells the plugin something happened. `add` returns the item to pass on: `plugin.happen("content.published:posts", plugin.add("posts", { title: "Hi" }))`.
+- **`happen(event, item)`**: tells the plugin something happened. `add` returns the item to pass on: `plugin.happen("posts.published", plugin.add("posts", { title: "Hi" }))`.
 - **`check(type, data)`**: asks the plugin about something before it's published, and returns what it warns about.
 - **`sent()`**: what the plugin told other plugins.
 - **`requests()`**: what it asked outside services. Nothing really goes out.
@@ -1048,7 +1118,7 @@ test("keeps a message", async () => {
 
 ## Approving a plugin
 
-A new plugin waits under **Plugins** until the owner approves it. The page lists in plain words what it may do, what it reacts to and how often it runs by itself. If a new version asks for more, it waits for approval again. A plugin whose forms or page pieces fail three times in a row is turned off, and that's in the activity log. With `npx contentflurry dev` it stays on, so you can keep trying.
+A new plugin waits under **Plugins** until the owner approves it. The page lists in plain words what it may do, what it reacts to and how often it runs by itself. If a new version asks for more, it waits for approval again. A plugin whose forms or widgets fail three times in a row is turned off, and that's in the activity log. With `npx contentflurry dev` it stays on, so you can keep trying.
 
 ## Share it on npm
 
@@ -1056,7 +1126,7 @@ Once your plugin is on npm, anyone can add it to their site by its name.
 
 1. Open `package.json` in your plugin's folder. `contentflurry new plugin` makes one. Check these:
    - **`name`**: what people type to add it. Starting it with `contentflurry-plugin-` makes it easy to recognize.
-   - **`version`**: the same as `version` in `plugin.ts`, such as `1.0.0`. `npx contentflurry plugin test` tells you when they differ.
+   - **`version`**: the same as `version` in your plugin, such as `1.0.0`. `npx contentflurry plugin test` tells you when they differ.
    - **`keywords`**: keep `contentflurry-plugin`, so people find it.
    - **`license`** and **`repository`**: people see these before they add it.
    - **`releases`**: what changed in each version, newest first. Owners read it before they update.
@@ -1065,7 +1135,7 @@ Once your plugin is on npm, anyone can add it to their site by its name.
 
 For a new version, raise both version numbers, add to `releases` and publish again. Sites don't update by themselves. Each owner sees what's new and decides.
 
-A site takes only the `.ts` and `.js` files in your package, with `plugin.ts` at the top, and the `.tsx` files in `interactive`. It never installs other packages yours depends on, so a plugin can import its own files and the plugin SDK only, and Preact in interactive parts. It can have 50 of those files at most, and 256 KB in all.
+A site takes only the `.ts`, `.tsx` and `.js` files in your package, with `plugin.tsx` or `plugin.ts` at the top. It never installs other packages yours depends on, so a plugin can import its own files and the plugin SDK only, and Preact in interactive parts. It can have 50 of those files at most, and 256 KB in all.
 
 ## Limits
 
@@ -1077,7 +1147,7 @@ The plugins that [come with ContentFlurry](/guides/plugins) each show one way to
 
 | To build | Look at |
 |---|---|
-| A piece of a page that shows your content | [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) |
+| A widget that shows your content | [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) |
 | Buttons visitors press, and counting them | [Reactions](https://github.com/codingfriend1/contentflurry/tree/main/plugins/reactions) |
 | A form, and a list of what people send | [Contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) |
 | A form that hands what people type to a service, without keeping it | [Mailchimp](https://github.com/codingfriend1/contentflurry/tree/main/plugins/mailchimp) |

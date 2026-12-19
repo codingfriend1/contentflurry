@@ -10,23 +10,22 @@ it("a plugin's admin page shows its charts to people who may see plugins, and to
   const dir = mkdtempSync(join(tmpdir(), "cf-pages-"));
   mkdirSync(join(dir, "plugins/tally"), { recursive: true });
   writeFileSync(
-    join(dir, "plugins/tally/plugin.ts"),
-    `import { chart, definePlugin, el } from "@contentflurry/plugin-sdk";
+    join(dir, "plugins/tally/plugin.tsx"),
+    `import { Chart, definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "tally", version: "1.0.0", description: "Counts posts.",
   permissions: ["content:read:posts"],
-  admin: { counts: { title: "Counts", run: "counts", lede: "How many posts there are." } },
-  handlers: {
-    counts: async ({ req, content }) => {
+  admin: {
+    counts: { title: "Counts", lede: "How many posts there are.", render: async ({ req, content }) => {
       if (req.query("days") === "never") throw new Error("No such range");
       const days = Number(req.query("days")) || 30;
-      return el("section", null,
-        el("a", { href: "?days=7" }, "Last 7 days"),
-        el("p", null, "Days: " + days),
-        chart.stats(chart.stat({ label: "Posts", value: await content.posts.find().count(), previous: 0 })),
-        chart.line({ label: "Posts a day", x: ["Mon", "Tue"], series: [{ name: "Posts", values: [1, 3] }] }),
-      );
-    },
+      return <section>
+        <a href="?days=7">Last 7 days</a>
+        <p>Days: {days}</p>
+        <Chart.Stats><Chart.Stat label="Posts" value={await content.posts.find().count()} previous={0} /></Chart.Stats>
+        <Chart.Line label="Posts a day" x={["Mon", "Tue"]} series={[{ name: "Posts", values: [1, 3] }]} />
+      </section>;
+    } },
   },
 });`,
   );

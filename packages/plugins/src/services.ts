@@ -255,7 +255,7 @@ export class Services {
     const url = addressOf(host, a.path);
 
     if (++budget.requests > maxRequests)
-      return stop(`A handler can make ${maxRequests} requests at most.`);
+      return stop(`One call can make ${maxRequests} requests at most.`);
     // A service account's key never leaves the site: only the token it's traded for does.
     const token =
       key && declared.key?.account
@@ -384,7 +384,7 @@ export class Services {
     const left = waitMs - budget.waited;
     if (left <= 0) return stop("The plugin waited too long for other services.");
     if (++budget.requests > maxRequests)
-      return stop(`A handler can make ${maxRequests} requests at most.`);
+      return stop(`One call can make ${maxRequests} requests at most.`);
     const call = this.broker.startPluginCall({ plugin, service, host: tokenHost, method: "POST" });
     if (!call) {
       budget.failed = true;

@@ -1,6 +1,8 @@
-import { chart, layout } from "@contentflurry/plugin-sdk";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fragmentToHtml } from "../src/index.ts";
+import { fragmentToHtml, testPlugin } from "../src/index.ts";
 
 describe("fragmentToHtml", () => {
   it("escapes text and keeps allowed elements and attributes", () => {
@@ -91,41 +93,33 @@ describe("fragmentToHtml", () => {
     expect(() => draw({ part: "other", title: "x" })).toThrow("has no interactive/other.tsx");
   });
 
-  it("lays out an admin page with cards, choices, tables, shares and meters", () => {
-    const nodes = [
-      layout.choices("Range", [
-        { label: "Week", href: "?days=7", current: true },
-        { label: "Month", href: "?days=30" },
-      ]),
-      layout.columns(
-        layout.card(
-          { title: "Pages", more: { label: "All", href: "?all=1" } },
-          layout.table({
-            columns: ["Page", { label: "Views", numbers: true }],
-            rows: [
-              ["Home", chart.meter({ value: 5, max: 10, shown: "5" })],
-              ["About", 12345],
-            ],
-          }),
-        ),
-        layout.card(
-          { title: "Devices" },
-          chart.split({
-            label: "On what",
-            parts: [
-              { name: "Phone", value: 3 },
-              { name: "<PC>", value: 1 },
-            ],
-          }),
-          chart.split({ label: "Small", parts: [{ name: "A", value: 1 }], compact: true }),
-          chart.stat({ label: "Top", value: "Phone", note: "75% of views" }),
-        ),
-      ),
-    ];
-    const html = fragmentToHtml(nodes, {
-      plugin: "demo",
-      adminPage: "/admin/plugins/demo/pages/x",
-    });
+  it("lays out an admin page with cards, choices, tables, shares and meters", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-layout-"));
+    writeFileSync(
+      join(dir, "plugin.tsx"),
+      `import { Chart, definePlugin, Layout } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "demo", version: "1.0.0", description: "Draws.",
+  admin: { x: { title: "X", render: () => <>
+    <Layout.Choices label="Range" choices={[
+      { label: "Week", href: "?days=7", current: true },
+      { label: "Month", href: "?days=30" },
+    ]} />
+    <Layout.Columns>
+      <Layout.Card title="Pages" more={{ label: "All", href: "?all=1" }}>
+        <Layout.Table columns={["Page", { label: "Views", numbers: true }]}
+          rows={[["Home", <Chart.Meter value={5} max={10} shown="5" />], ["About", 12345]]} />
+      </Layout.Card>
+      <Layout.Card title="Devices">
+        <Chart.Split label="On what" parts={[{ name: "Phone", value: 3 }, { name: "<PC>", value: 1 }]} />
+        <Chart.Split label="Small" parts={[{ name: "A", value: 1 }]} compact />
+        <Chart.Stat label="Top" value="Phone" note="75% of views" />
+      </Layout.Card>
+    </Layout.Columns>
+  </> } },
+});`,
+    );
+    const html = await (await testPlugin(dir)).adminPage("x");
     expect(html).toContain(
       '<div class="cf-choices" role="group" aria-label="Range"><span class="cf-choice" aria-current="true">Week</span><a class="cf-choice" href="/admin/plugins/demo/pages/x?days=30">Month</a></div>',
     );

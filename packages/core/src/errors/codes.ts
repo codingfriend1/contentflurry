@@ -453,7 +453,7 @@ export const errorCodes = {
   },
   "CF-PLG003": {
     message: "“{path}” can't be part of a plugin.",
-    fix: "Use .ts or .js files in the plugin folder or its subfolders, starting from plugin.ts.",
+    fix: "Use .ts, .tsx or .js files in the plugin folder or its subfolders, starting from plugin.ts or plugin.tsx.",
   },
   "CF-PLG006": {
     message: "“{name}” can't be used here: {reason}.",
@@ -469,7 +469,7 @@ export const errorCodes = {
   },
   "CF-PLG015": {
     message: "The plugin in {dir} can't be used: {other} is already called “{name}”.",
-    fix: "Two plugins can't share a name, because the name decides whose data and events are whose. Change `name` in this one's plugin.ts, or remove one of them.",
+    fix: "Two plugins can't share a name, because the name decides whose data and events are whose. Change `name` in this one, or remove one of them.",
   },
   "CF-PLG016": {
     message: "“{name}” can't show at “{place}”.",
@@ -486,7 +486,7 @@ export const errorCodes = {
   },
   "CF-PLG019": {
     message: "A plugin can't keep that for a visitor: {reason}.",
-    fix: "Change the plugin's code, or the `remembers` in its plugin.ts.",
+    fix: "Change the plugin's code, or the its `remembers`.",
   },
   "CF-PLG020": {
     message: "A plugin can't send that email: {reason}.",

@@ -8,7 +8,7 @@ import { createSite, type FolderChange, type SiteOptions } from "../src/index.ts
 
 const source = (name: string, says: string) =>
   `import { definePlugin } from "@contentflurry/plugin-sdk";
-export default definePlugin({ name: "${name}", version: "1.0.0", description: "${says}", handlers: {} });`;
+export default definePlugin({ name: "${name}", version: "1.0.0", description: "${says}" });`;
 
 function siteWith(folders: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), "cf-names-"));
@@ -68,7 +68,7 @@ it.each([
 });
 
 const films = (route: string) => `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
-export default definePlugin({ name: "film", version: "1.0.0", description: "Films", handlers: {},
+export default definePlugin({ name: "film", version: "1.0.0", description: "Films",
   types: { films: type.collection({ ${route} title: "title", fields: {
     title: f.text({ required: true }), slug: f.slug({ from: "title", unique: true, required: true }), year: f.text() } }) } });`;
 

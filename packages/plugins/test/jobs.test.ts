@@ -33,8 +33,8 @@ const load = (name: string, body: string) => loadPlugin(folder(name, body));
 const noteTaker = (on: string, name = "notes") =>
   load(
     name,
-    `on: { "${on}": "note" }, permissions: ["content:read:posts"],
-     handlers: { note: async ({ event, path, content }) => { await content.${name}_note.create({ text: event.name + " " + (path ?? "") }); } }`,
+    `permissions: ["content:read:posts"],
+     events: { "${on}": async ({ event, path, content }) => { await content.${name}_note.create({ text: event.name + " " + (path ?? "") }); } }`,
   );
 
 async function site(...plugins: Awaited<ReturnType<typeof load>>[]) {
@@ -76,9 +76,8 @@ describe("what a plugin may ask for", () => {
   it("shows what it reacts to and how often it runs, in plain words", async () => {
     const { info } = await load(
       "probe",
-      `on: { "content.published:posts": "run", "media.added": "run" },
-       schedules: { a: { every: "day", at: "08:00", run: "run" }, b: { every: "day", at: "20:00", run: "run" } },
-       handlers: { run: () => {} }`,
+      `events: { "posts.published": () => {}, "media.added": () => {} },
+       schedules: { a: { every: "day", at: "08:00", run: () => {} }, b: { every: "day", at: "20:00", run: () => {} } }`,
     );
     expect(info.permissions.map((p) => describePermission(p))).toEqual([
       "Do something when your posts go live",
@@ -88,28 +87,32 @@ describe("what a plugin may ask for", () => {
   });
 
   it.each([
-    ["an unknown event", `on: { "content.saved:posts": "run" }`, /no event called "content.saved"/],
-    ["no type", `on: { "content.published": "run" }`, /for which content/],
-    ["a type where there's none", `on: { "media.added:post": "run" }`, /is just "media.added"/],
-    ["a missing handler", `on: { "media.added": "nope" }`, /no handler called "nope"/],
-    ["its own data", `on: { "content.published:probe_note": "run" }`, /own data/],
-    ["a bad time", `schedules: { a: { every: "day", at: "8am", run: "run" } }`, /24-hour time/],
+    ["an unknown event", `events: { "posts.saved": () => {} }`, /no event called "posts.saved"/],
+    [
+      "the old way to say it",
+      `events: { "content.published:posts": () => {} }`,
+      /Use "posts.published"/,
+    ],
+    ["a type where there's none", `events: { "media.added:post": () => {} }`, /no event called/],
+    ["a handler by name", `events: { "media.added": "nope" }`, /has to be a function/],
+    ["its own data", `events: { "probe_note.published": () => {} }`, /own data/],
+    ["a bad time", `schedules: { a: { every: "day", at: "8am", run: () => {} } }`, /24-hour time/],
     ["asking by hand", `permissions: ["event:media.added"]`, /isn't available to plugins/],
   ])("refuses %s", async (_, body, reason) => {
-    await expect(load("probe", `${body}, handlers: { run: () => {} }`)).rejects.toThrow(reason);
+    await expect(load("probe", body)).rejects.toThrow(reason);
   });
 });
 
 describe("reacting to what happens", () => {
   it("hears about its own kind of content, once it's saved, and only while it's on", async () => {
-    const { broker, work, notes, post } = await site(await noteTaker("content.published:posts"));
+    const { broker, work, notes, post } = await site(await noteTaker("posts.published"));
     const first = post("one");
     broker.publish(owner, broker.createDraft(owner, "pages", { title: "P", slug: "p" }).id);
     expect(await work()).toBe(0);
     broker.publish(owner, first.id);
     expect(notes()).toEqual([]);
     expect(await work()).toBe(1);
-    expect(notes()).toEqual(["content.published /blog/one"]);
+    expect(notes()).toEqual(["posts.published /blog/one"]);
 
     broker.publish(owner, post("two").id);
     broker.disablePlugin(owner, "notes");
@@ -119,7 +122,7 @@ describe("reacting to what happens", () => {
   });
 
   it("isn't told before the owner approves it", async () => {
-    const { broker, work, post } = await site(await noteTaker("content.published:posts"));
+    const { broker, work, post } = await site(await noteTaker("posts.published"));
     broker.approvePlugin(owner, "notes", ["content:read:posts"]);
     broker.publish(owner, post("one").id);
     expect(await work()).toBe(0);
@@ -127,7 +130,7 @@ describe("reacting to what happens", () => {
 
   it("isn't told about members' pages or another plugin's own data", async () => {
     const { broker, work } = await site(
-      await noteTaker("content.published:*"),
+      await noteTaker("*.published"),
       await noteTaker("media.added", "other"),
     );
     const doc = broker.createDraft(owner, "pages", { title: "Club", slug: "club" });
@@ -140,9 +143,8 @@ describe("reacting to what happens", () => {
     const copier = (name: string) =>
       load(
         name,
-        `on: { "content.published:posts": "copy" },
-         permissions: ["content:read:posts", "content:write:posts", "content:publish:posts"],
-         handlers: { copy: async ({ event, content: { posts } }) => {
+        `permissions: ["content:read:posts", "content:write:posts", "content:publish:posts"],
+         events: { "posts.published": async ({ event, content: { posts } }) => {
            await posts.publish((await posts.create({ title: "C", slug: "c-" + event.id })).id); } }`,
       );
     const alone = await site(await copier("one"));
@@ -157,10 +159,7 @@ describe("reacting to what happens", () => {
 
   it("tries a failure again, then tells the owner, without turning the plugin off", async () => {
     const { broker, work, later, post } = await site(
-      await load(
-        "bad",
-        `on: { "content.published:posts": "run" }, handlers: { run: () => { throw new Error("no luck"); } }`,
-      ),
+      await load("bad", `events: { "posts.published": () => { throw new Error("no luck"); } }`),
     );
     broker.publish(owner, post("one").id);
     expect(await work()).toBe(1);
@@ -185,7 +184,7 @@ describe("reacting to what happens", () => {
   });
 
   it("gives up on a job that takes the site down each time", async () => {
-    const { broker, later, post } = await site(await noteTaker("content.published:posts"));
+    const { broker, later, post } = await site(await noteTaker("posts.published"));
     broker.publish(owner, post("one").id);
     for (let i = 0; i < 4; i++) {
       expect(broker.takePluginJob(["notes"])).not.toBeNull();
@@ -205,13 +204,12 @@ describe("telling other plugins", () => {
     load(
       "shop",
       `sends: { "order-paid": { when: "an order is paid", data: ${data} } },
-       handlers: { pay: ({ events }) => events.send(${send}) }`,
+       actions: { pay: ({ events }) => events.send(${send}) }`,
     );
   const receipts = (name = "receipts") =>
     load(
       name,
-      `on: { "shop:order-paid": "note" },
-       handlers: { note: async ({ event: { name, data }, content }) => {
+      `events: { "shop:order-paid": async ({ event: { name, data }, content }) => {
          await content.${name}_note.create({ text: name + " " + data.email + " " + data.total }); } }`,
     );
 
@@ -227,7 +225,7 @@ describe("telling other plugins", () => {
     expect(host.status("receipts").asks).toEqual([
       "Hear from the shop plugin when an order is paid, with the buyer's email and what they paid",
     ]);
-    await host.call("shop", "pay", {});
+    await host.call("shop", "actions/pay", {});
     expect(await work()).toBe(2);
     expect(notes("receipts")).toEqual(["shop:order-paid a@b.example 25"]);
     expect(notes("stock")).toHaveLength(1);
@@ -237,12 +235,16 @@ describe("telling other plugins", () => {
 
   it("works when nobody listens, and refuses what wasn't declared", async () => {
     const quiet = await site(await shop());
-    await quiet.host.call("shop", "pay", {});
+    await quiet.host.call("shop", "actions/pay", {});
     expect(await quiet.work()).toBe(0);
     const more = await site(await shop(`{ total: "what they paid" }`));
-    await expect(more.host.call("shop", "pay", {})).rejects.toThrow(/"email" isn't in what/);
+    await expect(more.host.call("shop", "actions/pay", {})).rejects.toThrow(
+      /"email" isn't in what/,
+    );
     const other = await site(await shop("{}", `"order-lost"`));
-    await expect(other.host.call("shop", "pay", {})).rejects.toThrow(/"order-lost" isn't in/);
+    await expect(other.host.call("shop", "actions/pay", {})).rejects.toThrow(
+      /"order-lost" isn't in/,
+    );
   });
 
   it("asks again when a plugin starts to share more", async () => {
@@ -261,28 +263,28 @@ describe("telling other plugins", () => {
       await load(
         "noisy",
         `sends: { hi: { when: "it says hi" } },
-         handlers: { run: async ({ events }) => { for (let i = 0; i < 30; i++) await events.send("hi"); } }`,
+         actions: { run: async ({ events }) => { for (let i = 0; i < 30; i++) await events.send("hi"); } }`,
       ),
     );
-    await expect(host.call("noisy", "run", {})).rejects.toThrow(/20 events at most/);
+    await expect(host.call("noisy", "actions/run", {})).rejects.toThrow(/20 events at most/);
     expect(() => broker.pluginSays(owner, "order-paid", {})).toThrow();
-    await expect(
-      load("probe", `on: { "probe:hi": "run" }, handlers: { run: () => {} }`),
-    ).rejects.toThrow(/its own events/);
+    await expect(load("probe", `events: { "probe:hi": () => {} }`)).rejects.toThrow(
+      /its own events/,
+    );
   });
 
   it("isn't confused by data that looks like content, and stops a loop", async () => {
     const pong = (me: string, other: string) =>
       load(
         me,
-        `sends: { hit: { when: "it hits", data: { type: "a word", id: "a number" } } }, on: { "${other}:hit": "back" },
-         handlers: { back: ({ events }) => events.send("hit", { type: "posts", id: "1" }) }`,
+        `sends: { hit: { when: "it hits", data: { type: "a word", id: "a number" } } }, 
+         events: { "${other}:hit": ({ events }) => events.send("hit", { type: "posts", id: "1" }) }`,
       );
     const { broker, host, work } = await site(
       await pong("ping", "pong"),
       await pong("pong", "ping"),
     );
-    await host.call("ping", "back", {});
+    await host.call("ping", "events/pong:hit", {});
     expect(await work()).toBe(5);
     expect(broker.pluginProblems(owner)[0]?.problem).toMatch(/setting each other off/);
   });
@@ -290,8 +292,8 @@ describe("telling other plugins", () => {
   it("can be tested by the plugin's own tests", async () => {
     const dir = folder(
       "relay",
-      `on: { "shop:order-paid": "pass" }, sends: { passed: { when: "it passes one on", data: { email: "the email" } } },
-       handlers: { pass: ({ event, events }) => events.send("passed", { email: event.data.email }) }`,
+      `sends: { passed: { when: "it passes one on", data: { email: "the email" } } },
+       events: { "shop:order-paid": ({ event, events }) => events.send("passed", { email: event.data.email }) }`,
     );
     const plugin = await testPlugin(dir);
     await plugin.happen("shop:order-paid", { email: "a@b.example" });
@@ -303,8 +305,8 @@ describe("checking before something is published", () => {
   const rule = (body: string, on = "publish:posts") =>
     load(
       "rule",
-      `before: { "${on}": "check" }, permissions: ["content:read:posts"],
-       handlers: { check: async ({ doc, content, people }) => { ${body} } }`,
+      `permissions: ["content:read:posts"],
+       before: { "${on}": async ({ doc, content, people }) => { ${body} } }`,
     );
   const cover = `if (doc.title !== "Good") return "Call it Good.";`;
   const stopped = expect.objectContaining({ code: "CF-PLG014" });
@@ -405,13 +407,13 @@ describe("checking before something is published", () => {
     expect(() => broker.publish(owner, doc.id, { heed: true })).toThrow(stopped);
     broker.approvePlugin(owner, "rule", ["content:read:posts"]);
     broker.publish(owner, doc.id, { heed: true });
-    await expect(
-      load("probe", `before: { "save:post": "x" }, handlers: { x: () => {} }`),
-    ).rejects.toThrow(/use "publish:posts"/);
+    await expect(load("probe", `before: { "save:post": () => {} }`)).rejects.toThrow(
+      /use "publish:posts"/,
+    );
     const plugin = await testPlugin(
       folder(
         "probe",
-        `before: { "publish:posts": "x" }, handlers: { x: ({ doc }) => doc.cover ? undefined : "Add a cover." }`,
+        `before: { "publish:posts": ({ doc }) => doc.cover ? undefined : "Add a cover." }`,
       ),
     );
     expect(plugin.check("posts", {})).toEqual(["Add a cover."]);
@@ -427,7 +429,7 @@ describe("suggesting rules for publishing", () => {
          titled: { type: "posts", must: [{ field: "title", op: "shorter", value: 5 }] },
          topic: { type: "posts", must: [{ field: "categories", op: "oneOf" }] },
          elsewhere: { type: "recipe", must: [{ field: "time", op: "filled" }] },
-       }, handlers: {}`,
+       }`,
     );
     const { broker, post } = await site(plugin);
     const rules = () => broker.rules(owner).filter((r) => !r.ready);
@@ -450,7 +452,7 @@ describe("suggesting rules for publishing", () => {
 
   it("can't suggest one that isn't a rule", async () => {
     const one = (must: string) =>
-      load("helper", `suggests: { a: { type: "posts", must: ${must} } }, handlers: {}`);
+      load("helper", `suggests: { a: { type: "posts", must: ${must} } }`);
     await expect(one("[]")).rejects.toThrow(/suggests.a.must/);
     await expect(one(`[{ field: "title", op: "matches", value: "x" }]`)).rejects.toThrow(
       /suggests/,
@@ -463,8 +465,8 @@ describe("running on a schedule", () => {
   const daily = () =>
     load(
       "daily",
-      `schedules: { hello: { every: "day", at: "08:00", run: "note" } },
-       handlers: { note: async ({ event, content }) => { await content.daily_note.create({ text: event.name + " " + event.at }); } }`,
+      `schedules: { hello: { every: "day", at: "08:00", run: async ({ event, content }) => {
+         await content.daily_note.create({ text: event.name + " " + event.at }); } } }`,
     );
 
   it("runs at that time on the site's clock, and catches up once after the site was off", async () => {
@@ -504,12 +506,12 @@ describe("running on a schedule", () => {
 it("a plugin's own tests can make things happen and run its schedules", async () => {
   const dir = folder(
     "probe",
-    `on: { "content.published:posts": "note" }, schedules: { tidy: { every: "hour", run: "note" } },
-     permissions: ["content:read:posts"],
-     handlers: { note: async ({ event, doc, content }) => { await content.probe_note.create({ text: doc?.title ?? event.name }); } }`,
+    `permissions: ["content:read:posts"],
+     events: { "posts.published": async ({ doc, content }) => { await content.probe_note.create({ text: doc.title }); } },
+     schedules: { tidy: { every: "hour", run: async ({ event, content }) => { await content.probe_note.create({ text: event.name }); } } }`,
   );
   const plugin = await testPlugin(dir);
-  await plugin.happen("content.published:posts", plugin.add("posts", { title: "Hi" }));
+  await plugin.happen("posts.published", plugin.add("posts", { title: "Hi" }));
   await plugin.run("tidy");
   expect(
     plugin

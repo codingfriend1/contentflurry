@@ -56,7 +56,7 @@ describe("contentflurry new plugin", () => {
     writeFileSync(json, text.replace('"version": "1.0.0"', '"version": "1.1.0"'));
     const differs = await run("plugin", "test", "", dir);
     expect(differs.code).toBe(1);
-    expect(differs.output).toContain("says version 1.1.0, but plugin.ts says 1.0.0");
+    expect(differs.output).toContain("says version 1.1.0, but the plugin says 1.0.0");
     writeFileSync(json, text);
 
     expect(readFileSync(join(dir, "tsconfig.json"), "utf8")).toBe(
@@ -92,16 +92,16 @@ describe("contentflurry plugin test", () => {
   it("fails when a test fails or a plugin doesn't load, and says why", async () => {
     const dir = siteDir();
     await run("new", "plugin", "notes", dir);
-    const file = join(dir, "plugins/notes/plugin.ts");
+    const file = join(dir, "plugins/notes/plugin.tsx");
     const good = readFileSync(file, "utf8");
     writeFileSync(file, good.replace("await content.notes_note.create({ message });", ""));
     const failing = await run("plugin", "test", "notes", dir);
     expect(failing.code).toBe(1);
     expect(failing.output).toContain("keeps a note and says thank you");
-    writeFileSync(file, good.replace('send: "send"', 'send: "sned"'));
+    writeFileSync(file, good.replace("send: async", 'send: "sned", sent: async'));
     const broken = await run("plugin", "test", "notes", dir);
     expect(broken.code).toBe(1);
-    expect(broken.output).toContain('there is no handler called "sned"');
+    expect(broken.output).toContain("actions.send");
     expect((await run("plugin", "test", "nothing", dir)).output).toContain("CF-CLI006");
   });
 });
@@ -125,7 +125,7 @@ describe("contentflurry dev", () => {
       site.broker.approvePlugin(site.broker.principal(owner), "notes", []);
       const home = async () => (await site.app.request("/")).text();
       expect(await home()).toContain("Leave a note");
-      const file = join(dir, "plugins/notes/plugin.ts");
+      const file = join(dir, "plugins/notes/plugin.tsx");
       const text = readFileSync(file, "utf8");
 
       writeFileSync(file, text.replace('"Leave a note"', '"Say hello"'));
@@ -135,9 +135,11 @@ describe("contentflurry dev", () => {
       );
       expect(await home()).toContain("Say hello");
 
-      writeFileSync(file, text.replace("handlers: {", "handlers: {{"));
+      writeFileSync(file, text.replace("actions: {", "actions: {{"));
       await vi.waitFor(() => expect(changes.at(-1)?.kind).toBe("problem"), 10_000);
-      expect(changes.at(-1)).toMatchObject({ message: expect.stringContaining("plugin.ts, line") });
+      expect(changes.at(-1)).toMatchObject({
+        message: expect.stringContaining("plugin.tsx, line"),
+      });
       expect(await home()).toContain("Say hello");
 
       // It asks for more than was approved, so it stops until the owner agrees.

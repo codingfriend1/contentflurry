@@ -13,15 +13,15 @@ export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
   services: { cards: { host: "api.cards.example", why: "take payments", redirects: ["pay.cards.example"] } },
   emails: { what: "receipts for what you bought" },
-  routes: { buy: "buy", away: "away", spam: "spam" },
-  hooks: { paid: { run: "paid", from: "cards" } },
-  handlers: {
+  actions: {
     buy: () => ({ redirect: "https://pay.cards.example/session/1" }),
     away: () => ({ redirect: "https://elsewhere.example/" }),
     spam: async ({ req, email }) => ({ message: String(await email({ to: req.form().to, subject: "Hi", text: "Hello" })) }),
-    paid: async ({ req, email }) => {
+  },
+  webhooks: {
+    paid: { from: "cards", run: async ({ req, email }) => {
       await email({ to: req.json().email, subject: "Your receipt", text: "Thank you for buying a mug." });
-    },
+    } },
   },
 });
 `;

@@ -1,6 +1,7 @@
-// Plugins return a small node tree, never HTML. Core turns it into HTML here, keeping only the
-// elements and attributes listed below and escaping everything else, so a plugin can't add scripts,
-// styles, iframes or event handlers to a page. What its interactive parts run stays in a locked frame.
+// What a plugin shows comes out of the sandbox as a small node tree, never HTML. Core turns it into
+// HTML here, keeping only the elements and attributes listed below and escaping everything else, so a
+// plugin can't add scripts, styles, iframes or event handlers to a page. What its interactive parts run
+// stays in a locked frame.
 
 import { escapeHtml, partFrame, SandboxError } from "@contentflurry/render";
 import { chartToHtml } from "./charts.ts";
@@ -51,6 +52,8 @@ const allowed: Record<string, readonly string[]> = {
   th: [...common, "scope"],
   td: common,
 };
+/** What JSX also calls them. Others differ only in their capitals, such as `maxLength`. */
+const attributeNames: Record<string, string> = { className: "class", htmlFor: "for" };
 const voidTags = new Set(["br", "input", "img"]);
 const inputTypes = new Set(["text", "email", "hidden", "checkbox", "radio", "url"]);
 
@@ -79,7 +82,7 @@ export interface FragmentOptions {
 
 /**
  * HTML for a plugin's fragment. Links may go to site paths or http(s) addresses; forms may only post
- * to the plugin's own routes (`/_p/<plugin>/…`). Pictures are the site's own, named by id, so a page
+ * to the plugin's own actions (`/_p/<plugin>/…`). Pictures are the site's own, named by id, so a page
  * never loads one from somewhere else. Anything else is dropped.
  */
 export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 0): string {
@@ -115,9 +118,10 @@ export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 
     for (const [key, value] of Object.entries(shown))
       if (value !== null) out += ` ${key}="${escapeHtml(String(value))}"`;
   }
-  for (const [key, raw] of Object.entries(
+  for (const [written, raw] of Object.entries(
     typeof attrs === "object" && attrs !== null ? attrs : {},
   )) {
+    const key = attributeNames[written] ?? written.toLowerCase();
     if (!names.includes(key) || raw === null || raw === undefined) continue;
     // `false` is something to say here, and leaves any other attribute out.
     const spoken = key.startsWith("aria-");
@@ -129,7 +133,7 @@ export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 
     // The whole address, since a browser follows `..` in it to anywhere on the site.
     if (
       key === "action" &&
-      /^\/_p\/([^/]+)\/[a-z][a-z0-9-]*(?:[?#].*)?$/.exec(value)?.[1] !== plugin
+      /^\/_p\/([^/]+)\/[a-z][a-zA-Z0-9-]*(?:[?#].*)?$/.exec(value)?.[1] !== plugin
     )
       continue;
     if (key === "action" && from) {

@@ -85,9 +85,9 @@ const { version: newest, permissions: asks } = (await loadPlugin(folder("contact
 /** The contact form as an older ContentFlurry might have brought it, asking for nothing. */
 const older = () => {
   const files = readPluginSources(folder("contact"));
-  const text = files["plugin.ts"] ?? "";
+  const text = files["plugin.tsx"] ?? "";
   return {
-    "plugin.ts": text
+    "plugin.tsx": text
       .replace(`version: "${newest}"`, 'version: "0.9.0"')
       .replace('permissions: ["people:email:owner"]', "permissions: []")
       .replace("Send a message", "Old heading"),
@@ -97,7 +97,7 @@ async function withOlder(s: Awaited<ReturnType<typeof open>>, change = (t: strin
   const files = older();
   const { id } = s.broker.proposeVersion(s.owner, "plugin", {
     name: "contact",
-    files: { "plugin.ts": change(files["plugin.ts"]) },
+    files: { "plugin.tsx": change(files["plugin.tsx"]) },
     note: "Added Contact form",
     base: { name: "contact", files },
   });
@@ -307,13 +307,13 @@ describe("plugins that come with ContentFlurry", () => {
     // Claude can combine them, the same way as for a theme.
     const agent = { ...t.owner, id: "agent:claude", kind: "agent", roles: ["claude"] } as const;
     await expect(t.pluginVersions.propose(agent, "contact", {}, "Update", true)).rejects.toThrow(
-      /plugin\.ts/,
+      /plugin\.tsx/,
     );
-    const both = t.pluginVersions.newSources(agent, "contact")["plugin.ts"] ?? "";
+    const both = t.pluginVersions.newSources(agent, "contact")["plugin.tsx"] ?? "";
     const made = await t.pluginVersions.propose(
       agent,
       "contact",
-      { "plugin.ts": both.replace("Send a message", "My heading") },
+      { "plugin.tsx": both.replace("Send a message", "My heading") },
       "Update",
       true,
     );
@@ -325,11 +325,11 @@ describe("plugins that come with ContentFlurry", () => {
   it("remember what Claude's version was made from", async () => {
     const s = await open(newDir());
     await s.pluginVersions.add(s.owner, "contact", ["people:email:owner"]);
-    const text = s.pluginVersions.sources("contact")["plugin.ts"] ?? "";
+    const text = s.pluginVersions.sources("contact")["plugin.tsx"] ?? "";
     const { id } = await s.pluginVersions.propose(
       agent,
       "contact",
-      { "plugin.ts": text.replace("Send a message", "Write to us") },
+      { "plugin.tsx": text.replace("Send a message", "Write to us") },
       "Friendlier",
     );
     expect(s.broker.extensionVersion(s.owner, "plugin", id).base?.name).toBe("contact");
@@ -348,11 +348,11 @@ describe("the related posts plugin", () => {
     post("Garlic <soup>", [garlic]);
     post("Weeds", [garden]);
     const old = post("Old cars", [cars]);
-    const html = await p.slot("article.end", here);
+    const html = await p.widget("related", { page: here });
     expect(list(html)).toHaveLength(2);
     expect(list(html)[0]).toBe("Garlic &lt;soup&gt;");
-    expect(await p.slot("article.end", old)).toBe("");
-    expect(await p.slot("article.end", "/")).toBe("");
+    expect(await p.widget("related", { page: old })).toBe("");
+    expect(await p.widget("related")).toBe("");
   });
 
   it("shows under a post instead of the theme's own, and is never out of date", async () => {
@@ -429,21 +429,21 @@ describe("where plugins show", () => {
     expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
     expect(await s.order("/contact")).toEqual(["header", "contact", "newsletter", "footer"]);
 
-    const moved = await s.move("newsletter", "footer", "move", "article.start");
+    const moved = await s.move("newsletter", "form", "move", "article.start");
     expect(await s.look(moved.headers.get("location") ?? "")).toMatch(/newsletter is moved/i);
     expect(await s.order()).toEqual(["header", "newsletter", "words", "related", "footer"]);
     expect(await s.order("/")).toEqual(["header", "footer"]);
-    await s.move("newsletter", "footer", "move", "article.end");
+    await s.move("newsletter", "form", "move", "article.end");
     expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
-    await s.move("newsletter", "footer", "up");
+    await s.move("newsletter", "form", "up");
     expect(await s.order()).toEqual(["header", "words", "newsletter", "related", "footer"]);
-    await s.move("newsletter", "footer", "up");
-    await s.move("newsletter", "footer", "down");
+    await s.move("newsletter", "form", "up");
+    await s.move("newsletter", "form", "down");
     expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
-    await s.move("newsletter", "footer", "move", "top");
+    await s.move("newsletter", "form", "move", "top");
     expect(await s.order("/")).toEqual(["header", "newsletter", "footer"]);
 
-    await s.move("newsletter", "footer", "move", "");
+    await s.move("newsletter", "form", "move", "");
     expect(await s.order()).toEqual(["header", "words", "related", "footer"]);
     expect(await s.look("/admin/plugins")).toContain("hidden it from your pages");
     // Hiding is the owner's choice, so nothing nags about it.
@@ -452,7 +452,7 @@ describe("where plugins show", () => {
 
   it("keeps the choice when a plugin is removed and comes back", async () => {
     const s = await filled();
-    await s.move("newsletter", "footer", "move", "top");
+    await s.move("newsletter", "form", "move", "top");
     await s.press("/admin/plugins", "/admin/plugins/newsletter/remove");
     expect(await s.order("/")).toEqual(["header", "footer"]);
     await addNewsletter(s);
@@ -461,7 +461,7 @@ describe("where plugins show", () => {
 
   it("says when a theme has no place for one, and brings it back with a theme that has", async () => {
     const s = await filled();
-    await s.move("newsletter", "footer", "move", "article.end");
+    await s.move("newsletter", "form", "move", "article.end");
     const layout = s.themes.sources()["layouts/index.tsx"] ?? "";
     const { id } = await s.themes.propose(
       agent,
@@ -508,7 +508,7 @@ describe("where plugins show", () => {
     };
     const count = (html: string, what: string) => html.split(`class="cf-${what}"`).length - 1;
 
-    write("posts", "soup", "One\n\n::plugin newsletter\n\nTwo\n\n::plugin newsletter/footer");
+    write("posts", "soup", "One\n\n::plugin newsletter\n\nTwo\n\n::plugin newsletter/form");
     const soup = await s.publicPage("/blog/soup");
     expect(soup).toMatch(/<p>One<\/p><div class="cf-piece"><section class="cf-newsletter"/);
     expect(count(soup, "newsletter")).toBe(1);
@@ -517,7 +517,7 @@ describe("where plugins show", () => {
     expect(await s.order("/blog/planting")).toContain("newsletter");
 
     // The owner hid it everywhere else, and it still shows here.
-    await s.move("newsletter", "footer", "move", "");
+    await s.move("newsletter", "form", "move", "");
     expect(count(await s.publicPage("/blog/soup"), "newsletter")).toBe(1);
     expect(await s.order("/blog/planting")).not.toContain("newsletter");
 
@@ -550,11 +550,9 @@ describe("where plugins show", () => {
     expect(contact).toContain("Top of every page");
     expect(contact).not.toContain("every article");
     for (const place of ["article.end", "sidebar"])
-      expect(await (await s.move("contact", "footer", "move", place)).text()).toContain(
-        "CF-PLG016",
-      );
+      expect(await (await s.move("contact", "form", "move", place)).text()).toContain("CF-PLG016");
     expect(() =>
-      s.plugins.movePiece(agent, { plugin: "newsletter", slot: "footer" }, { place: null }, []),
+      s.plugins.movePiece(agent, { plugin: "newsletter", slot: "form" }, { place: null }, []),
     ).toThrow(/not allowed|role doesn't open/);
     expect(await s.order("/contact")).toEqual(["header", "contact", "newsletter", "footer"]);
   });
@@ -592,15 +590,15 @@ describe("the Mailchimp plugin", () => {
   ];
 
   it("shows its form once there's an audience, and has Mailchimp ask people to confirm", async () => {
-    expect(await (await open({ audience: "" })).slot("footer")).toBe("");
+    expect(await (await open({ audience: "" })).widget("form")).toBe("");
     const plugin = await open();
-    expect(await plugin.slot("footer")).toContain('action="/_p/mailchimp/subscribe"');
-    expect(await plugin.post("subscribe", { email: "no" })).toMatchObject({
+    expect(await plugin.widget("form")).toContain('action="/_p/mailchimp/subscribe"');
+    expect(await plugin.action("subscribe", { email: "no" })).toMatchObject({
       message: expect.stringContaining("doesn't look like"),
     });
-    await plugin.post("subscribe", { email: "bot@example.com", website: "x" });
+    await plugin.action("subscribe", { email: "bot@example.com", website: "x" });
     expect(plugin.requests()).toEqual([]);
-    const thanks = await plugin.post("subscribe", { email: "ann@example.com" });
+    const thanks = await plugin.action("subscribe", { email: "ann@example.com" });
     expect(plugin.requests()).toMatchObject([
       {
         method: "POST",
@@ -610,9 +608,9 @@ describe("the Mailchimp plugin", () => {
     ]);
     // Who is on the list already isn't given away.
     const known = await open({}, { [`POST ${list}/members`]: { status: 400 } });
-    expect(await known.post("subscribe", { email: "ann@example.com" })).toEqual(thanks);
+    expect(await known.action("subscribe", { email: "ann@example.com" })).toEqual(thanks);
     const wrong = await open({}, { [`POST ${list}/members`]: { status: 404 } });
-    await expect(wrong.post("subscribe", { email: "ann@example.com" })).rejects.toThrow(
+    await expect(wrong.action("subscribe", { email: "ann@example.com" })).rejects.toThrow(
       /Check the Audience ID/,
     );
   });
@@ -620,7 +618,7 @@ describe("the Mailchimp plugin", () => {
   it("makes a draft for a new post, or sends it, and never two", async () => {
     const draft = await open();
     const post = draft.add("posts", soup);
-    await draft.happen("content.published:posts", post);
+    await draft.happen("posts.published", post);
     expect(asked(draft)).toEqual(makes);
     expect(JSON.parse(draft.requests()[1]?.body ?? "")).toMatchObject({
       recipients: { list_id: "a1b2" },
@@ -636,34 +634,34 @@ describe("the Mailchimp plugin", () => {
     );
     expect(html).toMatch(/href="https:\/\/site\.example\/blog\/[^"]+utm_source=mailchimp"/);
     expect(html).toContain("*|UNSUB|*");
-    await draft.happen("content.published:posts", post);
+    await draft.happen("posts.published", post);
     expect(asked(draft).filter((a) => a === "POST /3.0/campaigns")).toHaveLength(1);
 
     const send = await open({ posts: "send" });
-    await send.happen("content.published:posts", send.add("posts", soup));
+    await send.happen("posts.published", send.add("posts", soup));
     expect(asked(send)).toEqual([...makes, "POST /3.0/campaigns/c1/actions/send"]);
   });
 
   it("leaves alone what went out, what was deleted there, old posts, and posts when told to", async () => {
     for (const now of [{ body: { status: "sent" } }, { status: 404 }]) {
       const plugin = await open({ posts: "send" }, { "GET /3.0/campaigns/c1": now });
-      await plugin.happen("content.published:posts", plugin.add("posts", soup));
+      await plugin.happen("posts.published", plugin.add("posts", soup));
       expect(asked(plugin)).toEqual(makes.slice(0, 3));
     }
     const old = await open();
     await old.happen(
-      "content.published:posts",
+      "posts.published",
       old.add("posts", { ...soup, publishedAt: "2020-01-01T00:00:00.000Z" }),
     );
     const off = await open({ posts: "nothing" });
-    await off.happen("content.published:posts", off.add("posts", soup));
+    await off.happen("posts.published", off.add("posts", soup));
     expect([...old.requests(), ...off.requests()]).toEqual([]);
   });
 
   it("says what to fix", async () => {
     const problem = async (answers: Parameters<typeof open>[1], settings = {}) => {
       const plugin = await open({ posts: "send", ...settings }, answers);
-      return plugin.happen("content.published:posts", plugin.add("posts", soup)).then(
+      return plugin.happen("posts.published", plugin.add("posts", soup)).then(
         () => "",
         (err: Error) => err.message,
       );
@@ -779,15 +777,15 @@ describe("the reactions plugin", () => {
     const p = await testPlugin(folder("reactions"));
     const page = p.add("posts", { title: "Soup" });
     const sam = { name: "sam" };
-    expect(await p.slot("article.end", page)).not.toContain("cf-count");
-    await p.post("give", { value: "yes" }, { page, ...sam });
-    await p.post("give", { value: "yes" }, { page, name: "ann" });
-    expect(await p.slot("article.end", page, sam)).toMatch(/aria-pressed="true".*2 hearts/);
+    expect(await p.widget("ask", { page })).not.toContain("cf-count");
+    await p.action("give", { value: "yes" }, { page, ...sam });
+    await p.action("give", { value: "yes" }, { page, name: "ann" });
+    expect(await p.widget("ask", { page: page, ...sam })).toMatch(/aria-pressed="true".*2 hearts/);
     // What everyone gets doesn't say who pressed.
-    expect(await p.slot("article.end", page)).toMatch(/aria-pressed="false".*2 hearts/);
-    expect(await p.slot("content")).toMatch(/<a href="\/blog\/posts-1">Soup<\/a>.*2 hearts/);
-    await p.post("give", { value: "yes" }, { page, ...sam });
-    expect(await p.slot("article.end", page, sam)).toMatch(/aria-pressed="false".*1 heart</);
+    expect(await p.widget("ask", { page })).toMatch(/aria-pressed="false".*2 hearts/);
+    expect(await p.widget("best")).toMatch(/<a href="\/blog\/posts-1">Soup<\/a>.*2 hearts/);
+    await p.action("give", { value: "yes" }, { page, ...sam });
+    expect(await p.widget("ask", { page: page, ...sam })).toMatch(/aria-pressed="false".*1 heart</);
   });
 
   it("says it in the owner's own words", async () => {
@@ -798,33 +796,33 @@ describe("the reactions plugin", () => {
     };
     const p = await testPlugin(folder("reactions"), { settings });
     const page = p.add("posts", { title: "Soup" });
-    await p.post("give", { value: "yes" }, { page, name: "sam" });
-    const one = await p.slot("article.end", page);
+    await p.action("give", { value: "yes" }, { page, name: "sam" });
+    const one = await p.widget("ask", { page });
     expect(one).toContain("<small> Say &lt;thanks&gt;</small>");
     expect(one).toContain("1 person found this useful");
-    await p.post("give", { value: "yes" }, { page, name: "ann" });
-    expect(await p.slot("content")).toContain("2 people found this useful");
+    await p.action("give", { value: "yes" }, { page, name: "ann" });
+    expect(await p.widget("best")).toContain("2 people found this useful");
   });
 
   it("gives stars an average, and puts many good ones before one perfect one", async () => {
     const p = await testPlugin(folder("reactions"), { settings: { kind: "stars" } });
     const [few, many] = [p.add("posts", { title: "Few" }), p.add("posts", { title: "Many" })];
-    await p.post("give", { value: "5" }, { page: few });
+    await p.action("give", { value: "5" }, { page: few });
     for (const name of ["a", "b", "c", "d", "e"])
-      await p.post("give", { value: name === "a" ? "5" : "4" }, { page: many, name });
-    expect(await p.slot("article.end", many)).toContain("4.2 of 5, from 5 ratings");
-    expect(await p.slot("content")).toMatch(/Many.*Few/);
-    await expect(p.post("give", { value: "6" }, { page: few })).rejects.toThrow(/values/);
+      await p.action("give", { value: name === "a" ? "5" : "4" }, { page: many, name });
+    expect(await p.widget("ask", { page: many })).toContain("4.2 of 5, from 5 ratings");
+    expect(await p.widget("best")).toMatch(/Many.*Few/);
+    await expect(p.action("give", { value: "6" }, { page: few })).rejects.toThrow(/values/);
   });
 
   it("can be for members only, and for pages too", async () => {
     const p = await testPlugin(folder("reactions"), { settings: { members: true, where: "all" } });
     const page = p.add("pages", { title: "About" });
-    expect(await p.slot("article.end", page, { member: false })).toBe("");
-    const no = await p.post("give", { value: "yes" }, { page, member: false });
+    expect(await p.widget("ask", { page, member: false })).toBe("");
+    const no = await p.action("give", { value: "yes" }, { page, member: false });
     expect(no).toEqual({ message: "Sign in to do this." });
-    await p.post("give", { value: "yes" }, { page, member: true });
-    expect(await p.slot("article.end", page, { member: true })).toContain("1 heart");
+    await p.action("give", { value: "yes" }, { page, member: true });
+    expect(await p.widget("ask", { page, member: true })).toContain("1 heart");
   });
 });
 

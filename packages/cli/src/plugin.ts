@@ -12,7 +12,7 @@ type Out = (line: string) => void;
 const starter = (name: string) => {
   const type = `${name.replaceAll("-", "_")}_note`;
   return {
-    "plugin.ts": `import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
+    "plugin.tsx": `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 
 // Guide: https://contentflurry.com/guides/build-a-plugin
 export default definePlugin({
@@ -29,25 +29,27 @@ export default definePlugin({
     }),
   },
 
-  // What the owner can change under Plugins in the admin. Handlers read it as options.
+  // What the owner can change under Plugins in the admin. It comes to each function below as options.
   settings: {
     label: f.text({ label: "Text above the box", default: "Leave a note", required: true }),
   },
 
-  // Where it shows on a page, and where its form is sent. Each names a handler below.
-  fragments: { footer: "form" },
-  routes: { send: "send" },
-
-  handlers: {
-    form: ({ options }) =>
-      el(
-        "form",
-        { action: "/_p/${name}/send", method: "post" },
-        el("label", { for: "${name}-message" }, options.label),
-        el("textarea", { id: "${name}-message", name: "message", required: true }),
-        el("button", { type: "submit" }, "Send"),
+  // What it shows. The owner can move it to any place the theme has, or hide it.
+  widgets: {
+    form: {
+      areas: ["footer", "*"],
+      render: ({ options, actions }) => (
+        <form action={actions.send} method="post">
+          <label for="${name}-message">{options.label}</label>
+          <textarea id="${name}-message" name="message" required />
+          <button type="submit">Send</button>
+        </form>
       ),
+    },
+  },
 
+  // What visitors can do. The form above sends to this one.
+  actions: {
     send: async ({ req, content }) => {
       const message = (req.form().message ?? "").trim().slice(0, 1000);
       if (!message) return { message: "Please write something first." };
@@ -77,24 +79,24 @@ export default definePlugin({
 
 test("shows the form", async () => {
   const plugin = await testPlugin(import.meta.dirname);
-  assert.match(await plugin.slot("footer"), /Leave a note/);
+  assert.match(await plugin.widget("form"), /Leave a note/);
 });
 
 test("uses the owner's own words", async () => {
   const plugin = await testPlugin(import.meta.dirname, { settings: { label: "Say hello" } });
-  assert.match(await plugin.slot("footer"), /Say hello/);
+  assert.match(await plugin.widget("form"), /Say hello/);
 });
 
 test("keeps a note and says thank you", async () => {
   const plugin = await testPlugin(import.meta.dirname);
-  const answer = await plugin.post("send", { message: "Hello" });
+  const answer = await plugin.action("send", { message: "Hello" });
   assert.deepEqual(answer, { message: "Thank you! Your note was sent." });
   assert.deepEqual(plugin.stored("${type}"), [{ message: "Hello" }]);
 });
 
 test("doesn't keep an empty note", async () => {
   const plugin = await testPlugin(import.meta.dirname);
-  await plugin.post("send", { message: " " });
+  await plugin.action("send", { message: " " });
   assert.deepEqual(plugin.stored("${type}"), []);
 });
 `,

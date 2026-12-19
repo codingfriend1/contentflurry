@@ -8,15 +8,14 @@ import { entry, openWithNpm, signed } from "./npm-registry.ts";
 const pkg = "contentflurry-plugin-waves";
 
 const source = (over: { version?: string; text?: string; more?: string } = {}) =>
-  `import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
+  `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "waves",
   version: "${over.version ?? "1.0.0"}",
   description: "Waves at everyone.",
   types: { waves_note: type.collection({ title: "text", fields: { text: f.text() } }) },
-  fragments: { footer: "show" },
   ${over.more ?? ""}
-  handlers: { show: () => el("p", null, "${over.text ?? "A friendly wave"}") },
+  widgets: { wave: { areas: ["footer"], render: () => "${over.text ?? "A friendly wave"}" } },
 });
 `;
 
