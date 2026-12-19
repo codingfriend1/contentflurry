@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseThemeBlocks, parseThemeRecommends } from "../src/index.ts";
+import { parseThemeBlocks, parseThemeRecommends, themeIdProblem } from "../src/index.ts";
 
 describe("theme recommendations", () => {
   it("reads types and plugins a theme suggests, and drops anything malformed", () => {
@@ -37,4 +37,11 @@ it("reads a theme's own blocks, and leaves out what can't be one", () => {
   ]);
   expect(parseThemeBlocks("{")).toEqual([]);
   expect(parseThemeBlocks('{"blocks": "x"}')).toEqual([]);
+});
+
+it("says why a theme's id can't be used, and nothing when there's none or it's fine", () => {
+  expect(themeIdProblem('{"id":"my-theme"}')).toContain('"my-theme" can\'t be used');
+  expect(themeIdProblem('{"id":7}')).toContain("7 can't be used");
+  for (const fine of ['{"id":"harbor"}', "{}", "null", "{", undefined])
+    expect(themeIdProblem(fine)).toBeNull();
 });
