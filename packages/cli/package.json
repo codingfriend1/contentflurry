@@ -1,14 +1,19 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.14.2",
+  "version": "0.14.3",
   "releases": [
+    {
+      "version": "0.14.3",
+      "changes": [
+        "An exported site shows a changed design right away to people who visited before, and includes the theme's own fonts, which it left out."
+      ]
+    },
     {
       "version": "0.14.2",
       "changes": [
         "ContentFlurry is now under the MIT license, all of it: use it, change it, host it and sell what you build with it.",
         "A theme whose `id` can't be used, such as one with a hyphen, is refused with the reason instead of quietly losing its settings.",
-        "The admin has ContentFlurry's new logo, and so does the browser's tab on a site that hasn't chosen an icon of its own.",
-        "An exported site shows a changed design right away to people who visited before, and includes the theme's own fonts, which it left out."
+        "The admin has ContentFlurry's new logo, and so does the browser's tab on a site that hasn't chosen an icon of its own."
       ]
     },
     {
