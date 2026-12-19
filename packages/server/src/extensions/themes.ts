@@ -12,6 +12,7 @@ import {
   parseThemeId,
   parseThemeReleases,
   siteTheme,
+  themeIdProblem,
 } from "@contentflurry/core";
 import {
   addedCss,
@@ -210,6 +211,8 @@ export class SiteThemes extends SiteExtensions {
     const cant = (reason: string) => this.cant(found.package, reason);
     const json = found.files["theme.json"];
     const id = parseThemeId(json);
+    const badId = themeIdProblem(json);
+    if (badId) throw cant(badId);
     if (id === "site") throw cant("its theme.json doesn't give it an id of its own");
     // Its settings are kept under its id, so a new one would lose what the owner chose.
     const had = this.broker.npmThemes().find((t) => t.package === found.package);
@@ -386,6 +389,9 @@ export class SiteThemes extends SiteExtensions {
   /** The theme the site should serve: the owner's chosen version, or the folder if it can't be used. */
   live(): LoadedTheme {
     const version = this.broker.activeVersion("theme");
+    // Only said here, since a theme that's already in use has to keep working.
+    const problem = themeIdProblem(this.sources()["theme.json"]);
+    if (problem) this.log.warn("The theme's id can't be used", { problem });
     if (version) {
       try {
         return compileTheme(version.files, this.fontsOf(version.source));
@@ -414,6 +420,8 @@ export class SiteThemes extends SiteExtensions {
   }
 
   protected async check({ files, source }: NewVersion): Promise<readonly string[]> {
+    const problem = themeIdProblem(files["theme.json"]);
+    if (problem) throw new ContentFlurryError("CF-THM003", { reason: problem });
     const result = await this.attached.renderWithTheme(this.compile(files, source), "/");
     if (result.status >= 500)
       throw new ContentFlurryError("CF-THM003", {

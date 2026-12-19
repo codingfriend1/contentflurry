@@ -313,6 +313,19 @@ export function parseThemeId(json: string | undefined): string {
   }
 }
 
+/** Why the id a theme.json gives can't be used, or null. Without one, its settings are kept as "site". */
+export function themeIdProblem(json: string | undefined): string | null {
+  try {
+    const id = (JSON.parse(json ?? "") as { id?: unknown } | null)?.id;
+    const read = settingName.safeParse(id);
+    if (!id || read.success) return null;
+    const why = read.error.issues[0]?.message;
+    return `theme.json, id: ${JSON.stringify(id)} can't be used, so its settings aren't kept apart: ${why}`;
+  } catch {
+    return null;
+  }
+}
+
 /** What a theme calls itself and how it describes itself, from its theme.json. */
 export function parseThemeAbout(json: string | undefined): {
   name: string | null;

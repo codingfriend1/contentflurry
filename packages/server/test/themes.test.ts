@@ -102,6 +102,9 @@ describe("theme versions", () => {
     await expect(
       themes.propose(agent, siteTheme, { "notes.md": "x" }, "Other file"),
     ).rejects.toThrow(/CF-THM001|can't be part/);
+    await expect(
+      themes.propose(agent, siteTheme, { "theme.json": '{"id":"my-theme"}' }, "Hyphen"),
+    ).rejects.toThrow('"my-theme" can\'t be used');
     expect(broker.extensionVersions(agent, "theme")).toEqual([]);
   });
 
