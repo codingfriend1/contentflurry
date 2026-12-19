@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-215**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-216**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -21,6 +21,7 @@ Add a decision to the subject it belongs to, with the next number: **D-215**. Wh
 - **D-006. Structure is code, settings are content.** A type can be described in the settings file or made in the admin (D-165), and both are the same from then on. Site settings are versioned like a page, so they have drafts, history and undo.
 - **D-214. A kind of content is a plain object under the name code uses for several of them.** `content: { events: { url, titleField, fields } }` in the settings file says who can read it in words (`url` for pages, `public: true`, or private with neither) instead of a wrapper and flags. The rest of the code reads it as a `TypeDef`, through `toTypeDef`. It's the first step of the plugin and theme API where code says `content.events.find(…)`.
 - **D-215. The built-in types are called `posts`, `pages`, `categories`, `tags` and `menus` in code.** A name is then the same in a theme's query, a layout, a permission, an address of the admin or the web API, and `content.posts`. What one of them is called is in the type (`one`), never worked out from its name. An older site's database is brought up to date when it opens: the site is backed up first, and all of it changes or nothing does. The activity log keeps the old words, since it's sealed. Types made in the admin follow the same rule (`books`, from “Book”), keep their addresses, and have their two words saved, so a word such as “Children” works too.
+- **D-216. Code reads and changes content by the name of its kind, with one rule.** A verb on a kind acts on one item (`content.posts.publish(id)`), and the same verb after `find` on every match, so nobody has to learn a second set of names or can change many by accident. Questions are in MongoDB's words, which the core's own code uses too. It's a layer over the broker that adds no permissions, so a theme, a plugin and the admin each do only what they could before. Changing many is one transaction: all of them, or none. An item's fields are on the item itself, so the few words every item has can't be a field's name. A page is only drawn from what's live, so a theme that asks for drafts gets an error and not an empty list.
 - **D-007. One draft for each item.** A live page can be edited without changing it, and there's nothing to merge.
 - **D-008. Formatted text is ProseMirror JSON.** It can be checked, searched, converted and drawn anywhere, which HTML can't.
 - **D-022. Agents write Markdown.** Models write it well. It's converted both ways in the core, and HTML in it is shown as text.

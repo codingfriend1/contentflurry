@@ -2,7 +2,10 @@
 // import is `f`.
 import type { Field, Holds, TypeDef } from "@contentflurry/schema";
 
+import type { Content } from "@contentflurry/schema/content";
+
 export type { Field, FieldDef, TypeDef } from "@contentflurry/schema";
+export type { Content, ContentOf, FindOptions, Item } from "@contentflurry/schema/content";
 export { f } from "@contentflurry/schema/f";
 
 /** Published (or, with permission, draft) content as a plugin sees it. */
@@ -52,6 +55,11 @@ export interface PluginContext<S = Record<string, SettingValue>> {
   siteUrl: string | null;
   /** What the owner chose in the plugin's settings, or your defaults. */
   settings: Readonly<S>;
+  /**
+   * The site's content, by the name of each kind: `await ctx.content.posts.find({ limit: 5 })`. A verb on
+   * a kind acts on one item, and the same verb after `find` on every match.
+   */
+  content: Content;
   query(type: string, options?: QueryOptions): PluginDoc[];
   /**
    * Null when there's no such item. It throws for a kind your plugin has no permission to read, so on

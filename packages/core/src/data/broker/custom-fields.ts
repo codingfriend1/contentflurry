@@ -22,7 +22,7 @@ const mostFields = 50;
 const mostChoices = 100;
 
 /** Words the editor's own form uses, or that mean something else next to a field in the web API. */
-const taken = ["id", "type", "url", "author", "items", "publish_at", "menu_rows"];
+const taken = ["author", "items", "publish_at", "menu_rows"];
 
 const refuse = (reason: string): never => {
   throw new ContentFlurryError("CF-DOC014", { reason });

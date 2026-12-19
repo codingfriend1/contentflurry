@@ -1,4 +1,4 @@
-import { isTest, type Test } from "./compare.ts";
+import { isTest, signs, type Test } from "./compare.ts";
 import { type Columns, inCode, inSql, type NewRow, type Row } from "./table.ts";
 
 type Value = string | number | null;
@@ -52,9 +52,6 @@ export class Plus {
 }
 export const plus = (amount: number) => new Plus(amount);
 type Change<R> = { [K in keyof R]?: R[K] | (R[K] extends number ? Plus : never) };
-
-/** `IS NOT` also finds rows without a value, as `$ne` should. */
-const signs = { $gt: ">", $gte: ">=", $lt: "<", $lte: "<=", $ne: "IS NOT" };
 
 interface Parts {
   /** Any of these, each a list of tests that must all be true. */

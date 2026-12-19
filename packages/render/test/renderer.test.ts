@@ -723,6 +723,29 @@ export default defineTheme({
     expect(await inside(r)).toBe("{&quot;title&quot;:&quot;Stew&quot;}/blog/soup");
   });
 
+  it("finds content by its name, never a draft, and draws the page again when it changes", async () => {
+    const cat = publish("categories", { name: "Dinner", slug: "dinner" });
+    const post = publish("posts", { title: "Soup", slug: "soup", categories: [cat.id] });
+    broker.createDraft(owner, "posts", { title: "Secret", slug: "secret" });
+    const of = (body: string) =>
+      new Renderer({ broker, theme: themeWith(`async ({ ctx }) => <p>{${body}}</p>`) });
+    const r = of(
+      `(await ctx.content.posts.find({ with: { categories: true } })).map((p) => p.title + p.url + p.categories[0].name + p.status)`,
+    );
+    expect(await inside(r)).toBe("Soup/blog/soupDinnerpublished");
+    broker.updateDraft(owner, post.id, { title: "Stew" }, { baseVersionId: post.versionId });
+    expect(await inside(r)).toBe("Soup/blog/soupDinnerpublished");
+    broker.publish(owner, post.id);
+    expect(await inside(r)).toBe("Stew/blog/soupDinnerpublished");
+    for (const no of [
+      "(await ctx.content.posts.find({ drafts: true })).length",
+      '(await ctx.content.posts.find({ query: { status: "draft" } })).length',
+      "await ctx.content.posts.find().remove()",
+      "(await ctx.content.posts.create({ title: 'X' })).id",
+    ])
+      expect((await of(no).render("/")).status).toBe(500);
+  });
+
   it("gives what's worked out from the text without the text", async () => {
     publish("posts", {
       title: "Soup",

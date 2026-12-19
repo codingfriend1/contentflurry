@@ -1,0 +1,219 @@
+import { f, type } from "@contentflurry/schema";
+import type { Item } from "@contentflurry/schema/content";
+import { beforeEach, describe, expect, it } from "vitest";
+import { Broker, ContentService, openDatabase, type Principal } from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const visitor: Principal = { id: "system:public", kind: "system", name: "Visitor", roles: [] };
+
+let broker: Broker;
+const content = (p = owner, options = {}) => new ContentService(broker, p, options).client();
+const titles = (items: Item[]) => items.map((item) => item.title);
+
+beforeEach(async () => {
+  broker = new Broker({
+    db: openDatabase(":memory:"),
+    confirmChanges: false,
+    types: {
+      orders: type.collection({
+        title: "email",
+        fields: {
+          email: f.text({ indexed: true }),
+          total: f.number({ indexed: true }),
+          paid: f.boolean({ indexed: true }),
+        },
+      }),
+    },
+  });
+  const { categories, posts, tags } = content();
+  const dinner = await categories?.create({ name: "Dinner", slug: "dinner" });
+  const tea = await tags?.create({ name: "Tea", slug: "tea" });
+  await categories?.publish(dinner?.id ?? "");
+  await tags?.publish(tea?.id ?? "");
+  for (const [title, day, more] of [
+    ["Soup", 1, { categories: [dinner?.id], tags: [tea?.id] }],
+    ["Pie", 2, { categories: [dinner?.id] }],
+    ["Roses", 3, {}],
+  ] as const) {
+    const data = { title, slug: title.toLowerCase(), publishedAt: `2026-12-0${day}T00:00:00.000Z` };
+    await posts?.publish((await posts.create({ ...data, ...more })).id);
+  }
+  await posts?.create({ title: "Unfinished", slug: "unfinished" });
+});
+
+describe("content", () => {
+  it("finds, sorts, skips and limits", async () => {
+    const { posts } = content(visitor);
+    const sort = { publishedAt: -1 } as const;
+    expect(titles((await posts?.find({ sort })) ?? [])).toEqual(["Roses", "Pie", "Soup"]);
+    expect(titles((await posts?.find({ sort, skip: 1, limit: 1 })) ?? [])).toEqual(["Pie"]);
+    expect(await posts?.find({ limit: 0 })).toEqual([]);
+    expect(await posts?.find().count()).toBe(3);
+  });
+
+  it("takes MongoDB's words, also through links", async () => {
+    const { posts, orders } = content();
+    const found = async (query: object) =>
+      titles((await posts?.find({ query: query as never, sort: { publishedAt: 1 } })) ?? []);
+    expect(await found({ publishedAt: { $gt: "2026-12-01T12" } })).toEqual(["Pie", "Roses"]);
+    expect(await found({ publishedAt: { $gte: "2026-12-02", $lt: "2026-12-03" } })).toEqual([
+      "Pie",
+    ]);
+    expect(await found({ slug: { $in: ["soup", "roses"] } })).toEqual(["Soup", "Roses"]);
+    expect(await found({ slug: { $ne: "soup" } })).toEqual(["Pie", "Roses"]);
+    expect(await found({ categories: { slug: "dinner" } })).toEqual(["Soup", "Pie"]);
+    expect(
+      await found({ categories: { slug: { $in: ["dinner"] } }, tags: { $exists: false } }),
+    ).toEqual(["Pie"]);
+    const id = (await content().categories?.get({ query: { slug: "dinner" } }))?.id ?? "";
+    expect(await found({ categories: { $ne: id } })).toEqual(["Roses"]);
+    expect(await found({ categories: { $in: [id] } })).toEqual(["Soup", "Pie"]);
+    expect(await found({ status: "draft" })).toEqual(["Unfinished"]);
+    expect(await found({ status: "published" })).toEqual(["Soup", "Pie", "Roses"]);
+    await orders?.create({ email: "a@example.com", total: 5, paid: true });
+    await orders?.create({ email: "b@example.com", total: 50 });
+    expect(
+      await orders?.find({ query: { total: { $lte: 5 }, paid: { $in: [true] } } }),
+    ).toMatchObject([{ email: "a@example.com" }]);
+    expect(await orders?.find({ query: { paid: { $ne: true } } }).count()).toBe(1);
+  });
+
+  it("gets one, with its fields on it, or null", async () => {
+    const { posts } = content(visitor);
+    const soup = await posts?.get({ query: { slug: "soup" } });
+    expect(soup).toMatchObject({
+      title: "Soup",
+      type: "posts",
+      slug: "soup",
+      url: "/blog/soup",
+      status: "published",
+    });
+    expect(soup?.editedAt).toBeTruthy();
+    expect(await posts?.get(soup?.id ?? "")).toEqual(soup);
+    expect(await posts?.get("nothing")).toBeNull();
+    expect(await posts?.get({ query: { slug: "unfinished" } })).toBeNull();
+    // An id of something else isn't a post.
+    const dinner = await content().categories?.get({ query: { slug: "dinner" } });
+    expect(await posts?.get(dinner?.id ?? "")).toBeNull();
+    await expect(content().posts?.update(dinner?.id ?? "", { title: "X" })).rejects.toMatchObject({
+      code: "CF-DOC001",
+    });
+  });
+
+  it("brings the fields and links that are asked for", async () => {
+    const { posts } = content(visitor);
+    const query = { slug: "soup" };
+    const of = async (options: object) =>
+      Object.keys((await posts?.get({ query, ...options })) ?? {});
+    const site = ["id", "type", "slug", "url", "status", "editedAt"];
+    expect(await of({ fields: { title: true } })).toEqual(["title", ...site]);
+    expect(await of({ fields: { title: true, body: false } })).toEqual(["title", ...site]);
+    const all = await of({});
+    expect(await of({ fields: { title: false } })).toEqual(all.filter((name) => name !== "title"));
+    const soup = await posts?.get({
+      query,
+      fields: { title: true },
+      with: { categories: { fields: { name: true } }, tags: true },
+    });
+    expect(soup?.categories).toMatchObject([{ name: "Dinner", url: "/category/dinner" }]);
+    expect(soup?.tags[0]).toMatchObject({ name: "Tea" });
+    expect(titles(await soup?.categories[0].related("posts"))).toEqual(
+      expect.arrayContaining(["Soup", "Pie"]),
+    );
+    expect(await soup?.related("tags")).toMatchObject([{ name: "Tea" }]);
+    expect(JSON.parse(JSON.stringify(soup))).not.toHaveProperty("related");
+  });
+
+  it("changes one, or everything that matches", async () => {
+    const { posts } = content();
+    const soup = await posts?.update({ query: { slug: "soup" } }, { title: "Broth" });
+    expect(soup).toMatchObject({ title: "Broth", status: "published_with_changes" });
+    expect(await content(visitor).posts?.get(soup?.id ?? "")).toMatchObject({
+      title: "Soup",
+      status: "published",
+    });
+    const dinner = { categories: { slug: "dinner" } };
+    expect(await posts?.find({ query: dinner }).update({ excerpt: "Food" })).toBe(2);
+    expect(await posts?.find({ query: { status: "published_with_changes" } }).publish()).toBe(2);
+    expect(
+      titles(
+        (await content(visitor).posts?.find({ query: dinner, sort: { publishedAt: 1 } })) ?? [],
+      ),
+    ).toEqual(["Broth", "Pie"]);
+    expect(await posts?.find({ query: dinner, limit: 1 }).remove()).toBe(1);
+    expect(await posts?.find({ query: dinner }).count()).toBe(1);
+    expect(await posts?.remove({ query: { slug: "roses" } })).toMatchObject({ title: "Roses" });
+    expect(broker.trashed(owner)).toHaveLength(2);
+  });
+
+  it("changes every match or none, and draws pages again once it's saved", async () => {
+    const { posts } = content();
+    const told: string[][] = [];
+    broker.onPublicChange((tags) => told.push(tags));
+    // The second can't go live without a title.
+    await posts?.create({ slug: "untitled" });
+    await expect(posts?.find({ query: { status: "draft" } }).publish()).rejects.toThrow();
+    expect(await posts?.find({ query: { status: "draft" } }).count()).toBe(2);
+    expect(told).toEqual([]);
+    await posts?.find({ query: { slug: "unfinished", status: "draft" } }).publish();
+    expect(told).toHaveLength(1);
+  });
+
+  it("lets nobody do more than the broker does", async () => {
+    const { posts, orders } = content(visitor);
+    await expect(posts?.find({ query: { status: "draft" } })).rejects.toMatchObject({
+      code: "CF-AUTH001",
+    });
+    await expect(posts?.find({ drafts: true })).rejects.toMatchObject({ code: "CF-AUTH001" });
+    await expect(posts?.create({ title: "X" })).rejects.toMatchObject({ code: "CF-AUTH001" });
+    await expect(posts?.find().remove()).rejects.toMatchObject({ code: "CF-AUTH001" });
+    await expect(orders?.find()).rejects.toMatchObject({ code: "CF-AUTH001" });
+    expect(await posts?.find().count()).toBe(3);
+    // Nothing was changed, and the log still says who tried.
+    expect(JSON.stringify(broker.activity(owner))).toContain("request.denied");
+    const before = broker.activity(owner).total;
+    await expect(posts?.find().remove()).rejects.toMatchObject({ code: "CF-AUTH001" });
+    expect(broker.activity(owner).total).toBe(before + 1);
+  });
+
+  it("says what's wrong with a question, and never guesses", async () => {
+    const { posts, nothing } = content();
+    const wrong = async (options: object, code = "CF-QRY006") =>
+      expect(posts?.find(options as never)).rejects.toMatchObject({ code });
+    await wrong({ query: { slug: { $gt: undefined } } }, "CF-QRY005");
+    await wrong({ query: { slug: { $where: "1" } } }, "CF-QRY005");
+    await wrong({ query: { slug: { $in: [{}] } } }, "CF-QRY005");
+    await wrong({ query: { categories: { $gt: "a" } } }, "CF-QRY005");
+    await wrong({ query: { excerpt: "a" } }, "CF-QRY001");
+    await wrong({ query: "slug" });
+    await wrong({ sort: { publishedAt: "desc" } });
+    await wrong({ limit: "5; DROP TABLE documents" });
+    await wrong({ fields: ["title"] });
+    await wrong({ with: { title: true } });
+    await expect(posts?.update(undefined as never, {})).rejects.toMatchObject({
+      code: "CF-QRY006",
+    });
+    await expect(nothing?.find()).rejects.toMatchObject({ code: "CF-DOC005" });
+  });
+
+  it("says what was looked at, so a page is drawn again when that changes", async () => {
+    const seen = new Set<string>();
+    const { posts } = content(visitor, { onRead: (tag: string) => seen.add(tag) });
+    const [soup] =
+      (await posts?.find({
+        query: { categories: { slug: "dinner" }, slug: "soup" },
+        with: { tags: true },
+      })) ?? [];
+    expect([...seen]).toEqual(
+      expect.arrayContaining([
+        "type:posts",
+        "type:categories",
+        "type:tags",
+        `doc:${soup?.id}`,
+        `doc:${soup?.tags[0].id}`,
+      ]),
+    );
+    await posts?.find({ sort: { reads: -1 } });
+    expect(seen).toContain("popularity");
+  });
+});

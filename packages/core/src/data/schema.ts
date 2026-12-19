@@ -1,6 +1,6 @@
 import { schemaOf } from "../query/bind.ts";
 import type { Bare } from "./database.ts";
-import { pluralNames } from "./plural-names.ts";
+import { freeItemWords, pluralNames } from "./plural-names.ts";
 import { tables } from "./tables.ts";
 
 // The site's database. A new site starts with `schema`, which is what `tables.ts` says now. Sites that
@@ -238,7 +238,10 @@ CREATE TABLE record_settings (
   PRIMARY KEY (id)
 );`,
   // 0.15.0: posts, pages, categories, tags and menus are called by their plural names.
-  pluralNames,
+  (db) => {
+    pluralNames(db);
+    freeItemWords(db);
+  },
 ];
 
 /** The version of a database that has everything. */

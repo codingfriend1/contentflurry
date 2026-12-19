@@ -1,7 +1,8 @@
-import type { TypeDef } from "@contentflurry/schema";
+import { builtInTypes, type TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { isTest, type Plain, signs, type Test } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { mostColumn } from "../views.ts";
 import { dateField, originOf, sitePostOrder, trashDays } from "./helpers.ts";
@@ -17,6 +18,21 @@ import type {
   TrashedItem,
   VersionInfo,
 } from "./types.ts";
+
+/** The comparisons in one, each with something to compare with, since they can come from a plugin. */
+function testsOf(wanted: Test<unknown>, field: string, type: string) {
+  const plain = (v: unknown) => ["string", "number", "boolean"].includes(typeof v);
+  return Object.entries(wanted).map(([test, than]) => {
+    const fits =
+      test === "$exists"
+        ? typeof than === "boolean"
+        : test === "$in"
+          ? Array.isArray(than) && than.every(plain)
+          : Object.hasOwn(signs, test) && plain(than);
+    if (!fits) throw new ContentFlurryError("CF-QRY005", { test, field, type });
+    return [test as keyof typeof signs | "$in" | "$exists", than] as const;
+  });
+}
 
 /** Reading content: one item, lists, what waits for review, and what lives at an address. */
 export abstract class Reading extends Images {
@@ -220,7 +236,8 @@ export abstract class Reading extends Images {
         params.push(options.after);
       }
     }
-    const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
+    const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50) || 1, 1), 500);
+    const skip = Math.max(Math.trunc(options.skip ?? 0) || 0, 0);
     // With `fields`, SQLite picks those out, so a list of titles doesn't read every body into memory.
     const data = options.fields
       ? `(SELECT json_group_object(key, CASE type WHEN 'true' THEN json('true') WHEN 'false' THEN json('false') ELSE value END)
@@ -228,7 +245,7 @@ export abstract class Reading extends Images {
       : "v.data";
     const rows = this.db.ask<{ id: string; versionId: string }>(
       `SELECT d.id, v.id AS version_id FROM documents d JOIN versions v ON v.id = ${version}
-         WHERE ${clauses.join(" AND ")} ORDER BY ${order} LIMIT ${limit}`,
+         WHERE ${clauses.join(" AND ")} ORDER BY ${order} LIMIT ${limit} OFFSET ${skip}`,
       ...params,
     );
     // Read apart from the sorting, which would otherwise carry every text along.
@@ -290,23 +307,70 @@ export abstract class Reading extends Images {
       const field = Object.hasOwn(def.fields, name) ? def.fields[name] : undefined;
       if (field?.kind === "reference") {
         // One of them is enough, such as a post in this category and others.
-        let to = "(?)";
-        if (typeof value === "object" && value) {
+        const links = (to: string, not = "") => {
+          clauses.push(
+            `${not}EXISTS (SELECT 1 FROM refs r WHERE ${to}r.from_version_id = v.id AND r.field_path = ?)`,
+          );
+          params.push(name);
+        };
+        if (isTest(value))
+          for (const [test, than] of testsOf(value, name, type)) {
+            if (test === "$exists") {
+              links("", than ? "" : "NOT ");
+              continue;
+            }
+            if (test !== "$in" && test !== "$ne")
+              throw new ContentFlurryError("CF-QRY005", { test, field: name, type });
+            params.push(JSON.stringify([than].flat()));
+            const listed = "r.to_id IN (SELECT value FROM json_each(?)) AND ";
+            links(listed, test === "$ne" ? "NOT " : "");
+          }
+        else if (typeof value === "object" && value) {
           const linked = this.matching(p, field.to, { ...options, where: value });
-          to = `(SELECT d.id FROM documents d JOIN versions v ON v.id = ${linked.version} WHERE ${linked.clauses.join(" AND ")})`;
           params.push(...linked.params);
-        } else params.push(String(value));
-        clauses.push(
-          `EXISTS (SELECT 1 FROM refs r WHERE r.to_id IN ${to} AND r.from_version_id = v.id AND r.field_path = ?)`,
-        );
-        params.push(name);
+          links(
+            `r.to_id IN (SELECT d.id FROM documents d JOIN versions v ON v.id = ${linked.version} WHERE ${linked.clauses.join(" AND ")}) AND `,
+          );
+        } else {
+          params.push(String(value));
+          links("r.to_id = ? AND ");
+        }
       } else {
-        const column = this.indexedColumn(def, type, name);
-        if (typeof value === "object")
-          throw new ContentFlurryError("CF-QRY002", { field: name, type });
+        // Only what's asked for with its drafts says which of them it is.
+        const own = name === "id" ? "d.id" : name === "status" && options.drafts ? "d.status" : "";
+        const column = own || this.indexedColumn(def, type, name);
         const many = field?.kind === "choice" && field.many;
-        clauses.push(many ? `? IN (SELECT value FROM json_each(${column}))` : `${column} = ?`);
-        params.push(typeof value === "boolean" ? Number(value) : value);
+        const test = (sql: string, than: unknown) => {
+          clauses.push(sql);
+          if (than !== undefined)
+            params.push(
+              typeof than === "boolean" ? Number(than) : (than as Plain & (string | number)),
+            );
+        };
+        if (typeof value !== "object") {
+          test(many ? `? IN (SELECT value FROM json_each(${column}))` : `${column} = ?`, value);
+        } else if (!isTest(value)) {
+          throw new ContentFlurryError("CF-QRY002", { field: name, type });
+        } else
+          for (const [sign, than] of testsOf(value, name, type)) {
+            if (sign === "$exists") test(`${column} IS ${than ? "NOT " : ""}NULL`, undefined);
+            else if (many && sign !== "$in" && sign !== "$ne")
+              throw new ContentFlurryError("CF-QRY005", { test: sign, field: name, type });
+            else if (many)
+              test(
+                `${sign === "$ne" ? "NOT " : ""}EXISTS (SELECT 1 FROM json_each(${column}) c WHERE c.value IN (SELECT value FROM json_each(?)))`,
+                JSON.stringify([than].flat()),
+              );
+            else if (sign === "$in")
+              test(
+                `${column} IN (SELECT value FROM json_each(?))`,
+                JSON.stringify(
+                  (than as Plain[]).map((v) => (typeof v === "boolean" ? Number(v) : v)),
+                ),
+              );
+            else test(`${column} ${signs[sign]} ?`, than);
+          }
+        if (own) continue;
       }
       if (!this.sees(p, type, name)) clauses.push("0");
     }
@@ -320,7 +384,7 @@ export abstract class Reading extends Images {
     const by = this.types[type]?.fields[orderBy?.[0] ?? ""];
     const through = Object.entries(where ?? {}).flatMap(([name, value]) => {
       const field = this.types[type]?.fields[name];
-      return field?.kind === "reference" && typeof value === "object" && value
+      return field?.kind === "reference" && typeof value === "object" && value && !isTest(value)
         ? this.typesIn(field.to, value)
         : [];
     });
@@ -657,6 +721,22 @@ export abstract class Reading extends Images {
   /** How many versions of each document are kept. */
   get versionLimit(): number {
     return this.keepVersions;
+  }
+
+  /** What kind of content an item is. */
+  typeOf(id: string): string {
+    return this.row(id).type;
+  }
+
+  /** Whether `p` can see drafts of this kind, so a list for them can hold some. */
+  seesDraftsOf(p: Principal, type: string): boolean {
+    return this.draftScope(p, type) !== null;
+  }
+
+  /** A kind that only people who work here read, such as messages from a form. It's never published. */
+  isPrivateType(type: string): boolean {
+    const def = this.types[type];
+    return !def?.route && !def?.shown && !Object.hasOwn(builtInTypes, type);
   }
 
   bySlug(p: Principal, type: string, slug: string, locale?: string): Doc | null {

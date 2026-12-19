@@ -1,4 +1,5 @@
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import { itemWords } from "@contentflurry/schema/content";
 import type { Plain, Test } from "../query/compare.ts";
 
 /**
@@ -97,10 +98,13 @@ export function kindNameProblem(name: string): string | null {
     : null;
 }
 
-/** Why a field can't be called this, or null: permissions use these words for something else. */
+/**
+ * Why a field can't be called this, or null: permissions use these words for something else, or every
+ * item has it already, such as `post.url`.
+ */
 export const fieldNameProblem = (name: string): string | null =>
-  name === all || name === published
-    ? `“${name}” means something else in a role, so use another name, such as “${name}_value”`
+  name === all || name === published || itemWords.includes(name)
+    ? `“${name}” means something else ${itemWords.includes(name) ? "on every item" : "in a role"}, so use another name, such as “${name}_value”`
     : null;
 
 export interface RoleDef {

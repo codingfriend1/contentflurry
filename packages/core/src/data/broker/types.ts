@@ -1,5 +1,6 @@
 import type { Ask, Fields, Permission } from "../../access/role.ts";
 import type { Device } from "../../accounts/sign-ins.ts";
+import type { Plain, Test } from "../../query/compare.ts";
 import type { RowOf } from "../tables.ts";
 import type { PackageVersion } from "../updates.ts";
 import type { Most } from "../views.ts";
@@ -192,7 +193,7 @@ export interface VersionInfo {
  * item has to have, such as `{ categories: { slug: "dinner" } }`.
  */
 export interface QueryWhere {
-  [field: string]: string | number | boolean | QueryWhere;
+  [field: string]: Plain | Test | QueryWhere;
 }
 
 export interface QueryOptions {
@@ -208,6 +209,8 @@ export interface QueryOptions {
   /** What's read or liked most first, instead of by a field. Those with the same go newest first. */
   most?: Most;
   limit?: number;
+  /** How many to leave out at the start. */
+  skip?: number;
   locale?: string;
   /** Return drafts where they exist (needs a role that sees them). */
   drafts?: boolean;

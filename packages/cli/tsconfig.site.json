@@ -23,6 +23,7 @@
       "@contentflurry/plugin-sdk": ["./types/plugin-sdk/src/index.d.ts"],
       "@contentflurry/theme-sdk": ["./types/theme-sdk/src/index.d.ts"],
       "@contentflurry/schema": ["./types/schema/src/index.d.ts"],
+      "@contentflurry/schema/content": ["./types/schema/src/content.d.ts"],
       "@contentflurry/schema/f": ["./types/schema/src/f.d.ts"],
       "@contentflurry/plugins": ["./types/plugins/src/testing.d.ts"],
       "contentflurry/testing": ["./types/cli/src/testing.d.ts"],

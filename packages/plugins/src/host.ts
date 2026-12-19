@@ -5,6 +5,7 @@ import {
   all,
   type Broker,
   ContentFlurryError,
+  ContentService,
   checkSettings,
   type Doc,
   errorFields,
@@ -428,6 +429,7 @@ globalThis.__cf_result = JSON.stringify({ ...rest, handlers: Object.keys(handler
 
 const callEntry = `
 import plugin from "plugin:plugin.ts";
+import { contentFor } from "@contentflurry/schema/content";
 const input = JSON.parse(globalThis.__cf_input);
 const call = (name, args) => {
   const r = JSON.parse(globalThis.__cf_call(name, JSON.stringify(args ?? null)));
@@ -439,6 +441,7 @@ const ctx = Object.freeze({
   today: input.today,
   siteUrl: input.siteUrl,
   settings: Object.freeze(input.settings),
+  content: contentFor((type, verb, ask) => call("content", { type, verb, ask })),
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
@@ -635,6 +638,7 @@ function sdkModules(): Record<string, string> {
   sdk ??= {
     "@contentflurry/plugin-sdk": read("@contentflurry/plugin-sdk", "index"),
     "@contentflurry/schema/f": read("@contentflurry/schema", "f"),
+    "@contentflurry/schema/content": read("@contentflurry/schema", "content"),
   };
   return sdk;
 }
@@ -919,6 +923,8 @@ export class PluginHost {
       try {
         const out = runInSandboxNow({
           ...this.setup(plugin, handler, item, (p, fn, args) => {
+            if (fn === "content")
+              return this.content(p, args, { read: "A check before publishing" });
             if (!["query", "get", "bySlug", "log"].includes(fn))
               throw new SandboxError(
                 "error",
@@ -1139,6 +1145,14 @@ export class PluginHost {
           }
           if (tags) for (const tag of this.readTags(fn, args)) tags.add(tag);
           return this.broker.causedBy(name, job?.depth ?? 0, () => {
+            if (fn === "content")
+              return this.content(
+                principal,
+                args,
+                still || tags
+                  ? { read: "A page that's being drawn", ...(tags ? { tags } : {}) }
+                  : {},
+              );
             if (fn === "votes" || fn === "vote" || fn === "mostVoted")
               return this.voting(principal, plugin.info, fn, args, voter, still);
             if (fn === "email") return this.emailSomeone(principal, plugin.info, args, still);
@@ -1746,6 +1760,21 @@ export class PluginHost {
     ];
   }
 
+  /** `content.posts.find(…)` and the rest. With `read`, whoever that is can only look. */
+  private content(p: Principal, args: unknown, options: { read?: string; tags?: Set<string> }) {
+    const { type, verb, ask } = isRecord(args) ? args : {};
+    if (options.read && !readVerbs.includes(String(verb)))
+      throw new SandboxError(
+        "error",
+        `${options.read} can only read, so content.${type}.${verb} doesn't work there. Use it in a route, a hook, an event or a schedule.`,
+      );
+    const { tags } = options;
+    return new ContentService(this.broker, p, {
+      says: `the ${p.name} plugin`,
+      ...(tags ? { onRead: (tag: string) => tags.add(tag) } : {}),
+    }).call(String(type), String(verb), isRecord(ask) ? ask : {});
+  }
+
   private hostCall(p: Principal, fn: string, args: unknown): unknown {
     const a = (args ?? {}) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -1878,6 +1907,9 @@ function handlerFor(info: PluginInfo, event: string, type: string | null): strin
   return type === null ? info.on[event] : (info.on[`${event}:${type}`] ?? info.on[`${event}:*`]);
 }
 
+/** What only looks at content. */
+const readVerbs = ["get", "find", "related", "count"];
+
 const permissionFor: Record<string, string> = {
   query: "read",
   bySlug: "read",
@@ -1886,8 +1918,21 @@ const permissionFor: Record<string, string> = {
 
 /** A refusal tells the plugin's author which permission to ask for. */
 function withPermission(err: unknown, fn: string, args: unknown): unknown {
-  const action = permissionFor[fn];
+  const verb = isRecord(args) ? String(args.verb) : "";
+  const ofVerb = verb === "publish" ? verb : verb === "remove" ? "delete" : "write";
+  const action =
+    fn !== "content"
+      ? permissionFor[fn]
+      : // Changing something starts with reading what's written so far.
+        err instanceof Error && / see .*\bdrafts\b/.test(err.message)
+        ? "readDrafts"
+        : readVerbs.includes(verb)
+          ? "read"
+          : ofVerb;
   const type = isRecord(args) ? args.type : undefined;
+  // What it follows a link to may be what's refused, and the message already says which that is.
+  const options = isRecord(args) && isRecord(args.ask) ? args.ask.options : {};
+  if (verb === "related" || (isRecord(options) && options.with)) return err;
   if (
     !action ||
     typeof type !== "string" ||
