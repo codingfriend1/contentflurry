@@ -31,6 +31,7 @@ const keeping: Principal = {
   permissions: [],
 };
 
+import { Groups } from "./groups.ts";
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import { prefixProblem } from "./prefix.ts";
 import { Remembered } from "./remembered.ts";
@@ -72,6 +73,9 @@ export class Broker extends Services {
 
   /** Visitors with an account on the public site. */
   readonly members = new Members(this.memberHost());
+
+  /** Groups of members, such as Supporters, which open pages kept for them. */
+  readonly groups = new Groups(this.lent());
 
   /** What members write under pages. */
   readonly comments = new Comments(this.commentHost());
@@ -180,6 +184,7 @@ export class Broker extends Services {
       tellOwner: (message) => void this.tellOwner("access", message),
       mailIsOn: () => this.readMail() !== null,
       comments: () => this.comments,
+      groups: () => this.groups,
       keptAbout: (email) => keptAbout(this.db, this.types, email),
       forgetAbout: (email) => void this.anonymizeAbout(email),
       changed: () => this.emitTags(["members"]),
@@ -379,7 +384,7 @@ export class Broker extends Services {
     this.erase(() => {
       n = this.anonymizeAbout(address);
       this.db.pluginMail.find({ email: address }).remove();
-      this.db.memberLevels.find({ email: address }).remove();
+      this.db.groupMembers.find({ email: address }).remove();
       this.audit(
         p,
         "person.forget",

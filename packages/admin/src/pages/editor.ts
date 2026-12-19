@@ -252,10 +252,10 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   const saveAudience = (doc: Doc, body: Record<string, unknown>) => {
     const audience = audiences.find((a) => a === body._audience);
     if (!audience) return;
-    const level = audience === "members" ? levelFrom(body._level) : null;
+    const group = audience === "members" ? groupFrom(body._group) : null;
     if (doc.publishedVersionId) return;
-    if (audience === body._audience_was && (level ?? "") === (body._level_was ?? "")) return;
-    broker.setAudience(me(), doc.id, audience, level);
+    if (audience === body._audience_was && (group ?? "") === (body._group_was ?? "")) return;
+    broker.setAudience(me(), doc.id, audience, group);
   };
 
   // Who it's by. An autosave leaves it alone, since a live page shows the new name at once.
@@ -360,13 +360,12 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         me(),
         id,
         audience,
-        audience === "members" ? levelFrom(formData(c)._level) : null,
+        audience === "members" ? groupFrom(formData(c)._group) : null,
       ),
     );
-  /** One of the levels plugins give, or null for every member. */
-  const levelFrom = (value: unknown): string | null =>
-    levels().find((l) => l.level === value)?.level ?? null;
-  const levels = () => options.plugins?.levels() ?? [];
+  /** A group of members, or null for every member. */
+  const groupFrom = (value: unknown): string | null =>
+    (typeof value === "string" && broker.groups.get(value)?.name) || null;
   // The time comes from a datetime-local field, which has no time zone: it's the time where the site is.
   action("/admin/schedule/:id", "scheduled", (id, c) => {
     const at = formData(c).publish_at;
@@ -864,36 +863,34 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         ? ""
         : html`<p class="notice">Members are turned off, so visitors can't open this page at all. ${manages() ? html`<a href="/admin/members">Turn members on</a>` : "Ask an admin to turn members on."}</p>`;
     const offered = audiences.filter((a) => a !== "members" || on || now === a);
-    // Pages for members can be kept for a level a plugin gives, such as Supporter (D-212).
-    const given = on ? levels() : [];
-    const level = doc?.level ?? null;
-    const levelName = given.find((l) => l.level === level)?.name ?? level;
-    const levelPick = (id: string) =>
-      given.length
+    // Pages for members can be kept for a group, such as Supporters (D-212).
+    const groups = on ? broker.groups.list() : [];
+    const group = doc?.group ?? null;
+    const groupLabel = groups.find((g) => g.name === group)?.label ?? group;
+    const groupPick = (id: string) =>
+      groups.length
         ? html`<label class="field" for="${id}">Which members
-            <select id="${id}" name="_level">
+            <select id="${id}" name="_group">
               <option value="">Every member</option>
-              ${given.map((l) => html`<option value="${l.level}" ${l.level === level ? "selected" : ""}>${l.name}s only</option>`)}
+              ${groups.map((g) => html`<option value="${g.name}" ${g.name === group ? "selected" : ""}>${g.label} only</option>`)}
             </select></label>`
         : "";
     if (doc?.publishedVersionId) {
       const nowName =
-        now === "members" && levelName
-          ? `Only members who are ${levelName}s`
-          : audienceWords[now].name;
-      const changeLevel =
-        mayPublish && given.length && offered.includes("members")
-          ? html`${levelPick("level-live")}${now === "members" ? act(`/admin/audience/${doc.id}/members`, "Change which members", "", `Change which members can open this page? ${mayHaveCopies}`) : ""}`
+        now === "members" && groupLabel ? `Only members in ${groupLabel}` : audienceWords[now].name;
+      const changeGroup =
+        mayPublish && groups.length && offered.includes("members")
+          ? html`${groupPick("group-live")}${now === "members" ? act(`/admin/audience/${doc.id}/members`, "Change which members", "", `Change which members can open this page? ${mayHaveCopies}`) : ""}`
           : "";
-      return html`${off}<p><strong>${nowName}.</strong> ${audienceWords[now].live}</p>${changeLevel}
+      return html`${off}<p><strong>${nowName}.</strong> ${audienceWords[now].live}</p>${changeGroup}
         ${mayPublish ? offered.filter((a) => a !== now).map((a) => act(`/admin/audience/${doc.id}/${a}`, audienceWords[a].button, "", audienceWords[a].ask)) : ""}`;
     }
     return html`${off}<div role="radiogroup" aria-label="Who can open it">
         ${offered.map((a) => html`<label class="check"><input type="radio" name="_audience" value="${a}" ${now === a ? "checked" : ""} /> <span><strong>${audienceWords[a].name}</strong> <span class="muted">${audienceWords[a].before}</span></span></label>`)}
       </div>
-      ${levelPick("level")}
+      ${groupPick("group")}
       <input type="hidden" name="_audience_was" value="${now}" />
-      <input type="hidden" name="_level_was" value="${level ?? ""}" />`;
+      <input type="hidden" name="_group_was" value="${group ?? ""}" />`;
   }
 
   // Who it's by, for who manages people. Someone who left is still named, until it's given to another.

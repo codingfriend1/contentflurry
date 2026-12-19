@@ -206,6 +206,7 @@ export {
   type StaffRole,
 } from "./data/comments.ts";
 export { openDatabase } from "./data/database.ts";
+export { type Group, Groups, type GroupWords, type InGroup, isGroupName } from "./data/groups.ts";
 export {
   isMailAddress,
   keepMailDays,
@@ -367,3 +368,4 @@ export {
   verify,
 } from "./security/signing.ts";
 export { ContentService, type ContentServiceOptions } from "./services/content.ts";
+export { GroupService } from "./services/groups.ts";

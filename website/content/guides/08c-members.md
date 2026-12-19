@@ -24,11 +24,15 @@ Open a page or post, go to **Publish**, and under **Who can open it** choose **O
 
 Once the page is live, the same place has a button that opens it to everyone, or closes it again. That counts at once, even with changes waiting to be published.
 
-### Keep a page for a level, such as Supporters
+### Keep a page for a group, such as Supporters
 
-A plugin can give members a level, such as **Supporter** when they give each month. When one does, **Who can open it** also asks **Which members**: choose **Supporters only**, and only members with that level open the page. Others who are signed in see that it's for Supporters, with a link to where they can become one if the plugin gave it.
+A group is some of your members: supporters, people on a course, a book club. Make one under **Members → Groups**, and put people in it by their email address, until a date or without an end. A plugin can have groups too, such as one for whoever gives each month, and puts people in and takes them out by itself.
 
-Each member's page under **Members** lists their levels, until when, and which plugin gave them. You can take one away, or give one yourself, such as to a friend, with an end date or without. A level given to an address that hasn't joined yet is theirs once they do. When you delete a member, their levels go too.
+Once there's a group, **Who can open it** also asks **Which members**: choose **Supporters only**, and only members in that group open the page. Other members are told who the page is for, with a link to the place to join if the group has one.
+
+Each member's page under **Members** lists their groups, until when, and which plugin put them there. You can take them out or put them in another. Someone who hasn't joined your site yet is in the group once they do. When you delete a member, they leave their groups too. You can delete a group you made once no page is kept for it.
+
+Groups are for members. People who work on your site are in [teams](/guides/people-and-sign-in) instead.
 
 A page for members is left out of everything a visitor can see: lists and menus your theme makes, search, the sitemap, the feed and an exported copy of your site. Images that only such pages use open for members only.
 
@@ -95,7 +99,7 @@ You can give this job to someone else without letting them run the site. Under *
 - The [comments](/guides/comments#whats-kept) they wrote, if you turned those on, and whether they want email about answers.
 - Where they're signed in, for 30 days: the kind of browser and device, never the internet address.
 
-- Orders and other records a plugin keeps about them, with their levels. When you delete a member, their details come out of those records and the rest stays for your books: what was bought, when and for how much. Details the law needs on a record, such as a business buyer's name on an invoice, stay until the law no longer needs it. Choose where your business keeps its books under **Settings → Privacy**, which brings that place's years and a link to its rule, and change the years there if the law changes. The same card takes a guest's details out by their email address, for someone who bought something and asked to be forgotten.
+- Orders and other records a plugin keeps about them, with the groups they are in. When you delete a member, their details come out of those records and the rest stays for your books: what was bought, when and for how much. Details the law needs on a record, such as a business buyer's name on an invoice, stay until the law no longer needs it. Choose where your business keeps its books under **Settings → Privacy**, which brings that place's years and a link to its rule, and change the years there if the law changes. The same card takes a guest's details out by their email address, for someone who bought something and asked to be forgotten.
 
 The activity log says that a member did something, but never who by name or address. **Settings → Privacy** lists all of this, and its ready-made privacy notice covers it.
 

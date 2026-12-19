@@ -85,6 +85,10 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/errors/clear | yes | no | no | no | no | no | no | sign in |
 | GET /admin/find.json | yes | yes | yes | yes | yes | yes | yes | sign in |
 | GET /admin/fixes | yes | yes | yes | yes | yes | yes | yes | sign in |
+| GET /admin/groups | yes | yes | no | no | no | yes | no | sign in |
+| POST /admin/groups/:what{join\|leave} | yes | yes | no | no | no | yes | no | sign in |
+| POST /admin/groups/delete | yes | yes | no | no | no | yes | no | sign in |
+| POST /admin/groups/save | yes | yes | no | no | no | yes | no | sign in |
 | GET /admin/import | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/import | asks | asks | no | no | no | no | no | sign in |
 | GET /admin/invite/:token | no | no | no | no | no | no | no | no |

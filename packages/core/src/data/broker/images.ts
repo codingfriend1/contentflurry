@@ -338,13 +338,13 @@ export abstract class Images extends People {
   }
 
   /**
-   * Whether a signed-in member with these levels may open an image because a page they can open uses
-   * it (D-212). Without levels: whether any page for members uses it.
+   * Whether a signed-in member in these groups may open an image because a page they can open uses
+   * it (D-212). Without groups: whether any page for members uses it.
    */
-  mediaIsForMembers(id: string, levels?: readonly string[]): boolean {
+  mediaIsForMembers(id: string, groups?: readonly string[]): boolean {
     const by = this.liveMediaIds().members.get(id);
     if (!by) return false;
-    return !levels || by.has(null) || levels.some((l) => by.has(l));
+    return !groups || by.has(null) || groups.some((g) => by.has(g));
   }
 
   /**
@@ -355,8 +355,8 @@ export abstract class Images extends People {
     const version = this.dataVersion();
     if (this.liveMedia?.version !== version) {
       const members = new Map<string, Set<string | null>>();
-      for (const [id, level] of this.idsIn("members"))
-        members.set(id, (members.get(id) ?? new Set()).add(level));
+      for (const [id, group] of this.idsIn("members"))
+        members.set(id, (members.get(id) ?? new Set()).add(group));
       this.liveMedia = {
         version,
         everyone: new Set(this.idsIn("live").map(([id]) => id)),
@@ -367,21 +367,21 @@ export abstract class Images extends People {
   }
 
   /**
-   * Ids named in pages open to everyone ("live"), or in pages for members, each with the level of a
+   * Ids named in pages open to everyone ("live"), or in pages for members, each with the group of a
    * page that names it (null for every member).
    */
   private idsIn(which: "live" | "members"): [string, string | null][] {
     const audience = which === "live" ? "everyone" : "members";
     const ids: [string, string | null][] = [];
-    const add = (text: string, level: string | null = null) => {
-      for (const [id] of text.matchAll(anyId)) ids.push([id, level]);
+    const add = (text: string, group: string | null = null) => {
+      for (const [id] of text.matchAll(anyId)) ids.push([id, group]);
     };
     const rows = this.db
       .prepare(
-        `SELECT d.type, d.level, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.deleted_at IS NULL AND d.audience = ?`,
+        `SELECT d.type, d.for_group AS forGroup, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.deleted_at IS NULL AND d.audience = ?`,
       )
-      .iterate(audience) as Iterable<{ type: string; level: string | null; data: string }>;
-    for (const row of rows) if (!this.collectedTypes.has(row.type)) add(row.data, row.level);
+      .iterate(audience) as Iterable<{ type: string; forGroup: string | null; data: string }>;
+    for (const row of rows) if (!this.collectedTypes.has(row.type)) add(row.data, row.forGroup);
     if (which === "live") {
       for (const { toPath } of this.db.ask<{ toPath: string }>(
         "SELECT to_path FROM redirects WHERE to_path LIKE '/media/%'",

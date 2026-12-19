@@ -21,6 +21,7 @@ body:has(> .bar) { padding-left:15rem; }
 .bar .subnav a { padding:.32rem .6rem; font-weight:500; font-size:.9rem; color:var(--muted); opacity:1; }
 .bar .subnav a:hover { color:var(--text); }
 .bar .subnav a[aria-current] { background:transparent; color:var(--accent); font-weight:650; }
+.join-form { margin-top:1.1rem; }
 .filters { display:flex; flex-wrap:wrap; gap:.75rem 1rem; align-items:flex-end; }
 .filters label { display:flex; flex-direction:column; gap:.2rem; font-size:.9rem; }
 .filters label.inline { flex-direction:row; align-items:center; align-self:center; }

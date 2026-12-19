@@ -11,8 +11,8 @@ export interface Principal {
   permissions?: readonly Permission[];
   /** Stands for a signed-in member on the public site, so it also sees pages that only members can open. */
   member?: true;
-  /** With `member`: the levels they have, such as `donations/supporter`, which open pages kept for them (D-212). */
-  levels?: readonly string[];
+  /** With `member`: the groups they are in, such as `donations:supporters`, which open pages kept for them (D-212). */
+  groups?: readonly string[];
   /** For an agent: the person it's working for. It can never do more than they can. */
   for?: { id: string };
   /**

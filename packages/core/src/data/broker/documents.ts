@@ -3,8 +3,8 @@ import type { Principal } from "../../access/principal.ts";
 import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { purgeDocuments } from "../erase.ts";
+import { isGroupName } from "../groups.ts";
 import { oneLine } from "../mail.ts";
-import { isLevelName } from "../members.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
 import { announce } from "../subscribers.ts";
 import { CustomFields } from "./custom-fields.ts";
@@ -499,14 +499,14 @@ export abstract class Documents extends CustomFields {
    * version, so neither an old version nor a waiting draft can change it. Only people decide this:
    * an agent, a key or a plugin could otherwise put a private page in front of everyone.
    */
-  setAudience(p: Principal, id: string, audience: Audience, level: string | null = null): Doc {
-    if (level !== null && audience !== "members")
+  setAudience(p: Principal, id: string, audience: Audience, group: string | null = null): Doc {
+    if (group !== null && audience !== "members")
       throw new ContentFlurryError("CF-MEM009", {
-        reason: "only a page for members can be kept for a level",
+        reason: "only a page for members can be kept for a group",
       });
-    if (level !== null && !isLevelName(level))
+    if (group !== null && !isGroupName(group))
       throw new ContentFlurryError("CF-MEM009", {
-        reason: "a level is named like donations/supporter",
+        reason: "a group is named like supporters or donations:supporters",
       });
     const row = this.row(id);
     const live = row.publishedVersionId !== null;
@@ -524,19 +524,19 @@ export abstract class Documents extends CustomFields {
       throw new ContentFlurryError("CF-MEM009", {
         reason: `a ${this.one(row.type)} has no page of its own to open`,
       });
-    if (row.audience === audience && (row.level ?? null) === level)
+    if (row.audience === audience && (row.forGroup ?? null) === group)
       return this.view(p, this.load(id, "head"));
     const path = this.livePath(id);
-    const changed = { ...row, audience, level };
+    const changed = { ...row, audience, forGroup: group };
     this.change(() => {
       // Told before and after, so for outside tools it leaves the site or appears on it.
       if (live) this.notifyContent("content.unpublished", row, path);
-      this.db.documents.find({ id }).set({ audience, level, updatedAt: this.now() });
+      this.db.documents.find({ id }).set({ audience, forGroup: group, updatedAt: this.now() });
       this.audit(
         p,
         "content.audience",
         id,
-        `Let ${audience === "everyone" ? audience : `only ${audience === "team" ? "the team" : level ? `members with the level ${level}` : audience}`} open this ${this.one(row.type)}`,
+        `Let ${audience === "everyone" ? audience : `only ${audience === "team" ? "the team" : group ? `members in the group ${group}` : audience}`} open this ${this.one(row.type)}`,
       );
       if (live) this.notifyContent("content.published", changed, path);
       // Pages open to everyone aren't found by the name of one that isn't.

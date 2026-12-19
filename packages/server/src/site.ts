@@ -565,10 +565,10 @@ export async function createSite(
   const showErrors = Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:");
   // Members sign in only where the site can send them codes (see memberPages).
   const hasMembers = () => Boolean(mail && broker.members.settings());
-  /** False, or the levels of the member who's signed in, which can be none (D-212). */
+  /** False, or the groups of the member who's signed in, which can be none (D-212). */
   const isMember = (c: Context): false | string[] => {
     const signedIn = mail && broker.members.session(getCookie(c, memberCookie) ?? "");
-    return signedIn ? signedIn.levels : false;
+    return signedIn ? signedIn.groups : false;
   };
   /**
    * The page at an address, for someone who works here and may see all of it. Also at its old address,
@@ -807,8 +807,8 @@ export async function createSite(
   app.get("/media/:id/:name", async (c) => {
     const id = c.req.param("id");
     const open = broker.mediaIsPublic(id);
-    const levels = open ? false : isMember(c);
-    if (!open && !(levels && broker.mediaIsForMembers(id, levels))) {
+    const groups = open ? false : isMember(c);
+    if (!open && !(groups && broker.mediaIsForMembers(id, groups))) {
       const person = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
       const allowed =
         (person && broker.may(person, "see", "images")) ||
@@ -932,20 +932,21 @@ export async function createSite(
         );
       }
       if (doc?.audience === "members") {
-        forMember = doc.level ? [doc.level] : [];
+        forMember = doc.group ? [doc.group] : [];
         result = await renderer.render(address, undefined, forMember);
       } else if (result.private && forMember) {
-        // Signed in, without the level it's kept for.
+        // Signed in, but not in the group it's kept for.
         c.header("Cache-Control", "private, no-store");
         c.header("X-Robots-Tag", "noindex");
-        const level = plugins.levels().find((l) => l.level === broker.levelAt(url.pathname));
+        const kept = broker.groupAt(url.pathname);
+        const group = kept ? broker.groups.get(kept) : null;
         return plainPage(c, {
           siteName: renderer.siteInfo().title,
-          title: level ? `For ${level.name}s` : "For members",
+          title: group ? `For ${group.label}` : "For members",
           css: "/account/style.css",
           status: 403,
-          body: page`<h1>${level ? `This page is for ${level.name}s` : "This page isn't open to you"}</h1>
-            ${level?.join ? page`<p><a class="button" href="${level.join}">Become one</a></p>` : page`<p class="soft">Ask whoever runs the site.</p>`}`,
+          body: page`<h1>${group ? `This page is for ${group.label}` : "This page isn't open to you"}</h1>
+            ${group?.join ? page`<p><a class="button" href="${group.join}">How to join</a></p>` : page`<p class="soft">Ask whoever runs the site.</p>`}`,
         });
       } else if (result.private && hasMembers()) {
         c.header("Cache-Control", "private, no-store");
@@ -1023,7 +1024,7 @@ export async function createSite(
         "plugins' requests": broker.prunePluginCalls(),
         views: broker.views.prune(),
         "things kept for visitors": broker.remembered.prune(),
-        "levels that ended": broker.members.pruneLevels(),
+        "places in groups that ended": broker.groups.prune(),
         "items about people": broker.pruneKeptAbout(),
         "subscribers who never confirmed": broker.subscribers.prune(),
       };

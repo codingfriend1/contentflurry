@@ -21,6 +21,11 @@ const membersPage = {
   href: "/admin/members",
   blurb: "People with an account on your public site.",
 };
+const groupsPage = {
+  label: "Groups",
+  href: "/admin/groups",
+  blurb: "Members who can open pages you keep for them, such as supporters.",
+};
 const subscribersPage = {
   label: "Subscribers",
   href: "/admin/subscribers",
@@ -185,7 +190,7 @@ export function adminAreas(admin: Session) {
             href: seesMembers() ? membersPage.href : subscribersPage.href,
             blurb: "Readers with an account, and who gets your posts by email.",
             pages: [
-              ...(seesMembers() ? [membersPage] : []),
+              ...(seesMembers() ? [membersPage, groupsPage] : []),
               ...(options.sendMail && manages() ? [subscribersPage] : []),
             ],
           },

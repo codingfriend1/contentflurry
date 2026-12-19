@@ -279,11 +279,13 @@ export abstract class Access extends Store {
 
   protected opens(p: Principal, row: DocRow): boolean {
     if (!this.audiencesOf(p, row.type, row).includes(row.audience)) return false;
-    return !row.level || !this.byLevel(p, row.type, row) || Boolean(p.levels?.includes(row.level));
+    return (
+      !row.forGroup || !this.byGroup(p, row.type, row) || Boolean(p.groups?.includes(row.forGroup))
+    );
   }
 
-  /** Whether a page kept for a level is only for members who have it, for `p`: not for who works here. */
-  private byLevel(p: Principal, type: string, doc?: Origin): boolean {
+  /** Whether a page kept for a group is only for members who are in it, for `p`: not for who works here. */
+  private byGroup(p: Principal, type: string, doc?: Origin): boolean {
     return this.audiencesOf(p, type, doc).length < audiences.length;
   }
 
@@ -291,16 +293,16 @@ export abstract class Access extends Store {
   protected seenSql(p: Principal, type: string, as = "d"): string {
     const at = as ? `${as}.` : "";
     const open = `${at}audience IN (${listed(this.audiencesOf(p, type))})`;
-    const level = this.levelSql(p, type, as);
-    return level ? `${open} AND ${level}` : open;
+    const group = this.groupSql(p, type, as);
+    return group ? `${open} AND ${group}` : open;
   }
 
-  /** SQL for the levels `p` opens, on a table called `as`, or "" when levels don't limit them. */
-  protected levelSql(p: Principal, type: string, as = "d"): string {
-    if (!p.member || !this.byLevel(p, type)) return "";
+  /** SQL for the items kept for groups `p` is in, on a table called `as`, or "" when groups don't limit them. */
+  protected groupSql(p: Principal, type: string, as = "d"): string {
+    if (!p.member || !this.byGroup(p, type)) return "";
     const at = as ? `${as}.` : "";
-    const levels = (p.levels ?? []).map((l) => `'${l.replaceAll("'", "''")}'`).join(", ");
-    return `(${at}level IS NULL${levels ? ` OR ${at}level IN (${levels})` : ""})`;
+    const groups = (p.groups ?? []).map((g) => `'${g.replaceAll("'", "''")}'`).join(", ");
+    return `(${at}for_group IS NULL${groups ? ` OR ${at}for_group IN (${groups})` : ""})`;
   }
 
   /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */
@@ -803,7 +805,7 @@ export abstract class Access extends Store {
       locale: row.locale,
       status: row.status,
       audience: row.audience,
-      level: row.level ?? null,
+      group: row.forGroup ?? null,
       slug: row.slug,
       versionId,
       data: this.withoutRemoved(row.type, data),
