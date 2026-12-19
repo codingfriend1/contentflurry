@@ -80,6 +80,8 @@ beforeAll(async () => {
   broker.tagMedia(owner, [ids.other], { add: ["Garden"] });
   ids.former = person("Former", "writer").principal.id;
   broker.removePerson(owner, ids.former);
+  broker.groups.create(owner, "vip", { label: "VIPs" });
+  broker.groups.create(owner, "old", { label: "Old friends" });
   ids.team = broker.saveTeam(owner, { name: "Empty", roles: ["writer"], members: [] });
   ids.partRole = broker.saveRole(owner, {
     name: "Parts",
@@ -231,6 +233,12 @@ function fillForms(): void {
       },
     },
     "/admin/teams/delete": { to: `/admin/teams/delete?id=${ids.team}` },
+    "/admin/groups/save": { fields: { label: "Friends" } },
+    "/admin/groups/delete": { to: "/admin/groups/delete?name=old" },
+    "/admin/groups/:what{join|leave}": {
+      to: "/admin/groups/join?name=vip",
+      fields: { email: "new@example.com" },
+    },
     "/admin/teams/save": { fields: { name: "Cooks", role: "writer" } },
     "/admin/keys": { fields: { name: "Form", role: "writer", days: "30" } },
     "/admin/keys/preview": { fields: { role: "writer" } },

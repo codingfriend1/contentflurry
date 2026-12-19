@@ -228,8 +228,8 @@ const documents = table({
     createdAt: time(),
     updatedAt: time(),
     deletedAt: time().optional(),
-    /** With `audience: "members"`: only members with this level open it, such as `donations/supporter` (D-212). */
-    level: text().optional(),
+    /** With `audience: "members"`: only members in this group open it, such as `donations:supporters` (D-212). */
+    forGroup: text().optional(),
   },
 });
 
@@ -676,18 +676,34 @@ const members = table({
   },
 });
 
+/** Groups made in the admin or by a plugin. Those a plugin's definition names aren't kept here. */
+const groups = table({
+  about: "nothing",
+  restore: "keep",
+  columns: {
+    /** With the plugin that made it, if one did: `courses:autumn`. */
+    name: text().key(),
+    label: text(),
+    what: text().default(""),
+    /** The page of the site where someone can join. */
+    joinPath: text().optional(),
+    createdAt: time(),
+    updatedAt: time(),
+  },
+});
+
 /**
- * Levels members have, such as Supporter, given by a plugin or the owner, maybe until a date (D-212).
- * By address, so one given to someone who hasn't joined yet is theirs once they do.
+ * Who's in which group, put there by a plugin or the owner, maybe until a date (D-212). By address, so
+ * someone who hasn't joined yet is in theirs once they do.
  */
-const memberLevels = table({
+const groupMembers = table({
   about: "members",
   restore: "members",
   columns: {
     email: text().key(),
-    level: text().key(),
+    inGroup: text().key(),
     until: time().optional(),
-    /** A plugin's name, or the id of who gave it in the admin. */
+    /** A plugin's name, or the id of who put them in it in the admin. */
     by: text().about("nothing"),
     at: time(),
   },
@@ -1033,7 +1049,8 @@ export const tables = {
   popularity,
   memberSettings,
   members,
-  memberLevels,
+  groups,
+  groupMembers,
   heldForTax,
   recordSettings,
   memberPasskeys,

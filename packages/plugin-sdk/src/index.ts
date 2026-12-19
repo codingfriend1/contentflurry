@@ -3,6 +3,7 @@
 import type { Field, Holds, TypeDef } from "@contentflurry/schema";
 
 import type { Content, ContentOf, Item } from "@contentflurry/schema/content";
+import type { GroupsApi } from "@contentflurry/schema/people";
 
 export type { Field, FieldDef, TypeDef } from "@contentflurry/schema";
 export type { Content, ContentOf, Fields, FindOptions, Item } from "@contentflurry/schema/content";
@@ -90,7 +91,19 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
      * changed. Up to 10,000 characters as JSON. Keep ids and amounts, never who they are.
      */
     set(name: string, value: unknown): void;
+    /**
+     * Put whoever sent this form in one of your groups, such as `await user.joinGroup("supporters",
+     * { until: "2027-12-19" })`. False when they aren't signed in. In routes. You aren't told who it was.
+     */
+    joinGroup(name: string, options?: { until?: string | null }): Promise<boolean>;
+    leaveGroup(name: string): Promise<boolean>;
   };
+  /**
+   * Your own groups of members, such as `await groups.get("supporters").addMembers([{ email, until }])`.
+   * Name the ones you always have in `groups` in the definition. Making others, such as one for each
+   * course, needs `groups:create`. Not in a piece of a page, and a check can only read.
+   */
+  groups: GroupsApi;
   events: {
     /**
      * Tell other plugins something, such as `await events.send("order-paid", { email })`. It has to be
@@ -172,14 +185,6 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
   email(message: { to: string; subject: string; text: string }): Promise<boolean>;
   /** Needs `email:send`. Goes to the site owner only. */
   emailOwner(message: { subject: string; text: string }): Promise<void>;
-  /**
-   * Give whoever has this address one of your `levels`, such as `"supporter"`, until a time (an ISO
-   * date), or for as long as you don't end it. Someone who hasn't joined has it once they do. Giving
-   * it again changes when it ends. Not while a page or a check waits.
-   */
-  grantLevel(email: string, level: string, until?: string | null): void;
-  /** Take one of your levels away, such as when a subscription is cancelled. */
-  endLevel(email: string, level: string): void;
   /** The time the call started (ISO 8601). Plugins have no clock of their own. */
   now: string;
   /** The day it is by the site's clock, such as `2026-12-01`. `now` can be a day ahead or behind. */
@@ -498,11 +503,11 @@ export interface PluginManifest<S extends Settings = Settings, T extends string 
    */
   emails?: { what: string };
   /**
-   * Levels you give members, which open pages the owner keeps for them, e.g. `{ supporter: { name:
-   * "Supporter", what: "people who give each month", join: "/give" } }`. `join` is where a member
-   * who doesn't have it yet is sent. The owner approves each.
+   * Groups you put members in, which open pages the owner keeps for them, e.g. `{ supporters: { label:
+   * "Supporters", what: "people who give each month", join: "/give" } }`. `join` is where a member
+   * who isn't in it yet is sent. The owner approves each.
    */
-  levels?: Record<string, { name: string; what: string; join?: string }>;
+  groups?: Record<string, { label: string; what: string; join?: string }>;
   /** Outside services → what `services.fetch` can reach, e.g. `{ mailer: { host: "api.example.com", why: "…", key: {} } }`. */
   services?: Record<string, Service>;
   /** Handlers that run by themselves, e.g. `{ digest: { every: "day", at: "08:00", run: "sendDigest" } }`. */

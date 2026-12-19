@@ -159,7 +159,7 @@ describe("slips", () => {
   });
 });
 
-describe("search for members with levels (D-212)", () => {
+describe("search for members with groups (D-212)", () => {
   it("puts a typo right only with words on pages they can open", () => {
     const { broker } = site();
     const d = broker.createDraft(owner, "posts", {
@@ -167,9 +167,9 @@ describe("search for members with levels (D-212)", () => {
       slug: "letters",
       body: body("The quokka letter"),
     });
-    broker.setAudience(owner, d.id, "members", "donations/supporter");
+    broker.setAudience(owner, d.id, "members", "donations:supporters");
     broker.publish(owner, d.id);
-    const member = (levels: string[]): Principal => ({
+    const member = (groups: string[]): Principal => ({
       id: "system:render-member",
       kind: "system",
       name: "Member",
@@ -177,12 +177,12 @@ describe("search for members with levels (D-212)", () => {
         { can: ["see"], tables: ["*"], fields: ["all"], whose: "any", if: { published: true } },
       ],
       member: true,
-      levels,
+      groups,
     });
     const fixed = vi.spyOn(broker as unknown as { corrected: () => string[] }, "corrected");
     expect(broker.search(member([]), "quokkka")).toEqual([]);
     expect(fixed.mock.results.at(-1)?.value).toEqual(["quokkka"]);
-    expect(broker.search(member(["donations/supporter"]), "quokkka")).toHaveLength(1);
+    expect(broker.search(member(["donations:supporters"]), "quokkka")).toHaveLength(1);
     expect(fixed.mock.results.at(-1)?.value).toEqual(["quokka"]);
   });
 });

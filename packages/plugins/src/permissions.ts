@@ -11,7 +11,7 @@ import {
 // The permissions a plugin may ask for in this release. Outside services
 // aren't among them: they're worked out from the plugin's `services` (D-117).
 const supported =
-  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|email:send|readers:read)$/;
+  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|email:send|groups:create|readers:read)$/;
 
 export function isSupportedPermission(p: string): boolean {
   const [area, , target = "*"] = p.split(":");
@@ -65,6 +65,7 @@ function canSend(info: {
   routes: Record<string, unknown>;
   hooks: Record<string, unknown>;
   votes: Record<string, unknown>;
+  groups: Record<string, unknown>;
 }): string[] {
   return [
     ...info.permissions
@@ -74,6 +75,9 @@ function canSend(info: {
     ...(Object.keys(info.hooks).length ? ["hooks"] : []),
     ...(Object.keys(info.types).length ? ["stored"] : []),
     ...(Object.keys(info.votes).length ? ["votes"] : []),
+    ...(Object.keys(info.groups).length || info.permissions.includes("groups:create")
+      ? ["groups"]
+      : []),
     ...(Object.keys(info.on).some((e) => pluginEvent.test(e)) ? ["told"] : []),
   ];
 }
@@ -83,6 +87,7 @@ function sentWords(what: string): string {
   if (what === "hooks") return "what services send it";
   if (what === "stored") return "everything it has stored";
   if (what === "votes") return "how often visitors chose something, and on which page";
+  if (what === "groups") return "the email addresses of who's in its groups";
   if (what === "told") return "what other plugins tell it";
   if (what === "media:read") return "your images";
   if (what === "readers:read") return "how often your pages are read";
@@ -136,7 +141,7 @@ export function asksOf(info: {
   votes: Record<string, { what: string }>;
   remembers: Record<string, { what: string; days: number }>;
   emails?: { what: string } | undefined;
-  levels: Record<string, { name: string; what: string }>;
+  groups: Record<string, { label: string; what: string }>;
   parts: readonly string[];
 }): string[] {
   return [
@@ -159,7 +164,7 @@ export function asksOf(info: {
       redirects?.length ? [`redirects:${name}:${JSON.stringify(redirects)}`] : [],
     ),
     ...(info.emails ? [`emails:${info.emails.what}`] : []),
-    ...Object.values(info.levels).map((l) => `levels:${l.name}:${l.what}`),
+    ...Object.values(info.groups).map((g) => `groups:${g.label}:${g.what}`),
     ...Object.entries(info.types).flatMap(([type, t]) =>
       t.personal
         ? [
@@ -178,7 +183,7 @@ export function asksOf(info: {
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
 export const isAsk = (p: string): boolean =>
-  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|redirects|emails|personal|levels|browser):/.test(
+  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|redirects|emails|personal|groups|browser):/.test(
     p,
   );
 
@@ -267,9 +272,11 @@ export function describePermission(
       : "";
     return `Keep ${things(type)}, each about one person${named}. Those are in that person's data when they download it. When they're erased, or ${days} days after it last changes, those details are taken out and the rest stays, such as what was bought and for how much.${kept} It can see the email address of a member who's signed in and sends one of its forms, to find theirs`;
   }
-  if (p.startsWith("levels:")) {
-    const [, name = "", ...what] = p.split(":");
-    return `Give members the level “${name}”, for ${what.join(":")}. Pages you keep for it open only for them, and it goes when the plugin says or when you take it away`;
+  if (p === "groups:create")
+    return "Make groups of members of its own, such as one for each course, and choose who's in them. It can see their email addresses. Pages you keep for a group open only for who's in it";
+  if (p.startsWith("groups:")) {
+    const [, label = "", ...what] = p.split(":");
+    return `Choose who's in the group “${label}”, for ${what.join(":")}. It can see their email addresses. Pages you keep for the group open only for who's in it, and you can take anyone out`;
   }
   if (p.startsWith("emails:"))
     return `Email people at an address they give it, or that a service sends it, for: “${p.slice(7)}”. Each email says it's from your site and why. At most ${pluginMailPerHour} an hour, and ${pluginMailPerAddress} to one address`;

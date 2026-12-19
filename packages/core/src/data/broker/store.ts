@@ -96,7 +96,7 @@ export abstract class Store {
   protected liveMedia: {
     version: number;
     everyone: Set<string>;
-    /** Each with the levels of the pages that use it; null for every member. */
+    /** Each with the groups of the pages that use it; null for every member. */
     members: Map<string, Set<string | null>>;
   } | null = null;
 

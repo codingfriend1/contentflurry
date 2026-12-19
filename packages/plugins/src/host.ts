@@ -10,6 +10,8 @@ import {
   type Doc,
   errorFields,
   fieldNameProblem,
+  type Group,
+  GroupService,
   inTheText,
   isContentFlurryError,
   kindNameProblem,
@@ -150,8 +152,8 @@ export interface PluginInfo {
   votes: Record<string, { what: string; values: string[]; likes: string[] }>;
   /** Why it emails people who give it their address. */
   emails?: { what: string } | undefined;
-  /** Levels it gives members, such as Supporter, and where to get each. */
-  levels: Record<string, { name: string; what: string; join?: string | undefined }>;
+  /** Groups it puts members in, such as Supporters, and where to join each. */
+  groups: Record<string, { label: string; what: string; join?: string | undefined }>;
   /** What it keeps for each visitor who hasn't signed in, such as a cart. */
   remembers: Record<string, { what: string; days: number }>;
   /** Outside services it contacts. */
@@ -294,19 +296,19 @@ const manifestSchema = z.strictObject({
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
   /** Why it emails people who give it their address, such as receipts (D-209). */
   emails: z.strictObject({ what: z.string().min(1).max(120) }).optional(),
-  /** Levels it gives members, which open pages kept for them (D-212). */
-  levels: z
+  /** Groups it puts members in, which open pages kept for them (D-212). */
+  groups: z
     .record(
       z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/, "use lowercase letters, digits, - and _"),
       z.strictObject({
-        /** What members see, such as "Supporter". */
-        name: z.string().min(1).max(40),
-        /** Who gets it, for the owner. */
+        /** What members see, such as "Supporters". */
+        label: z.string().min(1).max(40),
+        /** Who's in it, for the owner. */
         what: z.string().min(1).max(120),
-        /** Where to get it, such as the page with the plan. */
+        /** Where to join, such as the page with the plan. */
         join: z
           .string()
-          .regex(/^\/[^\s]*$/, "use a path on this site, such as /give")
+          .regex(/^\/(?!\/)[^\s\\]{0,199}$/, "use a path on this site, such as /give")
           .optional(),
       }),
     )
@@ -427,6 +429,7 @@ globalThis.__cf_result = JSON.stringify({ ...rest, handlers: Object.keys(handler
 const callEntry = `
 import plugin from "plugin:plugin.ts";
 import { contentFor, itemsFor } from "@contentflurry/schema/content";
+import { groupsFor } from "@contentflurry/schema/people";
 const { handler, doc = null, signedIn, settings, req = {}, ...about } = JSON.parse(globalThis.__cf_input);
 const call = (name, args) => {
   const r = JSON.parse(globalThis.__cf_call(name, JSON.stringify(args ?? null)));
@@ -452,6 +455,7 @@ const value = await plugin.handlers[handler](Object.freeze({
   ...about,
   doc: itemsFor(read)(doc),
   content: contentFor(read),
+  groups: groupsFor((verb, ask) => call("groups", { verb, ask })),
   media: Object.freeze({
     get: (id) => (id ? call("media", { id }) : null),
     create: ({ from, path, ...options }) =>
@@ -464,6 +468,8 @@ const value = await plugin.handlers[handler](Object.freeze({
     get me() { return call("member"); },
     get: (name) => call("recall", { name }),
     set: (name, value) => call("remember", { name, value }),
+    joinGroup: async (name, { until } = {}) => call("joinGroup", { verb: "addMembers", name, until }),
+    leaveGroup: async (name) => call("joinGroup", { verb: "removeMembers", name }),
   }),
   events: Object.freeze({ send: async (event, data) => call("send", { event, data }) }),
   req: Object.freeze({
@@ -497,8 +503,6 @@ const value = await plugin.handlers[handler](Object.freeze({
   stats: Object.freeze({ views: (question) => call("stats", question) }),
   email: async (message) => call("email", message),
   emailOwner: async (message) => call("emailOwner", message),
-  grantLevel: (email, level, until) => call("grantLevel", { email, level, until: until ?? null }),
-  endLevel: (email, level) => call("endLevel", { email, level }),
   money: (amount, currency) => call("money", { amount, currency }),
   log: (message) => call("log", { message: String(message) }),
 }));
@@ -687,9 +691,13 @@ function sdkModules(): Record<string, string> {
     "@contentflurry/plugin-sdk": read("@contentflurry/plugin-sdk", "index"),
     "@contentflurry/schema/f": read("@contentflurry/schema", "f"),
     "@contentflurry/schema/content": read("@contentflurry/schema", "content"),
+    "@contentflurry/schema/people": read("@contentflurry/schema", "people"),
   };
   return sdk;
 }
+
+/** What only a plugin that may make groups can do with them. */
+const makesGroups = new Set(["create", "update", "remove"]);
 
 const noHost = () => {
   throw new Error("Plugins can't call the site while they are being loaded.");
@@ -776,6 +784,7 @@ export class PluginHost {
   private readonly clock: () => Date;
   private readonly keepOn: boolean;
   private readonly outside: Services | undefined;
+  private readonly groupService: GroupService;
   /** Of versions replaced lately, for pages that are still open. */
   private otherParts: InteractiveParts["files"][] = [];
   private readonly stopping = new AbortController();
@@ -808,6 +817,8 @@ export class PluginHost {
       options.outside &&
       new Services(options.broker, options.outside.secret, options.outside.request);
     this.broker.setPublishCheck((item, ahead) => this.checkPublish(item, ahead));
+    this.groupService = new GroupService(options.broker);
+    this.broker.groups.declared = () => this.groups();
     this.broker.setRuleIdeas(() =>
       this.active().flatMap(({ info }) =>
         Object.entries(info.suggests).map(([name, rule]) => ({ plugin: info.name, name, rule })),
@@ -1245,8 +1256,10 @@ export class PluginHost {
             if (fn === "votes" || fn === "vote" || fn === "mostVoted")
               return this.voting(principal, plugin.info, fn, args, voter, still);
             if (fn === "email") return this.emailSomeone(principal, plugin.info, args, still);
-            if (fn === "grantLevel" || fn === "endLevel")
-              return this.leveling(principal, plugin.info, fn, args, still);
+            if (fn === "groups")
+              return this.grouping(principal, plugin.info, args, { still, piece: Boolean(tags) });
+            if (fn === "joinGroup")
+              return this.joining(principal, plugin.info, args, member, still);
             if (fn === "member") {
               if (!Object.values(plugin.info.types).some((t) => t.personal))
                 throw new SandboxError(
@@ -1748,47 +1761,67 @@ export class PluginHost {
     return queued;
   }
 
-  /** Give or take away a level of the plugin's own (D-212). */
-  private leveling(
+  /** Groups of the plugin's own: those in its definition, and any it made (D-212). */
+  private grouping(
     p: Principal,
     info: PluginInfo,
-    fn: "grantLevel" | "endLevel",
     args: unknown,
-    still: boolean,
-  ): void {
-    const { email, level, until } = (isRecord(args) ? args : {}) as Record<string, unknown>;
-    const name = typeof level === "string" ? level : "";
-    if (!Object.hasOwn(info.levels, name))
-      throw new SandboxError("error", `${fn}: "${name}" isn't one of the plugin's \`levels\`.`);
-    if (still)
+    { still, piece }: { still: boolean; piece: boolean },
+  ): unknown {
+    const { verb, ask } = (isRecord(args) ? args : {}) as { verb?: unknown; ask?: unknown };
+    const does = String(verb);
+    if (piece)
       throw new SandboxError(
         "error",
-        `${fn} doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.`,
+        "groups doesn't work in a piece of a page, which isn't drawn again when someone joins. Use it in a route, an event or a schedule.",
       );
-    const address = typeof email === "string" ? email : "";
+    const reads = GroupService.reads.has(does);
+    if (still && !reads)
+      throw new SandboxError(
+        "error",
+        `groups.${does} doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.`,
+      );
+    if (makesGroups.has(does) && !info.permissions.includes("groups:create"))
+      throw new SandboxError(
+        "error",
+        `groups.${does} needs "groups:create" in its permissions, and the owner's approval. Groups you always have go in \`groups\` in the definition.`,
+      );
     try {
-      if (fn === "endLevel") this.broker.members.endLevel(p, address, `${p.name}/${name}`);
-      else
-        this.broker.members.grantLevel(
-          p,
-          address,
-          `${p.name}/${name}`,
-          typeof until === "string" ? until : null,
-        );
+      return this.groupService.answer(p, does, isRecord(ask) ? ask : {}) ?? null;
     } catch (err) {
-      if (isContentFlurryError(err)) throw new SandboxError("error", `${fn}: ${err.message}`);
+      if (isContentFlurryError(err)) throw new SandboxError("error", `groups: ${err.message}`);
       throw err;
     }
   }
 
-  /** Every level that plugins give, for the editor and the page a member can't open yet. */
-  levels(): { level: string; name: string; what: string; join: string | null }[] {
+  /** Put whoever sent the form in a group, or take them out. False when nobody is signed in. */
+  private joining(
+    p: Principal,
+    info: PluginInfo,
+    args: unknown,
+    member: { email: string } | null | undefined,
+    still: boolean,
+  ): boolean {
+    const { verb, name, until } = (isRecord(args) ? args : {}) as Record<string, unknown>;
+    if (!member && !still) return false;
+    const email = member?.email;
+    this.grouping(
+      p,
+      info,
+      { verb, ask: { name, people: [{ email, until }] } },
+      { still, piece: false },
+    );
+    return true;
+  }
+
+  /** Every group in the plugins' definitions. */
+  private groups(): Group[] {
     return [...this.plugins.values()].flatMap(({ info }) =>
-      Object.entries(info.levels).map(([key, l]) => ({
-        level: `${info.name}/${key}`,
-        name: l.name,
-        what: l.what,
-        join: l.join ?? null,
+      Object.entries(info.groups).map(([name, { label, what, join }]) => ({
+        name: `${info.name}:${name}`,
+        label,
+        what,
+        join: join ?? null,
       })),
     );
   }

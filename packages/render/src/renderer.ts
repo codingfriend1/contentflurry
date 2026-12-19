@@ -86,18 +86,18 @@ const memberPrincipal: Principal = {
 };
 
 /**
- * Who a page is drawn for: false for everyone, or a signed-in member with the levels they have, such
- * as `["donations/supporter"]`. `true` is a member without levels.
+ * Who a page is drawn for: false for everyone, or a signed-in member with the groups they are in, such
+ * as `["donations:supporters"]`. `true` is a member in no group.
  */
 export type DrawnFor = boolean | readonly string[];
 
-/** Members with the same levels share their pages. */
+/** Members in the same groups share their pages. */
 const viewerOf = (member: DrawnFor): Principal =>
   !member
     ? renderPrincipal
     : member === true || !member.length
       ? memberPrincipal
-      : { ...memberPrincipal, levels: member };
+      : { ...memberPrincipal, groups: member };
 
 const keyOf = (member: DrawnFor): string =>
   !member ? "guest" : member === true ? "member" : `member:${[...member].sort().join(",")}`;

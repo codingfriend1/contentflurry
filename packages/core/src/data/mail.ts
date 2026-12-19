@@ -97,6 +97,9 @@ export const maxWaitingMail = 200;
 export const mailEverySeconds = 5 * 60;
 export const mailsAtOnce = 20;
 
+/** One address, one account: capital letters don't make a different mailbox. */
+export const cleanAddress = (text: string): string => text.trim().toLowerCase();
+
 /** One plain address: no names, lists or line breaks, so it can't become more than one recipient. */
 export const isMailAddress = (text: string): boolean =>
   text.length <= 254 &&

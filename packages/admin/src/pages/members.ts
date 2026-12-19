@@ -18,6 +18,8 @@ import type { Admin } from "../tools.ts";
 /** "Today 4:45 PM" starts a line; in the middle of one it's "today". */
 const inline = (text: string) => text.replace("Today", "today");
 const onDay = (text: string) => (text.startsWith("Today") ? inline(text) : `on ${text}`);
+/** The end of the day someone picked, or null. */
+export const endOf = (day: unknown) => (typeof day === "string" && day ? `${day}T23:59:59Z` : null);
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 const filters = [
   ["", "Everyone"],
@@ -30,12 +32,7 @@ const filters = [
  * back in who lost their passkey. Every change here is checked again by the broker, and the member is
  * told about it by email.
  */
-export function memberRoutes(
-  app: Hono,
-  admin: Admin,
-  /** The levels plugins give, such as Supporter (D-212). */
-  levels: () => { level: string; name: string; what: string }[] = () => [],
-): void {
+export function memberRoutes(app: Hono, admin: Admin): void {
   const { broker, me, now, page, hidden, button, fail, originOf } = admin;
   const members = broker.members;
   const runsSite = () => broker.may(me(), "write", "settings");
@@ -266,33 +263,35 @@ export function memberRoutes(
         ${button(c, `/admin/members/${m.id}/refuse`, "Refuse", "", "Refuse this request? Signing in by email stays off, and we email them to say so.")}</div></section>`;
   };
 
-  // Levels a plugin gives, such as Supporter. The owner can give one too, such as to a friend.
-  const levelsCard = (c: Context, m: { id: string; email: string }): Html | "" => {
-    const given = levels();
-    const has = members.levelsOf(m.email);
-    if (!given.length && !has.length) return "";
-    const nameOf = (level: string) => given.find((l) => l.level === level)?.name ?? level;
+  const until = (end: string | null) =>
+    end ? `Until ${inline(shortDate(end))}` : "Until someone takes them out";
+  /** Who put them in a group, when it wasn't someone in the admin. */
+  const from = (by: string) => (by.startsWith("plugin:") ? `, by the plugin ${by.slice(7)}` : "");
+
+  const groupsCard = (c: Context, m: { id: string; email: string }): Html | "" => {
+    const all = broker.groups.list();
+    const isIn = broker.groups.of(m.email);
+    if (!all.length && !isIn.length) return "";
+    const labelOf = (name: string) => all.find((g) => g.name === name)?.label ?? name;
     const at = `/admin/members/${m.id}`;
-    const left = given.filter((l) => !has.some((h) => h.level === l.level));
-    return html`<section class="card"><h2>Levels</h2>
+    const left = all.filter((g) => !isIn.some((i) => i.group === g.name));
+    return html`<section class="card"><h2>Groups</h2>
       ${
-        has.length
-          ? html`<ul class="choices-list">${has.map(
+        isIn.length
+          ? html`<ul class="choices-list">${isIn.map(
               (
-                h,
-              ) => html`<li><div><strong>${nameOf(h.level)}</strong><span class="muted">${h.until ? `Until ${inline(shortDate(h.until))}` : "Until it's taken away"}${h.by.startsWith("plugin:") ? `, from the plugin ${h.by.slice(7)}` : ", given here"}</span></div>
-                <form method="post" action="${at}/unlevel" class="inline">${hidden(c)}<input type="hidden" name="level" value="${h.level}" /><button class="danger" data-confirm="Take ${nameOf(h.level)} away? Pages kept for it close for them at once. A plugin can give it again, such as at their next payment.">Take away</button></form></li>`,
+                g,
+              ) => html`<li><div><strong>${labelOf(g.group)}</strong><span class="muted">${until(g.until)}${from(g.by)}</span></div>
+                <form method="post" action="${at}/leave" class="inline">${hidden(c)}<input type="hidden" name="group" value="${g.group}" /><button class="danger" data-confirm="Take them out of ${labelOf(g.group)}? Pages kept for it close for them at once.${g.by.startsWith("plugin:") ? " The plugin can put them in it again, such as at their next payment." : ""}">Take out</button></form></li>`,
             )}</ul>`
-          : html`<p class="muted">No levels yet. Plugins give them, such as when someone pays.</p>`
+          : html`<p class="muted">They aren't in a group.</p>`
       }
       ${
         left.length
-          ? html`<form method="post" action="${at}/level">${hidden(c)}
-              <label class="field" for="give-level">Give a level
-                <select id="give-level" name="level">${left.map((l) => html`<option value="${l.level}">${l.name}</option>`)}</select></label>
-              <label class="field" for="give-until">Until <span class="muted">(leave empty for no end)</span>
-                <input id="give-until" type="date" name="until" /></label>
-              <button type="submit">Give</button></form>`
+          ? html`<form method="post" action="${at}/join" class="join-form">${hidden(c)}
+              <div class="filters"><label class="grow">Put them in <select name="group">${left.map((g) => html`<option value="${g.name}">${g.label}</option>`)}</select></label>
+                <label>Until, if it ends <input type="date" name="until" /></label>
+                <button type="submit">Put in group</button></div></form>`
           : ""
       }</section>`;
   };
@@ -324,7 +323,7 @@ export function memberRoutes(
             }
             ${m.devices.length ? html`<h3>Signed in on</h3><ul class="devices">${m.devices.map((d) => html`<li>${d.device || "A browser"} <span class="muted">last active ${inline(shortDate(d.lastSeenAt))}</span></li>`)}</ul>` : ""}
           </section>
-          ${levelsCard(c, m)}
+          ${groupsCard(c, m)}
           <section class="card"><h2>Manage this account</h2>
             <p class="muted">We email them about every change you make here.</p>
             <ul class="choices-list">
@@ -380,20 +379,14 @@ export function memberRoutes(
       case "passkeys":
         members.removePasskeys(p, id);
         return done("removed");
-      case "level":
-      case "unlevel": {
+      case "join":
+      case "leave": {
         const form = formData(c);
-        const level = levels().find((l) => l.level === form.level)?.level;
+        const group = String(form.group ?? "");
         const { email } = members.member(p, id);
-        if (c.req.param("action") === "unlevel") {
-          members.endLevel(p, email, String(form.level ?? ""));
-          return done("unlevelled");
-        }
-        if (!level) return c.notFound();
-        const until =
-          typeof form.until === "string" && form.until ? `${form.until}T23:59:59Z` : null;
-        members.grantLevel(p, email, level, until);
-        return done("levelled");
+        if (c.req.param("action") === "leave") broker.groups.removeMembers(p, group, [{ email }]);
+        else broker.groups.addMembers(p, group, [{ email, until: endOf(form.until) }]);
+        return done("updated");
       }
       case "signout":
         members.signOutMember(p, id);

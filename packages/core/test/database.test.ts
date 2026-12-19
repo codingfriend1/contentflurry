@@ -11,8 +11,10 @@ import { openDatabase } from "../src/index.ts";
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 
 /** The last version before 0.15.0, and what undoes the changes since. Staff teams were called groups until 0.15.0. */
-const version0143 = latestVersion - 2;
+const version0143 = latestVersion - 3;
 const before0150 = `
+  DROP TABLE "groups"; ALTER TABLE group_members RENAME TO member_levels;
+  ALTER TABLE member_levels RENAME COLUMN in_group TO level; ALTER TABLE documents RENAME COLUMN for_group TO level;
   ALTER TABLE teams RENAME TO "groups"; DROP INDEX team_members_by_principal_id;
   ALTER TABLE team_members RENAME COLUMN team_id TO group_id; ALTER TABLE team_members RENAME TO group_members;
   CREATE INDEX group_members_by_principal_id ON group_members (principal_id);
@@ -100,13 +102,13 @@ it("brings a site from 0.6.0 up to date, so it's the same as a new one, with eve
   const old = openDatabase(path);
   const wanted = all(old);
   old.exec(`
+    ${before0150}
     INSERT INTO addresses (type, prefix) VALUES ('posts', 'articles');
     DROP TABLE view_settings; DROP TABLE views; DROP TABLE views_left_out; DROP TABLE popularity;
     DROP TABLE subscriber_settings; DROP TABLE subscribers; DROP TABLE mailings;
     DROP TABLE subscriber_mail; DROP TABLE subscriber_hours; DROP TABLE type_called;
     ALTER TABLE versions DROP COLUMN edited_at; ALTER TABLE plugin_services DROP COLUMN signing_key;
     DROP TABLE plugin_counts; DROP TABLE plugin_remembered; DROP TABLE plugin_mail; DROP TABLE member_levels; DROP TABLE held_for_tax; DROP TABLE record_settings; ALTER TABLE documents DROP COLUMN level;
-    ${before0150}
     PRAGMA user_version = ${firstVersion};
   `);
   old.close();
@@ -121,6 +123,7 @@ it("keeps the list and its settings when their emails get a look and a time", ()
   const path = file();
   const old = openDatabase(path);
   old.exec(`
+    ${before0150}
     DROP TABLE subscriber_settings; DROP TABLE mailings; DROP TABLE subscriber_mail;
     DROP TABLE type_called; ALTER TABLE versions DROP COLUMN edited_at;
     ALTER TABLE plugin_services DROP COLUMN signing_key; DROP TABLE plugin_counts; DROP TABLE plugin_remembered; DROP TABLE plugin_mail; DROP TABLE member_levels; DROP TABLE held_for_tax; DROP TABLE record_settings; ALTER TABLE documents DROP COLUMN level;
@@ -131,7 +134,6 @@ it("keeps the list and its settings when their emails get a look and a time", ()
       .join("")}
     INSERT INTO subscriber_settings VALUES (1, '["posts"]', 'footer', 100, 'News', '', 'Bye');
     INSERT INTO mailings VALUES ('a', 'sent', '2026-01-01', 3, 2);
-    ${before0150}
     PRAGMA user_version = ${firstVersion + 2};
   `);
   old.close();
@@ -155,7 +157,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"89 b7afb48f3797"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"90 4a9aae813113"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
@@ -189,7 +191,7 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
   old.close();
   const seen: unknown[] = [];
   const now = openDatabase(path, (before) => {
-    seen.push(before.documents.find({ id: "a" }).first()?.type);
+    seen.push(before.prepare("SELECT type FROM documents WHERE id = 'a'").get()?.type);
   });
   expect(seen).toEqual(["post"]);
   const all = (sql: string) =>
@@ -294,6 +296,31 @@ it("gives fields a site added another name when every item has that word now", (
   expect(now.roles.find({ id: "mine" }).first()?.permissions).toMatchObject([
     { fields: ["status_value_2", "title"], if: { status_value_2: "To read" } },
   ]);
+  now.close();
+});
+
+it("makes teams of staff groups, and groups of member levels, with who's in them", () => {
+  const path = file();
+  const old = openDatabase(path);
+  const at = "2026-01-01T00:00:00.000Z";
+  old.exec(`
+    ${before0150}
+    INSERT INTO "groups" (id, kind, name, description, created_at, updated_at) VALUES ('group:1', 'region', 'South', '', '${at}', '${at}');
+    INSERT INTO group_members (group_id, principal_id, added_at) VALUES ('group:1', 'p', '${at}');
+    INSERT INTO role_holders (holder, role) VALUES ('group:1', 'writer');
+    INSERT INTO member_levels (email, level, until, by, at) VALUES ('sam@example.com', 'donations/supporter', NULL, 'plugin:donations', '${at}');
+    INSERT INTO documents (id, type, locale, slug, status, audience, level, created_by, created_at, updated_at)
+      VALUES ('a', 'posts', 'en', 'a', 'draft', 'members', 'donations/supporter', 'p', '${at}', '${at}');
+    PRAGMA user_version = ${version0143};`);
+  old.close();
+  const now = openDatabase(path);
+  expect(now.teams.every().all()).toMatchObject([{ id: "group:1", kind: "region", name: "South" }]);
+  expect(now.teamMembers.every().all()).toMatchObject([{ teamId: "group:1", principalId: "p" }]);
+  expect(now.groupMembers.every().all()).toMatchObject([
+    { email: "sam@example.com", inGroup: "donations:supporter", by: "plugin:donations" },
+  ]);
+  expect(now.documents.find({ id: "a" }).first()?.forGroup).toBe("donations:supporter");
+  expect(now.groups.every().all()).toEqual([]);
   now.close();
 });
 

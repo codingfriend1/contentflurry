@@ -250,6 +250,22 @@ ALTER TABLE team_members RENAME COLUMN group_id TO team_id;
 ALTER TABLE invites RENAME COLUMN group_ids TO team_ids;
 DROP INDEX group_members_by_principal_id;
 CREATE INDEX team_members_by_principal_id ON team_members (principal_id);`,
+  // 0.15.0: a member's levels are groups they're in.
+  `
+CREATE TABLE "groups" (
+  name TEXT NOT NULL,
+  label TEXT NOT NULL,
+  what TEXT NOT NULL DEFAULT '',
+  join_path TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (name)
+);
+ALTER TABLE member_levels RENAME TO group_members;
+ALTER TABLE group_members RENAME COLUMN level TO in_group;
+UPDATE group_members SET in_group = replace(in_group, '/', ':');
+ALTER TABLE documents RENAME COLUMN level TO for_group;
+UPDATE documents SET for_group = replace(for_group, '/', ':') WHERE for_group IS NOT NULL;`,
 ];
 
 /** The version of a database that has everything. */

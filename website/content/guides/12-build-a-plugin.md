@@ -421,29 +421,33 @@ handlers: {
 - **`forTax`** fields, such as a business buyer's name on an invoice, stay until the law no longer needs the record, then go by themselves. The owner sets how long on the Privacy page, where a list of places brings each one's years and a link to its rule. List only what the law needs on the record: most shops need nothing about a person once they're erased.
 - **`user.me`** is the member who's signed in and sent the form, or null, and only for a plugin with a `personal` type. Orders from before they had an account are found by the same address, so a guest who signs up later sees theirs. Keep addresses in lowercase, as members' are, and the field is indexed for you.
 
-## Give members a level, such as Supporter
+## Put members in a group, such as Supporters
 
-A level opens pages the owner keeps for it, such as letters for people who give each month. Name your levels, and give one when a service says someone paid:
+A group opens pages the owner keeps for it, such as letters for people who give each month. Name your groups, and put someone in one when a service says they paid:
 
 ```ts
-levels: {
-  supporter: { name: "Supporter", what: "people who give each month", join: "/give" },
+groups: {
+  supporters: { label: "Supporters", what: "people who give each month", join: "/give" },
 },
 hooks: { paid: { run: "paid", from: "cards" } },
 handlers: {
-  paid: ({ req, grantLevel, endLevel }) => {
+  paid: async ({ req, groups }) => {
     const { type, email, paidUntil } = req.json();
-    if (type === "renewed") grantLevel(email, "supporter", paidUntil);
-    if (type === "cancelled") endLevel(email, "supporter");
+    const supporters = groups.get("supporters");
+    if (type === "renewed") await supporters.addMembers([{ email, until: paidUntil }]);
+    if (type === "cancelled") await supporters.removeMembers([{ email }]);
   },
 },
 ```
 
-- **By address**, so a guest who gives before they join has the level once they do.
-- **`until`** is an ISO date. Leave it out for a level that lasts until you end it. Give it again at each payment to move the end.
-- **`join`** is where a signed-in member without the level is sent from a page kept for it. Without it, they're told to ask whoever runs the site.
-- **Only your own levels.** Each is named for your plugin, such as `donations/supporter`, and the owner approves each in words.
-- Not while a page or a check waits. Use it in a route, a hook, an event or a schedule.
+- **By address**, so a guest who gives before they join is in the group once they do.
+- **`until`** is an ISO date. Leave it out for someone who stays until you take them out. Add them again at each payment to move the end.
+- **`join`** is the page that a signed-in member who isn't in the group gets a link to, when they open a page kept for it. Without it, they're told to ask whoever runs the site.
+- **Who's in it**: `await supporters.hasMember({ email })` and `await supporters.findMembers({ limit: 50 })`.
+- **Whoever sent the form** can go in or out without you learning who they are: `await user.joinGroup("supporters", { until })` and `await user.leaveGroup("supporters")`. Both are false when nobody is signed in.
+- **Only your own groups.** The owner approves each in words, and you can't see or change the owner's or another plugin's. Elsewhere on the site yours has your plugin's name in front, such as `donations:supporters`.
+- **Groups you can't name ahead**, such as one for each course, need `groups:create` in your `permissions`. Then use `await groups.create({ name: "autumn", label: "Autumn course" })`, `groups.update(name, { label })` and `groups.remove(name)`. One that a page is kept for can't be removed.
+- Not in a piece of a page. A check before publishing can only read.
 
 ## Keep something for a visitor, such as a cart
 

@@ -731,10 +731,10 @@ export abstract class Reading extends Images {
     );
   }
 
-  /** The level the page at a path is kept for, if any (D-212). */
-  levelAt(path: string, locale = this.defaultLocale): string | null {
+  /** The group the page at a path is kept for, if any (D-212). */
+  groupAt(path: string, locale = this.defaultLocale): string | null {
     const route = this.db.routes.find({ path, locale }).first();
-    return (route && this.db.documents.find({ id: route.documentId }).first()?.level) ?? null;
+    return (route && this.db.documents.find({ id: route.documentId }).first()?.forGroup) ?? null;
   }
 
   /** Resolve a public URL path to a published document or a redirect. */

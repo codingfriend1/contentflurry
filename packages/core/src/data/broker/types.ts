@@ -163,8 +163,8 @@ export interface Doc {
   locale: string;
   status: DocStatus;
   audience: Audience;
-  /** With `audience: "members"`: only members with this level open it (D-212). */
-  level: string | null;
+  /** With `audience: "members"`: only members in this group open it (D-212). */
+  group: string | null;
   slug: string | null;
   /** The version these fields come from. */
   versionId: string;
