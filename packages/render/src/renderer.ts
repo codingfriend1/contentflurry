@@ -930,11 +930,11 @@ export class Renderer {
 
   /**
    * A page as the theme draws it, its stylesheet named with its fingerprint. That's done before the
-   * page is kept, and switching themes forgets every kept page. A static copy has no use for it.
+   * page is kept, and switching themes forgets every kept page.
    */
   private async renderUncached(...args: Parameters<Renderer["drawPage"]>): Promise<RenderResult> {
     const result = await this.drawPage(...args);
-    if (this.staticSite || !result.html?.includes(themeStyles)) return result;
+    if (!result.html?.includes(themeStyles)) return result;
     const theme = args[3] ?? this.theme;
     if (theme !== this.theme) return result;
     return {
