@@ -58,7 +58,7 @@ export async function runDoctor(
   let config: ContentFlurryConfig | undefined;
   try {
     config = await loadConfig(siteDir);
-    const types = Object.keys(config.types);
+    const types = Object.keys(config.content);
     checks.push({
       name: "Config",
       status: "pass",

@@ -1,5 +1,5 @@
 export default {
   site: { defaultLocale: "fr", locales: ["en"] },
-  types: { BlogPost: {} },
+  content: { BlogPost: {} },
   colour: "blue",
 };

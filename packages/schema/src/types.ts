@@ -22,6 +22,58 @@ export interface TypeDef {
    * until the law where the site is no longer needs the record, as the owner sets it.
    */
   personal?: { email: string; days: number; fields?: string[]; forTax?: string[] };
+  /** What people call several of them, and one, such as "Products" and "Product". */
+  label?: string;
+  one?: string;
+}
+
+/**
+ * A kind of content, as a site's settings file or a plugin describes it, under the name code uses
+ * for several of them, such as `products`. The site reads it as a `TypeDef` with `toTypeDef`.
+ *
+ *     products: { label: "Products", one: "Product", url: "/shop/:slug", fields: { … } }
+ */
+export interface ContentType {
+  /** What the admin calls several of them, such as "Products". Default: made from the key. */
+  label?: string;
+  /** What it calls one, such as "Product". */
+  one?: string;
+  /** Which field names an item in lists and search, such as `title`. */
+  titleField?: string;
+  /** Anyone can read the live ones, and themes can show them, though they have no pages. */
+  public?: boolean;
+  /** Each one has a page at this address, such as `/shop/:slug`, so they're public too. */
+  url?: string;
+  /** There's only one, such as the site's settings. It has no `url`. */
+  single?: boolean;
+  fields: Record<string, FieldDef>;
+  /**
+   * Each item is about one person, such as an order. `emailField` has their address and
+   * `otherFields` the rest about them. Those go when the person asks to be erased, or
+   * `deleteAfterDays` after the item last changed. `keepForTax` names those the law needs kept longer.
+   */
+  personal?: {
+    emailField: string;
+    otherFields?: string[];
+    deleteAfterDays: number;
+    keepForTax?: string[];
+  };
+}
+
+export function toTypeDef(t: ContentType): TypeDef {
+  const def: TypeDef = { kind: t.single ? "singleton" : "collection", fields: t.fields };
+  if (t.url !== undefined) def.route = t.url;
+  if (t.public) def.shown = true;
+  if (t.titleField !== undefined) def.title = t.titleField;
+  if (t.label !== undefined) def.label = t.label;
+  if (t.one !== undefined) def.one = t.one;
+  if (t.personal) {
+    const { emailField, otherFields, deleteAfterDays, keepForTax } = t.personal;
+    def.personal = { email: emailField, days: deleteAfterDays };
+    if (otherFields) def.personal.fields = otherFields;
+    if (keepForTax) def.personal.forTax = keepForTax;
+  }
+  return def;
 }
 
 export const type = {

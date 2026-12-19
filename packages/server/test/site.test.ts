@@ -15,10 +15,10 @@ describe("site server", () => {
     const start = (fields: string) => {
       // A folder of its own each time, because Node keeps the first version of a file it imports.
       const site = mkdtempSync(join(tmpdir(), "cf-fit-site-"));
-      const types = `{ event: { kind: "collection", title: "title", fields: { title: { kind: "text" }, ${fields} } } }`;
+      const content = `{ events: { titleField: "title", fields: { title: { kind: "text" }, ${fields} } } }`;
       writeFileSync(
         join(site, "contentflurry.config.ts"),
-        `export default { theme: "@contentflurry/theme-starter", types: ${types} };\n`,
+        `export default { theme: "@contentflurry/theme-starter", content: ${content} };\n`,
       );
       return createSite(
         site,
@@ -29,7 +29,7 @@ describe("site server", () => {
     const before = await start(`place: { kind: "text" }, note: { kind: "text" }`);
     const owner = before.broker.principal(ownerPrincipal);
     const data = { title: "Fair", place: "Barn", note: "Bring a coat" };
-    const { id } = before.broker.createDraft(owner, "event", data);
+    const { id } = before.broker.createDraft(owner, "events", data);
     before.close();
     const after = await start(`venue: { kind: "text", renamedFrom: "place" }`);
     expect(after.broker.get(owner, id, { draft: true }).data.venue).toBe("Barn");
@@ -53,7 +53,7 @@ describe("site server", () => {
     );
     const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     broker.principal(owner);
-    const s = broker.createDraft(owner, "sermon", { title: "Grace", slug: "grace" });
+    const s = broker.createDraft(owner, "sermons", { title: "Grace", slug: "grace" });
     broker.publish(owner, s.id);
 
     const home = await app.request("/");

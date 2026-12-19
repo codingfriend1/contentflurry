@@ -293,7 +293,7 @@ export async function createSite(
   const broker = new Broker({
     db,
     secret,
-    types: config.types,
+    types: config.content,
     defaultLocale: config.site.defaultLocale,
     siteUrl: env.publicUrl ?? config.site.url,
     mediaDir: join(dataDir, "media"),

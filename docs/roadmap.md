@@ -64,6 +64,7 @@ What ContentFlurry does since **0.14.3**, and what comes next.
 
 ## Next
 
+- **A simpler API for themes and plugins**: one object to pull apart in each handler, `content.posts.find({ query, sort, limit })`, people and groups, and the admin on the same shape. Done so far: kinds of content in the settings file as plain objects under their plural names
 - **Try it for real**: Cloudflare with a live account, Mailchimp, and a large WordPress export
 - **Signing in for agents that can't use a key**
 - **The admin in other languages**

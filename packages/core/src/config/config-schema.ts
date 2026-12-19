@@ -1,5 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
-import { currencyProblem } from "@contentflurry/schema";
+import { type ContentType, currencyProblem, type TypeDef, toTypeDef } from "@contentflurry/schema";
 import { z } from "zod";
 import { fieldNameProblem, kindNameProblem } from "../access/role.ts";
 
@@ -27,44 +26,53 @@ export const configSchema = z.strictObject({
     }),
   theme: z.string().min(1).default("@contentflurry/theme-starter"),
   plugins: z.array(z.string().min(1)).default([]),
-  types: z
+  content: z
     .record(
       z.string().refine((name) => !kindNameProblem(name), {
         error: (issue) => kindNameProblem(String(issue.input)) ?? "use another name",
       }),
       z
-        .custom<TypeDef>(isTypeDef, "use type.collection({...}) or type.singleton({...})")
-        .superRefine((def, ctx) => {
-          for (const name of Object.keys(def.fields)) {
+        .custom<ContentType>(isContentType, "describe it as { fields: { … } }")
+        .superRefine((t, ctx) => {
+          for (const name of Object.keys(t.fields)) {
             const message = fieldNameProblem(name);
             if (message) ctx.addIssue({ code: "custom", message, path: ["fields", name] });
-            const field = def.fields[name];
+            const field = t.fields[name];
             const money = field?.kind === "number" && field.currency !== undefined;
             const wrong = money ? currencyProblem(field.currency) : null;
             if (wrong)
               ctx.addIssue({ code: "custom", message: wrong, path: ["fields", name, "currency"] });
           }
-          if (def.personal && def.fields[def.personal.email]?.kind !== "text")
+          if (t.single && t.url !== undefined)
             ctx.addIssue({
               code: "custom",
-              message: "`personal.email` has to name a text field",
-              path: ["personal", "email"],
+              message: "there's only one, so it has no page of its own: leave out `url`",
+              path: ["url"],
             });
-          for (const f of def.personal?.fields ?? [])
-            if (!Object.hasOwn(def.fields, f))
+          const personal = t.personal;
+          if (!personal) return;
+          if (t.fields[personal.emailField]?.kind !== "text")
+            ctx.addIssue({
+              code: "custom",
+              message: "`personal.emailField` has to name a text field",
+              path: ["personal", "emailField"],
+            });
+          for (const f of personal.otherFields ?? [])
+            if (!Object.hasOwn(t.fields, f))
               ctx.addIssue({
                 code: "custom",
-                message: `there's no field ${f}`,
-                path: ["personal", "fields"],
+                message: `there's no field ${f} for \`personal.otherFields\``,
+                path: ["personal", "otherFields"],
               });
-          for (const f of def.personal?.forTax ?? [])
-            if (f !== def.personal?.email && !(def.personal?.fields ?? []).includes(f))
+          for (const f of personal.keepForTax ?? [])
+            if (f !== personal.emailField && !(personal.otherFields ?? []).includes(f))
               ctx.addIssue({
                 code: "custom",
-                message: `${f} has to be in \`personal.email\` or \`personal.fields\``,
-                path: ["personal", "forTax"],
+                message: `${f} has to be \`personal.emailField\` or in \`personal.otherFields\``,
+                path: ["personal", "keepForTax"],
               });
-        }),
+        })
+        .transform((t): TypeDef => toTypeDef(t)),
     )
     .default({}),
 });
@@ -76,12 +84,8 @@ export function defineConfig(config: ContentFlurryConfigInput): ContentFlurryCon
   return config;
 }
 
-function isTypeDef(value: unknown): value is TypeDef {
+function isContentType(value: unknown): value is ContentType {
   if (typeof value !== "object" || value === null) return false;
-  const v = value as { kind?: unknown; fields?: unknown };
-  return (
-    (v.kind === "collection" || v.kind === "singleton") &&
-    typeof v.fields === "object" &&
-    v.fields !== null
-  );
+  const v = value as { fields?: unknown };
+  return typeof v.fields === "object" && v.fields !== null;
 }

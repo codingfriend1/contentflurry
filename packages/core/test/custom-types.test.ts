@@ -251,3 +251,19 @@ describe("calling categories something else", () => {
     expect(() => broker.callType(owner, "recipe", books)).toThrow();
   });
 });
+
+describe("what a kind of content is called", () => {
+  it("uses the words its description gives", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-called-"));
+    const broker = new Broker({
+      db: openDatabase(":memory:"),
+      types: {
+        products: { kind: "collection", label: "Shop items", one: "Shop item", fields: {} },
+      },
+      mediaDir: join(dir, "media"),
+      backupDir: join(dir, "backups"),
+      confirmChanges: false,
+    });
+    expect(broker.called("products")).toEqual({ one: "Shop item", many: "Shop items" });
+  });
+});

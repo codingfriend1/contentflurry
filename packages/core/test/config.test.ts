@@ -9,7 +9,8 @@ describe("loadConfig", () => {
   it("loads and validates a TypeScript config without a build step", async () => {
     const config = await loadConfig(fixture("basic-site"));
     expect(config.site.defaultLocale).toBe("en");
-    expect(Object.keys(config.types)).toEqual(["sermon"]);
+    expect(Object.keys(config.content)).toEqual(["sermons"]);
+    expect(config.content.sermons).toMatchObject({ kind: "collection", route: "/sermons/:slug" });
   });
 
   it("reports a missing config with CF-CFG001", async () => {
@@ -28,14 +29,62 @@ describe("loadConfig", () => {
     const cfErr = err as ContentFlurryError;
     expect(cfErr.code).toBe("CF-CFG003");
     expect(cfErr.message).toContain("site.defaultLocale");
-    expect(cfErr.message).toContain("types.BlogPost");
+    expect(cfErr.message).toContain("content.BlogPost");
     expect(cfErr.message).toContain("colour");
     expect(cfErr.fix.length).toBeGreaterThan(0);
   });
 
   it.each(["all", "images", "people"])("refuses a type called %s", (name) => {
-    const types = { [name]: { kind: "collection", fields: {} } } as never;
-    expect(() => parseConfig({ types })).toThrow(/already the name of a part of the site/);
+    expect(() => parseConfig({ content: { [name]: { fields: {} } } })).toThrow(
+      /already the name of a part of the site/,
+    );
+  });
+
+  it("reads each kind of content as a plain object", () => {
+    const { content } = parseConfig({
+      content: {
+        orders: {
+          one: "Order",
+          titleField: "email",
+          fields: { email: { kind: "text" }, name: { kind: "text" } },
+          personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 30 },
+        },
+        notices: { public: true, fields: {} },
+      },
+    });
+    expect(content.orders).toMatchObject({
+      kind: "collection",
+      one: "Order",
+      title: "email",
+      personal: { email: "email", fields: ["name"], days: 30 },
+    });
+    expect(content.notices).toMatchObject({ kind: "collection", shown: true });
+  });
+
+  it("still opens a site whose settings have the old, empty `types`", () => {
+    expect(parseConfig({ types: {} }).content).toEqual({});
+    expect(() => parseConfig({ types: { event: { kind: "collection", fields: {} } } })).toThrow(
+      /called `content` now/,
+    );
+  });
+
+  it("refuses a page address on a type there's only one of", () => {
+    expect(() =>
+      parseConfig({ content: { notes: { single: true, url: "/notes/:slug", fields: {} } } }),
+    ).toThrow(/only one/);
+  });
+
+  it("says which personal field is missing, by its new name", () => {
+    expect(() =>
+      parseConfig({
+        content: {
+          orders: {
+            fields: { email: { kind: "text" } },
+            personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 30 },
+          },
+        },
+      }),
+    ).toThrow(/otherFields/);
   });
 
   it("fills defaults for an empty config", () => {
@@ -43,7 +92,7 @@ describe("loadConfig", () => {
       site: { defaultLocale: "en", locales: ["en"], keepVersions: 30, keepActivityDays: 90 },
       theme: "@contentflurry/theme-starter",
       plugins: [],
-      types: {},
+      content: {},
     });
   });
 });

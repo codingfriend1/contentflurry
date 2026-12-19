@@ -49,7 +49,7 @@ export async function loadConfig(siteDir: string): Promise<ContentFlurryConfig> 
 }
 
 export function parseConfig(raw: unknown): ContentFlurryConfig {
-  const result = configSchema.safeParse(raw);
+  const result = configSchema.safeParse(withoutOldTypes(raw));
   if (result.success) return result.data;
   const issues = result.error.issues
     // For a name that can't be used, what's wrong with it is one level down.
@@ -60,4 +60,15 @@ export function parseConfig(raw: unknown): ContentFlurryConfig {
     .map(({ path, why }) => `${path.length ? path.join(".") : "(root)"}: ${why}`)
     .join("; ");
   throw new ContentFlurryError("CF-CFG003", { issues });
+}
+
+/** Sites made before 0.15.0 have an empty `types`, which is nothing to stop a site for. */
+function withoutOldTypes(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null || !("types" in raw)) return raw;
+  const { types, ...rest } = raw;
+  if (typeof types === "object" && types !== null && !Object.keys(types).length) return rest;
+  throw new ContentFlurryError("CF-CFG003", {
+    issues:
+      "types: it's called `content` now. Keep each name, and write it as { url, titleField, fields } instead of type.collection({ route, title, fields })",
+  });
 }

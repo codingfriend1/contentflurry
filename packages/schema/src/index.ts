@@ -7,13 +7,14 @@ export {
   moneyFromText,
   moneyText,
 } from "./money.ts";
-export type { TypeDef } from "./types.ts";
+export type { ContentType, TypeDef } from "./types.ts";
 export {
   builtInTypes,
   dateStyles,
   pageType,
   routeParams,
   startingData,
+  toTypeDef,
   type,
   typeToZod,
 } from "./types.ts";
