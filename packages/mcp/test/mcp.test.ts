@@ -279,7 +279,7 @@ describe("plugin tools", () => {
         note: string,
       ) => {
         proposals.push(`${p.id} ${name} ${note}`);
-        return { id: "v1", permissions: ["email:send"] };
+        return { id: "v1", permissions: ["people:email:owner"] };
       },
     };
     client = await connect({
@@ -304,7 +304,7 @@ describe("plugin tools", () => {
       files: { "plugin.ts": "y" },
       note: "Tweak",
     });
-    expect(r.value.asksFor).toEqual(["email:send"]);
+    expect(r.value.asksFor).toEqual(["people:email:owner"]);
     expect(proposals).toEqual(["agent:claude newsletter Tweak"]);
     expect(
       (await call("plugin_propose", { name: "Bad Name", files: {}, note: "Nope" })).isError,

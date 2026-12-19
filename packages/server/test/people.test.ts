@@ -5,6 +5,7 @@ import { ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSite, type Site } from "../src/index.ts";
+import type { Letter } from "../src/mail.ts";
 
 // A handler that does what each test says, so the tests read like a plugin would.
 const plugin = (name: string, permissions: string[], more = "") => `
@@ -41,12 +42,17 @@ const steps = {
   staff: ({ people }) => people.staff.find(),
   subscribe: ({ user, email }) => user.subscribe(email),
   other: ({ people }) => people.donors.find(),
+  write: ({ people }) => people.customers.find().email({ subject: "New mugs", text: "Have a look." }),
+  blank: ({ people }) => people.customers.find().email({ subject: "New mugs" }),
+  writeMembers: ({ people }) => people.members.find().email({ subject: "Hi", text: "All" }),
+  receipt: ({ user }) => user.email({ subject: "Thanks", text: "You paid." }),
   order: ({ content, email }) => content.shop_orders.create({ title: "One", email }),
 };
 ${plugin(
   "shop",
   [],
   `people: { customers: { label: "Customers", one: "Customer", days: 30 } },
+  emails: { what: "you bought something here" },
   groups: { vip: { label: "VIP", what: "our best customers" } },
   types: { shop_orders: type.collection({ title: "title", fields: { title: f.text(), email: f.text() }, personal: { email: "email", days: 90 } }) },
   routes: { run: "run", change: "change" },`,
@@ -63,6 +69,10 @@ const steps = {
   staffBan: async ({ people }) => (await people.staff.find())[0].ban(),
   subscribers: ({ people }) => people.subscribers.find(),
   subscribe: ({ people, email }) => people.subscribers.create({ email }),
+  toOwner: ({ people }) => people.staff.find({ query: { role: "owner" } }).email({ subject: "Hi", text: "Owner" }),
+  toStaff: ({ people }) => people.staff.find().email({ subject: "Hi", text: "All" }),
+  news: ({ people, email }) => people.subscribers.find().email({ doc: email }),
+  ad: ({ people }) => people.subscribers.find().email({ subject: "Buy", text: "Now" }),
   stop: ({ people, email }) => people.members.get({ query: { email } }).unsubscribe(),
 };
 ${plugin(
@@ -74,16 +84,20 @@ ${plugin(
     "people:read:staff",
     "people:read:subscribers",
     "people:create:subscribers",
+    "people:email:owner",
+    "people:email:subscribers",
     "people:remove:subscribers",
   ],
   `routes: { run: "run" },`,
 )}`;
 
 let site: Site;
+let letters: Letter[];
 const owner = () => site.broker.principal(ownerPrincipal);
 const sam = "sam@example.com";
 
 beforeEach(async () => {
+  letters = [];
   const dir = mkdtempSync(join(tmpdir(), "cf-people-"));
   for (const [name, code] of Object.entries({ shop, desk })) {
     mkdirSync(join(dir, "plugins", name), { recursive: true });
@@ -97,7 +111,13 @@ beforeEach(async () => {
     dir,
     readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
     createLogger({ sink: () => {} }),
-    { noBackups: true, sendMail: async () => null },
+    {
+      noBackups: true,
+      sendMail: async (_, letter) => {
+        letters.push(letter);
+        return null;
+      },
+    },
   );
   for (const name of ["shop", "desk"])
     site.broker.approvePlugin(owner(), name, site.plugins.status(name).plugin.info.permissions);
@@ -106,7 +126,8 @@ beforeEach(async () => {
     port: 465,
     password: "pw",
     fromAddress: "site@example.com",
-    topics: ["access"],
+    notifyTo: "owner@example.com",
+    topics: ["access", "plugin"],
   });
   site.broker.members.saveSettings(owner(), { join: "anyone", helpAddress: "", waitDays: 3 });
 });
@@ -122,6 +143,21 @@ const as =
   };
 const inShop = as("shop");
 const atDesk = as("desk");
+
+const subscribersOn = () =>
+  site.broker.subscribers.saveSettings(owner(), {
+    types: ["posts"],
+    place: "",
+    perDay: 100,
+    heading: "News",
+    intro: "",
+    sendAt: "",
+    opening: "",
+    footer: "",
+    color: "#2f6f5e",
+    logo: false,
+    pictures: false,
+  });
 
 describe("people, by kind", () => {
   it("keeps a plugin's own kind by address, once each", async () => {
@@ -223,19 +259,7 @@ describe("people, by kind", () => {
 
   it("asks a subscriber to confirm first, and can take them off", async () => {
     await expect(atDesk("subscribe")).rejects.toThrow("sign up");
-    site.broker.subscribers.saveSettings(owner(), {
-      types: ["posts"],
-      place: "",
-      perDay: 100,
-      heading: "News",
-      intro: "",
-      sendAt: "",
-      opening: "",
-      footer: "",
-      color: "#2f6f5e",
-      logo: false,
-      pictures: false,
-    });
+    subscribersOn();
     expect(await atDesk("subscribe")).toBeNull();
     expect(await atDesk("subscribers")).toEqual([]);
     site.broker.subscribers.bringOver(owner(), { emails: [sam] });
@@ -251,5 +275,92 @@ describe("people, by kind", () => {
     await expect(site.plugins.call("shop", "change", {}, still)).rejects.toThrow(
       "while a page or a check waits",
     );
+  });
+
+  const arrived = async (n: number) => {
+    await vi.waitFor(() => expect(letters).toHaveLength(n));
+    return letters;
+  };
+
+  it("emails everyone of a kind, with why and a link that stops it", async () => {
+    await inShop("add");
+    await inShop("add", "kim@example.com");
+    await expect(inShop("blank")).rejects.toThrow("needs a `text`");
+    await expect(inShop("writeMembers")).rejects.toThrow("people:email:members");
+    expect(await inShop("write")).toBe(2);
+    const [letter] = await arrived(2);
+    expect(letter?.subject).toBe("New mugs");
+    expect(letter?.after?.join()).toContain("Why you got this: you bought something here");
+    const link = new URL(letter?.stop?.url ?? "");
+    expect(link.href).not.toContain("example.com%");
+    expect(link.search).not.toContain(encodeURIComponent(letter?.to ?? ""));
+
+    const path = link.pathname + link.search;
+    expect((await site.app.request(`${path}x`)).status).toBe(400);
+    expect(await (await site.app.request(path)).text()).toContain("Stop these emails?");
+    expect(site.broker.users.hearsFrom("plugin:shop", letter?.to ?? "")).toBe(true);
+    const press = (on = "") =>
+      site.app.request(path, { method: "POST", body: new URLSearchParams({ on }) });
+    // What a mail app's own button sends.
+    const once = new URLSearchParams({ "List-Unsubscribe": "One-Click" });
+    expect((await site.app.request(path, { method: "POST", body: once })).status).toBe(200);
+    expect(await inShop("write")).toBe(1);
+    await press("1");
+    expect(await inShop("write")).toBe(2);
+    await press();
+    expect(await inShop("write")).toBe(1);
+  });
+
+  it("spreads a long list over hours and leaves room for a receipt", async () => {
+    const p = site.plugins.principalOf("shop");
+    for (let i = 0; i < 150; i++)
+      site.broker.users.create(p, "shop:customers", `c${i}@example.com`);
+    expect(await inShop("write")).toBe(150);
+    await arrived(100);
+    expect(site.broker.takePluginMail()).toBeNull();
+    // Whoever stops them gets none of those that still wait.
+    const got = new Set(letters.map((l) => l.to));
+    const all = site.broker.users.find(p, "shop:customers", { limit: 150 });
+    const stopped = all.find((u) => !got.has(u.email));
+    site.broker.users.hearFrom("plugin:shop", `shop:customers/${stopped?.id}`, false);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3_601_000 });
+    try {
+      const rest = Array.from({ length: 60 }, () => site.broker.takePluginMail()?.to);
+      expect(rest.filter(Boolean)).toHaveLength(49);
+      expect(rest).not.toContain(stopped?.email);
+    } finally {
+      vi.useRealTimers();
+    }
+    const member = { id: "x", email: sam };
+    const form = { step: "receipt" };
+    const out = await site.plugins.call("shop", "run", { req: { form } }, { member });
+    expect(out).toEqual({ message: "true" });
+    const last = (await arrived(101)).at(-1);
+    expect(last).toMatchObject({ to: sam, subject: "Thanks" });
+    expect(last?.stop).toBeUndefined();
+    expect(await inShop("receipt")).toBe(false);
+  });
+
+  it("emails the owner without saying where to, and others only with more", async () => {
+    expect(await atDesk("toOwner")).toBe(1);
+    const [letter] = await arrived(1);
+    expect(letter).toMatchObject({
+      to: "owner@example.com",
+      subject: expect.stringContaining("desk: Hi"),
+    });
+    await expect(atDesk("toStaff")).rejects.toThrow("people:email:staff");
+  });
+
+  it("emails subscribers only about a live page, once", async () => {
+    subscribersOn();
+    site.broker.subscribers.bringOver(owner(), { emails: [sam] });
+    await expect(atDesk("ad")).rejects.toThrow("signed up for new posts");
+    const doc = site.broker.createDraft(owner(), "posts", { title: "Old", slug: "old" });
+    await expect(atDesk("news", doc.id)).rejects.toThrow("only a page that's live");
+    site.broker.publish(owner(), doc.id);
+    expect(await atDesk("news", doc.id)).toBe(1);
+    expect(site.broker.subscribers.mailing(doc.id)?.status).toBe("waiting");
+    site.broker.subscribers.choose(owner(), doc.id, false);
+    await expect(atDesk("news", doc.id)).rejects.toThrow("chose not to");
   });
 });

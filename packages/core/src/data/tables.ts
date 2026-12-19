@@ -942,7 +942,16 @@ const pluginMail = queue({
     subject: text().about("pluginMail"),
     text: text().about("pluginMail"),
     why: text(),
+    /** Who it's for, as `members/1f3c…`, when it went to everyone of a kind. They can stop those (D-221). */
+    person: text().optional(),
   },
+});
+
+/** Who wants no more emails to everyone from a plugin. */
+const mailStops = table({
+  about: "mailStops",
+  restore: "keep",
+  columns: { plugin: text().key(), email: text().key(), at: time() },
 });
 
 /** Messages to the owner that haven't gone out yet. */
@@ -1088,6 +1097,7 @@ export const tables = {
   mailSettings,
   mailWaiting,
   pluginMail,
+  mailStops,
   cdnSettings,
   offsiteSettings,
   offsiteFiles,

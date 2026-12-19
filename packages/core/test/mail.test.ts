@@ -30,7 +30,8 @@ const plugin: Principal = {
   id: "plugin:news",
   kind: "plugin",
   name: "news",
-  permissions: [{ can: ["create"], tables: ["email"], whose: "any", if: true }],
+  permissions: [],
+  people: ["email:owner"],
 };
 const secret = "the-site-secret";
 const settings = {
@@ -61,6 +62,8 @@ beforeEach(() => {
 const later = (seconds: number) => {
   clock = new Date(clock.getTime() + seconds * 1000);
 };
+const tell = (from: Principal, subject: string, text: string) =>
+  broker.emailStaff(from, { role: "owner" }, { subject, text }) > 0;
 const on = (change: Partial<typeof settings> = {}) =>
   broker.saveMail(owner, secret, { ...settings, ...change });
 
@@ -139,7 +142,7 @@ describe("the mail account", () => {
     on();
     await broker.restore(owner, backup.name);
     expect(broker.mailSettings(owner)).toMatchObject({ host: settings.host });
-    broker.mailFromPlugin(plugin, "Hi", "a@b.example");
+    tell(plugin, "Hi", "a@b.example");
     broker.removeMail(owner);
     expect(broker.mailAccount(secret)).toBeNull();
     on();
@@ -168,7 +171,7 @@ describe("messages for the owner", () => {
       },
     );
     broker.createDraft(owner, "posts", { title: "Mine", slug: "mine" });
-    broker.mailFromPlugin(plugin, "New\r\nBcc: x@y.example signup", "a@b.example subscribed.");
+    tell(plugin, "New\r\nBcc: x@y.example signup", "a@b.example subscribed.");
     const person = broker.acceptInvite(
       broker.createInvite(owner, { name: "Sam Example", roles: ["writer"] }),
     );
@@ -194,7 +197,12 @@ describe("messages for the owner", () => {
 
   it("only lets a plugin write with permission", () => {
     on();
-    expect(() => broker.mailFromPlugin({ ...plugin, permissions: [] }, "Hi", "There")).toThrow();
+    const message = { subject: "Hi", text: "There" };
+    const ask = (people: string[], which: { role?: string }) => () =>
+      broker.emailStaff({ ...plugin, people }, which, message);
+    expect(ask([], { role: "owner" })).toThrow("people:email:staff");
+    expect(ask(["email:owner"], {})).toThrow("people:email:staff");
+    expect(ask(["email:owner"], { role: "editor" })).toThrow("people:email:staff");
     expect(broker.takeOwnerMail()).toEqual([]);
   });
 
@@ -209,7 +217,7 @@ describe("messages for the owner", () => {
 
   it("holds what comes soon after and sends it together", () => {
     on();
-    broker.mailFromPlugin(plugin, "One", "");
+    tell(plugin, "One", "");
     const first = broker.takeOwnerMail();
     expect(first).toHaveLength(1);
     expect(broker.takeOwnerMail()).toEqual([]);
@@ -217,8 +225,8 @@ describe("messages for the owner", () => {
       first.map((m) => m.id),
       null,
     );
-    broker.mailFromPlugin(plugin, "Two", "");
-    broker.mailFromPlugin(plugin, "Three", "");
+    tell(plugin, "Two", "");
+    tell(plugin, "Three", "");
     later(299);
     expect(broker.takeOwnerMail()).toEqual([]);
     later(2);
@@ -227,7 +235,7 @@ describe("messages for the owner", () => {
 
   it("starts fresh when the account is saved again", () => {
     on();
-    broker.mailFromPlugin(plugin, "One", "");
+    tell(plugin, "One", "");
     const sent = broker.takeOwnerMail().map((m) => m.id);
     broker.recordOwnerMail(sent, "The mail server didn't answer");
     on();
@@ -237,7 +245,7 @@ describe("messages for the owner", () => {
 
   it("tries again with longer gaps, then gives up after a few days", () => {
     on();
-    broker.mailFromPlugin(plugin, "One", "");
+    tell(plugin, "One", "");
     for (const wait of [7, 360, 2000]) {
       const sent = broker.takeOwnerMail();
       expect(sent).toHaveLength(1);
@@ -261,7 +269,7 @@ describe("messages for the owner", () => {
   it("can't be flooded", () => {
     on();
     let kept = 0;
-    for (let i = 0; i < 300; i++) if (broker.mailFromPlugin(plugin, `${i}`, "")) kept++;
+    for (let i = 0; i < 300; i++) if (tell(plugin, `${i}`, "")) kept++;
     expect(kept).toBe(200);
     expect(broker.takeOwnerMail()).toHaveLength(20);
   });

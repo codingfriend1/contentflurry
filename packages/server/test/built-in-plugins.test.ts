@@ -89,7 +89,7 @@ const older = () => {
   return {
     "plugin.ts": text
       .replace(`version: "${newest}"`, 'version: "0.9.0"')
-      .replace('permissions: ["email:send"]', "permissions: []")
+      .replace('permissions: ["people:email:owner"]', "permissions: []")
       .replace("Send a message", "Old heading"),
   };
 };
@@ -235,9 +235,9 @@ describe("plugins that come with ContentFlurry", () => {
 
   it("can't be added by Claude, or without confirming it's you", async () => {
     const s = await open(newDir());
-    await expect(s.pluginVersions.add(agent, "contact", ["email:send"])).rejects.toThrow();
+    await expect(s.pluginVersions.add(agent, "contact", ["people:email:owner"])).rejects.toThrow();
     await expect(
-      s.pluginVersions.add({ ...s.owner, confirmed: false }, "contact", ["email:send"]),
+      s.pluginVersions.add({ ...s.owner, confirmed: false }, "contact", ["people:email:owner"]),
     ).rejects.toMatchObject({ code: "CF-AUTH008" });
     expect(s.plugins.has("contact")).toBe(false);
     expect(s.broker.extensionVersions(s.owner, "plugin")).toHaveLength(0);
@@ -324,7 +324,7 @@ describe("plugins that come with ContentFlurry", () => {
 
   it("remember what Claude's version was made from", async () => {
     const s = await open(newDir());
-    await s.pluginVersions.add(s.owner, "contact", ["email:send"]);
+    await s.pluginVersions.add(s.owner, "contact", ["people:email:owner"]);
     const text = s.pluginVersions.sources("contact")["plugin.ts"] ?? "";
     const { id } = await s.pluginVersions.propose(
       agent,
@@ -681,7 +681,7 @@ describe("the Mailchimp plugin", () => {
 describe("the contact form", () => {
   it.each(["editor", "writer"])("keeps messages from someone with the %s role", async (role) => {
     const s = await open(newDir());
-    await s.pluginVersions.add(s.owner, "contact", ["email:send"]);
+    await s.pluginVersions.add(s.owner, "contact", ["people:email:owner"]);
     await s.send("/_p/contact/send", { email: "ann@example.com", message: "Hi" });
     const { principal } = s.broker.acceptInvite(
       s.broker.createInvite(s.owner, { name: "Sam", roles: [role] }),

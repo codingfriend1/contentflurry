@@ -495,6 +495,7 @@ const value = await plugin.handlers[handler](Object.freeze({
     get: (name) => call("recall", { name }),
     set: (name, value) => call("remember", { name, value }),
     joinGroup: async (name, { until } = {}) => call("joinGroup", { verb: "addMembers", name, until }),
+    email: async (message) => call("emailUser", message),
     subscribe: async (email) => call("subscribe", { email }),
     leaveGroup: async (name) => call("joinGroup", { verb: "removeMembers", name }),
   }),
@@ -529,7 +530,6 @@ const value = await plugin.handlers[handler](Object.freeze({
   }),
   stats: Object.freeze({ views: (question) => call("stats", question) }),
   email: async (message) => call("email", message),
-  emailOwner: async (message) => call("emailOwner", message),
   money: (amount, currency) => call("money", { amount, currency }),
   log: (message) => call("log", { message: String(message) }),
 }));
@@ -652,7 +652,7 @@ export async function loadPluginFiles(
   if (unsupported)
     fail(
       dir,
-      `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:posts", "content:write:posts", "media:read" or "email:send"`,
+      `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:posts", "content:write:posts", "media:read" or "people:email:owner"`,
     );
   const strange = Object.entries(info.hooks).find(([, h]) => !Object.hasOwn(info.services, h.from));
   if (strange)
@@ -743,7 +743,7 @@ export interface PluginStatus {
 export interface OwnerMessage {
   at: string;
   plugin: string;
-  /** Someone who gave the plugin their address, when it isn't for the owner. */
+  /** Someone who gave the plugin their address, or a kind of people. Left out for staff. */
   to?: string;
   subject: string;
   text: string;
@@ -1288,15 +1288,21 @@ export class PluginHost {
             if (fn === "votes" || fn === "vote" || fn === "mostVoted")
               return this.voting(principal, plugin.info, fn, args, voter, still);
             if (fn === "email") return this.emailSomeone(principal, plugin.info, args, still);
+            if (fn === "emailUser") {
+              if (!member && !still) return false;
+              const to = member?.email;
+              return this.emailSomeone(principal, plugin.info, { ...Object(args), to }, still);
+            }
             if (fn === "groups")
               return this.grouping(principal, plugin.info, args, { still, piece: Boolean(tags) });
             if (fn === "people")
-              return this.peopling(principal, args, { still, piece: Boolean(tags) });
+              return this.peopling(principal, plugin.info, args, { still, piece: Boolean(tags) });
             if (fn === "subscribe") {
               const { email } = isRecord(args) ? args : {};
               const ask = { email: email ?? member?.email };
               return this.peopling(
                 principal,
+                plugin.info,
                 { kind: "subscribers", verb: "create", ask },
                 { still, piece: Boolean(tags) },
               );
@@ -1845,6 +1851,7 @@ export class PluginHost {
   /** People by kind: the site's own with the owner's approval, and the kinds in the definition (D-220). */
   private peopling(
     p: Principal,
+    info: PluginInfo,
     args: unknown,
     { still, piece }: { still: boolean; piece: boolean },
   ): unknown {
@@ -1862,11 +1869,25 @@ export class PluginHost {
       );
     try {
       const asked = isRecord(ask) ? ask : {};
-      return this.peopleService.answer(p, String(kind), String(verb), asked) ?? null;
+      const why = info.emails?.what;
+      const done = this.peopleService.answer(p, String(kind), String(verb), asked, why) ?? null;
+      if (verb === "email") this.sentTo(p, String(kind), asked.message, Number(done));
+      return done;
     } catch (err) {
       if (isContentFlurryError(err)) throw new SandboxError("error", `${what}: ${err.message}`);
       throw err;
     }
+  }
+
+  /** Note an email to people of a kind, for a plugin's tests and the log, and send what's waiting. */
+  private sentTo(p: Principal, kind: string, message: unknown, people: number): void {
+    const { subject = "", text = "" } = Object(message) as { subject?: string; text?: string };
+    const to = kind === "staff" ? {} : { to: kind };
+    this.outbox.unshift({ at: this.clock().toISOString(), plugin: p.name, ...to, subject, text });
+    this.outbox.length = Math.min(this.outbox.length, 100);
+    if (people) this.onMail?.();
+    // Not the subject: a plugin may put someone's details in it.
+    this.log?.info("A plugin emailed people", { plugin: p.name, kind, people });
   }
 
   /** Every kind of people in the plugins' definitions. */
@@ -2038,31 +2059,6 @@ export class PluginHost {
             count: name,
           })),
         );
-      case "emailOwner": {
-        if (!this.broker.may(p, "create", "email")) {
-          throw new SandboxError(
-            "error",
-            `The ${p.name} plugin can't send email: the owner hasn't approved email:send.`,
-          );
-        }
-        const message = {
-          at: this.clock().toISOString(),
-          plugin: p.name,
-          subject: str(a.subject).slice(0, 200),
-          text: str(a.text).slice(0, 10_000),
-        };
-        this.outbox.unshift(message);
-        this.outbox.length = Math.min(this.outbox.length, 100);
-        const queued = this.broker.mailFromPlugin(p, message.subject, message.text);
-        // Not the subject: a plugin may put someone's details in it.
-        this.log?.info(
-          queued ? "A plugin has a message for the owner" : "A plugin's message wasn't emailed",
-          {
-            plugin: p.name,
-          },
-        );
-        return null;
-      }
       case "log":
         this.log?.info("Plugin log", { plugin: p.name, message: str(a.message).slice(0, 1000) });
         return null;

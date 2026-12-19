@@ -36,7 +36,7 @@ import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import { prefixProblem } from "./prefix.ts";
 import { Remembered } from "./remembered.ts";
 import { Subscribers } from "./subscribers.ts";
-import { Users } from "./users.ts";
+import { type User, Users } from "./users.ts";
 import { Views } from "./views.ts";
 import { Votes } from "./votes.ts";
 
@@ -90,7 +90,7 @@ export class Broker extends Services {
   /** People who get an email when something new is published. */
   readonly subscribers = new Subscribers({
     ...this.lent(),
-    mayRemove: (p) => this.users.may(p, "remove", "subscribers"),
+    plugin: (p, verb) => this.users.may(p, verb, "subscribers"),
     mailIsOn: () => this.readMail() !== null,
     zone: () => this.zone(),
     pageTypes: () => this.pageTypes(),
@@ -353,15 +353,59 @@ export class Broker extends Services {
     });
   }
 
+  protected override hears(p: Principal, email: string): boolean {
+    return this.users.hearsFrom(p.id, email);
+  }
+
+  /** Email members or people of a plugin's kind. `why` is in the plugin's words that the owner approved. */
+  emailUsers(
+    p: Principal,
+    kind: string,
+    users: readonly User[],
+    message: { subject: string; text: string; why: string },
+  ): number {
+    this.users.may(p, "email", kind);
+    const people = users.map(({ id, email }) => ({ email, person: `${kind}/${id}` }));
+    return this.mailEach(p, people, message);
+  }
+
+  /** Email staff by role or id. An owner gets it with the site's other notices, if they want those. */
+  emailStaff(
+    p: Principal,
+    which: { id?: unknown; role?: unknown },
+    message: { subject: string; text: string },
+  ): number {
+    const onlyOwners = which.role === "owner" && p.people?.includes("email:owner");
+    if (!onlyOwners) this.users.may(p, "email", "staff");
+    const found = this.workers().filter(
+      (s) =>
+        (which.id === undefined || s.id === which.id) &&
+        (which.role === undefined || s.roles.includes(String(which.role))),
+    );
+    const owners = found.filter((s) => s.roles.includes("owner"));
+    const told = owners.length && this.mailFromPlugin(p, message.subject, message.text);
+    const people = found.flatMap(({ email, roles }) =>
+      email && !roles.includes("owner") ? [{ email, person: null }] : [],
+    );
+    return (
+      (told ? owners.length : 0) +
+      this.mailEach(p, people, { ...message, why: "you work on this site" })
+    );
+  }
+
   /** Who works here now: names and roles, and never an address. A plugin needs `people:read:staff`. */
   staff(p: Principal): { id: string; name: string; roles: string[] }[] {
     this.users.may(p, "read", "staff");
+    return this.workers().map(({ id, name, roles }) => ({ id, name, roles }));
+  }
+
+  private workers(): { id: string; name: string; email: string | null; roles: string[] }[] {
     return this.db.principals
       .find({ kind: "user", removedAt: { $exists: false } })
       .oldest("createdAt")
       .all()
       .filter((row) => !this.stopped(row))
-      .map(({ id, name }) => ({ id, name, roles: this.rolesOf(id) }));
+      .map(({ id, name, email }) => ({ id, name, email, roles: this.rolesOf(id) }));
   }
 
   // ---------- records about people (D-211, D-213) ----------

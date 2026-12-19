@@ -14,6 +14,7 @@ import {
   type SubscriberMail,
 } from "@contentflurry/core";
 import nodemailer from "nodemailer";
+import { stopMailLink } from "./stop-mail-pages.ts";
 import { minutes, seconds, type Timers } from "./timers.ts";
 
 const limitMs = 20_000;
@@ -200,12 +201,23 @@ export function ownerLetter(
 }
 
 /** An email from a plugin. Core adds who it's from and why they got it, so nobody wonders. */
-export function pluginLetter(mail: PluginMail, site: { name: string; url: string }): Letter {
+export function pluginLetter(
+  mail: PluginMail,
+  site: { name: string; url: string; secret: string },
+): Letter {
   return {
     to: mail.to,
     subject: mail.subject,
     paragraphs: [mail.text],
     after: [`From ${site.name || site.url}, ${site.url}\nWhy you got this: ${mail.why}`],
+    ...(mail.person
+      ? {
+          stop: {
+            label: "Stop these emails",
+            url: stopMailLink(site.secret, site.url, mail.plugin, mail.person),
+          },
+        }
+      : {}),
   };
 }
 
@@ -256,7 +268,11 @@ export function startMail(options: {
       const mail = broker.takePluginMail();
       if (!mail) return;
       const problem = await send(
-        pluginLetter(mail, { name: oneLine(options.siteName(), 80), url: options.siteUrl() }),
+        pluginLetter(mail, {
+          name: oneLine(options.siteName(), 80),
+          url: options.siteUrl(),
+          secret: options.secret,
+        }),
       );
       if (timers.closing.aborted) return;
       broker.recordPluginMail(mail.id, problem);

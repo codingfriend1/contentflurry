@@ -11,7 +11,7 @@ import {
 // The permissions a plugin may ask for in this release. Outside services
 // aren't among them: they're worked out from the plugin's `services` (D-117).
 const supported =
-  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|email:send|groups:create|readers:read|people:(read:(members|staff|subscribers)|create:subscribers|ban:members|remove:(members|subscribers)))$/;
+  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|groups:create|readers:read|people:(read:(members|staff|subscribers)|email:(owner|staff|members|subscribers)|create:subscribers|ban:members|remove:(members|subscribers)))$/;
 
 export function isSupportedPermission(p: string): boolean {
   const [area, , target = "*"] = p.split(":");
@@ -108,6 +108,11 @@ const peopleWords: Record<string, string> = {
   "people:read:subscribers": "See who gets your emails: their addresses, and since when",
   "people:create:subscribers":
     "Offer people your emails. Each gets one email to confirm it, and isn't on the list until they do",
+  "people:email:owner": "Send email to you, the site owner",
+  "people:email:staff": "Email who works on your site, without seeing their addresses",
+  "people:email:members": `Email your members, without seeing their addresses. Each email says why and has a link to stop them, and at most ${pluginMailPerHour} go out an hour`,
+  "people:email:subscribers":
+    "Email your subscribers about a page that's live: your site's own email, once for each page",
   "people:ban:members":
     "Ban members, so they can't sign in or comment, and lift a ban. They're told by email",
   "people:remove:members":
@@ -345,7 +350,6 @@ export function describePermission(
   }
   if (p === "media:read") return "See your images";
   if (p === "media:write") return "Add images";
-  if (p === "email:send") return "Send email to you, the site owner";
   if (p === "readers:read")
     return "See how often your pages are read: views, reads, how long and how far, where readers came from and their kind of device. Never who they are";
   return p;
@@ -359,7 +363,6 @@ export function permissionsOf(approved: readonly string[], types: readonly strin
   const every = { whose: "any", if: true } as const;
   return approved.map((permission): Permission => {
     const [area, action = "", target = ""] = permission.split(":");
-    if (area === "email") return { can: ["create"], tables: ["email"], ...every };
     if (area === "readers") return { can: ["see"], tables: ["readers"], fields: ["all"], ...every };
     const fields = ["all"];
     if (area === "media")

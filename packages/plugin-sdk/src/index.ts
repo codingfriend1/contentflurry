@@ -102,6 +102,11 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
      * goes to the member who's signed in. Needs `people:create:subscribers`.
      */
     subscribe(email?: string): Promise<void>;
+    /**
+     * Email the member who sent the form, such as a receipt, without learning who they are. Works as
+     * `email` does, and is false too when nobody is signed in.
+     */
+    email(message: { subject: string; text: string }): Promise<boolean>;
   };
   /**
    * Your own groups of members, such as `await groups.get("supporters").addMembers([{ email, until }])`.
@@ -195,8 +200,6 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
    * Not while a page or a check waits.
    */
   email(message: { to: string; subject: string; text: string }): Promise<boolean>;
-  /** Needs `email:send`. Goes to the site owner only. */
-  emailOwner(message: { subject: string; text: string }): Promise<void>;
   /** The time the call started (ISO 8601). Plugins have no clock of their own. */
   now: string;
   /** The day it is by the site's clock, such as `2026-12-01`. `now` can be a day ahead or behind. */
@@ -445,7 +448,7 @@ export interface PluginManifest<S extends Settings = Settings, T extends string 
   version: string;
   /** One plain sentence, shown to the owner before they approve the plugin. */
   description: string;
-  /** What the plugin may do, e.g. `content:read:posts` or `email:send`. Own types need none. */
+  /** What the plugin may do, e.g. `content:read:posts` or `people:email:owner`. Own types need none. */
   permissions?: string[];
   /**
    * Content types the plugin owns, named after it: `book` and `book_chapter` for a plugin called `book`.

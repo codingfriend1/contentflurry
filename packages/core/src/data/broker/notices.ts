@@ -17,6 +17,7 @@ import {
   type PluginMail,
   pluginMailPerAddress,
   pluginMailPerHour,
+  pluginMailWaiting,
   sealPassword,
 } from "../mail.ts";
 import {
@@ -173,9 +174,8 @@ export abstract class Notices extends Access {
       : { ...settings, password };
   }
 
-  /** A message from a plugin to the owner. It needs `email:send`, and goes nowhere while email is off. */
-  mailFromPlugin(p: Principal, subject: string, text: string): boolean {
-    this.allow(p, { can: "create", table: "email", to: "email the owner" });
+  /** A message from a plugin to the owner. It goes nowhere while email is off. */
+  protected mailFromPlugin(p: Principal, subject: string, text: string): boolean {
     return this.tellOwner("plugin", {
       subject: `${oneLine(p.name, 60)}: ${oneLine(subject, 200) || "a message for you"}`,
       text: text.slice(0, 10_000),
@@ -197,7 +197,10 @@ export abstract class Notices extends Access {
     const now = this.now();
     const hour = new Date(Date.parse(now) - 3_600_000).toISOString();
     const { pluginMail } = this.db;
-    if (pluginMail.find({ plugin: p.id, at: { $gt: hour } }).count() >= pluginMailPerHour)
+    if (
+      pluginMail.find({ plugin: p.id, person: { $exists: false }, at: { $gt: hour } }).count() >=
+      pluginMailPerHour
+    )
       return false;
     if (pluginMail.find({ email, at: { $gt: hour } }).count() >= pluginMailPerAddress) return false;
     pluginMail.wait(now, {
@@ -210,6 +213,53 @@ export abstract class Notices extends Access {
     return true;
   }
 
+  /**
+   * The same email to each of these, without those who stopped them or had their share. They leave a
+   * few at a time, after what's waiting already, so a long list can't use up the mail account's limit
+   * or hold up a receipt. Says how many it's on its way to.
+   */
+  protected mailEach(
+    p: Principal,
+    people: readonly { email: string; person: string | null }[],
+    { subject, text, why }: { subject: string; text: string; why: string },
+  ): number {
+    if (!this.readMail()) return 0;
+    const now = this.now();
+    const hourAgo = new Date(Date.parse(now) - 3_600_000).toISOString();
+    const { pluginMail } = this.db;
+    const mine = { plugin: p.id, person: { $exists: true } };
+    const before = pluginMail
+      .find({ ...mine, nextAt: { $exists: true } }, { ...mine, doneAt: { $gt: hourAgo } })
+      .count();
+    const going = people.filter(
+      ({ email }) =>
+        pluginMail.find({ email, at: { $gt: hourAgo } }).count() < pluginMailPerAddress &&
+        this.hears(p, email),
+    );
+    if (before + going.length > pluginMailWaiting)
+      throw new ContentFlurryError("CF-MEM009", {
+        reason: `${before} of the plugin's emails wait already, and at most ${pluginMailWaiting} can. Try again tomorrow`,
+      });
+    this.tx(() => {
+      for (const [i, { email, person }] of going.entries()) {
+        const hours = Math.floor((before + i) / pluginMailPerHour);
+        pluginMail.wait(now, {
+          plugin: p.id,
+          email,
+          person,
+          subject: oneLine(subject, 200),
+          text: text.slice(0, 10_000),
+          why: oneLine(why, 120),
+          nextAt: new Date(Date.parse(now) + hours * 3_600_000).toISOString(),
+        });
+      }
+    });
+    return going.length;
+  }
+
+  /** Whether someone still wants this plugin's emails to everyone. */
+  protected abstract hears(p: Principal, email: string): boolean;
+
   /** The next email from a plugin that's due. Say how it went with `recordPluginMail`. */
   takePluginMail(): PluginMail | null {
     const mail = this.db.pluginMail.take(this.now());
@@ -221,6 +271,7 @@ export abstract class Notices extends Access {
         subject: mail.subject,
         text: mail.text,
         why: mail.why,
+        person: mail.person,
       }
     );
   }
