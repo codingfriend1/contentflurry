@@ -591,6 +591,17 @@ const pluginCounts = table({
   },
 });
 
+/** Small things a plugin keeps for itself, such as when it last asked a service (D-225). */
+const pluginStorage = table({
+  about: "nothing",
+  restore: "replace",
+  columns: {
+    plugin: text().key(),
+    key: text().key(),
+    value: json<unknown>(),
+  },
+});
+
 /** What a plugin keeps for one visitor, such as a cart, by a scrambled number from their browser (D-208). */
 const pluginRemembered = table({
   about: "remembered",
@@ -1080,6 +1091,7 @@ export const tables = {
   pluginServices,
   pluginCalls,
   pluginCounts,
+  pluginStorage,
   pluginRemembered,
   votes,
   viewSettings,

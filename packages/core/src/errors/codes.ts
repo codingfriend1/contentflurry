@@ -496,6 +496,10 @@ export const errorCodes = {
     message: "“{name}” can't show once more: {reason}.",
     fix: "Change the options of one that's there, under Design → Plugin places, or take one away first.",
   },
+  "CF-PLG022": {
+    message: "The plugin can't store that: {reason}.",
+    fix: "Change the plugin's code. Storage is for small things, such as when it last asked a service.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

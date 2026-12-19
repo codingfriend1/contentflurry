@@ -41,6 +41,7 @@ import {
   settingName,
   settingValues,
   siteKinds,
+  storageTag,
   type ThemePlace,
   typeName,
   type UserKind,
@@ -603,6 +604,10 @@ const value = await run(Object.freeze({
             set: (id, to) => call("adjust", { changes: [{ name, id, to }] })[0],
             add: (id, by = 1, { max } = {}) => call("adjust", { changes: [{ name, id, by, max }] })?.[0] ?? null,
           },
+  }),
+  storage: Object.freeze({
+    get: (key) => call("stored", { key }),
+    set: (key, value) => call("store", { key, value }),
   }),
   services: Object.freeze({
     connected: (service) => call("connected", { service }),
@@ -1237,6 +1242,7 @@ export class PluginHost {
         signedIn: visitor && visitor === "member",
         now: this.clock().toISOString(),
         today: this.broker.today(),
+        locale: this.broker.localeOf((given.doc as About | null | undefined)?.id),
         siteUrl: this.siteUrl,
         settings: this.settings(plugin.info.name),
       },
@@ -1393,6 +1399,11 @@ export class PluginHost {
             throw new SandboxError(
               "error",
               "Changing counts doesn't work while a page or a check waits. Use it in an action, a webhook, an event or a schedule.",
+            );
+          if (fn === "store" && (still || tags))
+            throw new SandboxError(
+              "error",
+              "storage.set doesn't work while a page or a check waits. Use it in an action, a webhook, an event or a schedule.",
             );
           if (fn === "connected") {
             if (tags)
@@ -2284,6 +2295,12 @@ export class PluginHost {
           );
         return formatMoney(a.amount as number, currency);
       }
+      case "stored":
+        tags?.add(storageTag(p.name, str(a.key)));
+        return this.broker.storage.get(p, str(a.key));
+      case "store":
+        this.broker.storage.set(p, a.key, a.value);
+        return null;
       case "counts":
         return this.broker.counts.read(p, str(a.name), Array.isArray(a.ids) ? a.ids : []);
       case "adjust":
@@ -2338,6 +2355,8 @@ const saidAs = (fn: string): string =>
     remember: "user.set",
     member: "user.me",
     counts: "counts.get",
+    stored: "storage.get",
+    store: "storage.set",
     adjust: "changing counts",
     connected: "services.connected",
     send: "events.send",
