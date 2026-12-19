@@ -335,7 +335,7 @@ describe("writing", () => {
     expect((await visit("/blog/soil")).text).toContain(
       '<div class="block block-key-points"><h2>In short</h2><ul><li><p>Feed it</p></li></ul></div>',
     );
-    const { id } = s.site.broker.query(s.owner, "posts", { where: { slug: "soil" } })[0] ?? {};
+    const { id } = s.site.broker.find(s.owner, "posts", { query: { slug: "soil" } })[0] ?? {};
     await page.goto(`/admin/edit/${id}`);
     await page.locator(".cf-theme-block").getByText("Feed it").click();
     await bar.getByText("Your theme doesn't have this block").waitFor();
@@ -406,7 +406,7 @@ describe("writing", () => {
     // Saving has a shortcut, so nobody has to go back through the page.
     await page.keyboard.press("ControlOrMeta+s");
     await expect
-      .poll(() => s.site.broker.query(s.owner, "posts", { drafts: true }).map((p) => p.data.title))
+      .poll(() => s.site.broker.find(s.owner, "posts", { drafts: true }).map((p) => p.data.title))
       .toContain("All about garlic");
   });
 });
@@ -579,7 +579,7 @@ describe("pictures", () => {
       .poll(
         () => {
           const post = s.site.broker
-            .query(s.owner, "posts", { drafts: true })
+            .find(s.owner, "posts", { drafts: true })
             .find((p) => p.data.title === "A walk");
           return Boolean(post?.data.cover) && JSON.stringify(post?.data).includes("/media/");
         },
@@ -869,13 +869,13 @@ describe("custom fields from WordPress", () => {
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.getByRole("heading", { name: "Imported Old" }).waitFor();
     const { broker } = s.site;
-    const pie = broker.query(s.owner, "posts", { where: { slug: "pie" }, drafts: true })[0];
+    const pie = broker.find(s.owner, "posts", { query: { slug: "pie" }, drafts: true })[0];
     expect(pie?.data).toMatchObject({ excerpt: "Sweet and quick", baking_minutes: 40 });
     broker.removeField(s.owner, "posts", "baking_minutes");
-    const dessert = broker.query(s.owner, "courses", {})[0];
+    const dessert = broker.find(s.owner, "courses", {})[0];
     expect(dessert?.data.title).toBe("Dessert");
     expect(pie?.data.course).toEqual([dessert?.id]);
-    const emma = broker.query(s.owner, "books", {})[0];
+    const emma = broker.find(s.owner, "books", {})[0];
     expect(emma?.data).toMatchObject({ title: "Emma", page_count: 474 });
     expect((await visit("/library/emma")).text).toContain("Clever");
   });
@@ -995,7 +995,7 @@ describe("looking after the site", () => {
     await page.goto("/admin/backups");
     await page.getByRole("button", { name: "Back up now" }).click();
     await page.getByRole("listitem").filter({ hasText: "Made by you" }).nth(1).waitFor();
-    const { id } = s.site.broker.query(s.owner, "posts")[0] ?? { id: "" };
+    const { id } = s.site.broker.find(s.owner, "posts")[0] ?? { id: "" };
     s.site.broker.trash(s.owner, id);
     expect((await visit("/blog/planting-garlic")).status).toBe(404);
     await page

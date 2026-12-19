@@ -36,6 +36,7 @@ export default definePlugin({
         wrong: () => posts.find({ query: { phone: "555-0000" } }),
         sort: () => posts.find({ sort: { phone: 1 } }),
         linked: () => posts.find({ query: { friend: { phone: "555-0199" } } }),
+        through: () => posts.find({ query: { categories: { slug: "news" } } }),
         brought: () => posts.find({ with: { friend: { fields: { phone: true } } } }),
         write: () => posts.update(id, { phone: "000" }),
         own: async () => {
@@ -119,7 +120,7 @@ const start = async (permissions: string[]) => {
 };
 const change = (p: Principal, id: string, patch: Record<string, unknown>) =>
   s.broker.updateDraft(p, id, patch, {
-    baseVersionId: s.broker.get(owner(), id, { draft: true }).versionId,
+    baseVersionId: s.broker.get(owner(), id, { drafts: true }).versionId,
   });
 const look = async () =>
   JSON.parse(
@@ -219,6 +220,9 @@ describe("a sensitive field, to a plugin", () => {
     // A right guess and a wrong one look the same.
     expect(got.query).toBe(got.wrong);
     expect(got.linked).toBe("[]");
+    // It's the linked kind that it may not read, so it isn't told to ask for posts.
+    expect(got.through).toMatch(/refused: .*categor/);
+    expect(got.through).not.toContain("content:read:posts");
     expect(got.write).toContain("refused");
     expect(got.own).toContain("mine");
   });
@@ -240,7 +244,7 @@ describe("a sensitive field, to a plugin", () => {
       "content:write:posts.phone",
     ]);
     expect((await look()).write).not.toContain("refused");
-    expect(s.broker.get(owner(), ann, { draft: true }).data.phone).toBe("000");
+    expect(s.broker.get(owner(), ann, { drafts: true }).data.phone).toBe("000");
   });
 
   it("stays out of a check before publishing", async () => {

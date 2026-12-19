@@ -56,9 +56,9 @@ describe("access that ends", () => {
     const item = post(owner, "a");
     const claude = () =>
       broker.principal({ id: "agent:claude", kind: "agent", name: "Claude", for: { id: sam.id } });
-    expect(broker.get(claude(), item.id, { draft: true }).id).toBe(item.id);
+    expect(broker.get(claude(), item.id, { drafts: true }).id).toBe(item.id);
     time += day;
-    expect(() => broker.get(claude(), item.id, { draft: true })).toThrow();
+    expect(() => broker.get(claude(), item.id, { drafts: true })).toThrow();
   });
 
   it("needs a date that isn't past, unless it's left as it was", () => {
@@ -93,7 +93,7 @@ describe("pausing someone", () => {
     // Stopping someone never waits for a passkey, but letting them back in does.
     broker.pausePerson({ ...now(owner), confirmed: false }, sam.id, true);
     expect(broker.sessionPrincipal(session)).toBeNull();
-    expect(() => broker.get(now(sam), item.id, { draft: true })).toThrow(refused);
+    expect(() => broker.get(now(sam), item.id, { drafts: true })).toThrow(refused);
     expect(broker.checkAccess(owner, { id: sam.id }, item.id).who.stopped).toBe("paused");
     expect(() => broker.pausePerson({ ...now(owner), confirmed: false }, sam.id, false)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),

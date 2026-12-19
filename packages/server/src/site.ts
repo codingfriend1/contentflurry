@@ -521,7 +521,7 @@ export async function createSite(
   // A receipt goes as soon as it's asked for, not at the next turn.
   if (mail) plugins.onMail = () => void mail.flush();
   const chosenDesign = () => {
-    const design = broker.query(designPrincipal, "design", { limit: 1 })[0];
+    const design = broker.find(designPrincipal, "design", { limit: 1 })[0];
     return designCss(themeSettingsFor(design?.data, renderer.themeId), renderer.options);
   };
   const app = new Hono();

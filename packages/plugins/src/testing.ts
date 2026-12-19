@@ -345,7 +345,7 @@ export async function testPlugin(
       if (!found) throw new Error(listed(`schedule called "${schedule}"`, schedules));
       await call(found.run, { event: { id: "test", name: schedule, at: at(), data: {} } });
     },
-    stored: (type) => broker.query(owner, type, { drafts: true, limit: 200 }).map((d) => d.data),
+    stored: (type) => broker.find(owner, type, { drafts: true, limit: 200 }).map((d) => d.data),
     emails: () =>
       host.outbox
         .map(({ to, subject, text }) => ({ ...(to ? { to } : {}), subject, text }))

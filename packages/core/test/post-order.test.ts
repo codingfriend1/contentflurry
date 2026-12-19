@@ -15,9 +15,9 @@ function site() {
       categories: [book.id],
       publishedAt: `2026-01-0${day}T00:00:00.000Z`,
     }).id;
-  const list = (way: "asc" | "desc") =>
+  const list = (way: 1 | -1) =>
     broker
-      .query(owner, "posts", { where: { categories: book.id }, orderBy: ["categories", way] })
+      .find(owner, "posts", { query: { categories: book.id }, sort: { categories: way } })
       .map((d) => d.slug);
   const arrange = (postOrder: unknown) => {
     const { versionId } = broker.get(owner, book.id);
@@ -30,10 +30,10 @@ function site() {
 it("lists a category's posts in the order someone gave them, and the reverse", () => {
   const { post, list, arrange } = site();
   const [knead, bake, mix] = [post("knead", 1), post("bake", 2), post("mix", 3)];
-  expect(list("asc")).toEqual(["knead", "bake", "mix"]);
+  expect(list(1)).toEqual(["knead", "bake", "mix"]);
   arrange([mix, knead, bake]);
-  expect(list("asc")).toEqual(["mix", "knead", "bake"]);
-  expect(list("desc")).toEqual(["bake", "knead", "mix"]);
+  expect(list(1)).toEqual(["mix", "knead", "bake"]);
+  expect(list(-1)).toEqual(["bake", "knead", "mix"]);
 });
 
 it("puts what has no place yet at the end, oldest first", () => {
@@ -41,8 +41,8 @@ it("puts what has no place yet at the end, oldest first", () => {
   post("eat", 4);
   post("cool", 2);
   arrange([post("mix", 5), post("bake", 1)]);
-  expect(list("asc")).toEqual(["mix", "bake", "cool", "eat"]);
-  expect(list("desc")).toEqual(["eat", "cool", "bake", "mix"]);
+  expect(list(1)).toEqual(["mix", "bake", "cool", "eat"]);
+  expect(list(-1)).toEqual(["eat", "cool", "bake", "mix"]);
 });
 
 it("goes by date when what was saved isn't an order", () => {
@@ -51,24 +51,24 @@ it("goes by date when what was saved isn't an order", () => {
   post("first", 1);
   for (const odd of ["x", { a: 1 }, [1, null]]) {
     arrange(odd);
-    expect(list("asc")).toEqual(["first", "second"]);
+    expect(list(1)).toEqual(["first", "second"]);
   }
 });
 
 it("needs to know which one's order to follow", () => {
   const { broker } = site();
-  expect(() => broker.query(owner, "posts", { orderBy: ["categories", "asc"] })).toThrow(
+  expect(() => broker.find(owner, "posts", { sort: { categories: 1 } })).toThrow(
     expect.objectContaining({ code: "CF-QRY004" }),
   );
 });
 
 it("says that a list in such an order also changes with the category", () => {
   const { broker } = site();
-  expect(broker.typesIn("posts", { categories: "x" }, ["categories", "asc"])).toEqual([
+  expect(broker.typesIn("posts", { categories: "x" }, { categories: 1 })).toEqual([
     "posts",
     "categories",
   ]);
-  expect(broker.typesIn("posts", {}, ["publishedAt", "asc"])).toEqual(["posts"]);
+  expect(broker.typesIn("posts", {}, { publishedAt: 1 })).toEqual(["posts"]);
 });
 
 describe("the order of all posts", () => {
@@ -78,8 +78,8 @@ describe("the order of all posts", () => {
       owner,
       broker.createDraft(owner, "site", { title: "Bakery" }).id,
     );
-    const list = (way: "asc" | "desc" = "asc") =>
-      broker.query(owner, "posts", { orderBy: ["postOrder", way] }).map((d) => d.slug);
+    const list = (way: 1 | -1 = 1) =>
+      broker.find(owner, "posts", { sort: { postOrder: way } }).map((d) => d.slug);
     const arrange = (postOrder: unknown) => {
       const { versionId } = broker.get(owner, settings.id);
       broker.updateDraft(owner, settings.id, { postOrder }, { baseVersionId: versionId });
@@ -96,20 +96,21 @@ describe("the order of all posts", () => {
     post("serve", 4);
     post("cool", 3);
     expect(list()).toEqual(["serve", "cool", "knead", "bake"]);
-    expect(list("desc")).toEqual(["bake", "knead", "cool", "serve"]);
+    expect(list(-1)).toEqual(["bake", "knead", "cool", "serve"]);
   });
 
   it("goes by date without settings or an order", () => {
     const { broker, post } = site();
     post("first", 1);
     post("second", 2);
-    expect(
-      broker.query(owner, "posts", { orderBy: ["postOrder", "asc"] }).map((d) => d.slug),
-    ).toEqual(["second", "first"]);
+    expect(broker.find(owner, "posts", { sort: { postOrder: 1 } }).map((d) => d.slug)).toEqual([
+      "second",
+      "first",
+    ]);
   });
 
   it("says that such a list also changes with the site's settings", () => {
     const { broker } = blog();
-    expect(broker.typesIn("posts", {}, ["postOrder", "asc"])).toEqual(["posts", "site"]);
+    expect(broker.typesIn("posts", {}, { postOrder: 1 })).toEqual(["posts", "site"]);
   });
 });

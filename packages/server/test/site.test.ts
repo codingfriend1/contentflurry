@@ -32,7 +32,7 @@ describe("site server", () => {
     const { id } = before.broker.createDraft(owner, "events", data);
     before.close();
     const after = await start(`venue: { kind: "text", renamedFrom: "place" }`);
-    expect(after.broker.get(owner, id, { draft: true }).data.venue).toBe("Barn");
+    expect(after.broker.get(owner, id, { drafts: true }).data.venue).toBe("Barn");
     const link = new URL(createLoginLink(after.secret, "http://localhost"));
     const signIn = await after.app.request(link.pathname + link.search);
     const cookie = signIn.headers.get("set-cookie")?.split(";")[0] ?? "";
@@ -258,7 +258,7 @@ export default definePlugin({
     await post({ email: "a@b.example" });
     await post({ email: "bot@b.example", website: "spam" });
     expect(await (await post({ email: "nope" })).text()).toContain("doesn't look like an email");
-    const subs = broker.query(owner, "newsletter_subscriber", { drafts: true, limit: 10 });
+    const subs = broker.find(owner, "newsletter_subscriber", { drafts: true, limit: 10 });
     expect(subs.map((d) => d.data.email)).toEqual(["a@b.example"]);
     expect(plugins.outbox).toHaveLength(1);
     expect(subs[0]?.createdBy).toBe("plugin:newsletter");

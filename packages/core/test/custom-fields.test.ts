@@ -87,7 +87,7 @@ describe("fields of your own", () => {
     broker.publish(owner, id);
     broker.removeField(owner, "posts", "mood");
     expect(broker.get(visitor, id).data).not.toHaveProperty("mood");
-    expect(broker.get(owner, id, { draft: true }).data).not.toHaveProperty("mood");
+    expect(broker.get(owner, id, { drafts: true }).data).not.toHaveProperty("mood");
     expect(broker.search(visitor, "sunny")).toHaveLength(0);
     // Editing and publishing go on as usual, and don't lose it.
     broker.updateDraft(owner, id, { title: "More garlic" }, { baseVersionId: versionId });
@@ -175,11 +175,11 @@ describe("choices that become content of their own", () => {
       const [crime, love] = [of("crime"), of("love-story")];
       expect(crime && love).toBeTruthy();
       expect(b.get(visitor, id).data.genre).toEqual([love, crime]);
-      expect(b.get(owner, id, { draft: true }).data.genre).toEqual([crime]);
-      expect(b.query(visitor, "posts", { where: { genre: { slug: "love-story" } } })).toHaveLength(
+      expect(b.get(owner, id, { drafts: true }).data.genre).toEqual([crime]);
+      expect(b.find(visitor, "posts", { query: { genre: { slug: "love-story" } } })).toHaveLength(
         1,
       );
-      expect(b.get(owner, unused.id, { draft: true }).data.genre ?? null).toBeNull();
+      expect(b.get(owner, unused.id, { drafts: true }).data.genre ?? null).toBeNull();
       expect(b.types.posts?.fields.genre).toMatchObject({
         to: "genres",
         many: true,
@@ -197,7 +197,7 @@ describe("choices that become content of their own", () => {
     const love = broker.createDraft(owner, "shelfs", { title: "love story", slug: "romance" });
     expect(broker.linkChoices(owner, "posts", name, "shelfs").made).toBe(1);
     expect(broker.get(owner, id).data.genre).toBe(love.id);
-    expect(broker.query(owner, "shelfs", { drafts: true })).toHaveLength(2);
+    expect(broker.find(owner, "shelfs", { drafts: true })).toHaveLength(2);
   });
 
   it("changes nothing when it can't", () => {

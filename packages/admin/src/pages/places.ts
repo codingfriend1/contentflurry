@@ -67,7 +67,7 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     const design = await content.design.get({ query: {} }, { drafts: true });
     // One that everyone can open, since the preview shows what a visitor gets.
     const newest = broker
-      .query(me(), "posts", { orderBy: ["publishedAt", "desc"], limit: 20 })
+      .find(me(), "posts", { sort: { publishedAt: -1 }, limit: 20 })
       .find((d) => d.audience === "everyone");
     const article =
       (newest?.slug && broker.types.posts?.route?.replace(":slug", newest.slug)) || null;

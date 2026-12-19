@@ -23,7 +23,7 @@ const order = (email: string, item: string, more = {}) => {
   broker.publish(owner, d.id);
   return d.id;
 };
-const items = () => broker.query(owner, "order", { drafts: true }).map((d) => ({ ...d.data }));
+const items = () => broker.find(owner, "order", { drafts: true }).map((d) => ({ ...d.data }));
 /** Every version's data, as stored. */
 const stored = () =>
   // biome-ignore lint/complexity/useLiteralKeys: the database is protected, and only a test reads it.

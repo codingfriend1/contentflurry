@@ -112,7 +112,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   // Two versions side by side: rich text with words added and removed marked, other fields as
   // before and after. Defaults to the version before the current one against the current one.
   app.get("/admin/versions/:id", (c) => {
-    const doc = broker.get(me(), c.req.param("id"), { draft: true });
+    const doc = broker.get(me(), c.req.param("id"), { drafts: true });
     const def = broker.types[doc.type] as TypeDef;
     const history = broker.history(me(), doc.id);
     const current = history.find((v) => v.current) ?? history[0];
@@ -189,7 +189,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   // The draft preview at phone, tablet or full width. Radio buttons switch the frame's width, so
   // no script is needed.
   app.get("/admin/preview/:id", (c) => {
-    const doc = broker.get(me(), c.req.param("id"), { draft: true });
+    const doc = broker.get(me(), c.req.param("id"), { drafts: true });
     if (!broker.showsPage(me(), doc.id))
       throw new ContentFlurryError("CF-AUTH007", {
         principal: me().name,
@@ -223,7 +223,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   });
 
   app.get("/admin/edit/:id", (c) => {
-    const doc = broker.get(me(), c.req.param("id"), { draft: true });
+    const doc = broker.get(me(), c.req.param("id"), { drafts: true });
     const def = broker.types[doc.type] as TypeDef;
     const visual = c.req.query("markdown") === undefined;
     return page(c, {
@@ -255,7 +255,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     if (!audience) return;
     const group = audience === "members" ? groupFrom(body._group) : null;
     if (audience === body._audience_was && (group ?? "") === (body._group_was ?? "")) return;
-    if (broker.get(me(), id, { draft: true }).publishedVersionId) return;
+    if (broker.get(me(), id, { drafts: true }).publishedVersionId) return;
     broker.setAudience(me(), id, audience, group);
   };
 

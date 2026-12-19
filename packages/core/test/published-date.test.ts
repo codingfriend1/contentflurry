@@ -46,8 +46,8 @@ it("lists the newest first, also what went live before dates were filled in", ()
   }
   db.exec("UPDATE versions SET data = json_remove(data, '$.publishedAt')");
   broker.publish(owner, draft("fourth").id);
-  const list = (way: "asc" | "desc") =>
-    broker.query(owner, "posts", { orderBy: ["publishedAt", way] }).map((d) => d.data.slug);
-  expect(list("desc")).toEqual(["fourth", "third", "second", "first"]);
-  expect(list("asc")).toEqual(["first", "second", "third", "fourth"]);
+  const list = (way: 1 | -1) =>
+    broker.find(owner, "posts", { sort: { publishedAt: way } }).map((d) => d.data.slug);
+  expect(list(-1)).toEqual(["fourth", "third", "second", "first"]);
+  expect(list(1)).toEqual(["first", "second", "third", "fourth"]);
 });

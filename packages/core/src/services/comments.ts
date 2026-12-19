@@ -4,16 +4,13 @@ import type { Broker } from "../data/broker.ts";
 import type { AskedComments, CommentItem } from "../data/comments.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { isTest } from "../query/compare.ts";
+import { type Ask, isRecord } from "./ask.ts";
 import type { ContentServiceOptions } from "./content.ts";
 
 /** The most that a verb after `find` changes in one go. */
 export const mostAtOnce = 1000;
 /** The most that come along with a list of pages, newest first. */
 export const mostComments = 1000;
-
-export type Ask = Record<string, unknown>;
-export const isRecord = (v: unknown): v is Ask =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The fields that `fields` brings, out of `all`, or null for every one. */
 export function namesIn(type: string, fields: unknown, all: readonly string[]): string[] | null {

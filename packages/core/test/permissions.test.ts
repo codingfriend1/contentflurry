@@ -48,14 +48,14 @@ const book = (p: Principal, title: string, more = {}): Doc =>
   broker.createDraft(p, "book", { title, slug: title.toLowerCase(), ...more });
 /** What a list shows, after checking that opening each book by itself gives the same answer. */
 const seen = (p: Principal, all: readonly Doc[]) => {
-  const list = broker.browse(p, "book").docs.map((d) => d.data.title as string);
+  const list = broker.find(p, "book", { drafts: true }).map((d) => d.data.title as string);
   const single = all
     .filter((d) => broker.may(p, "see", { id: d.id }))
     .map((d) => d.data.title as string);
   expect(list.sort()).toEqual(single.sort());
   expect(
     broker
-      .query(p, "book", { drafts: true })
+      .find(p, "book", { drafts: true })
       .map((d) => d.data.title)
       .sort(),
   ).toEqual(list);
@@ -103,7 +103,7 @@ describe("whose: a team", () => {
 
   it("opens nothing once the team is gone, not even to a new one with its name", () => {
     const dee = person("Dee", read({ team: "Team A" }), read("own"));
-    broker.deleteTeam(owner, teamA);
+    broker.removeTeam(owner, teamA);
     broker.saveTeam(owner, { name: "Team A", roles: [], members: [ann.id] });
     expect(seen(broker.principal(dee), books)).toBe("");
     const role = broker.roles(owner).find((r) => r.name === "Role of Dee");
@@ -167,8 +167,8 @@ describe("the field published", () => {
       whose: "any",
       if: { published: true },
     });
-    expect(() => broker.browse(ann, "book")).toThrow(refused);
-    expect(() => broker.get(ann, doc.id, { draft: true })).toThrow(refused);
+    expect(() => broker.find(ann, "book", { drafts: true })).toThrow(refused);
+    expect(() => broker.get(ann, doc.id, { drafts: true })).toThrow(refused);
     expect(broker.get(ann, doc.id).data.notes).toBe("old");
     expect(JSON.stringify(broker.search(ann, "secret"))).not.toContain("secret");
   });

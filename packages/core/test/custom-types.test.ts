@@ -153,7 +153,7 @@ describe("content types of your own", () => {
     const back = open();
     back.setPluginTypes({ films: film });
     back.fitContent();
-    expect(back.get(owner, id, { draft: true }).data).toMatchObject({
+    expect(back.get(owner, id, { drafts: true }).data).toMatchObject({
       title: "Heat!",
       year: "1995",
     });

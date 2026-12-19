@@ -68,8 +68,7 @@ const optionQuery = (q: Record<string, string[] | undefined>) =>
 export function missingPages({ broker, me, options }: Admin): ThemeRecommendation[] {
   const wanted = options.site?.recommends?.().pages ?? [];
   return wanted.filter(
-    ({ id }) =>
-      !broker.query(me(), "pages", { where: { slug: id }, drafts: true, limit: 1 }).length,
+    ({ id }) => !broker.find(me(), "pages", { query: { slug: id }, drafts: true, limit: 1 }).length,
   );
 }
 

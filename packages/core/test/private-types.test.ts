@@ -42,7 +42,7 @@ describe("a plugin's types with pages", () => {
     expect(broker.setPluginTypes({ note: paged })).toEqual([]);
     expect(broker.isCollected("note")).toBe(false);
     const doc = broker.publish(owner, add(broker).id);
-    expect(broker.query(agent, "note")).toHaveLength(1);
+    expect(broker.find(agent, "note")).toHaveLength(1);
     expect(broker.resolvePath(owner, "/notes/one")).toMatchObject({ kind: "document" });
     broker.setAddresses(owner, { note: "essays" });
     expect(broker.resolvePath(owner, "/essays/one")).toMatchObject({ doc: { id: doc.id } });
@@ -59,7 +59,7 @@ describe("a plugin's types with pages", () => {
     expect(broker.isCollected("note")).toBe(true);
     expect(broker.types.note?.route).toBeUndefined();
     expect(broker.resolvePath(owner, "/notes/one").kind).toBe("none");
-    expect(() => broker.query(agent, "note", { drafts: true })).toThrow();
+    expect(() => broker.find(agent, "note", { drafts: true })).toThrow();
   });
 
   it("leave nothing reachable when the plugin makes them private", () => {
@@ -83,9 +83,9 @@ describe("private types", () => {
   it("keep personal data away from everyone but the owner and managers", () => {
     const broker = site();
     const sub = broker.createDraft(plugin, "newsletter_subscriber", { email: "a@b.example" });
-    expect(broker.query(owner, "newsletter_subscriber", { drafts: true })).toHaveLength(1);
-    expect(() => broker.query(agent, "newsletter_subscriber", { drafts: true })).toThrow();
-    expect(() => broker.get(agent, sub.id, { draft: true })).toThrow();
+    expect(broker.find(owner, "newsletter_subscriber", { drafts: true })).toHaveLength(1);
+    expect(() => broker.find(agent, "newsletter_subscriber", { drafts: true })).toThrow();
+    expect(() => broker.get(agent, sub.id, { drafts: true })).toThrow();
     expect(() =>
       broker.createDraft(agent, "newsletter_subscriber", { email: "x@y.example" }),
     ).toThrow();
@@ -108,7 +108,7 @@ describe("private types", () => {
         },
       ],
     };
-    expect(broker.query(allowed, "newsletter_subscriber", { drafts: true })).toHaveLength(1);
+    expect(broker.find(allowed, "newsletter_subscriber", { drafts: true })).toHaveLength(1);
     expect(() =>
       broker.createDraft(allowed, "newsletter_subscriber", { email: "x@y.example" }),
     ).toThrow();
@@ -125,10 +125,10 @@ describe("a plugin's types shown without pages", () => {
     expect(broker.setPluginTypes({ note: shown })).toEqual([]);
     expect(broker.isCollected("note")).toBe(false);
     const draft = broker.createDraft(owner, "note", { title: "One", slug: "one" });
-    expect(broker.query(visitor, "note")).toEqual([]);
+    expect(broker.find(visitor, "note")).toEqual([]);
     broker.publish(owner, draft.id);
-    expect(broker.query(visitor, "note").map((d) => d.data.title)).toEqual(["One"]);
-    expect(() => broker.query(visitor, "note", { drafts: true })).toThrow();
+    expect(broker.find(visitor, "note").map((d) => d.data.title)).toEqual(["One"]);
+    expect(() => broker.find(visitor, "note", { drafts: true })).toThrow();
     expect(broker.resolvePath(visitor, "/note/one")).toMatchObject({ kind: "none" });
   });
 
@@ -138,6 +138,6 @@ describe("a plugin's types shown without pages", () => {
     broker.publish(owner, broker.createDraft(owner, "note", { title: "One", slug: "one" }).id);
     expect(broker.setPluginTypes({ note: shown })).toEqual(["note"]);
     expect(broker.isCollected("note")).toBe(true);
-    expect(() => broker.query(visitor, "note")).toThrow();
+    expect(() => broker.find(visitor, "note")).toThrow();
   });
 });

@@ -433,7 +433,7 @@ describe("contacting outside services", () => {
       else host.stop();
       answer();
       await expect(going).rejects.toThrow(end === "off" ? /turned off/ : /stopping/);
-      expect(broker.query(owner, "mail_note", { drafts: true })).toEqual([]);
+      expect(broker.find(owner, "mail_note", { drafts: true })).toEqual([]);
     }
   });
 

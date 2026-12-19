@@ -218,7 +218,7 @@ describe("WordPress import", () => {
     });
     await importWordPress(broker, owner, old, { fetcher, authors: new Map([[7, person]]) });
     const by = (b: Broker) => {
-      const [post] = b.query(owner, "posts", { where: { slug: "on-grace" }, drafts: true });
+      const [post] = b.find(owner, "posts", { query: { slug: "on-grace" }, drafts: true });
       return [post?.createdBy, b.byline(String(post?.createdBy))];
     };
     expect(by(broker)).toEqual([person, "Ruth & Co"]);
@@ -348,7 +348,7 @@ describe("WordPress import", () => {
     expect(body).toContain(`"src":"${cover.url}"`);
     expect(body).toMatch(/"src":"\/media\/[0-9a-f-]{36}\/extra\.png"/);
 
-    expect(broker.query(owner, "site", { limit: 1 })[0]?.data).toEqual({
+    expect(broker.find(owner, "site", { limit: 1 })[0]?.data).toEqual({
       title: "Old & Gold",
       tagline: "A blog",
       timezone: "America/Chicago",
@@ -394,7 +394,7 @@ describe("WordPress import", () => {
     expect(again.counts.images.created).toBe(0);
     // Images imported before aren't downloaded again.
     expect(requests.some((r) => r.endsWith("coin.jpg"))).toBe(false);
-    expect(broker.query(owner, "posts", { limit: 10 })).toHaveLength(3);
+    expect(broker.find(owner, "posts", { limit: 10 })).toHaveLength(3);
   });
 
   it("keeps the old site's addresses on a new site", async () => {
@@ -448,8 +448,8 @@ describe("WordPress import", () => {
   it("leaves everything as drafts when asked", async () => {
     const report = await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher });
     expect(report.published).toBe(0);
-    expect(broker.query(owner, "posts", { limit: 10 })).toHaveLength(0);
-    expect(broker.query(owner, "posts", { drafts: true, limit: 10 })).toHaveLength(2);
+    expect(broker.find(owner, "posts", { limit: 10 })).toHaveLength(0);
+    expect(broker.find(owner, "posts", { drafts: true, limit: 10 })).toHaveLength(2);
     expect(report.notes.some((n) => n.includes("arrived as drafts"))).toBe(true);
   });
 
@@ -500,7 +500,7 @@ describe("WordPress import", () => {
     );
     broker.publish(owner, edited.id);
     await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher, publish: true });
-    expect(broker.query(owner, "menus", { limit: 5 })).toHaveLength(1);
+    expect(broker.find(owner, "menus", { limit: 5 })).toHaveLength(1);
     expect(broker.bySlug(owner, "menus", "main")?.data.items).toEqual([
       { label: "Home", url: "/" },
     ]);

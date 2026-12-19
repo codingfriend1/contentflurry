@@ -215,7 +215,7 @@ export abstract class People extends EmailSignIn {
   }
 
   /** Delete a role nobody holds. */
-  deleteRole(p: Principal, id: string): void {
+  removeRole(p: Principal, id: string): void {
     this.allow(p, { can: "write", table: "people", to: "delete roles", confirm: true });
     const role = this.roles(p).find((r) => r.id === id && !r.fixed);
     if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
@@ -444,7 +444,7 @@ export abstract class People extends EmailSignIn {
    * Delete a team. Its members lose the roles it gave them, and keep their own. What roles opened
    * because its members made it closes.
    */
-  deleteTeam(p: Principal, id: string): void {
+  removeTeam(p: Principal, id: string): void {
     this.allow(p, { can: "write", table: "people", to: "delete teams", confirm: true });
     const team = this.teams(p).find((g) => g.id === id);
     if (!team) throw new ContentFlurryError("CF-DOC001", { what: "team", id });

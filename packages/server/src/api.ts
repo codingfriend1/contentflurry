@@ -14,10 +14,10 @@ import {
   onlyValues,
   type Principal,
   problemFor,
-  type QueryWhere,
   toPlainFields,
   toProblem,
 } from "@contentflurry/core";
+import type { Query } from "@contentflurry/schema/content";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { sendProblem } from "./errors.ts";
@@ -186,7 +186,7 @@ export function siteApi(options: {
   };
   const find = (c: Context<Env>, type: string, drafts: boolean): Doc => {
     const id = c.req.param("id") ?? "";
-    const doc = broker.get(c.var.key, id, { draft: drafts });
+    const doc = broker.get(c.var.key, id, { drafts });
     if (doc.type !== type) throw new ContentFlurryError("CF-DOC001", { what: type, id });
     return doc;
   };
@@ -264,7 +264,7 @@ export function siteApi(options: {
     const drafts = wantsDrafts(c);
     const limit = limitOf(c);
     const linked = linkedWith(c, type);
-    const where: QueryWhere = {};
+    const query: Query = {};
     for (const [name, value] of Object.entries(c.req.query())) {
       // `filter[categories.slug]` is a field of what `categories` links to.
       const [, field, inner] = /^filter\[(\w+)(?:\.(\w+))?\]$/.exec(name) ?? [];
@@ -278,15 +278,15 @@ export function siteApi(options: {
       const kind = (inner ? broker.types[to]?.fields[inner] : asked)?.kind;
       const wanted =
         kind === "boolean" ? value === "true" : kind === "number" ? Number(value) : value;
-      const before = where[field];
-      where[field] = inner
+      const before = query[field];
+      query[field] = inner
         ? { ...(typeof before === "object" ? before : {}), [inner]: wanted }
         : wanted;
     }
     const locale = c.req.query("locale");
     // One more than asked for, to know whether there's another step.
-    const found = broker.query(c.var.key, type, {
-      where,
+    const found = broker.find(c.var.key, type, {
+      query,
       drafts,
       after: c.req.query("after") ?? "",
       limit: limit + 1,

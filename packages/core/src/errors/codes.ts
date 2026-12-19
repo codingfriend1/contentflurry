@@ -258,7 +258,7 @@ export const errorCodes = {
   },
   "CF-QRY004": {
     message: "The {type} list can't follow the order of `{field}` without knowing which one.",
-    fix: "Say which, such as `where: { {field}: doc.id }`.",
+    fix: "Say which, such as `query: { {field}: doc.id }`.",
   },
   "CF-QRY005": {
     message:

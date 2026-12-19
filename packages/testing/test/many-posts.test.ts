@@ -57,7 +57,7 @@ it("opens every page quickly, however much there is", async () => {
 it("publishes quickly, and the front page shows it at once", async () => {
   const { broker } = test.site;
   const { owner } = test;
-  const post = broker.query(owner, "posts", { orderBy: ["publishedAt", "desc"], limit: 1 })[0];
+  const post = broker.find(owner, "posts", { sort: { publishedAt: -1 }, limit: 1 })[0];
   if (!post) throw new Error("There are no posts.");
   const started = performance.now();
   broker.updateDraft(owner, post.id, { title: "Rain at last" }, { baseVersionId: post.versionId });

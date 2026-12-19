@@ -167,6 +167,7 @@ export type {
   ExtensionBase,
   ExtensionKind,
   ExtensionVersion,
+  FindOptions,
   HeldPermission,
   ImageSwap,
   Media,
@@ -180,8 +181,6 @@ export type {
   PersonWork,
   PlacementRow,
   PluginState,
-  QueryOptions,
-  QueryWhere,
   ReviewedPerson,
   SavedRole,
   Schedule,
@@ -365,8 +364,9 @@ export {
   signedToken,
   verify,
 } from "./security/signing.ts";
+export { isRecord } from "./services/ask.ts";
 export { ContentService, type ContentServiceOptions } from "./services/content.ts";
 export { GroupService } from "./services/groups.ts";
 export { InsightsService, type InsightsServiceOptions } from "./services/insights.ts";
-export { PeopleService } from "./services/people.ts";
+export { PeopleService, type PeopleServiceOptions } from "./services/people.ts";
 export { TeamService } from "./services/teams.ts";

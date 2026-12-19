@@ -75,8 +75,8 @@ describe("custom roles", () => {
     });
   const titles = (p: Principal) =>
     broker
-      .browse(p, "posts", { sort: "title" })
-      .docs.map((d) => d.data.title)
+      .find(p, "posts", { drafts: true, sort: { title: 1 } })
+      .map((d) => d.data.title)
       .join();
   const denied = expect.objectContaining({ code: "CF-AUTH001" });
 
@@ -86,7 +86,7 @@ describe("custom roles", () => {
     broker.createDraft(owner, "posts", { title: "Private", slug: "private" });
     broker.createDraft(sam, "posts", { title: "Sam's", slug: "sams" });
     expect(titles(sam)).toBe("Sam's");
-    expect(() => broker.get(sam, mine.id, { draft: true })).toThrow(denied);
+    expect(() => broker.get(sam, mine.id, { drafts: true })).toThrow(denied);
 
     expect(broker.sharing(owner, { id: mine.id })).toEqual([
       { id: sam.id, name: "Sam", shared: false, can: ["see", "write"] },
@@ -132,7 +132,7 @@ describe("custom roles", () => {
     const post = broker.createDraft(owner, "posts", { title: "A", slug: "a" });
     expect(broker.sharing(owner, { id: post.id })).toEqual([]);
     broker.share(owner, post.id, [ed.id]);
-    expect(() => broker.get(ed, post.id, { draft: true })).toThrow(denied);
+    expect(() => broker.get(ed, post.id, { drafts: true })).toThrow(denied);
     const claude: Principal = {
       id: "agent:claude",
       kind: "agent",
@@ -151,10 +151,10 @@ describe("custom roles", () => {
         p,
         doc.id,
         { title },
-        { baseVersionId: broker.get(owner, doc.id, { draft: true }).versionId },
+        { baseVersionId: broker.get(owner, doc.id, { drafts: true }).versionId },
       );
     for (const p of [ann, con]) {
-      expect(() => broker.get(p, doc.id, { draft: true })).toThrow();
+      expect(() => broker.get(p, doc.id, { drafts: true })).toThrow();
       expect(() => edit(p, "No")).toThrow();
     }
     const options = broker.sharing(owner, { id: doc.id }) ?? [];
@@ -180,7 +180,7 @@ describe("custom roles", () => {
     broker.createDraft(owner, "posts", { title: "Secret", slug: "secret" });
     broker.createDraft(ann, "posts", { title: "Ann's", slug: "anns" });
     expect(titles(ann)).toBe("Ann's");
-    expect(broker.query(ann, "posts", { drafts: true })).toHaveLength(1);
+    expect(broker.find(ann, "posts", { drafts: true })).toHaveLength(1);
     const live = broker.createDraft(owner, "categories", { name: "Live", slug: "live" });
     broker.publish(owner, live.id);
     broker.updateDraft(
@@ -192,9 +192,9 @@ describe("custom roles", () => {
     broker.createDraft(owner, "categories", { name: "Hidden", slug: "hidden" });
     expect(broker.choices(ann, "categories")).toEqual([{ id: live.id, name: "Live" }]);
     // The site's settings aren't anyone's own.
-    expect(() => broker.query(ann, "site", { drafts: true })).toThrow(denied);
+    expect(() => broker.find(ann, "site", { drafts: true })).toThrow(denied);
     const viewer = person(broker.saveRole(owner, { name: "Reader", permissions: [] }), "Ray");
-    expect(() => broker.browse(viewer, "posts")).toThrow(denied);
+    expect(() => broker.find(viewer, "posts", { drafts: true })).toThrow(denied);
   });
 
   it("ends a share when the person is removed, and a restore doesn't bring one back", async () => {
@@ -214,7 +214,7 @@ describe("custom roles", () => {
     const backup = broker.backup(owner);
     broker.share(owner, post.id, []);
     await broker.restore(owner, backup.name);
-    expect(() => broker.get(sam, post.id, { draft: true })).toThrow(denied);
+    expect(() => broker.get(sam, post.id, { drafts: true })).toThrow(denied);
     broker.share(owner, post.id, [sam.id]);
     broker.removePerson(owner, sam.id);
     expect(broker.sharing(owner, { id: post.id })).toEqual([]);
@@ -250,11 +250,11 @@ describe("custom roles", () => {
       broker.createDraft(broker.principal(sam), "posts", { title: "A", slug: "a" }).id,
     ).toBeTruthy();
 
-    expect(() => broker.deleteRole(owner, role)).toThrow(
+    expect(() => broker.removeRole(owner, role)).toThrow(
       expect.objectContaining({ code: "CF-AUTH004" }),
     );
     broker.setAccess(owner, sam.id, { roles: ["writer"] });
-    broker.deleteRole(owner, role);
+    broker.removeRole(owner, role);
     expect(broker.roles(owner).some((r) => r.id === role)).toBe(false);
   });
 
@@ -309,8 +309,8 @@ describe("a new kind of content", () => {
     const mine = broker.createDraft(owner, "book", { title: "Mine" });
     for (const p of [person("editor", "Ed"), person("writer", "Al"), asClaude()]) {
       expect(() => broker.createDraft(p, "book", { title: "Theirs" })).toThrow();
-      expect(() => broker.get(p, mine.id, { draft: true })).toThrow();
-      expect(() => broker.browse(p, "book")).toThrow();
+      expect(() => broker.get(p, mine.id, { drafts: true })).toThrow();
+      expect(() => broker.find(p, "book", { drafts: true })).toThrow();
       expect(broker.choices(p, "book")).toEqual([]);
     }
     expect(broker.createDraft(asClaude(), "posts", { title: "Post", slug: "p" }).id).toBeTruthy();
@@ -327,7 +327,7 @@ describe("a new kind of content", () => {
     expect(broker.createDraft(asClaude(), "book", { title: "Claude's" }).id).toBeTruthy();
     // A writer works on their own posts, so it's their own books too.
     const mine = broker.createDraft(wren, "book", { title: "Mine" });
-    expect(broker.browse(wren, "book").docs.map((d) => d.id)).toEqual([mine.id]);
+    expect(broker.find(wren, "book", { drafts: true }).map((d) => d.id)).toEqual([mine.id]);
     expect(() => broker.publish(wren, mine.id)).toThrow(denied);
     // Doing it twice changes nothing.
     const before = broker.roles(owner);
@@ -446,7 +446,7 @@ describe("checking access", () => {
             }
           };
           const them = broker.principal(sam);
-          expect(works(() => broker.get(them, doc.id, { draft: true }))).toBe(said.see);
+          expect(works(() => broker.get(them, doc.id, { drafts: true }))).toBe(said.see);
           expect(broker.sharing(them, { id: doc.id }) !== null).toBe(said.share);
           expect(
             works(() =>

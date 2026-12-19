@@ -1,10 +1,25 @@
+import { f, type } from "@contentflurry/schema";
+import type { Query } from "@contentflurry/schema/content";
 import { describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const reader: Principal = { id: "user:r", kind: "user", name: "Reader" };
 
-describe("browse", () => {
+describe("lists", () => {
+  it("keeps what a plugin names its title out of the database query", () => {
+    const named = "x') THEN 1 ELSE (SELECT token FROM sessions";
+    const broker = new Broker({
+      db: openDatabase(":memory:"),
+      types: {
+        odd: type.collection({ title: named, fields: { [named]: f.text(), slug: f.slug() } }),
+      },
+    });
+    broker.principal(owner);
+    broker.createDraft(owner, "odd", { [named]: "One", slug: "one" });
+    expect(broker.find(owner, "odd", { drafts: true, sort: { [named]: 1 } })).toHaveLength(1);
+  });
+
   it("filters by author, which is whoever made it", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     broker.principal(owner);
@@ -24,7 +39,7 @@ describe("browse", () => {
       { id: sam.id, name: "Sam" },
     ]);
     const by = (author: string) =>
-      broker.browse(owner, "posts", { author }).docs.map((d) => d.data.title);
+      broker.find(owner, "posts", { author, drafts: true }).map((d) => d.data.title);
     expect(by(owner.id)).toEqual(["Mine"]);
     expect(by(jane)).toEqual(["Hers"]);
     expect(by(sam.id)).toEqual(["His"]);
@@ -110,18 +125,17 @@ describe("browse", () => {
     make("B", { categories: [faith] });
     make("C", { categories: [] });
     make("D", {});
-    const titles = (linked: Record<string, string>) =>
+    const titles = (query: Query) =>
       broker
-        .browse(owner, "posts", { linked, sort: "title" })
-        .docs.map((d) => d.data.title)
+        .find(owner, "posts", { query, drafts: true, sort: { title: 1 } })
+        .map((d) => d.data.title)
         .join("");
     expect(titles({ categories: faith })).toBe("AB");
     expect(titles({ categories: hope })).toBe("A");
     expect(titles({ categories: faith, tags: tag })).toBe("A");
-    expect(titles({ categories: "none" })).toBe("CD");
-    expect(titles({ tags: "none" })).toBe("BCD");
-    // Only reference fields can be filtered on; anything else is ignored.
-    expect(titles({ title: "A", nothing: "x" })).toBe("ABCD");
+    expect(titles({ categories: { $exists: false } })).toBe("CD");
+    expect(titles({ tags: { $exists: false } })).toBe("BCD");
+    expect(() => titles({ nothing: "x" })).toThrow("nothing");
   });
 
   it("searches drafts by title or address, filters by status, sorts and pages", () => {
@@ -146,42 +160,43 @@ describe("browse", () => {
     const later = make("Later", "later");
     broker.schedulePublish(owner, later.id, new Date(Date.UTC(2030, 0, 1)));
 
-    expect(broker.browse(owner, "posts").total).toBe(4);
+    expect(broker.count(owner, "posts", { drafts: true })).toBe(4);
     expect(
       broker
-        .browse(owner, "posts", { search: "grace" })
-        .docs.map((d) => d.id)
+        .find(owner, "posts", { search: "grace", drafts: true })
+        .map((d) => d.id)
         .sort(),
     ).toEqual([live.id, draft.id].sort());
     // % and _ are matched literally, not as wildcards.
-    expect(broker.browse(owner, "posts", { search: "100%" }).docs.map((d) => d.id)).toEqual([
+    expect(broker.find(owner, "posts", { search: "100%", drafts: true }).map((d) => d.id)).toEqual([
       draft.id,
     ]);
-    expect(broker.browse(owner, "posts", { search: "gr_ce" }).total).toBe(0);
-    expect(broker.browse(owner, "posts", { search: "faith" }).docs[0]?.data.title).toBe(
+    expect(broker.count(owner, "posts", { search: "gr_ce", drafts: true })).toBe(0);
+    expect(broker.find(owner, "posts", { search: "faith", drafts: true })[0]?.data.title).toBe(
       "Faith and works (new)",
     );
-    expect(broker.browse(owner, "posts", { status: "draft" }).docs.map((d) => d.id)).toEqual([
+    expect(broker.find(owner, "posts", { state: "draft", drafts: true }).map((d) => d.id)).toEqual([
       draft.id,
     ]);
-    expect(broker.browse(owner, "posts", { status: "live" }).docs.map((d) => d.id)).toEqual([
+    expect(broker.find(owner, "posts", { state: "live", drafts: true }).map((d) => d.id)).toEqual([
       live.id,
     ]);
-    expect(broker.browse(owner, "posts", { status: "changes" }).docs.map((d) => d.id)).toEqual([
-      changed.id,
-    ]);
-    const sched = broker.browse(owner, "posts", { status: "scheduled" });
-    expect(sched.docs.map((d) => d.id)).toEqual([later.id]);
-    expect(sched.scheduled.has(later.id)).toBe(true);
-    expect(broker.browse(owner, "posts", { sort: "title" }).docs.map((d) => d.data.title)).toEqual([
-      "100% grace_notes",
-      "Faith and works (new)",
-      "Grace alone",
-      "Later",
-    ]);
-    const p2 = broker.browse(owner, "posts", { sort: "title", pageSize: 3, page: 2 });
-    expect(p2.total).toBe(4);
-    expect(p2.docs.map((d) => d.data.title)).toEqual(["Later"]);
-    expect(() => broker.browse(reader, "posts")).toThrow();
+    expect(
+      broker.find(owner, "posts", { state: "changes", drafts: true }).map((d) => d.id),
+    ).toEqual([changed.id]);
+    const sched = broker.find(owner, "posts", { state: "scheduled", drafts: true });
+    expect(sched.map((d) => d.id)).toEqual([later.id]);
+    expect(broker.scheduledOf([later.id, live.id])).toEqual(new Set([later.id]));
+    expect(
+      broker.find(owner, "posts", { drafts: true, sort: { title: 1 } }).map((d) => d.data.title),
+    ).toEqual(["100% grace_notes", "Faith and works (new)", "Grace alone", "Later"]);
+    const rest = broker.find(owner, "posts", {
+      drafts: true,
+      sort: { title: 1 },
+      limit: 3,
+      skip: 3,
+    });
+    expect(rest.map((d) => d.data.title)).toEqual(["Later"]);
+    expect(() => broker.find(reader, "posts", { drafts: true })).toThrow();
   });
 });

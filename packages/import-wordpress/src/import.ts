@@ -348,7 +348,7 @@ export async function importWordPress(
   // importing) gets a number, so the import never fails on it or overwrites the owner's page.
   const freeSlug = (type: string, key: string, wanted: string) => {
     const taken = (slug: string) => {
-      const doc = broker.query(p, type, { where: { slug }, drafts: true, limit: 1 })[0];
+      const doc = broker.find(p, type, { query: { slug }, drafts: true, limit: 1 })[0];
       return doc !== undefined && doc.id !== done.get(key);
     };
     if (!taken(wanted)) return wanted;
@@ -366,7 +366,7 @@ export async function importWordPress(
     const now = broker.addresses(p).find((a) => a.type === type);
     if (prefix === null || !now || now.chosen || now.prefix === prefix || prefixProblem(prefix))
       return;
-    if (broker.query(p, type, { drafts: true, limit: 1 }).length) return;
+    if (broker.find(p, type, { drafts: true, limit: 1 }).length) return;
     try {
       broker.setAddresses(p, { [type]: prefix });
       notes.add(
@@ -407,8 +407,8 @@ export async function importWordPress(
   ];
   for (const { type, item, key } of sorts) {
     if (done.has(key)) continue;
-    const same = broker.query(p, type, {
-      where: { slug: slugOf(item) },
+    const same = broker.find(p, type, {
+      query: { slug: slugOf(item) },
       drafts: true,
       limit: 1,
     })[0];
@@ -550,7 +550,7 @@ export async function importWordPress(
     },
   });
 
-  const site = broker.query(p, "site", { drafts: true, limit: 1 })[0];
+  const site = broker.find(p, "site", { drafts: true, limit: 1 })[0];
   const siteData: Data = {};
   // What the owner already chose here stays.
   const missing = (name: string) => !site?.data[name];
@@ -693,7 +693,7 @@ export async function importWordPress(
   /** The order someone gave all posts there by hand, such as with a plugin, unless there's one here. */
   function arrangePosts() {
     if (!posts.some((item) => item.menu_order)) return;
-    const now = broker.query(p, "site", { drafts: true, limit: 1 })[0];
+    const now = broker.find(p, "site", { drafts: true, limit: 1 })[0];
     if (!now || now.data.postOrder) return;
     // As WordPress lists them: by that number, and the newest first where it's the same.
     const when = (item: WpItem) => item.date_gmt ?? item.date ?? "";
@@ -814,7 +814,7 @@ export async function importWordPress(
     for (const [id, all] of filling) {
       let doc: Doc;
       try {
-        doc = broker.get(p, id, { draft: true });
+        doc = broker.get(p, id, { drafts: true });
       } catch {
         // One that was imported before and is in the trash now.
         continue;
@@ -982,7 +982,7 @@ export async function importWordPress(
       const menu = res?.status === 200 ? parseMainMenu(new TextDecoder().decode(res.bytes)) : null;
       if (
         menu &&
-        !broker.query(p, "menus", { where: { slug: "main" }, drafts: true, limit: 1 }).length
+        !broker.find(p, "menus", { query: { slug: "main" }, drafts: true, limit: 1 }).length
       ) {
         const local = (item: MenuItem): MenuItem => {
           const out: MenuItem = { label: item.label };

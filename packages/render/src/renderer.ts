@@ -752,7 +752,7 @@ export class Renderer {
    */
   async renderPreview(documentId: string, path?: string): Promise<RenderResult> {
     try {
-      const doc = this.broker.get(previewPrincipal, documentId, { draft: true });
+      const doc = this.broker.get(previewPrincipal, documentId, { drafts: true });
       const at = path ?? this.urlOf(doc) ?? "/";
       // A draft that was never published has no address to find it by: show it directly there.
       const direct = pageAddress(at).path === this.urlOf(doc) || (!path && !this.urlOf(doc));
@@ -1157,11 +1157,11 @@ export class Renderer {
     }
     // In a preview, the draft stands in for its published version in every read.
     const draft = (d: Doc) => (preview && d.id === preview.id ? preview : d);
-    const published = this.broker.query(viewer, "site", { limit: 1, locale })[0];
+    const published = this.broker.find(viewer, "site", { limit: 1, locale })[0];
     const site = preview?.type === "site" ? preview : published && draft(published);
     tags.add("type:design");
     const design =
-      preview?.type === "design" ? preview : this.broker.query(viewer, "design", { limit: 1 })[0];
+      preview?.type === "design" ? preview : this.broker.find(viewer, "design", { limit: 1 })[0];
     const options = resolveThemeOptions(theme.options, themeSettingsFor(design?.data, theme.id));
     const insights = new InsightsService(this.broker, viewer, {
       onRead: (tag) => tags.add(tag),
@@ -1512,7 +1512,7 @@ export class Renderer {
 
   /** The page the owner chose to show first, if this viewer can open it. */
   private homePage(viewer: Principal, locale?: string): Doc | null {
-    const site = this.broker.query(viewer, "site", { limit: 1, ...(locale ? { locale } : {}) })[0];
+    const site = this.broker.find(viewer, "site", { limit: 1, ...(locale ? { locale } : {}) })[0];
     if (typeof site?.data.homePage !== "string") return null;
     try {
       const page = this.broker.get(viewer, site.data.homePage);
@@ -1545,10 +1545,10 @@ export class Renderer {
     const type = Object.keys(this.broker.types).find((t) => this.listPath(t) === path);
     if (!type) return null;
     const dated = "publishedAt" in (this.broker.types[type]?.fields ?? {});
-    const items = this.broker.query(viewer, type, {
+    const items = this.broker.find(viewer, type, {
       limit: 500,
       ...(locale ? { locale } : {}),
-      ...(dated ? { orderBy: ["publishedAt", "desc"] } : {}),
+      ...(dated ? { sort: { publishedAt: -1 } } : {}),
     });
     if (!items.length) return null;
     const title = this.broker.called(type).many;
@@ -1586,7 +1586,7 @@ export class Renderer {
 
   /** Every published page with an address, for the sitemap. */
   sitemapEntries(): { url: string; updatedAt: string }[] {
-    const site = this.broker.query(renderPrincipal, "site", { limit: 1 })[0];
+    const site = this.broker.find(renderPrincipal, "site", { limit: 1 })[0];
     if (site?.data.hideFromSearch === true) return [];
     const entries = [{ url: "/", updatedAt: new Date().toISOString() }];
     const front = this.homePage(renderPrincipal);
@@ -1603,7 +1603,7 @@ export class Renderer {
       )
         entries.push({ url: list, updatedAt: new Date().toISOString() });
       // shortcut: 500 per type is plenty for most sites. One with more needs a sitemap index.
-      for (const doc of this.broker.query(renderPrincipal, type, { limit: 500 })) {
+      for (const doc of this.broker.find(renderPrincipal, type, { limit: 500 })) {
         const url = this.urlOf(doc);
         if (doc.id === front?.id || doc.data.hideFromSearch === true) continue;
         if (url) entries.push({ url, updatedAt: doc.updatedAt });
@@ -1616,7 +1616,7 @@ export class Renderer {
   guideForAgents():
     | { title: string; links: { title: string; url: string; about: string }[] }[]
     | null {
-    const site = this.broker.query(renderPrincipal, "site", { limit: 1 })[0];
+    const site = this.broker.find(renderPrincipal, "site", { limit: 1 })[0];
     if (site?.data.hideFromSearch === true) return null;
     const front = this.homePage(renderPrincipal);
     // Pages say what the site is about, so they come first.
@@ -1626,9 +1626,9 @@ export class Renderer {
     return types.flatMap(([type, def]) => {
       if (!def.route) return [];
       const newest = "publishedAt" in def.fields;
-      const docs = this.broker.query(renderPrincipal, type, {
+      const docs = this.broker.find(renderPrincipal, type, {
         limit: 100,
-        ...(newest ? { orderBy: ["publishedAt", "desc"] } : {}),
+        ...(newest ? { sort: { publishedAt: -1 } } : {}),
       });
       const links = docs.flatMap((doc) => {
         const url = doc.id === front?.id ? "/" : this.urlOf(doc);
@@ -1693,13 +1693,13 @@ export class Renderer {
   }
 
   /** The newest posts, for the RSS feed. */
-  feedItems(limit = 20, where?: Record<string, string>): FeedItem[] {
+  feedItems(limit = 20, query?: Record<string, string>): FeedItem[] {
     if (!this.broker.types.posts) return [];
     return this.broker
-      .query(renderPrincipal, "posts", {
-        orderBy: ["publishedAt", "desc"],
+      .find(renderPrincipal, "posts", {
+        sort: { publishedAt: -1 },
         limit,
-        ...(where ? { where } : {}),
+        ...(query ? { query } : {}),
       })
       .flatMap((doc) => {
         const url = this.urlOf(doc);
@@ -1741,7 +1741,7 @@ export class Renderer {
   newest(types: readonly string[], limit: number): string[] {
     return types
       .flatMap((type) =>
-        this.broker.query(renderPrincipal, type, { orderBy: ["publishedAt", "desc"], limit }),
+        this.broker.find(renderPrincipal, type, { sort: { publishedAt: -1 }, limit }),
       )
       .map((doc) => ({ id: doc.id, at: String(doc.data.publishedAt ?? doc.createdAt) }))
       .sort((a, b) => (a.at < b.at ? 1 : -1))
@@ -1751,7 +1751,7 @@ export class Renderer {
 
   /** The site's logo, for an email. */
   logo(): { url: string; alt: string } | null {
-    return this.picture(this.broker.query(renderPrincipal, "site", { limit: 1 })[0]?.data.logo);
+    return this.picture(this.broker.find(renderPrincipal, "site", { limit: 1 })[0]?.data.logo);
   }
 
   /** A picture small enough for an email. */
@@ -1797,13 +1797,13 @@ export class Renderer {
 
   /** The site's title and tagline, for feeds. */
   siteInfo(): { title: string; description: string } {
-    const site = this.broker.query(renderPrincipal, "site", { limit: 1 })[0];
+    const site = this.broker.find(renderPrincipal, "site", { limit: 1 })[0];
     return { title: String(site?.data.title ?? ""), description: String(site?.data.tagline ?? "") };
   }
 
   /** The owner's browser icon, or null. */
   siteIcon(): string | null {
-    const site = this.broker.query(renderPrincipal, "site", { limit: 1 })[0];
+    const site = this.broker.find(renderPrincipal, "site", { limit: 1 })[0];
     return this.picture(site?.data.icon)?.url ?? null;
   }
 

@@ -5,7 +5,7 @@ import type { Broker } from "../data/broker.ts";
 import { type Counted, orders, type Totals } from "../data/insights.ts";
 import { type ViewsBy, viewGroups } from "../data/views.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { type Ask, isRecord } from "./comments.ts";
+import { type Ask, isRecord } from "./ask.ts";
 import { ContentService } from "./content.ts";
 
 export interface InsightsServiceOptions {

@@ -1,4 +1,5 @@
 import { isOwner, type Principal, siteTheme } from "@contentflurry/core";
+import type { AdminFindOptions } from "@contentflurry/schema/admin";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
@@ -252,9 +253,12 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       );
 
     // Summary cards: a quick count of what's on the site, each a link to the list behind it.
-    const count = (type: string, status?: "draft" | "live" | "changes" | "scheduled") => {
+    const count = async (type: string, only: AdminFindOptions = {}) => {
       try {
-        return broker.browse(p, type, { ...(status ? { status } : {}), pageSize: 1 }).total;
+        return await content
+          .of(type)
+          .find({ ...only, drafts: true })
+          .count();
       } catch {
         return null;
       }
@@ -266,9 +270,9 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       ["posts", "Posts"],
       ["pages", "Pages"],
     ] as const) {
-      const all = count(type);
+      const all = await count(type);
       if (all === null) continue;
-      const drafts = count(type, "draft") ?? 0;
+      const drafts = (await count(type, { state: "draft" })) ?? 0;
       stats.push(
         stat(
           `/admin/content/${type}`,

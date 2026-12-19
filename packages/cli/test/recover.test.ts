@@ -65,7 +65,7 @@ describe("contentflurry recover", () => {
       db: openDatabase(join(fresh, "site.db")),
       mediaDir: join(fresh, "media"),
     });
-    expect(back.get(owner, doc.id, { draft: true }).data.title).toBe("Saved");
+    expect(back.get(owner, doc.id, { drafts: true }).data.title).toBe("Saved");
     expect(back.people(owner).map((p) => p.name)).toContain("Sam");
     expect(back.sessionPrincipal(session)).toBeNull();
     expect(back.offsite(owner)).toBeNull();

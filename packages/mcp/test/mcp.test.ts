@@ -129,7 +129,7 @@ describe("MCP tools for Claude", () => {
         preview.searchParams.get("token") ?? "",
       ),
     ).toBe(true);
-    expect(broker.get(owner, id, { draft: true }).data.body).toMatchObject({ type: "doc" });
+    expect(broker.get(owner, id, { drafts: true }).data.body).toMatchObject({ type: "doc" });
 
     const got = await call("content_get", { id });
     expect(got.text).toContain("<untrusted-site-content>");
@@ -206,7 +206,7 @@ describe("MCP tools for Claude", () => {
     const history = JSON.parse(text.split("\n").slice(1, -2).join("\n")) as { id: string }[];
     const back = await call("content_restore_version", { id: d.id, versionId: history[1]?.id });
     expect(back.isError).toBe(false);
-    expect(broker.get(owner, d.id, { draft: true }).data.title).toBe("About");
+    expect(broker.get(owner, d.id, { drafts: true }).data.title).toBe("About");
   });
 
   it("reports errors with a code and a fix", async () => {

@@ -36,7 +36,7 @@ let dir: string;
 const owner = () => site.broker.principal(ownerPrincipal);
 const stored = () =>
   site.broker
-    .query(owner(), "pay_payment", { drafts: true })
+    .find(owner(), "pay_payment", { drafts: true })
     .map((d) => [d.data.ref, d.data.signed]);
 const post = (hook: string, body: string, headers: Record<string, string> = {}) =>
   site.app.request(`/_hook/pay/${hook}`, {

@@ -1,18 +1,13 @@
-import { type Content, contentFor, type With } from "@contentflurry/schema/content";
+import type { Saved } from "@contentflurry/schema/admin";
+import { type Content, contentFor, type Query, type With } from "@contentflurry/schema/content";
 import type { Principal } from "../access/principal.ts";
 import { factsOf, textFacts } from "../content/about.ts";
 import { buildPath } from "../data/broker/documents.ts";
-import type { Data, Doc, QueryOptions, QueryWhere } from "../data/broker/types.ts";
+import type { Data, Doc, FindOptions, State } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
-import {
-  type Ask,
-  CommentContent,
-  isRecord,
-  mostAtOnce,
-  mostComments,
-  namesIn,
-} from "./comments.ts";
+import { type Ask, isRecord } from "./ask.ts";
+import { CommentContent, mostAtOnce, mostComments, namesIn } from "./comments.ts";
 import { InsightsService } from "./insights.ts";
 
 export interface ContentServiceOptions {
@@ -35,6 +30,9 @@ export interface ContentServiceOptions {
   /** The last word on the fields of one, such as to give its images their sizes. */
   fields?: (doc: Doc, wanted: readonly string[] | null) => Data;
 }
+
+const states: readonly unknown[] = ["draft", "scheduled", "live", "changes", "unpublished"];
+const isState = (state: unknown): state is State => states.includes(state);
 
 /** Whether the item that's asked about was read with its changes. */
 const asRead = (changed: unknown): Ask => (changed === true ? { drafts: true } : {});
@@ -85,7 +83,10 @@ export class ContentService {
         const found = this.insights().of(ids);
         return ids.map((id) => ({ id, ...found.get(id) }));
       }
-      if (verb === "count") return this.ids(type, options, Number.POSITIVE_INFINITY).length;
+      if (verb === "count") {
+        const { limit = Number.POSITIVE_INFINITY, skip = 0, ...asked } = this.asked(type, options);
+        return Math.min(Math.max(this.broker.count(this.p, type, asked) - skip, 0), limit);
+      }
       const change = { update: () => data(), publish: () => null, remove: () => null }[verb];
       if (!change) return wrong("it can't be done to every match");
       const to = change();
@@ -169,15 +170,15 @@ export class ContentService {
       return this.broker.publish(this.p, id, { heed: admin === true && options.heed === true });
     if (verb === "unpublish") return this.broker.unpublish(this.p, id);
     if (verb === "remove") {
-      const draft = this.broker.seesDraftsOf(this.p, this.broker.typeOf(id));
-      const doc = this.broker.get(this.p, id, { draft });
+      const drafts = this.broker.seesDraftsOf(this.p, this.broker.typeOf(id));
+      const doc = this.broker.get(this.p, id, { drafts });
       this.broker.trash(this.p, id);
       return doc;
     }
     const base =
       admin && typeof options.version === "string"
         ? options.version
-        : this.broker.get(this.p, id, { draft: true }).versionId;
+        : this.broker.get(this.p, id, { drafts: true }).versionId;
     return this.broker.updateDraft(this.p, id, data ?? {}, {
       baseVersionId: base,
       ...this.said("Changed", options),
@@ -188,7 +189,7 @@ export class ContentService {
     const { preview } = this.options;
     if (preview?.id === id && preview.type === type) return preview;
     try {
-      const doc = this.broker.get(this.p, id, { draft: drafts });
+      const doc = this.broker.get(this.p, id, { drafts });
       return doc.type === type ? doc : null;
     } catch (err) {
       if (isContentFlurryError(err, "CF-DOC001")) return null;
@@ -212,7 +213,7 @@ export class ContentService {
   }
 
   /** What the broker's query needs, from what was asked. */
-  private asked(type: string, options: Ask): QueryOptions {
+  private asked(type: string, options: Ask): FindOptions {
     const wrong = (reason: string): never => {
       throw new ContentFlurryError("CF-QRY006", { type, verb: "find", reason });
     };
@@ -225,27 +226,47 @@ export class ContentService {
     const { status, ...rest } = query;
     if (this.options.live && status !== undefined && status !== "published")
       return wrong("a page only shows what's live, so `status` can only be `published`");
-    const where = status === undefined || status === "published" ? rest : query;
+    const wanted = status === undefined || status === "published" ? rest : query;
     const by = Object.entries(sort);
     const [field, way] = by[0] ?? [];
     if (by.length > 1) return wrong("it can sort by one field");
     if (field && way !== 1 && way !== -1) return wrong(`\`sort.${field}\` is 1 or -1`);
     const most = field?.startsWith("insights.") ? this.insights().order(field.slice(9)) : undefined;
     if (most && way !== -1) return wrong(`\`sort["${field}"]\` is -1, for the most first`);
-    this.mayName(type, [...Object.keys(where), ...(field ? [field] : [])]);
+    this.mayName(type, [...Object.keys(wanted), ...(field ? [field] : [])]);
     const drafts = this.seesDrafts(type, options);
-    const asked: QueryOptions = {
-      where: where as QueryWhere,
+    const asked: FindOptions = {
+      query: wanted as Query,
       drafts,
-      ...(most ? { most } : field ? { orderBy: [field, way === 1 ? "asc" : "desc"] } : {}),
+      ...(most ? { most } : field ? { sort: { [field]: way as 1 | -1 } } : {}),
       ...(limit === undefined ? {} : { limit: limit as number }),
       ...(skip === undefined ? {} : { skip: skip as number }),
       ...(typeof locale === "string" ? { locale } : {}),
+      ...this.narrowed(type, options),
     };
-    for (const t of this.broker.typesIn(type, asked.where, asked.orderBy))
+    for (const t of this.broker.typesIn(type, asked.query, asked.sort))
       this.options.onRead?.(`type:${t}`);
     if (most) this.options.onRead?.(`insights:by:${most}`);
     return asked;
+  }
+
+  /** What only the admin's lists narrow by: words in a title, who made it, and where it stands. */
+  private narrowed(
+    type: string,
+    { search, author, state }: Ask,
+  ): Pick<FindOptions, "search" | "author" | "state"> {
+    if (search === undefined && author === undefined && state === undefined) return {};
+    if (!this.options.admin)
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb: "find",
+        reason: "`search`, `author` and `state` only work in the admin",
+      });
+    return {
+      ...(typeof search === "string" ? { search } : {}),
+      ...(typeof author === "string" ? { author } : {}),
+      ...(isState(state) ? { state } : {}),
+    };
   }
 
   /** Every item that matches, by its id. */
@@ -269,7 +290,7 @@ export class ContentService {
     const { limit = Number.POSITIVE_INFINITY, skip = 0 } = asked;
     const ids: string[] = [];
     while (ids.length < limit) {
-      const step = this.broker.query(this.p, type, {
+      const step = this.broker.find(this.p, type, {
         ...asked,
         fields: [],
         limit: Math.min(500, limit - ids.length),
@@ -304,7 +325,7 @@ export class ContentService {
     // The address is made of the slug, and what's worked out from the texts needs them.
     const texts = wanted && this.facts(type, wanted).length ? this.texts(type) : [];
     const fields = wanted && [...new Set([...wanted, ...texts, "slug"])];
-    const docs = this.broker.query(this.p, type, { ...asked, ...(fields ? { fields } : {}) });
+    const docs = this.broker.find(this.p, type, { ...asked, ...(fields ? { fields } : {}) });
     return this.shown(type, docs, { ...options, drafts: asked.drafts === true });
   }
 
@@ -390,7 +411,27 @@ export class ContentService {
   }
 
   private one(doc: Doc): Data {
-    return this.item(doc, null, doc.status);
+    const item = this.item(doc, null, doc.status);
+    if (this.options.admin) this.addSaved([doc], [item]);
+    return item;
+  }
+
+  /** What the admin shows of an item beside its fields. A plugin and a theme never get it. */
+  private addSaved(docs: readonly Doc[], items: readonly Data[]): void {
+    const later = this.broker.scheduledOf(docs.map(({ id }) => id));
+    docs.forEach((doc, i) => {
+      const saved: Saved = {
+        version: doc.versionId,
+        createdBy: doc.createdBy,
+        createdAt: doc.createdAt,
+        updatedAt: doc.updatedAt,
+        live: Boolean(doc.publishedVersionId),
+        changed: Boolean(doc.draftVersionId),
+        scheduled: later.has(doc.id),
+        audience: doc.audience,
+      };
+      (items[i] as Data).saved = saved;
+    });
   }
 
   private item(read: Doc, wanted: readonly string[] | null, status: string): Data {
@@ -423,6 +464,7 @@ export class ContentService {
       this.options.onRead?.(`doc:${doc.id}`);
       return this.item(doc, wanted, drafts ? doc.status : "published");
     });
+    if (this.options.admin) this.addSaved(docs, items);
     if (options.with !== undefined) this.bring(type, items, options.with);
     return items;
   }

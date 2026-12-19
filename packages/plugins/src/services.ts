@@ -1,6 +1,6 @@
 import { createHmac, createPrivateKey, createSign, timingSafeEqual } from "node:crypto";
 import type { Broker, Principal } from "@contentflurry/core";
-import { serviceHost } from "@contentflurry/core";
+import { isRecord, serviceHost } from "@contentflurry/core";
 import { SandboxError } from "@contentflurry/render";
 import { z } from "zod";
 
@@ -162,8 +162,6 @@ export interface ServiceStatus {
 const stop = (why: string): never => {
   throw new SandboxError("error", why);
 };
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** One call of a handler: how much it has asked for so far. */
 export interface RequestBudget {

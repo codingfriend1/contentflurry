@@ -16,7 +16,7 @@ import {
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
-import { typeWords } from "../html.ts";
+import { type Html, typeWords } from "../html.ts";
 import { countOf, readCondition } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -36,24 +36,40 @@ const levelChoice = (name: string, now: RuleLevel, about: string) =>
 
 /** Addresses, and what's asked for before something goes live. */
 export function ruleRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, page, button, hidden, fail, roleTypes, typeName, fieldName, conditionInput } =
-    admin;
+  const {
+    broker,
+    content,
+    me,
+    page,
+    button,
+    hidden,
+    fail,
+    roleTypes,
+    typeName,
+    fieldName,
+    conditionInput,
+  } = admin;
   const { plural, singular } = typeWords(broker);
 
   // Where each kind of page lives. One box per kind, with a real address under it.
-  const addressesPage = (c: Context, sent: Record<string, unknown> = {}, problem?: unknown) => {
+  const addressesPage = async (
+    c: Context,
+    sent: Record<string, unknown> = {},
+    problem?: unknown,
+  ) => {
     const moved = c.req.query("moved");
-    const rows = broker.addresses(me()).map(({ type, prefix }) => {
+    const rows: Html[] = [];
+    for (const { type, prefix } of broker.addresses(me())) {
       const value = typeof sent[type] === "string" ? String(sent[type]) : prefix;
       const example =
-        broker.query(me(), type, { limit: 1 })[0]?.slug ??
+        (await content.of(type).get({ query: {} }))?.slug ??
         `my-${singular(type).replace(/ /g, "-")}`;
-      return html`<div class="field">
+      rows.push(html`<div class="field">
         <label for="at-${type}">${plural(type)}</label>
         <input id="at-${type}" name="${type}" value="${value}" maxlength="60" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="now-${type}" />
         <small id="now-${type}" class="muted">Now: <code>/${prefix ? `${prefix}/` : ""}${example}</code></small>
-      </div>`;
-    });
+      </div>`);
+    }
     return page(c, {
       title: "Addresses",
       lede: html`Choose the word that comes first in each kind of address. Pages are always at the top, like <code>/about</code>.`,

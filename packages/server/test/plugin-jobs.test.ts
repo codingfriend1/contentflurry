@@ -34,7 +34,7 @@ export default definePlugin({
   publish("one");
   publish("two");
   await s.runPluginJobs?.();
-  const notes = s.broker.query(owner, "herald_note", { drafts: true });
+  const notes = s.broker.find(owner, "herald_note", { drafts: true });
   expect(notes.map((n) => n.data.text).sort()).toEqual(["one", "two"]);
   s.close();
   const copy = await open(true);

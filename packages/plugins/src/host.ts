@@ -15,6 +15,7 @@ import {
   InsightsService,
   inTheText,
   isContentFlurryError,
+  isRecord,
   kindNameProblem,
   type Logger,
   mostRememberedDays,
@@ -960,8 +961,6 @@ export class PluginHost {
   private readonly clock: () => Date;
   private readonly keepOn: boolean;
   private readonly outside: Services | undefined;
-  private readonly groupService: GroupService;
-  private readonly peopleService: PeopleService;
   /** Of versions replaced lately, for pages that are still open. */
   private otherParts: InteractiveParts["files"][] = [];
   private readonly stopping = new AbortController();
@@ -994,9 +993,7 @@ export class PluginHost {
       options.outside &&
       new Services(options.broker, options.outside.secret, options.outside.request);
     this.broker.setPublishCheck((item, ahead) => this.checkPublish(item, ahead));
-    this.groupService = new GroupService(options.broker);
     this.broker.groups.declared = () => this.groups();
-    this.peopleService = new PeopleService(options.broker);
     this.broker.users.kinds = () => this.peopleKinds();
     this.broker.setRuleIdeas(() =>
       this.active().flatMap(({ info }) =>
@@ -1659,13 +1656,14 @@ export class PluginHost {
 
   /**
    * The words in the text of a page that open a note (D-179). A plugin gets only text it may read
-   * anyway, which for a preview (`draft`) means drafts too. What it lacks for a note it gets later, apart from the page, and then the page is drawn
-   * again. A plugin that fails leaves its notes out, and the page is drawn again next time.
+   * anyway, which for a preview (`drafts`) means drafts too. What it lacks for a note it gets later,
+   * apart from the page, and then the page is drawn again. A plugin that fails leaves its notes out,
+   * and the page is drawn again next time.
    */
   async notes(
     page: { id: string; type: string },
     texts: readonly string[],
-    draft = false,
+    drafts = false,
   ): Promise<{ notes: Note[]; tags: string[] }> {
     const tags = new Set(["plugins"]);
     const notes: Note[] = [];
@@ -1675,7 +1673,7 @@ export class PluginHost {
       if (!texts.length || !this.isActive(info.name)) continue;
       const principal = this.principalOf(info.name);
       try {
-        this.broker.get(principal, page.id, { draft });
+        this.broker.get(principal, page.id, { drafts });
       } catch {
         continue;
       }
@@ -2116,7 +2114,7 @@ export class PluginHost {
         `groups.${does} needs "groups:create" in its permissions, and the owner's approval. Groups you always have go in \`groups\` in the definition.`,
       );
     try {
-      return this.groupService.answer(p, does, isRecord(ask) ? ask : {}) ?? null;
+      return new GroupService(this.broker, p).call(does, isRecord(ask) ? ask : {}) ?? null;
     } catch (err) {
       if (isContentFlurryError(err)) throw new SandboxError("error", `groups: ${err.message}`);
       throw err;
@@ -2145,7 +2143,8 @@ export class PluginHost {
     try {
       const asked = isRecord(ask) ? ask : {};
       const why = info.emails?.what;
-      const done = this.peopleService.answer(p, String(kind), String(verb), asked, why) ?? null;
+      const service = new PeopleService(this.broker, p, why ? { why } : {});
+      const done = service.call(String(kind), String(verb), asked) ?? null;
       if (verb === "email") this.sentTo(p, String(kind), asked.message, Number(done));
       return done;
     } catch (err) {
@@ -2300,7 +2299,7 @@ export class PluginHost {
       case "site": {
         tags?.add("type:site");
         return (
-          this.broker.query(systemPrincipal, "site", {
+          this.broker.find(systemPrincipal, "site", {
             limit: 1,
             locale: this.broker.defaultLocale,
           })[0]?.data ?? {}
@@ -2410,7 +2409,11 @@ function withPermission(err: unknown, fn: string, args: unknown): unknown {
   const type = isRecord(args) ? args.type : undefined;
   // What it follows a link to may be what's refused, and the message already says which that is.
   const options = isRecord(args) && isRecord(args.ask) ? args.ask.options : {};
-  if (verb === "related" || (isRecord(options) && options.with)) return err;
+  const query = isRecord(options) && isRecord(options.query) ? options.query : {};
+  const through = Object.values(query).some(
+    (v) => isRecord(v) && !Object.keys(v).some((test) => test.startsWith("$")),
+  );
+  if (verb === "related" || through || (isRecord(options) && options.with)) return err;
   if (typeof type !== "string" || !isContentFlurryError(err) || err.code !== "CF-AUTH001")
     return err;
   return new SandboxError(
@@ -2418,9 +2421,6 @@ function withPermission(err: unknown, fn: string, args: unknown): unknown {
     `${err.message} It needs "content:${action}:${type}" in its permissions, and the owner's approval.`,
   );
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Content types the plugins bring, to add to the site's own. */
 export function pluginTypes(plugins: readonly LoadedPlugin[]): Record<string, TypeDef> {

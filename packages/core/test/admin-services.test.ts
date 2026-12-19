@@ -37,12 +37,12 @@ beforeEach(() => {
 const person = (name: string, roles = ["reviewer"]) =>
   broker.acceptInvite(broker.createInvite(owner, { name, roles })).principal;
 const teams = (p: Principal) => {
-  const service = new TeamService(broker);
-  return teamsFor((verb, ask) => service.answer(p, verb, ask));
+  const service = new TeamService(broker, p);
+  return teamsFor((verb, ask) => service.call(verb, ask));
 };
 const people = (p: Principal) => {
-  const service = new PeopleService(broker);
-  return adminPeopleFor((kind, verb, ask) => service.answer(p, kind, verb, ask));
+  const service = new PeopleService(broker, p);
+  return adminPeopleFor((kind, verb, ask) => service.call(kind, verb, ask));
 };
 
 describe("content", () => {
@@ -65,6 +65,28 @@ describe("content", () => {
     ]);
     expect((await posts.unpublish(post.id)).status).toBe("archived");
     expect(await posts.get(post.id)).toBeNull();
+  });
+
+  it("has lists that search and sort by what only the admin sees", async () => {
+    const { posts } = content(owner);
+    const soup = await posts.create({ title: "Soup", slug: "soup" });
+    const stew = await posts.create({ title: "Stew", slug: "stew" });
+    await posts.publish(stew.id);
+    const titles = async (options: Parameters<typeof posts.find>[0]) =>
+      (await posts.find({ drafts: true, ...options })).map((d) => d.title);
+    expect(await titles({ search: "sou" })).toEqual(["Soup"]);
+    expect(await titles({ state: "live" })).toEqual(["Stew"]);
+    expect(await titles({ author: owner.id, sort: { title: -1 } })).toEqual(["Stew", "Soup"]);
+    expect(await posts.get(soup.id, { drafts: true })).toMatchObject({
+      saved: { createdBy: owner.id, live: false, scheduled: false },
+    });
+
+    const others = content(owner, false).posts;
+    for (const only of [{ search: "sou" }, { author: owner.id }, { state: "draft" as const }])
+      await expect(others.find({ drafts: true, ...only })).rejects.toThrow(
+        /only work in the admin/,
+      );
+    expect(await others.get(stew.id)).not.toHaveProperty("saved");
   });
 
   it("isn't written over when someone saved after the form was opened", async () => {

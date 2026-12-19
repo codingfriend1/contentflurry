@@ -189,7 +189,7 @@ describe("plugins that come with ContentFlurry", () => {
     );
     // Browsers send each line break as two characters, and count it as one.
     await said("/_p/contact/send", { ...fine, message: `x${"\r\nx".repeat(999)}` });
-    expect(s.broker.query(s.owner, "contact_message", { drafts: true })).toHaveLength(1);
+    expect(s.broker.find(s.owner, "contact_message", { drafts: true })).toHaveLength(1);
   });
 
   it("are added from the admin, with what they ask for, and removed with their data kept", async () => {
@@ -215,7 +215,7 @@ describe("plugins that come with ContentFlurry", () => {
     await s.press("/admin/plugins", "/admin/plugins/contact/remove");
     expect(await s.publicPage("/contact")).not.toContain("cf-contact");
     const listed = (site: typeof s) =>
-      site.broker.query(site.owner, "contact_message", { drafts: true });
+      site.broker.find(site.owner, "contact_message", { drafts: true });
     expect(listed(s)).toHaveLength(1);
     s.close();
 
@@ -224,7 +224,7 @@ describe("plugins that come with ContentFlurry", () => {
     expect(listed(again)).toHaveLength(1);
     expect(await again.look("/admin/plugins")).toContain("/admin/content/contact_message");
     expect(() =>
-      again.broker.query(agent, "contact_message", {
+      again.broker.find(agent, "contact_message", {
         drafts: true,
       }),
     ).toThrow();
@@ -297,7 +297,7 @@ describe("plugins that come with ContentFlurry", () => {
     const s = await open(dir);
     expect(s.plugins.isActive("contact")).toBe(true);
     expect(await s.publicPage("/contact")).toContain("cf-contact");
-    expect(s.broker.query(s.owner, "contact_message", { drafts: true })).toHaveLength(1);
+    expect(s.broker.find(s.owner, "contact_message", { drafts: true })).toHaveLength(1);
     // Removed, it can still come back to what it kept.
     await s.press("/admin/plugins", "/admin/plugins/contact/remove");
     await s.press("/admin/plugins/add/contact", "/admin/plugins/add/contact");
@@ -785,7 +785,7 @@ describe("the contact form", () => {
     const { principal } = s.broker.acceptInvite(
       s.broker.createInvite(s.owner, { name: "Sam", roles: [role] }),
     );
-    expect(() => s.broker.browse(principal, "contact_message")).toThrow();
+    expect(() => s.broker.find(principal, "contact_message", { drafts: true })).toThrow();
     expect(() => s.broker.exportCollected(principal, "contact_message")).toThrow();
   });
 
@@ -810,7 +810,7 @@ describe("the contact form", () => {
     const bad = await s.send("/_p/contact/send", { email: "ann", message: "Hi" });
     expect(await bad.text()).toContain("wasn't sent");
     await s.send("/_p/contact/send", { email: "bot@example.com", message: "x", website: "spam" });
-    const kept = s.broker.query(s.owner, "contact_message", { drafts: true });
+    const kept = s.broker.find(s.owner, "contact_message", { drafts: true });
     expect(kept.map((d) => d.data)).toMatchObject([
       { email: "ann@example.com", message: text.trim().replaceAll("\r\n", "\n") },
     ]);

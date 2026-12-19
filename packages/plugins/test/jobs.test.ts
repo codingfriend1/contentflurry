@@ -67,7 +67,7 @@ async function site(...plugins: Awaited<ReturnType<typeof load>>[]) {
     time += minutes * 60_000;
   };
   const notes = (name = "notes") =>
-    broker.query(owner, `${name}_note`, { drafts: true, limit: 100 }).map((d) => d.data.text);
+    broker.find(owner, `${name}_note`, { drafts: true, limit: 100 }).map((d) => d.data.text);
   const post = (slug: string) => broker.createDraft(owner, "posts", { title: slug, slug });
   return { broker, host, work, later, notes, post };
 }
@@ -318,7 +318,7 @@ describe("checking before something is published", () => {
     expect(() => broker.publish(owner, doc.id, { heed: true })).toThrow(
       /“bad” isn't published yet, because there's a warning. The rule plugin says: Call it Good/,
     );
-    expect(broker.get(owner, doc.id, { draft: true }).publishedVersionId).toBeNull();
+    expect(broker.get(owner, doc.id, { drafts: true }).publishedVersionId).toBeNull();
     // Not a fault of the server, to a tool that uses the API.
     expect(toProblem(new PublishStopped(doc.id, "bad", [])).status).toBe(409);
     expect(broker.publishWarnings(owner, doc.id)).toMatchObject([

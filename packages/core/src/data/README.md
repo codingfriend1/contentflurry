@@ -13,11 +13,11 @@ broker.publish(me, draft.id);
 ## Read
 
 ```ts
-broker.get(me, id, { draft: true });                  // one item
+broker.get(me, id, { drafts: true });                 // one item
 broker.bySlug(me, "posts", "hours");
-broker.query(me, "posts", {                            // many
-  where: { categories: { slug: "news" } },
-  orderBy: ["publishedAt", "desc"],
+broker.find(me, "posts", {                            // many
+  query: { categories: { slug: "news" } },
+  sort: { publishedAt: -1 },
   limit: 10,
   fields: ["title"],                                  // only these, so the texts aren't read
 });

@@ -40,7 +40,7 @@ beforeAll(async () => {
   const { site, owner } = base;
   const { broker } = site;
   const one = (type: string) =>
-    broker.query(owner, type, { limit: 1, drafts: true })[0]?.id as string;
+    broker.find(owner, type, { limit: 1, drafts: true })[0]?.id as string;
   const person = (name: string, role: Role) =>
     broker.acceptInvite(broker.createInvite(owner, { name, roles: [role] }));
   ids.post = one("posts");
@@ -61,13 +61,13 @@ beforeAll(async () => {
     url: "https://example.com/hook",
     events: ["content.published"],
   });
-  const garlic = broker.query(owner, "posts", { where: { slug: "planting-garlic" } })[0];
+  const garlic = broker.find(owner, "posts", { query: { slug: "planting-garlic" } })[0];
   ids.post = garlic?.id as string;
   ids.version = broker.history(owner, ids.post).at(-1)?.id as string;
   const draft = (slug: string) =>
     broker.createDraft(owner, "posts", { title: `Draft ${slug}`, slug }).id;
   ids.draft = draft("draft");
-  ids.draftVersion = broker.get(owner, ids.draft, { draft: true }).versionId;
+  ids.draftVersion = broker.get(owner, ids.draft, { drafts: true }).versionId;
   ids.scheduled = draft("later");
   broker.schedulePublish(owner, ids.scheduled, new Date("2099-01-01T00:00:00Z"));
   ids.members = draft("for-members");

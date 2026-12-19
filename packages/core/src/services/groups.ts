@@ -2,6 +2,7 @@ import type { Principal } from "../access/principal.ts";
 import type { Broker } from "../data/broker.ts";
 import type { Group, GroupWords } from "../data/groups.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import { type Ask, whole } from "./ask.ts";
 
 /**
  * Answers what `groupsFor` in the schema asks, for whoever asks it. A plugin calls its groups by their
@@ -9,15 +10,19 @@ import { ContentFlurryError } from "../errors/content-flurry-error.ts";
  */
 export class GroupService {
   private readonly broker: Broker;
+  private readonly p: Principal;
 
-  constructor(broker: Broker) {
+  constructor(broker: Broker, p: Principal) {
     this.broker = broker;
+    this.p = p;
   }
 
   /** Verbs that change nothing, so a check can wait for them. */
   static readonly reads: ReadonlySet<string> = new Set(["get", "find", "hasMember", "findMembers"]);
 
-  answer(p: Principal, verb: string, ask: Record<string, unknown>): unknown {
+  /** One call, as it comes out of a sandbox. */
+  call(verb: string, ask: Ask): unknown {
+    const { p } = this;
     const { groups } = this.broker;
     const mine = p.kind === "plugin" ? `${p.id.slice("plugin:".length)}:` : "";
     const name = mine + String(ask.name ?? "");
@@ -47,7 +52,7 @@ export class GroupService {
         const { limit, skip } = (ask.options ?? {}) as Record<string, unknown>;
         const found = groups.findMembers(p, name, {
           limit: whole(limit, 50, 1, 500),
-          skip: whole(skip, 0, 0, Number.MAX_SAFE_INTEGER),
+          skip: whole(skip, 0, 0),
         });
         return found.map(({ email, until }) => ({ email, until }));
       }
@@ -80,8 +85,5 @@ function people(from: unknown): { email: string; until: string | null }[] {
     return { email: String(email ?? ""), until: until ?? null };
   });
 }
-
-const whole = (n: unknown, usual: number, least: number, most: number): number =>
-  Number.isInteger(n) ? Math.min(Math.max(n as number, least), most) : usual;
 
 const refused = (reason: string) => new ContentFlurryError("CF-MEM009", { reason });

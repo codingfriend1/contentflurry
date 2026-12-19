@@ -203,11 +203,11 @@ describe("queries", () => {
       broker.publish(owner, d.id);
     }
     broker.createDraft(owner, "posts", { title: "draft", slug: "d" });
-    const list = broker.query(render, "posts", { orderBy: ["publishedAt", "desc"] });
+    const list = broker.find(render, "posts", { sort: { publishedAt: -1 } });
     expect(list.map((d) => d.slug)).toEqual(["a", "c", "b"]);
     expect(broker.bySlug(render, "posts", "c")?.data.title).toBe("c");
-    expect(broker.query(owner, "posts", { drafts: true })).toHaveLength(4);
-    expect(() => broker.query(render, "posts", { where: { title: "a" } })).toThrow(
+    expect(broker.find(owner, "posts", { drafts: true })).toHaveLength(4);
+    expect(() => broker.find(render, "posts", { query: { title: "a" } })).toThrow(
       expect.objectContaining({ code: "CF-QRY001" }),
     );
   });
@@ -227,18 +227,18 @@ describe("queries", () => {
       { baseVersionId: d.versionId },
     );
     const fields = ["title", "featured", "body", "nothing"];
-    expect(broker.query(render, "posts", { fields })[0]?.data).toEqual({
+    expect(broker.find(render, "posts", { fields })[0]?.data).toEqual({
       title: 'Soup "hot"',
       featured: true,
       body: doc("Long words"),
     });
     expect(
-      broker.query(owner, "posts", { fields: ["title", "featured"], drafts: true })[0],
+      broker.find(owner, "posts", { fields: ["title", "featured"], drafts: true })[0],
     ).toMatchObject({
       slug: "soup",
       data: { title: "Stew", featured: false },
     });
-    expect(broker.query(render, "posts", { fields: [] })[0]?.data).toEqual({});
+    expect(broker.find(render, "posts", { fields: [] })[0]?.data).toEqual({});
   });
 });
 
@@ -332,10 +332,10 @@ describe("permissions (checked in the broker)", () => {
 
   it("render contexts never see drafts", () => {
     const d = broker.createDraft(owner, "posts", { title: "Secret", slug: "secret" });
-    expect(() => broker.get(render, d.id, { draft: true })).toThrow(
+    expect(() => broker.get(render, d.id, { drafts: true })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
-    expect(() => broker.query(render, "posts", { drafts: true })).toThrow(
+    expect(() => broker.find(render, "posts", { drafts: true })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
     expect(() => broker.auditLog(render)).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));

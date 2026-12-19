@@ -83,11 +83,11 @@ describe("putting another image in one's place", () => {
     expect(JSON.stringify(shown.data.body)).toContain(b.url);
     expect(JSON.stringify(shown.data.body)).toContain("New words");
     expect(JSON.stringify(shown.data.body)).not.toContain("Old words");
-    const waiting = broker.get(owner, live.id, { draft: true });
+    const waiting = broker.get(owner, live.id, { drafts: true });
     expect(waiting).toMatchObject({ status: "published_with_changes" });
     expect(waiting.data).toMatchObject({ title: "Halfway", cover: b.id });
     expect(waiting.data.excerpt ?? null).toBeNull();
-    expect(broker.get(owner, draft.id, { draft: true }).publishedVersionId).toBeNull();
+    expect(broker.get(owner, draft.id, { drafts: true }).publishedVersionId).toBeNull();
     expect(broker.mediaIsPublic(b.id)).toBe(true);
     expect(broker.mediaIsPublic(a.id)).toBe(false);
   });
@@ -116,7 +116,7 @@ describe("putting another image in one's place", () => {
     expect(result.left).toHaveLength(1);
     expect(JSON.stringify(result.left)).not.toContain("Not Sam's");
     expect(broker.get(owner, theirs.id).data.cover).toBe(mine.id);
-    expect(broker.get(author, own.id, { draft: true }).data.cover).toBe(next.id);
+    expect(broker.get(author, own.id, { drafts: true }).data.cover).toBe(next.id);
     expect(broker.mediaUsage(author, next.id)).toMatchObject([{ title: "Sam's", opens: true }]);
     const [hidden] = broker.mediaUsage(author, mine.id);
     expect(hidden).toMatchObject({ live: true, opens: false });
@@ -136,7 +136,7 @@ describe("putting another image in one's place", () => {
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
     expect(broker.get(owner, doc.id).data.cover).toBe(a.id);
-    expect(broker.get(owner, draft.id, { draft: true }).data.cover).toBe(a.id);
+    expect(broker.get(owner, draft.id, { drafts: true }).data.cover).toBe(a.id);
   });
 
   it("asks first for a scheduled page too, so its schedule is never cancelled", () => {
@@ -147,7 +147,7 @@ describe("putting another image in one's place", () => {
     expect(() => broker.swapMedia({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
-    expect(broker.get(owner, doc.id, { draft: true }).data.cover).toBe(a.id);
+    expect(broker.get(owner, doc.id, { drafts: true }).data.cover).toBe(a.id);
   });
 
   it("moves old addresses along", () => {
@@ -212,7 +212,7 @@ describe("the trash, for images", () => {
     expect(broker.trashedMedia(owner).map((m) => m.id)).toEqual([a.id]);
     broker.untrashMedia(owner, a.id);
     expect(broker.listMedia(owner).total).toBe(1);
-    expect(broker.get(owner, doc.id, { draft: true }).data.cover ?? null).toBeNull();
+    expect(broker.get(owner, doc.id, { drafts: true }).data.cover ?? null).toBeNull();
   });
 
   it("deletes it after 30 days, unless a page shows it again", () => {

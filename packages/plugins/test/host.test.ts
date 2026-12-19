@@ -132,7 +132,7 @@ describe("plugin sandbox", () => {
       /permission|not allowed|can't/i,
     );
     expect(
-      broker.query(owner, "posts", { drafts: true, limit: 10 }).map((d) => d.data.title),
+      broker.find(owner, "posts", { drafts: true, limit: 10 }).map((d) => d.data.title),
     ).not.toContain("Spam");
   });
 

@@ -105,7 +105,7 @@ describe("activity", () => {
     await signIn();
     broker.createDraft(agent, "posts", { title: '=HYPERLINK("https://evil.test")', slug: "x" });
     expect(() =>
-      broker.publish(agent, broker.query(ownerPrincipal, "posts", { drafts: true })[0]?.id ?? ""),
+      broker.publish(agent, broker.find(ownerPrincipal, "posts", { drafts: true })[0]?.id ?? ""),
     ).toThrow();
 
     const claude = broker.activity(ownerPrincipal, { principalId: agent.id }).entries;

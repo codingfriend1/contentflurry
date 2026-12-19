@@ -46,7 +46,7 @@ const view = (documentId: string | null, more: Partial<View> = {}): View => ({
   ...more,
 });
 const order = (options: object) =>
-  broker.query(render, "posts", options).map((d) => d.data.slug as string);
+  broker.find(render, "posts", options).map((d) => d.data.slug as string);
 
 beforeEach(() => {
   now = new Date("2026-03-01T12:00:00Z");
@@ -137,7 +137,7 @@ describe("views", () => {
       [`insights:${a}`, `insights:${b}`, "insights:by:views", "insights:by:reads"].sort(),
     );
     expect(order({ most: "reads" })).toEqual(["a", "b", "c"]);
-    expect(order({ most: "reads", limit: 1, where: { slug: "b" } })).toEqual(["b"]);
+    expect(order({ most: "reads", limit: 1, query: { slug: "b" } })).toEqual(["b"]);
     tags = [];
     broker.insights.rank();
     expect(tags).toEqual([]);
@@ -351,7 +351,7 @@ describe("views in groups", () => {
       owner,
       b,
       { title: "Secret draft" },
-      { baseVersionId: broker.get(owner, b, { draft: true }).versionId },
+      { baseVersionId: broker.get(owner, b, { drafts: true }).versionId },
     );
     const plugin: Principal = {
       id: "plugin:x",

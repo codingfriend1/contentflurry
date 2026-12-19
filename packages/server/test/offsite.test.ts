@@ -207,7 +207,7 @@ describe("backups off the server", () => {
     const right = s.store.files.get(database ?? "") as Buffer;
     s.store.files.set(database ?? "", s.store.files.get(media ?? "") as Buffer);
     expect((await restore(key)).text).toContain("damaged or was changed");
-    expect(fresh.broker.query(ownerPrincipal, "posts", { drafts: true })).toHaveLength(0);
+    expect(fresh.broker.find(ownerPrincipal, "posts", { drafts: true })).toHaveLength(0);
     s.store.files.set(database ?? "", right);
 
     const { to } = await restore(key);
@@ -215,7 +215,7 @@ describe("backups off the server", () => {
     const done = await fresh.get(to ?? "");
     expect(done).toContain("Your site is restored");
     expect(done).toContain("Undo this restore");
-    expect(fresh.broker.get(ownerPrincipal, doc.id, { draft: true }).data.title).toBe("First");
+    expect(fresh.broker.get(ownerPrincipal, doc.id, { drafts: true }).data.title).toBe("First");
     expect(readFileSync(join(fresh.dataDir, "media", image.id, "a.png"))[8]).toBe(1);
     // It still sends to the storage it was set up with, in its own folder.
     expect(fresh.broker.offsite(ownerPrincipal)?.bucket).toBe("my-backups");

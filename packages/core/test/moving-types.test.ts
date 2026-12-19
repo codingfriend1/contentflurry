@@ -43,7 +43,7 @@ function site(types = {}) {
   const gone = make({ title: "Gone", slug: "gone" });
   const one = make({ title: "One", slug: "one", printed: "1999", mood: "m1", part_of: gone });
   broker.publish(owner, one);
-  const draft = broker.get(owner, one, { draft: true });
+  const draft = broker.get(owner, one, { drafts: true });
   broker.updateDraft(owner, one, { title: "One, again" }, { baseVersionId: draft.versionId });
   const post = broker.createDraft(owner, "posts", { title: "P", slug: "p", about: one }).id;
   broker.publish(owner, post);
@@ -155,14 +155,14 @@ describe("moving everything to another content type", () => {
       expect(b.resolvePath(visitor, "/novels/one-2")).toMatchObject({
         doc: { id: one, data: { title: "One", printed: "1999", mood: "m1", part_of: gone } },
       });
-      expect(b.get(owner, one, { draft: true }).data.title).toBe("One, again");
+      expect(b.get(owner, one, { drafts: true }).data.title).toBe("One, again");
       expect(b.types.posts?.fields.about).toMatchObject({ to: "novels" });
       expect(b.types.novels?.fields.part_of).toMatchObject({ to: "novels" });
       expect(b.whereUsed(one)).toEqual([post]);
     }
     expect(db.versions.find({ documentId: one }).count()).toBe(before);
     expect(broker.untrash(owner, gone)).toMatchObject({ type: "novels" });
-    expect(broker.get(owner, there, { draft: true }).data.slug).toBe("one");
+    expect(broker.get(owner, there, { drafts: true }).data.slug).toBe("one");
   });
 
   it("fits values to the fields they go to, or changes nothing", () => {
@@ -194,7 +194,7 @@ describe("moving everything to another content type", () => {
       owner,
       one,
       { mood: "m2" },
-      { baseVersionId: broker.get(owner, one, { draft: true }).versionId },
+      { baseVersionId: broker.get(owner, one, { drafts: true }).versionId },
     );
     const before = JSON.stringify([db.documents.all(), db.versions.all(), db.customFields.all()]);
     expect(
