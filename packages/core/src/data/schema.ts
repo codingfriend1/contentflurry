@@ -222,6 +222,19 @@ CREATE TABLE member_levels (
   at TEXT NOT NULL,
   PRIMARY KEY (email, level)
 );`,
+  // 0.14.0: purchase records keep what the law needs after someone is erased.
+  `
+CREATE TABLE held_for_tax (
+  document_id TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (document_id)
+);
+CREATE TABLE record_settings (
+  id INTEGER NOT NULL,
+  place TEXT NOT NULL,
+  years INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);`,
 ];
 
 /** The version of a database that has everything. */

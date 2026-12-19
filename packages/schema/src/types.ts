@@ -15,10 +15,13 @@ export interface TypeDef {
   /** Field used as the document's label. */
   title?: string;
   /**
-   * Each item is about one person, such as an order (D-211). `email` is the field with their address.
-   * Items are in that person's export, go when they're erased, and go `days` after they last changed.
+   * Each item is about one person, such as an order (D-211, D-213). `email` is the field with their
+   * address, and `fields` the others about them, such as their name. Items are in that person's export.
+   * When they're erased, or `days` after the item last changed, those fields are taken out of every
+   * version and the rest stays. Fields in `forTax`, such as a business buyer's name on an invoice, stay
+   * until the law where the site is no longer needs the record, as the owner sets it.
    */
-  personal?: { email: string; days: number };
+  personal?: { email: string; days: number; fields?: string[]; forTax?: string[] };
 }
 
 export const type = {

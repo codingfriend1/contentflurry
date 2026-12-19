@@ -50,6 +50,20 @@ export const configSchema = z.strictObject({
               message: "`personal.email` has to name a text field",
               path: ["personal", "email"],
             });
+          for (const f of def.personal?.fields ?? [])
+            if (!Object.hasOwn(def.fields, f))
+              ctx.addIssue({
+                code: "custom",
+                message: `there's no field ${f}`,
+                path: ["personal", "fields"],
+              });
+          for (const f of def.personal?.forTax ?? [])
+            if (f !== def.personal?.email && !(def.personal?.fields ?? []).includes(f))
+              ctx.addIssue({
+                code: "custom",
+                message: `${f} has to be in \`personal.email\` or \`personal.fields\``,
+                path: ["personal", "forTax"],
+              });
         }),
     )
     .default({}),

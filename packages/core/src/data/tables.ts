@@ -693,6 +693,29 @@ const memberLevels = table({
   },
 });
 
+/**
+ * Items about someone who was erased, with fields the law still needs on the record (D-213). Those go
+ * once the record no longer has to be kept, as `recordSettings` says.
+ */
+const heldForTax = table({
+  about: "nothing",
+  restore: "replace",
+  columns: {
+    documentId: text().key(),
+    at: time(),
+  },
+});
+
+/** Where the business keeps its records, and for how many years, counted from the end of the year. */
+const recordSettings = settings({
+  about: "nothing",
+  restore: "replace",
+  columns: {
+    place: text(),
+    years: number(),
+  },
+});
+
 const memberPasskeys = passkeyTable("memberSignIns", "members");
 
 const memberSessions = sessionTable("memberSignIns");
@@ -1011,6 +1034,8 @@ export const tables = {
   memberSettings,
   members,
   memberLevels,
+  heldForTax,
+  recordSettings,
   memberPasskeys,
   memberSessions,
   memberCodes,

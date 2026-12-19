@@ -13,7 +13,7 @@
         "Plugins can keep something for a visitor who hasn't signed in, such as a cart, without knowing who they are.",
         "Plugins can send buyers to a service's own page to pay, and email them a receipt that says it's from your site and why.",
         "A money field takes amounts as people write them, such as 12.50, keeps them in cents, and shows them with their currency.",
-        "A kind of content can be about one person, such as an order: it's in their data when they download it, goes when they're erased, and goes by itself after the time it says. Orders a guest made are found again once they join.",
+        "A kind of content can be about one person, such as an order: it's in their data when they download it. When they're erased, their details come out and the record stays for your books. Details the law needs on it stay as long as the law where your business is says, which you choose on the Privacy page with a link to the rule. Orders a guest made are found again once they join.",
         "Plugins can give members a level, such as Supporter, and a page for members can be kept for one. You can see, give and take levels on each member's page."
       ]
     },
