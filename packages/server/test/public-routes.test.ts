@@ -228,6 +228,8 @@ describe("public-site basics", () => {
       { baseVersionId: info.versionId },
     );
     broker.publish(owner, info.id);
+    const asked = await app.request("http://localhost/favicon.ico");
+    expect([asked.status, asked.headers.get("location")]).toEqual([302, picture.url]);
     const home = await text("/");
     expect(home).toContain("<title>Home &amp; more</title>");
     expect(home).toContain(`<link rel="icon" href="${picture.url}">`);
@@ -266,6 +268,7 @@ describe("public-site basics", () => {
 
   it("serves a sitemap, an RSS feed and robots.txt, without drafts", async () => {
     const { app } = await site();
+    expect((await app.request("http://localhost/favicon.ico")).status).toBe(204);
     const map = await (await app.request("http://localhost/sitemap.xml")).text();
     expect(map).toContain("<loc>http://localhost/blog/grace</loc>");
     expect(map).not.toContain("secret");

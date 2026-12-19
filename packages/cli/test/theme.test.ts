@@ -141,12 +141,14 @@ export const Article = ({ doc }) => <><h1>{doc.data.title}</h1><h3>{doc.data.exc
 `,
     );
     writeFileSync(join(dir, "theme/logo.svg"), "<svg/>");
+    writeFileSync(join(dir, "theme/theme.json"), '{"extends":"starter","id":"my-theme"}');
     const { code, output } = await run("theme", "test", dir);
     expect(code).toBe(1);
     expect(output).toContain("[ok] Pages: /page-full");
     expect(output).toMatch(/\[problem\] Posts: \/blog\/post-full\n.*<h3> “A few sample words\.”/);
     expect(output).toMatch(/\[problem\] Posts: \/blog\/post-bare\n.*trim/);
     expect(output).toContain("logo.svg isn't used");
+    expect(output).toContain('[problem] theme.json, id: "my-theme" can\'t be used');
   });
 });
 
