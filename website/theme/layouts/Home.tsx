@@ -123,9 +123,9 @@ export function Home({ ctx }: LayoutProps) {
             <dd>as many pages a second: 428 against WordPress's 7, with ten visitors at once.</dd>
           </div>
           <div>
-            <dt>71 KB</dt>
+            <dt>74 KB</dt>
             <dd>
-              for that article, with no JavaScript and no outside requests. On WordPress it was 453
+              for that article, with no JavaScript and no outside requests. On WordPress it was 455
               KB, and it asked Gravatar for pictures.
             </dd>
           </div>
