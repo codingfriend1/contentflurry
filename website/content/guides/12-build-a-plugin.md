@@ -125,7 +125,8 @@ The [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plu
 `ctx.content` has every kind of content by its name, and one rule: **a verb on a kind acts on one item, and the same verb after `find` acts on everything that matches.**
 
 ```ts
-const { posts } = ctx.content;
+const { content } = ctx;
+const { posts } = content;
 
 await posts.get(id);                                        // one, or null
 await posts.get({ query: { slug: "soup" } });
@@ -156,6 +157,17 @@ An item has its fields on it: `post.title`, next to `id`, `type`, `slug`, `url`,
 - **`related`** follows a link from either side: `await post.related("categories")`, and `await category.related("posts", { limit: 5 })`.
 - **Drafts** stay out, except in a kind without pages, which is never published. Ask with `drafts: true` or `query: { status: "draft" }`.
 - **`update`, `publish` and `remove` after `find`** change every match or, when one can't be, none of them. They change 1,000 items at most, so give a `limit` when there can be more.
+
+**Comments** are found the same way. Each has `doc` (the page it's on), `replyTo`, `name`, `text`, `role` (`author`, `editor` or `team`, for someone who runs the site) and `publishedAt`, newest first:
+
+```ts
+await content.comments.find({ limit: 5, with: { doc: { fields: { title: true } } } });
+await content.comments.find({ query: { doc: post.id, replyTo: { $exists: false } } });
+await content.posts.find({ limit: 10, with: { comments: true } });
+await post.related("comments");
+```
+
+A plugin needs `content:read:comments` for it, which `content:read:*` doesn't include. It only sees those that show, and only people can approve, answer or remove one.
 
 Each needs its permission: `content:read:posts`, and `readDrafts`, `write`, `publish` or `delete`. `update` starts with what's written so far, so it needs `readDrafts` too. A piece of a page and a check before publishing can only read. The other ways to reach content on this page, such as `ctx.query`, still work, and this one takes their place in the next version.
 

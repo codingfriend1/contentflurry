@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import { testsOf } from "../query/asked.ts";
+import type { Plain, Test } from "../query/compare.ts";
 import type { Database } from "./database.ts";
 import { isMailAddress } from "./mail.ts";
 import type { BrokerHost, Member, Members } from "./members.ts";
@@ -13,8 +15,8 @@ import type { RowOf } from "./tables.ts";
  *
  * A reader's first comment waits until someone lets it through, and so does any with a web address in
  * it. Whoever can publish a page looks after the comments on it, so this needs no permission of its
- * own. Claude, plugins and keys for other tools can't read or change comments: anyone can write one,
- * so it could hold instructions aimed at them.
+ * own. Claude and keys for other tools can't read or change comments: anyone can write one, so it could
+ * hold instructions aimed at them. A plugin can read those that show, if the owner approves it.
  */
 
 export const commentLength = 5000;
@@ -58,6 +60,41 @@ export interface ShownComment {
   /** Gone, and only here because others answered it. It has no name and no text. */
   removed: boolean;
 }
+
+/** A comment as a theme, a plugin or the admin's code finds it: `content.comments.find(…)` (D-217). */
+export interface CommentItem {
+  id: string;
+  /** The page it's under. */
+  doc: string;
+  /** The comment that started the conversation, for an answer. */
+  replyTo: string | null;
+  name: string;
+  text: string;
+  role: StaffRole | null;
+  status: "published" | "waiting";
+  publishedAt: string;
+  /** When its writer changed it, or else when they wrote it. */
+  editedAt: string;
+  /** Its place on the page, or null while that isn't live. */
+  url: string | null;
+}
+
+export interface AskedComments {
+  query?: Record<string, Plain | Test>;
+  /** Newest first, unless this is set. */
+  oldest?: boolean;
+  limit?: number;
+  skip?: number;
+}
+
+/** What each part of a comment is called in the database. */
+const columnOf = {
+  id: "id",
+  doc: "documentId",
+  replyTo: "parentId",
+  role: "staffRole",
+  publishedAt: "at",
+} as const;
 
 export interface PageComments {
   /** How many can be read. */
@@ -123,6 +160,10 @@ export interface CommentHost extends BrokerHost {
   members(): Members;
   /** Whether `p` looks after comments. */
   looksAfter(p: Principal): boolean;
+  /** Whether the owner lets `p`, a plugin, read comments. */
+  mayRead(p: Principal): boolean;
+  /** Whether `p` can open this page, and it's live. */
+  opens(p: Principal, page: PageRow): boolean;
   /** Whether `p` looks after members, and so can know whose a comment is. */
   seesMembers(p: Principal): boolean;
   /** The name someone who runs the site shows on it, or "". */
@@ -270,7 +311,7 @@ export class Comments {
       let thread = threads.get(row.parentId);
       if (!thread) {
         // What it answers is gone, or too old to be listed. A line stands in for it, so this still makes sense.
-        const parent = this.find(row.parentId);
+        const parent = this.byId(row.parentId);
         thread = {
           ...(parent?.status === "shown"
             ? this.shown(parent)
@@ -285,6 +326,70 @@ export class Comments {
       count: rows.length,
       open: !this.isClosed(documentId) && this.host.members().settings() !== null,
       threads: [...threads.values()].sort((a, b) => a.at.localeCompare(b.at)),
+    };
+  }
+
+  /**
+   * Comments that match, for code. Only those that show, on pages `p` can open, unless it asks for the
+   * ones that wait and looks after them.
+   */
+  find(p: Principal, { query = {}, oldest, limit = 50, skip = 0 }: AskedComments): CommentItem[] {
+    if (p.kind === "agent" || (p.kind === "plugin" && !this.host.mayRead(p)))
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action: "read comments",
+        permission: "see comments",
+      });
+    const { status = "published", ...rest } = query;
+    if (status !== "published" && status !== "waiting")
+      throw new ContentFlurryError("CF-QRY006", {
+        type: "comments",
+        verb: "find",
+        reason: "`status` is `published` or `waiting`",
+      });
+    if (status === "waiting") this.mustLookAfter(p);
+    const wanted: Record<string, unknown> = { status: status === "waiting" ? "waiting" : "shown" };
+    for (const [name, value] of Object.entries(rest)) {
+      if (!Object.hasOwn(columnOf, name))
+        throw new ContentFlurryError("CF-QRY001", { field: name, type: "comments" });
+      wanted[columnOf[name as keyof typeof columnOf]] =
+        typeof value === "object" ? Object.fromEntries(testsOf(value, name, "comments")) : value;
+    }
+    const open = new Map<string, boolean>();
+    const opens = (id: string) => {
+      const page = this.page(id);
+      return (
+        page !== null &&
+        (status === "waiting" || (this.isOn(page.type) && this.host.opens(p, page)))
+      );
+    };
+    const found = this.db.comments.find(wanted);
+    const items: CommentItem[] = [];
+    let passed = 0;
+    if (limit < 1) return items;
+    for (const row of (oldest ? found.oldest("at") : found.newest("at")).each()) {
+      const there = open.get(row.documentId) ?? opens(row.documentId);
+      open.set(row.documentId, there);
+      if (!there || passed++ < skip) continue;
+      items.push(this.item(row));
+      if (items.length >= limit) break;
+    }
+    return items;
+  }
+
+  private item(row: Row): CommentItem {
+    const path = this.host.pathOf(row.documentId);
+    return {
+      id: row.id,
+      doc: row.documentId,
+      replyTo: row.parentId,
+      name: this.nameOn(row),
+      text: row.body,
+      role: roleOf(row),
+      status: row.status === "shown" ? "published" : "waiting",
+      publishedAt: row.at,
+      editedAt: row.editedAt ?? row.at,
+      url: path && `${path}#comment-${row.id}`,
     };
   }
 
@@ -430,7 +535,7 @@ export class Comments {
   private ownOne(session: string, id: string): { row: Row; member: Member } {
     const signedIn = this.host.members().session(session);
     if (!signedIn) throw new ContentFlurryError("CF-MEM007", {});
-    const row = this.find(id);
+    const row = this.byId(id);
     if (!row || row.memberId !== signedIn.member.id)
       throw new ContentFlurryError("CF-DOC001", { what: "comment", id });
     return { row, member: signedIn.member };
@@ -479,6 +584,15 @@ export class Comments {
     return p.kind === "user" && this.host.looksAfter(p);
   }
 
+  private mustLookAfter(p: Principal): void {
+    if (!this.looksAfter(p))
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action: "look after comments",
+        permission: "write comments",
+      });
+  }
+
   /** How many wait for `p`, for the menu and the home page. */
   waitingFor(p: Principal): number {
     if (!this.looksAfter(p)) return 0;
@@ -490,12 +604,7 @@ export class Comments {
     p: Principal,
     options: { show?: CommentStatus; on?: string; limit?: number } = {},
   ): { comments: CommentForReview[]; counts: Record<CommentStatus, number> } {
-    if (!this.looksAfter(p))
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action: "look after comments",
-        permission: "write comments",
-      });
+    this.mustLookAfter(p);
     const show = options.show ?? "waiting";
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
     const there = this.pagesThere();
@@ -773,10 +882,10 @@ export class Comments {
 
   /** An answer shows now. Tell whoever wrote what it answers, once, and never about their own. */
   private tellWriter(id: string): void {
-    const answer = this.find(id);
+    const answer = this.byId(id);
     if (!answer?.tells) return;
     this.db.comments.find({ id }).set({ tells: null });
-    const to = this.find(answer.tells);
+    const to = this.byId(answer.tells);
     const { title, path } = this.forWriter(answer.documentId);
     if (!to?.memberId || to.memberId === answer.memberId || to.status !== "shown" || !path) return;
     this.host.members().tellAnswered(to.memberId, {
@@ -807,12 +916,12 @@ export class Comments {
     return { page, path };
   }
 
-  private find(id: string): Row | null {
+  private byId(id: string): Row | null {
     return this.db.comments.find({ id }).first();
   }
 
   private answered(documentId: string, id: string): Row {
-    const row = this.find(id);
+    const row = this.byId(id);
     if (!row || row.documentId !== documentId || row.status !== "shown")
       throw stop("the comment you're answering is gone. Write a new one instead");
     return row;
@@ -821,7 +930,7 @@ export class Comments {
   /** A comment `p` looks after. The same answer for one that isn't there and one on a page that's gone. */
   private mine(p: Principal, id: string, action: string): Row {
     this.host.allow(p, { can: "anyone", to: action, person: true });
-    const row = this.find(id);
+    const row = this.byId(id);
     const page = row && this.page(row.documentId);
     if (!row || !page || !this.host.looksAfter(p))
       throw new ContentFlurryError("CF-DOC001", { what: "comment", id });
@@ -878,7 +987,7 @@ export class Comments {
   }
 
   private forReview(p: Principal, row: Row): CommentForReview {
-    const parent = row.parentId ? this.find(row.parentId) : null;
+    const parent = row.parentId ? this.byId(row.parentId) : null;
     return {
       id: row.id,
       name: this.nameOn(row),

@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal } from "../src/index.ts";
+import { Broker, ContentService, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const editor: Principal = { id: "user:ed", kind: "user", name: "Ed", roles: ["editor"] };
@@ -143,7 +143,7 @@ describe("writing a comment", () => {
     expect(texts()).toEqual([]);
     expect(tags).toEqual([]);
     broker.comments.approve(owner, first.id);
-    expect(tags).toEqual([`comments:${post}`]);
+    expect(tags).toEqual([`comments:${post}`, "comments:all"]);
     expect(say(a, "Second").status).toBe("shown");
     expect(say(a, "Look at www.example.com").status).toBe("waiting");
     broker.comments.saveSettings(owner, { types: ["posts"], approve: "every" });
@@ -534,5 +534,111 @@ describe("comments from an old site", () => {
     expect(texts()).toEqual([["b"]]);
     expect(broker.comments.withAddress(owner)).toBe(0);
     expect(() => broker.comments.forgetAddresses(editor)).toThrow(code("CF-AUTH001"));
+  });
+});
+
+describe("content.comments", () => {
+  const visitor: Principal = { id: "system:public", kind: "system", name: "Visitor", roles: [] };
+  const plugin = (...permissions: NonNullable<Principal["permissions"]>): Principal => ({
+    id: "plugin:latest",
+    kind: "plugin",
+    name: "latest",
+    permissions,
+  });
+  const content = (p: Principal, options = {}) => new ContentService(broker, p, options).client();
+  const said = async (p: Principal, options = {}) =>
+    (await content(p).comments?.find(options))?.map((c) => c.text);
+
+  it("finds comments as it finds other content, and never whose they are", async () => {
+    const ann = join_("ann@example.com");
+    const first = say(ann, "One", { name: "Ann" });
+    expect(await said(visitor)).toEqual([]);
+    expect(await said(editor, { query: { status: "waiting" } })).toEqual(["One"]);
+    const { comments, posts } = content(editor);
+    expect(await comments?.publish(first.id)).toMatchObject({ text: "One", status: "published" });
+    minutes(5);
+    say(ann, "Two", { to: first.id });
+    const answer = await comments?.create({ replyTo: first.id, text: "Welcome" });
+    expect(answer).toMatchObject({ type: "comments", role: expect.any(String), doc: post });
+    expect(await said(visitor, { sort: { publishedAt: 1 }, limit: 1 })).toEqual(["One"]);
+    expect(await said(visitor, { query: { replyTo: { $exists: false } } })).toEqual(["One"]);
+    const [one] =
+      (await content(visitor).comments?.find({
+        query: { id: first.id },
+        with: { doc: { fields: { title: true } } },
+      })) ?? [];
+    expect(one).toEqual({
+      id: first.id,
+      type: "comments",
+      slug: null,
+      url: expect.stringMatching(/#comment-/),
+      status: "published",
+      editedAt: expect.any(String),
+      publishedAt: expect.any(String),
+      doc: expect.objectContaining({ id: post, title: expect.any(String) }),
+      replyTo: null,
+      name: "Ann",
+      text: "One",
+      role: null,
+    });
+    expect(await one?.related("comments")).toHaveLength(2);
+    expect((await posts?.related(post, "comments"))?.length).toBe(3);
+    const [withThem] =
+      (await posts?.find({
+        query: { id: post },
+        with: { comments: { fields: { text: true } } },
+      })) ?? [];
+    expect(withThem?.comments).toHaveLength(3);
+    expect(withThem?.comments[0]).not.toHaveProperty("name");
+    expect(await comments?.find().remove()).toBe(3);
+    expect(await said(visitor)).toEqual([]);
+  });
+
+  it("keeps the rules comments have", async () => {
+    const ann = join_("ann@example.com");
+    const { id } = say(ann, "One");
+    broker.comments.approve(owner, id);
+    const refused = { code: "CF-AUTH001" };
+    await expect(content(claude).comments?.find()).rejects.toMatchObject(refused);
+    await expect(content(plugin()).comments?.find()).rejects.toMatchObject(refused);
+    await expect(
+      content(visitor).comments?.find({ query: { status: "waiting" } }),
+    ).rejects.toMatchObject(refused);
+    const reads = plugin({
+      can: ["see"],
+      tables: ["comments"],
+      fields: ["all"],
+      whose: "any",
+      if: { published: true },
+    });
+    expect(await said(reads)).toEqual(["One"]);
+    await expect(content(reads).comments?.remove(id)).rejects.toMatchObject({ code: "CF-QRY006" });
+    await expect(
+      content(reads).comments?.find({ query: { status: "waiting" } }),
+    ).rejects.toMatchObject(refused);
+    await expect(content(author).comments?.find().remove()).rejects.toMatchObject({
+      code: "CF-DOC001",
+    });
+    await expect(content(owner).comments?.update(id, { text: "Changed" })).rejects.toMatchObject({
+      code: "CF-QRY006",
+    });
+    for (const name of ["memberId", "email", "principalId"])
+      await expect(content(owner).comments?.find({ query: { [name]: "a" } })).rejects.toMatchObject(
+        { code: "CF-QRY001" },
+      );
+    // Only on pages that whoever asks can open.
+    broker.setAudience(owner, post, "members");
+    expect(await said(visitor)).toEqual([]);
+    expect(await said(reads)).toEqual([]);
+    expect(await said(editor)).toEqual(["One"]);
+  });
+
+  it("draws a list of them again when any comment changes", async () => {
+    const { id } = say(join_("ann@example.com"), "One");
+    const seen = new Set<string>();
+    await content(visitor, { onRead: (tag: string) => seen.add(tag) }).comments?.find();
+    tags.length = 0;
+    broker.comments.approve(owner, id);
+    expect(tags.some((tag) => seen.has(tag))).toBe(true);
   });
 });

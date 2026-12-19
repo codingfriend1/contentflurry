@@ -72,6 +72,11 @@ describe("plugin loading", () => {
     // A kind of content by this name would open every table there is.
     const all = manifest("return 1;").replace("content:read:posts", "content:publish:all");
     await expect(loadPlugin(pluginDir(all))).rejects.toThrow(/publish:all/);
+    // Comments are for people to look after.
+    const moderate = manifest("return 1;").replace("content:read:posts", "content:delete:comments");
+    await expect(loadPlugin(pluginDir(moderate))).rejects.toThrow(/delete:comments/);
+    const read = manifest("return 1;").replace("content:read:posts", "content:read:comments");
+    expect((await loadPlugin(pluginDir(read))).info.permissions).toEqual(["content:read:comments"]);
     const named = manifest("return 1;")
       .replace('"probe"', '"images"')
       .replace("probe_note", "images");

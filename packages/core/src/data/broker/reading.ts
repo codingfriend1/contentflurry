@@ -2,7 +2,8 @@ import { builtInTypes, type TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { isTest, type Plain, signs, type Test } from "../../query/compare.ts";
+import { testsOf } from "../../query/asked.ts";
+import { isTest, type Plain, signs } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { mostColumn } from "../views.ts";
 import { dateField, originOf, sitePostOrder, trashDays } from "./helpers.ts";
@@ -18,21 +19,6 @@ import type {
   TrashedItem,
   VersionInfo,
 } from "./types.ts";
-
-/** The comparisons in one, each with something to compare with, since they can come from a plugin. */
-function testsOf(wanted: Test<unknown>, field: string, type: string) {
-  const plain = (v: unknown) => ["string", "number", "boolean"].includes(typeof v);
-  return Object.entries(wanted).map(([test, than]) => {
-    const fits =
-      test === "$exists"
-        ? typeof than === "boolean"
-        : test === "$in"
-          ? Array.isArray(than) && than.every(plain)
-          : Object.hasOwn(signs, test) && plain(than);
-    if (!fits) throw new ContentFlurryError("CF-QRY005", { test, field, type });
-    return [test as keyof typeof signs | "$in" | "$exists", than] as const;
-  });
-}
 
 /** Reading content: one item, lists, what waits for review, and what lives at an address. */
 export abstract class Reading extends Images {

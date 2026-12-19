@@ -16,6 +16,7 @@ const supported =
 export function isSupportedPermission(p: string): boolean {
   const [area, , target = "*"] = p.split(":");
   // Otherwise `content:read:all` would be everything.
+  if (p === "content:read:comments") return true;
   return supported.test(p) && (area !== "content" || target === "*" || !kindNameProblem(target));
 }
 
