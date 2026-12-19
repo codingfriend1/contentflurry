@@ -390,7 +390,7 @@ describe("passkeys", () => {
         body: new URLSearchParams([["_csrf", await csrf()], ...fields]),
       });
     const made = await post("/admin/teams/save", [
-      ["name", "News"],
+      ["label", "News"],
       ["role", "designer"],
       ["role", "writer"],
       ["member", sam.principal.id],

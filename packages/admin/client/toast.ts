@@ -66,6 +66,7 @@ const messages: Record<string, string> = {
   banned: "Banned, and signed out everywhere",
   unbanned: "They can sign in again",
   helpstarted: "Started. We're emailing them",
+  signinsent: "We're emailing them a way to sign in",
   helpaccepted: "They can sign in with codes again",
   helprefused: "Refused. We're emailing them",
   erased: "Theme settings erased",

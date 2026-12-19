@@ -437,6 +437,7 @@ describe("emails and looks", () => {
       "newAddress",
       "addressTaken",
       "noAccount",
+      "signIn",
       "banned",
       "help",
       "added",
@@ -610,6 +611,9 @@ describe("managing members in the admin", () => {
     expect((await manager.get("/admin/people")).status).toBe(403);
     await manager.submit(at, `${at}/signout`);
     expect(told()).toEqual(["signedOutByStaff"]);
+    later(2);
+    await manager.submit(at, `${at}/signin`);
+    expect(told().at(-1)).toBe("signIn");
     const csrf = await manager.csrf("/admin/members/add");
     expect((await manager.post("/admin/members/off", { _csrf: csrf })).status).toBe(403);
   });

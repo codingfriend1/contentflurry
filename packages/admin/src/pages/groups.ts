@@ -1,8 +1,9 @@
-import { type Group, slugify } from "@contentflurry/core";
+import type { Group } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { shortDate } from "../dates.ts";
 import type { Html } from "../html.ts";
+import { freeName } from "../names.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
 import { endOf } from "./members.ts";
@@ -14,7 +15,10 @@ const pluginOf = (name: string) => (name.includes(":") ? (name.split(":")[0] ?? 
 const addressOf = (name: string) => `/admin/groups?edit=${encodeURIComponent(name)}`;
 
 /** Groups of members, which open pages kept for them (D-212). Plugins have some, and the owner can make others. */
-export function groupRoutes(app: Hono, { broker, me, page, hidden, button }: Admin): void {
+export function groupRoutes(
+  app: Hono,
+  { broker, groups: api, me, page, hidden, button }: Admin,
+): void {
   const { groups } = broker;
   const back = ["Groups", "/admin/groups"] as const;
 
@@ -104,37 +108,26 @@ export function groupRoutes(app: Hono, { broker, me, page, hidden, button }: Adm
     });
   });
 
-  app.post("/admin/groups/save", (c) => {
+  app.post("/admin/groups/save", async (c) => {
     const body = formData(c);
     const label = String(body.label ?? "");
     const words = { label, what: String(body.what ?? ""), join: String(body.join ?? "") };
-    if (body.name) groups.update(me(), String(body.name), words);
-    else groups.create(me(), freeName(label), words);
+    if (body.name) await api.update(String(body.name), words);
+    else await api.create({ name: freeName(label, "group", (name) => groups.get(name)), ...words });
     return c.redirect("/admin/groups?done=updated", 303);
   });
 
-  /** A name for code from what it's called: "Our Friends" is `our-friends`. */
-  const freeName = (label: string): string => {
-    const base =
-      slugify(label)
-        .replace(/^[^a-z]+/, "")
-        .slice(0, 36) || "group";
-    let name = base;
-    for (let n = 2; groups.get(name); n++) name = `${base}-${n}`;
-    return name;
-  };
-
-  app.post("/admin/groups/delete", (c) => {
-    groups.remove(me(), c.req.query("name") ?? "");
+  app.post("/admin/groups/delete", async (c) => {
+    await api.remove(c.req.query("name") ?? "");
     return c.redirect("/admin/groups?done=removed", 303);
   });
 
-  app.post("/admin/groups/:what{join|leave}", (c) => {
+  app.post("/admin/groups/:what{join|leave}", async (c) => {
     const name = c.req.query("name") ?? "";
     const { email, until } = formData(c);
     const person = { email: String(email ?? "") };
-    if (c.req.param("what") === "leave") groups.removeMembers(me(), name, [person]);
-    else groups.addMembers(me(), name, [{ ...person, until: endOf(until) }]);
+    if (c.req.param("what") === "leave") await api.get(name).removeMembers([person]);
+    else await api.get(name).addMembers([{ ...person, until: endOf(until) }]);
     return c.redirect(`${addressOf(name)}&done=updated`, 303);
   });
 }

@@ -45,6 +45,18 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
             url: `${site.url}/account/link?${new URLSearchParams({ token: data.link ?? "", next: data.next ?? "" })}`,
           },
         };
+      case "signIn":
+        return {
+          subject: `Sign in to ${name}`,
+          paragraphs: [
+            `Here's a link that signs you in to your ${name} account. It works for ${codeMinutes} minutes, and only once. Never share this email: nobody from ${name} will ask for it.`,
+            "If you didn't ask us for help signing in, you can ignore it.",
+          ],
+          link: {
+            label: "Sign in",
+            url: `${site.url}/account/link?${new URLSearchParams({ token: data.link ?? "" })}`,
+          },
+        };
       case "confirm":
         return {
           subject: `Confirm it's you on ${name}`,

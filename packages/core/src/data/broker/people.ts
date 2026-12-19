@@ -339,6 +339,8 @@ export abstract class People extends EmailSignIn {
     p: Principal,
     input: {
       id?: string;
+      /** What code calls a new one, such as `editors`. */
+      named?: string;
       /** What it stands for. Roles can be about what its members made, such as `{ team: "Sales" }`. */
       kind?: string;
       name: string;
@@ -355,7 +357,14 @@ export abstract class People extends EmailSignIn {
     const before = input.id ? this.teams(p).find((g) => g.id === input.id) : undefined;
     if (input.id && !before)
       throw new ContentFlurryError("CF-DOC001", { what: "team", id: input.id });
-    const id = input.id ?? `team:${uuidv7()}`;
+    const { named } = input;
+    if (!before && named !== undefined) {
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(named))
+        throw stop("its name in code has to be lowercase letters, digits and dashes");
+      if (this.db.teams.find({ id: `team:${named}` }).any())
+        throw stop(`another team is already called ${named} in code`);
+    }
+    const id = input.id ?? `team:${named ?? uuidv7()}`;
     if (
       this.db.ask<object>(
         "SELECT 1 FROM teams WHERE lower(name) = lower(?) AND id != ?",

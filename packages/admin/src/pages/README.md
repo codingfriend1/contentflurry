@@ -3,12 +3,12 @@
 Each file here holds the pages for one part of the admin. A page says what it's called and what it shows, and `page` draws everything around it.
 
 ```ts
-app.get("/admin/teams", (c) =>
+app.get("/admin/teams", async (c) =>
   page(c, {
     title: "Teams",
     lede: "Give people who do the same work the same roles.",
     actions: html`<a class="button primary" href="/admin/teams?new">Make a team</a>`,
-    body: list(broker.teams(me())),
+    body: list(await teams.find()),
   }),
 );
 ```
@@ -28,14 +28,16 @@ Only `title` and `body` are needed. Everything else is in `Page`, in [`frame.ts`
 
 ## Changing something
 
-A form posts to the broker, then goes to a page that shows the result:
+A form changes something, then goes to a page that shows the result:
 
 ```ts
-app.post("/admin/teams/delete", (c) => {
-  broker.deleteTeam(me(), c.req.query("id") ?? "");
+app.post("/admin/teams/delete", async (c) => {
+  await teams.remove(c.req.query("name") ?? "");
   return c.redirect("/admin/teams", 303);
 });
 ```
+
+Change people, groups and teams with `people`, `groups` and `teams` from [`services.ts`](../services.ts), in the words plugins use. Everything else goes to the broker.
 
 A page never checks what someone may do. The broker does, and refuses with an error that says what to do about it. That error becomes a page by itself, and "confirm it's you" does too.
 

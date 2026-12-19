@@ -1,5 +1,6 @@
 import {
   type ContentFlurryError,
+  codeMinutes,
   helpWaitChoices,
   isContentFlurryError,
   type Member,
@@ -33,7 +34,7 @@ const filters = [
  * told about it by email.
  */
 export function memberRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, now, page, hidden, button, fail, originOf } = admin;
+  const { broker, people, me, now, page, hidden, button, fail, originOf } = admin;
   const members = broker.members;
   const runsSite = () => broker.may(me(), "write", "settings");
   const back = ["Members", "/admin/members"] as const;
@@ -232,10 +233,11 @@ export function memberRoutes(app: Hono, admin: Admin): void {
     members.list(me(), { limit: 1 }); // Refuses anyone who can't manage members.
     return members.settings() ? addPage(c) : c.redirect("/admin/members", 303);
   });
-  app.post("/admin/members/add", (c) => {
+  app.post("/admin/members/add", async (c) => {
     const email = String(formData(c).email ?? "").slice(0, 254);
     try {
-      return c.redirect(`/admin/members/${members.add(me(), email).id}?done=memberadded`, 303);
+      const { id } = await people.members.create({ email });
+      return c.redirect(`/admin/members/${id}?done=memberadded`, 303);
     } catch (err) {
       try {
         return addPage(c, email, problem(err));
@@ -328,6 +330,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
             <p class="muted">We email them about every change you make here.</p>
             <ul class="choices-list">
               ${!m.byEmail && !m.help && !m.bannedAt ? choice("They lost their passkey", `Use this if they wrote to you instead of using the button in the email. The same ${days(members.settings()?.waitDays ?? 3)} wait applies.`, button(c, `${at}/help`, "Start the wait", "", "Start the wait? We email them, so they can stop it if it isn't them.")) : ""}
+              ${m.byEmail && !m.bannedAt && members.settings() ? choice("Email them a way in", `For someone who can't find where to sign in. The link in it works once, for ${codeMinutes} minutes.`, button(c, `${at}/signin`, "Send the email")) : ""}
               ${m.devices.length ? choice("Sign out everywhere", "They can sign in again as usual.", button(c, `${at}/signout`, "Sign out", "", "Sign this member out on every device?")) : ""}
               ${m.keys.length > 1 ? choice("Remove all passkeys", "Such as when several devices were stolen. Signs them out too.", button(c, `${at}/passkeys`, "Remove all", "danger", `Remove all their passkeys? They're signed out everywhere.${m.byEmail ? "" : " Signing in by email is off, so they'll have to ask for help and wait."}`)) : ""}
               ${said ? choice("Remove their comments", `Takes ${said === 1 ? "the one comment" : `all ${said} comments`} they wrote off the site. Each can be put back for ${removedCommentDays} days.`, button(c, `${at}/comments`, "Remove", "danger", `Remove ${said === 1 ? "their comment" : `all ${said} of their comments`} from your site?`)) : ""}
@@ -356,16 +359,18 @@ export function memberRoutes(app: Hono, admin: Admin): void {
     });
   });
 
-  app.post("/admin/members/:id/:action", (c) => {
-    const id = c.req.param("id");
+  app.post("/admin/members/:id/:action", async (c) => {
     const p = me();
+    // Says so when there's nobody with this id.
+    const { id } = members.member(p, c.req.param("id"));
+    const member = people.members.get(id);
     const done = (what: string) => c.redirect(`/admin/members/${id}?done=${what}`, 303);
     switch (c.req.param("action")) {
       case "help":
         members.startHelp(p, id);
         return done("helpstarted");
       case "accept":
-        members.acceptHelp(p, id);
+        await member.enableEmailCodes();
         return done("helpaccepted");
       case "refuse":
         members.refuseHelp(p, id);
@@ -373,32 +378,34 @@ export function memberRoutes(app: Hono, admin: Admin): void {
       case "passkey": {
         const key = String(formData(c).key ?? "");
         if (!key) return c.notFound();
-        members.removePasskeys(p, id, key);
+        await (await member.passkeys()).find((k) => k.id === key)?.remove();
         return done("removed");
       }
       case "passkeys":
-        members.removePasskeys(p, id);
+        await member.removePasskeys();
         return done("removed");
       case "join":
       case "leave": {
         const form = formData(c);
         const group = String(form.group ?? "");
-        const { email } = members.member(p, id);
-        if (c.req.param("action") === "leave") broker.groups.removeMembers(p, group, [{ email }]);
-        else broker.groups.addMembers(p, group, [{ email, until: endOf(form.until) }]);
+        if (c.req.param("action") === "leave") await member.leaveGroups([group]);
+        else await member.joinGroups([group], { until: endOf(form.until) });
         return done("updated");
       }
       case "signout":
-        members.signOutMember(p, id);
+        await member.signOut();
         return done("signedout");
+      case "signin":
+        await member.sendEmailCode();
+        return done("signinsent");
       case "ban":
-        members.ban(p, id, true);
+        await member.ban();
         return done("banned");
       case "unban":
-        members.ban(p, id, false);
+        await member.unban();
         return done("unbanned");
       case "delete":
-        members.remove(p, id);
+        await member.remove();
         return c.redirect("/admin/members?done=memberdeleted", 303);
       case "comments":
         broker.comments.removeAllBy(p, id);

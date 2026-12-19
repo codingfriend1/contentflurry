@@ -45,6 +45,14 @@ export class PeopleService {
     };
     const names = () => listOf(ask.groups).map((name) => mine + name);
 
+    /** The one member to help sign in. A plugin never can, whatever it was allowed. */
+    const one = (): string => {
+      const { id } = query;
+      if (p.kind === "plugin" || kind !== "members" || !id)
+        throw refused(`people.${kindName} can't ${verb}`);
+      return id;
+    };
+
     const sayWho = () => {
       if (!Object.keys(query).length)
         throw refused(
@@ -65,7 +73,11 @@ export class PeopleService {
         return users.count(p, kind, query);
       case "create": {
         const email = String(ask.email ?? "");
-        if (kind === "members") throw refused("members join by signing in, or the owner adds them");
+        if (kind === "members") {
+          if (p.kind === "plugin")
+            throw refused("members join by signing in, or the owner adds them");
+          return shown(users.find(p, kind, { query: { id: members.add(p, email).id } })[0] as User);
+        }
         if (kind !== "subscribers") return shown(users.create(p, kind, email));
         users.may(p, "create", kind);
         subscribers.ask(email);
@@ -145,6 +157,20 @@ export class PeopleService {
         });
         return found.length;
       }
+      case "passkeys":
+        return members.member(p, one()).keys;
+      case "removePasskeys":
+        return members.removePasskeys(
+          p,
+          one(),
+          typeof ask.key === "string" && ask.key ? ask.key : undefined,
+        );
+      case "enableEmailCodes":
+        return members.acceptHelp(p, one());
+      case "sendEmailCode":
+        return members.sendSignIn(p, one());
+      case "signOut":
+        return members.signOutMember(p, one());
       default:
         throw refused(`people can't ${verb}`);
     }

@@ -197,7 +197,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/sign-in/link | not there | not there | not there | not there | not there | not there | not there | not there |
 | GET /admin/singleton/:type | sent on | sent on | no | no | no | no | no | sign in |
 | GET /admin/subscribers | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/subscribers/:id/remove | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/subscribers/:id/remove | nothing | nothing | no | no | no | no | no | sign in |
 | POST /admin/subscribers/about/:id/:what | not there | not there | not there | not there | not there | not there | not there | sign in |
 | POST /admin/subscribers/download | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/subscribers/import | sent on | sent on | sent on | sent on | sent on | sent on | sent on | sign in |

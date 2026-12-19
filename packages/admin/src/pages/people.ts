@@ -12,6 +12,7 @@ import { html } from "hono/html";
 import { clockZone, localDay, shortDate } from "../dates.ts";
 import { initials } from "../html.ts";
 import { sessionCookie } from "../login-link.ts";
+import { codeName, freeName } from "../names.ts";
 import { addressOf, andList, countOf, listOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -63,6 +64,7 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
     mailOn,
     siteName,
     originOf,
+    teams,
   } = admin;
 
   app.post("/admin/people/preview", (c) => {
@@ -119,7 +121,7 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
 
   app.get("/admin/teams", (c) => {
     const teams = broker.teams(me());
-    const editing = teams.find((g) => g.id === c.req.query("edit"));
+    const editing = teams.find((g) => codeName(g) === c.req.query("edit"));
     const owner = isOwner(me());
     // A team of managers, like a manager, is only the owner's to change.
     const open = (g: (typeof teams)[number]) => owner || !g.roles.includes("manager");
@@ -157,13 +159,13 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
               form
                 ? html`<form method="post" action="/admin/teams/save" class="role-form access-form with-preview" id="team-form" data-access-form><div class="card">
                     ${hidden(c)}
-                    ${editing ? html`<input type="hidden" name="id" value="${editing.id}" />` : ""}
+                    ${editing ? html`<input type="hidden" name="name" value="${codeName(editing)}" />` : ""}
                     ${[...inIt].filter((m) => !shown.has(m)).map((m) => html`<input type="hidden" name="member" value="${m}" />`)}
                     <div class="filters">
-                      <label>Name <input name="name" required maxlength="60" value="${editing?.name ?? ""}" placeholder="News team" /></label>
+                      <label>Name <input name="label" required maxlength="60" value="${editing?.name ?? ""}" placeholder="News team" /></label>
                       <label>Kind <input name="kind" required maxlength="30" value="${editing?.kind ?? "team"}" list="team-kinds" /></label>
                       <datalist id="team-kinds">${[...new Set(["team", "region", ...teams.map((g) => g.kind)])].map((kind) => html`<option value="${kind}"></option>`)}</datalist>
-                      <label class="grow">What it's for <input name="description" maxlength="200" value="${editing?.description ?? ""}" placeholder="Writes and checks the news" /></label>
+                      <label class="grow">What it's for <input name="what" maxlength="200" value="${editing?.description ?? ""}" placeholder="Writes and checks the news" /></label>
                     </div>
                     <fieldset class="checks people-checks"><legend>Who's in it</legend>
                       ${people.length ? people.map((p) => html`<label class="check"><input type="checkbox" name="member" value="${p.id}" ${inIt.has(p.id) ? "checked" : ""} /> ${p.name}</label>`) : html`<p class="muted">Nobody to add yet. <a href="/admin/people/invite">Invite someone</a></p>`}
@@ -174,13 +176,13 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
 ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
 <div class="actions"><button class="primary">${editing ? "Save changes" : "Make team"}</button><a class="button quiet" href="/admin/teams">Cancel</a></div>
 </form>
-                  ${editing ? html`<section class="card"><h2>Delete this team</h2><p class="muted">The people in it lose the roles it gives them, and keep their own.${closes}</p>${button(c, `/admin/teams/delete?id=${encodeURIComponent(editing.id)}`, "Delete team", "danger", `Delete the team ${editing.name}? The people in it lose the roles it gives them.${closes}`)}</section>` : ""}`
+                  ${editing ? html`<section class="card"><h2>Delete this team</h2><p class="muted">The people in it lose the roles it gives them, and keep their own.${closes}</p>${button(c, `/admin/teams/delete?name=${encodeURIComponent(codeName(editing))}`, "Delete team", "danger", `Delete the team ${editing.name}? The people in it lose the roles it gives them.${closes}`)}</section>` : ""}`
                 : html`<section class="card"><p>Only the owner can change a team of managers.</p></section>`
             }`
           : html`${
               teams.length
                 ? html`<section class="card"><ul class="rows">${teams.map(
-                    (g) => html`<li><a href="/admin/teams?edit=${encodeURIComponent(g.id)}">
+                    (g) => html`<li><a href="/admin/teams?edit=${encodeURIComponent(codeName(g))}">
                       <span class="grow"><span><strong>${g.name}</strong> <span class="muted">${g.kind}</span> ${g.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}</span>
                         <span class="muted">${g.members.length ? g.members.map((m) => m.name).join(", ") : "Nobody yet"}</span></span></a></li>`,
                   )}</ul></section>`
@@ -188,20 +190,25 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
             }`,
     });
   });
-  app.post("/admin/teams/save", (c) => {
+  app.post("/admin/teams/save", async (c) => {
     const body = formData(c);
-    broker.saveTeam(me(), {
-      ...(body.id ? { id: String(body.id) } : {}),
+    const label = String(body.label ?? "");
+    const said = {
+      label,
       ...(body.kind ? { kind: String(body.kind) } : {}),
-      name: String(body.name ?? ""),
-      description: String(body.description ?? ""),
+      what: String(body.what ?? ""),
       roles: listOf(body.role),
-      members: listOf(body.member),
-    });
+      members: listOf(body.member).map((id) => ({ id })),
+    };
+    if (body.name) await teams.update(String(body.name), said);
+    else {
+      const taken = new Set((await teams.find()).map((t) => t.name));
+      await teams.create({ ...said, name: freeName(label, "team", (name) => taken.has(name)) });
+    }
     return c.redirect("/admin/teams?done=updated");
   });
-  app.post("/admin/teams/delete", (c) => {
-    broker.deleteTeam(me(), c.req.query("id") ?? "");
+  app.post("/admin/teams/delete", async (c) => {
+    await teams.remove(c.req.query("name") ?? "");
     return c.redirect("/admin/teams?done=removed");
   });
 
