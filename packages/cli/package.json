@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "releases": [
+    {
+      "version": "0.14.2",
+      "changes": [
+        "ContentFlurry is now under the MIT license, all of it: use it, change it, host it and sell what you build with it."
+      ]
+    },
     {
       "version": "0.14.1",
       "changes": [
@@ -202,7 +208,7 @@
       ]
     }
   ],
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "bin": {

@@ -41,8 +41,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <footer class="foot">
           <div class="wrap foot-inner">
             <p>
-              <strong>ContentFlurry</strong> is open source: the core under AGPL-3.0, the SDKs and
-              themes under Apache-2.0.
+              <strong>ContentFlurry</strong> is open source under the MIT license.
             </p>
             <p>
               <a href={repo}>Source on GitHub</a> · <a href="/guides/install">Install</a> ·{" "}
