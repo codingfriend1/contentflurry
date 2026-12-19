@@ -278,7 +278,7 @@ function fillForms(): void {
       fields: { label: "Subtitle", kind: "text" },
     },
     "/admin/types/new": { fields: { name: "Recipe" } },
-    "/admin/types/remove-type": { to: "/admin/types/remove-type?type=case_study" },
+    "/admin/types/remove-type": { to: "/admin/types/remove-type?type=case_studies" },
     "/admin/types/move": { to: ownField("move"), fields: { way: "down" } },
     "/admin/types/remove": { to: ownField("remove") },
     "/admin/types/back": { to: ownField("back") },

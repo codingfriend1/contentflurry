@@ -140,7 +140,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"88 c3cc4c4d0670"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"88 345d62900b4b"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
@@ -154,7 +154,10 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
         ('c', 'menus', 'en', 'lunch', 'draft', 'p', '${at}', '${at}'), ('d', 'book', 'en', 'post', 'draft', 'p', '${at}', '${at}');
     INSERT INTO addresses (type, prefix) VALUES ('post', 'articles');
     INSERT INTO type_called (type, one, many) VALUES ('category', 'Book', 'Books');
-    INSERT INTO custom_types (type, position) VALUES ('menus', 1), ('book', 2);
+    DROP TABLE custom_types;
+    CREATE TABLE custom_types (type TEXT NOT NULL PRIMARY KEY, position INTEGER NOT NULL);
+    INSERT INTO custom_types (type, position) VALUES ('menus', 1), ('book', 2), ('news', 3), ('film', 4), ('case_study', 5);
+    INSERT INTO open_plugin_types (type) VALUES ('film');
     INSERT INTO custom_fields (type, name, field, position)
       VALUES ('page', 'next', '${json({ kind: "reference", to: "post", label: "Next post" })}', 1);
     INSERT INTO rules (id, rule, level) VALUES ('ready:post:summary', '${json({ type: "post", when: [], must: [] })}', 'stop');
@@ -182,11 +185,21 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
     "posts hello",
     "menus main",
     "other_menus lunch",
-    "book post",
+    "books post",
   ]);
-  expect(all("SELECT type, prefix FROM addresses")).toEqual(["posts articles"]);
+  expect(all("SELECT type, prefix FROM addresses")).toEqual([
+    "posts articles",
+    "other_menus menuses",
+    "news newses",
+  ]);
   expect(all("SELECT type, many FROM type_called")).toEqual(["categories Books"]);
-  expect(all("SELECT type FROM custom_types ORDER BY position")).toEqual(["other_menus", "book"]);
+  expect(all("SELECT type, one, many FROM custom_types ORDER BY position")).toEqual([
+    "other_menus Menus Menuses",
+    "books Book Books",
+    "news News Newses",
+    "film Film Films",
+    "case_studies Case study Case studies",
+  ]);
   expect(now.customFields.all()).toMatchObject([
     { type: "pages", field: { to: "posts", label: "Next post" } },
   ]);

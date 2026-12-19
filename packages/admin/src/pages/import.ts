@@ -5,7 +5,7 @@ import {
   isOwner,
   typeName as label,
   logoMark,
-  typeNames,
+  wordsFor,
 } from "@contentflurry/core";
 import {
   type ExportFile,
@@ -52,7 +52,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       const brings = [
         ...Object.keys(info.types)
           .filter((type) => info.types[type]?.route)
-          .map((type) => typeNames(type).toLowerCase()),
+          .map((type) => wordsFor(type, info.types[type]).many.toLowerCase()),
         ...Object.values(info.votes).map(({ what }) => what.toLowerCase()),
       ];
       return brings.length ? [{ name: info.name, brings }] : [];

@@ -652,14 +652,14 @@ describe("content types in an export file", () => {
     const old = await readWordPress(broker, owner, [all()], online);
     const fields = new Map(fieldsOf(old).fields.map((f) => [f.key, { add: f.field }]));
     const report = await bring([all()], { types, fields });
-    expect(report.others).toEqual({ book: { created: 2, alreadyImported: 0, failed: 0 } });
+    expect(report.others).toEqual({ books: { created: 2, alreadyImported: 0, failed: 0 } });
     expect(report.notes.join()).toContain("1 of “Form” stayed behind");
     const emma = broker.resolvePath(owner, "/library/emma");
     if (emma.kind !== "document") throw new Error("It isn't there");
     const { data } = emma.doc;
     expect(data).toMatchObject({ pages: 474, categories: [expect.any(String)] });
     expect(data.publishedAt).toBeTruthy();
-    expect(broker.types.book?.fields.genre).toMatchObject({
+    expect(broker.types.books?.fields.genre).toMatchObject({
       kind: "choice",
       many: true,
       choices: { Novel: "Novel", "Classic & old": "Classic & old" },
@@ -667,12 +667,12 @@ describe("content types in an export file", () => {
     expect(data.genre).toEqual(["Novel", "Classic & old"]);
     expect(find("Post")?.data.read_next).toBe(emma.doc.id);
     expect(report.counts.comments.created).toBe(1);
-    expect(drafts("book").find((d) => d.data.title === "Persuasion")?.status).toBe("draft");
+    expect(drafts("books").find((d) => d.data.title === "Persuasion")?.status).toBe("draft");
 
     // Again, it finds the type it made.
     const again = await bring([all()], { types });
-    expect(again.others.book).toMatchObject({ created: 0, alreadyImported: 2 });
-    expect(drafts("book")).toHaveLength(2);
+    expect(again.others.books).toMatchObject({ created: 0, alreadyImported: 2 });
+    expect(drafts("books")).toHaveLength(2);
   });
 
   it("makes what they were sorted by content of its own, which they link to", async () => {
@@ -702,7 +702,7 @@ describe("content types in an export file", () => {
     };
     const fields = new Map<string, FieldChoice>([["genre", { link: { add: "Genre" } }]]);
     const report = await bring([old()], { fields, fetcher });
-    expect(report.others.genre).toEqual({ created: 3, alreadyImported: 0, failed: 0 });
+    expect(report.others.genres).toEqual({ created: 3, alreadyImported: 0, failed: 0 });
     const novel = broker.resolvePath(owner, "/kind/novel");
     if (novel.kind !== "document") throw new Error("It isn't there");
     expect(novel.doc.data).toMatchObject({ title: "Novel", excerpt: "A long story." });
@@ -710,8 +710,8 @@ describe("content types in an export file", () => {
     expect(both).toHaveLength(2);
     expect((both as string[])[0]).toBe(novel.doc.id);
     expect(find("None")?.data.genre ?? null).toBeNull();
-    expect(broker.types.posts?.fields.genre).toMatchObject({ to: "genre", many: true });
-    expect(drafts("genre").map((d) => d.data.title)).toContain("Old & good");
+    expect(broker.types.posts?.fields.genre).toMatchObject({ to: "genres", many: true });
+    expect(drafts("genres").map((d) => d.data.title)).toContain("Old & good");
 
     // Again, also into the field it made, and without the old site.
     for (const choice of [{ link: { add: "Genre" } }, { into: "genre" }]) {
@@ -719,7 +719,7 @@ describe("content types in an export file", () => {
         fields: new Map([["genre", choice]]),
         fetcher: offline,
       });
-      expect(again.others.genre).toEqual({ created: 0, alreadyImported: 3, failed: 0 });
+      expect(again.others.genres).toEqual({ created: 0, alreadyImported: 3, failed: 0 });
       expect(again.notes.join()).toContain("didn't say where the pages of “Genre” were");
     }
     expect(broker.customFields(owner)).toHaveLength(1);

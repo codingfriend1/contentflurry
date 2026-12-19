@@ -327,11 +327,11 @@ const savedViews = table({
   },
 });
 
-/** Kinds of content made in the admin (D-165). Their fields are in `customFields`. */
+/** Kinds of content made in the admin (D-165), and what one and several are called. Their fields are in `customFields`. */
 const customTypes = table({
   about: "nothing",
   restore: "replace",
-  columns: { type: text().key(), position: number() },
+  columns: { type: text().key(), one: text(), many: text(), position: number() },
 });
 
 /** What this site calls a kind of content, such as “Books” for categories (D-193). */

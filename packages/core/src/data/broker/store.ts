@@ -2,7 +2,7 @@ import { builtInTypes, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
 import { type Conditions, fieldNameProblem, kindNameProblem, matches } from "../../access/role.ts";
-import { typeName } from "../../content/type-names.ts";
+import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
 import { shortIp } from "../../security/short-ip.ts";
@@ -105,7 +105,7 @@ export abstract class Store {
    * so it can be used on every read. `called` gives the words the owner chose.
    */
   protected one(type: string): string {
-    return (this.types[type]?.one ?? typeName(type)).toLowerCase();
+    return wordsFor(type, this.types[type]).one.toLowerCase();
   }
 
   constructor(options: BrokerOptions) {

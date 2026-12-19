@@ -872,10 +872,10 @@ describe("custom fields from WordPress", () => {
     const pie = broker.query(s.owner, "posts", { where: { slug: "pie" }, drafts: true })[0];
     expect(pie?.data).toMatchObject({ excerpt: "Sweet and quick", baking_minutes: 40 });
     broker.removeField(s.owner, "posts", "baking_minutes");
-    const dessert = broker.query(s.owner, "course", {})[0];
+    const dessert = broker.query(s.owner, "courses", {})[0];
     expect(dessert?.data.title).toBe("Dessert");
     expect(pie?.data.course).toEqual([dessert?.id]);
-    const emma = broker.query(s.owner, "book", {})[0];
+    const emma = broker.query(s.owner, "books", {})[0];
     expect(emma?.data).toMatchObject({ title: "Emma", page_count: 474 });
     expect((await visit("/library/emma")).text).toContain("Clever");
   });

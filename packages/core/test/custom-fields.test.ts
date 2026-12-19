@@ -166,12 +166,12 @@ describe("choices that become content of their own", () => {
     broker.updateDraft(owner, id, { genre: ["a"] }, { baseVersionId: before.versionId });
     const unused = post(broker, { slug: "none" });
     expect(broker.linkChoices(owner, "posts", name, { add: "Genre" })).toEqual({
-      to: "genre",
+      to: "genres",
       made: 2,
       waiting: 0,
     });
     for (const b of [broker, open()]) {
-      const of = (slug: string) => b.bySlug(visitor, "genre", slug)?.id;
+      const of = (slug: string) => b.bySlug(visitor, "genres", slug)?.id;
       const [crime, love] = [of("crime"), of("love-story")];
       expect(crime && love).toBeTruthy();
       expect(b.get(visitor, id).data.genre).toEqual([love, crime]);
@@ -181,23 +181,23 @@ describe("choices that become content of their own", () => {
       );
       expect(b.get(owner, unused.id, { draft: true }).data.genre ?? null).toBeNull();
       expect(b.types.posts?.fields.genre).toMatchObject({
-        to: "genre",
+        to: "genres",
         many: true,
         label: "Genre",
       });
     }
     // It's still in use, so it can't just go.
-    const crime = broker.bySlug(visitor, "genre", "crime");
+    const crime = broker.bySlug(visitor, "genres", "crime");
     expect(() => broker.trash(owner, String(crime?.id))).toThrow();
   });
 
   it("uses what's there already, and takes one when only one can be chosen", () => {
     const { broker, name, id } = start(false);
     broker.addType(owner, "Shelf");
-    const love = broker.createDraft(owner, "shelf", { title: "love story", slug: "romance" });
-    expect(broker.linkChoices(owner, "posts", name, "shelf").made).toBe(1);
+    const love = broker.createDraft(owner, "shelfs", { title: "love story", slug: "romance" });
+    expect(broker.linkChoices(owner, "posts", name, "shelfs").made).toBe(1);
     expect(broker.get(owner, id).data.genre).toBe(love.id);
-    expect(broker.query(owner, "shelf", { drafts: true })).toHaveLength(2);
+    expect(broker.query(owner, "shelfs", { drafts: true })).toHaveLength(2);
   });
 
   it("changes nothing when it can't", () => {
@@ -224,7 +224,7 @@ describe("choices that become content of their own", () => {
     expect(fix(() => broker.linkChoices(owner, "posts", name, { add: "Genre" }))).toContain(
       "the role “Crime writer”",
     );
-    expect(broker.types.genre).toBeUndefined();
+    expect(broker.types.genres).toBeUndefined();
     expect(broker.types.posts?.fields.genre?.kind).toBe("choice");
   });
 });

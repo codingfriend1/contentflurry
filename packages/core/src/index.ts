@@ -114,7 +114,15 @@ export {
   zoneChanges,
   zoneOffset,
 } from "./content/time-zones.ts";
-export { type Called, typeName, typeNames } from "./content/type-names.ts";
+export {
+  type Called,
+  oneOf,
+  pluralOf,
+  severalOf,
+  typeName,
+  typeNames,
+  wordsFor,
+} from "./content/type-names.ts";
 export {
   defaultRecordPlace,
   type KeptAbout,

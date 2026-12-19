@@ -9,7 +9,7 @@ summary: Make types like books and recipes, and add fields to anything you write
 Besides posts and pages, you can write anything that deserves a list of its own, such as books, recipes or case studies. Under **Content → Content types**:
 
 1. Choose **Add a content type**.
-2. Say what one of them is called, such as "Book".
+2. Say what one of them is called, such as "Book". If several of them have a word of their own, such as "Children", fill that in too.
 3. [Add its fields](#add-a-field).
 
 **Books** is now under **Content**, with a title, text, excerpt, picture and date to start from. Each gets a page at `/books/my-book`, and `/books` lists them all, newest first. Change `books` to something else under **Settings → Addresses**. If you'd rather make the list yourself, publish a page at `/books` and it shows instead.
@@ -54,7 +54,7 @@ Only the words change: addresses stay as they are, and a theme still calls them 
 
 Under **Content → Content types**, choose **Rename, move or remove** on a type you made. Only the owner and managers can.
 
-**Rename it.** Everything in it stays, and so do the links to it and the roles and rules about it. Its pages keep their address, such as `/books/…`, until you change that under **Settings → Addresses**. A theme layout or an app that uses the old name, such as `book`, needs the new one.
+**Rename it.** Everything in it stays, and so do the links to it and the roles and rules about it. Its pages keep their address, such as `/books/…`, until you change that under **Settings → Addresses**. A theme layout or an app that uses the old name, such as `books`, needs the new one.
 
 **Move everything to another type.** Use this when you have two that should be one, or when a plugin brings a better one than you imported into.
 

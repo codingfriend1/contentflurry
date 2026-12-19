@@ -1,7 +1,7 @@
 import { pageType, type TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { kindNameProblem } from "../../access/role.ts";
-import { type Called, typeName, typeNames } from "../../content/type-names.ts";
+import { type Called, severalOf, wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { oneLine } from "../mail.ts";
 import { prefixProblem } from "../prefix.ts";
@@ -48,10 +48,12 @@ export abstract class CustomTypes extends Rules {
       this.usualPrefixes.delete(type);
       this.validators.delete(type);
     }
-    for (const { type } of saved) {
+    for (const { type, one, many } of saved) {
+      const there = this.types[type];
+      if (there && this.made.has(type)) this.types[type] = { ...there, one, label: many };
       // One in the settings file wins, if its owner adds the same name there.
-      if (type in this.types) continue;
-      const def = pageType(prefixFor(type));
+      if (there) continue;
+      const def = { ...pageType(prefixFor(type)), one, label: many };
       this.types[type] = this.addressed(type, def);
       this.made.add(type);
       this.comesWith.set(type, def.fields);
@@ -62,8 +64,7 @@ export abstract class CustomTypes extends Rules {
   called(type: string): Called {
     const row = this.db.typeCalled.find({ type }).first();
     if (row) return { one: row.one, many: row.many };
-    const def = this.types[type];
-    return { one: def?.one ?? typeName(type), many: def?.label ?? typeNames(type) };
+    return wordsFor(type, this.types[type]);
   }
 
   /** Whether it can be called something else here. One that was made here has a name of its own, to change. */
@@ -126,45 +127,54 @@ export abstract class CustomTypes extends Rules {
     return [...this.made];
   }
 
-  /** Why a new one can't be called this, or null. */
-  typeProblem(called: string): string | null {
-    if (!/[a-z]/i.test(called.normalize("NFKD"))) return "it needs a name with letters in it";
-    const type = nameFrom(called);
-    const words = typeName(type);
-    if (type in this.types || this.callsAnother(type, words))
-      return `there is already one called “${words}”`;
-    const problem = kindNameProblem(type) ?? prefixProblem(prefixFor(type));
-    if (problem) return `it can't be called “${words}”, because ${problem}`;
+  /**
+   * Why a kind can't be called this, or null. `many` is only needed where English has a word of its own,
+   * such as “Children”. `now` is the kind that gets the name, when it's one that's already here.
+   */
+  typeProblem(called: string, many = "", now = ""): string | null {
+    const { type, words } = named(called, many);
+    for (const said of [words.one, words.many]) {
+      if (!/[a-z]/i.test(said.normalize("NFKD"))) return "it needs a name with letters in it";
+      if (this.callsAnother(now, said)) return `there is already one called “${said}”`;
+      const problem = kindNameProblem(nameFrom(said));
+      if (problem) return `it can't be called “${said}”, because ${problem}`;
+    }
+    if (type === now) return null;
+    if (type in this.types) return `there is already one called “${words.many}”`;
+    const problem = prefixProblem(prefixFor(type));
+    if (problem) return `it can't be called “${words.many}”, because ${problem}`;
     return this.db.documents.find({ type }).any()
-      ? `something a plugin kept is already called “${words}”`
+      ? `something a plugin kept is already called “${words.many}”`
       : null;
   }
 
   /**
    * Make a kind of content from what one of them is called, and get its name:
    *
-   *     broker.addType(p, "Case study"); // "case_study", at /case-studies/…
+   *     broker.addType(p, "Case study"); // "case_studies", at /case-studies/…
+   *     broker.addType(p, "Child", "Children"); // "children"
    *
    * It starts with a title, a text, an excerpt, a cover and a date. Only the owner and managers can
    * work with it until a role opens it.
    */
-  addType(p: Principal, called: string): string {
+  addType(p: Principal, called: string, many = ""): string {
     this.allow(p, {
       can: "write",
       table: "settings",
       to: "make a content type",
       person: true,
     });
-    const problem = this.typeProblem(called);
+    const problem = this.typeProblem(called, many);
     if (problem) refuse(problem);
     if (this.made.size >= mostTypes) refuse(`${mostTypes} is the most a site can make`);
-    const type = nameFrom(called);
+    const { type, words } = named(called, many);
     this.change(() => {
       this.db.customTypes.add({
         type,
+        ...words,
         position: (this.db.customTypes.newest("position").first()?.position ?? 0) + 1,
       });
-      this.audit(p, "type.add", `type:${type}`, `Made the content type “${typeName(type)}”`);
+      this.audit(p, "type.add", `type:${type}`, `Made the content type “${words.one}”`);
     });
     this.applyTypes();
     this.emitTags(["*"]);
@@ -172,5 +182,13 @@ export abstract class CustomTypes extends Rules {
   }
 }
 
-/** `case_study` lives under `case-studies`. */
-export const prefixFor = (type: string) => typeNames(type).toLowerCase().replace(/\s+/g, "-");
+/** What code and people call a new kind, from what one of them is called: “Case study” is `case_studies`. */
+export function named(called: string, several = ""): { type: string; words: Called } {
+  const said = (words: string) => oneLine(words, 40).replace(/^./u, (first) => first.toUpperCase());
+  const one = said(called);
+  const many = said(several) || severalOf(one);
+  return { type: nameFrom(many), words: { one, many } };
+}
+
+/** `case_studies` live under `case-studies`. */
+export const prefixFor = (type: string) => type.replaceAll("_", "-");
