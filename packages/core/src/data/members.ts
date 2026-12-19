@@ -73,6 +73,7 @@ export interface MemberSession {
 /** What an email to a member says. The words are written when it's sent. */
 export type MemberMailKind =
   | "code"
+  | "signIn"
   | "confirm"
   | "newAddress"
   | "addressTaken"
@@ -688,6 +689,29 @@ export class Members {
     });
   }
 
+  /**
+   * Email someone a link that signs them in, when they can't find the way themselves. The link is made
+   * as the email goes out (`takeMail`), so it's never kept where staff or a backup could have it.
+   */
+  sendSignIn(p: Principal, id: string): void {
+    this.manage(p, "email a member a way to sign in");
+    this.mustBeOn();
+    const member = this.byId(id);
+    if (member.bannedAt) throw refused("this member is banned. Lift the ban first");
+    if (!member.byEmail)
+      throw refused("this member turned off signing in by email, so only a passkey lets them in");
+    this.codes.limit(member.email, "local");
+    this.host.change(() => {
+      this.tell(member.email, "signIn");
+      this.host.audit(
+        p,
+        "member.sendSignIn",
+        memberPrefix + id,
+        "Emailed a member a way to sign in",
+      );
+    });
+  }
+
   refuseHelp(p: Principal, id: string): void {
     this.manage(p, "refuse a request for help");
     const member = this.byId(id);
@@ -793,9 +817,11 @@ export class Members {
   /** The next notice that's due, if any. Say how it went with `recordMail`. */
   takeMail(): WaitingMemberMail | null {
     const mail = this.db.memberMail.take(this.host.now());
-    return (
-      mail && { id: mail.id, to: mail.email, kind: mail.kind as MemberMailKind, data: mail.data }
-    );
+    if (!mail) return null;
+    const kind = mail.kind as MemberMailKind;
+    const data =
+      kind === "signIn" ? { link: this.codes.make("signin", mail.email).link } : mail.data;
+    return { id: mail.id, to: mail.email, kind, data };
   }
 
   /** `problem` is null when it was sent. */

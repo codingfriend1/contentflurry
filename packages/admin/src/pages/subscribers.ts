@@ -20,7 +20,7 @@ import type { Admin } from "../tools.ts";
 /** What a file would change, kept while someone looks at it. */
 type Changes = { fresh: string[]; gone: string[] };
 
-const people = (n: number) => (n === 1 ? "1 person" : `${n.toLocaleString("en")} people`);
+const countPeople = (n: number) => (n === 1 ? "1 person" : `${n.toLocaleString("en")} people`);
 const step = 50;
 /** What's filled in for someone who chooses a time of day. */
 const morning = "08:00";
@@ -46,6 +46,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
   const {
     broker,
     me,
+    people,
     page,
     hidden,
     button,
@@ -259,7 +260,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
       return html`<li><div class="grow"><strong>${at}</strong><br /><span class="muted">Goes out at ${localTime(m.startsAt)}</span></div>${stop("Don't send it", "Don't email subscribers about this? The page stays live.")}</li>`;
     if (m.status === "sending")
       return html`<li><div class="grow"><strong>${at}</strong><br /><span class="muted">Sending: ${m.sent.toLocaleString("en")} of ${m.total.toLocaleString("en")} so far</span></div>${stop("Stop sending", "Stop sending this? Whoever has it already keeps it, and you can't send it to the rest later.")}</li>`;
-    return html`<li><div class="grow"><strong>${at}</strong><br /><span class="muted">Sent to ${people(m.sent)}${m.sent < m.total ? ` of ${m.total.toLocaleString("en")}` : ""}, ${shortDate(m.startsAt)}</span></div></li>`;
+    return html`<li><div class="grow"><strong>${at}</strong><br /><span class="muted">Sent to ${countPeople(m.sent)}${m.sent < m.total ? ` of ${m.total.toLocaleString("en")}` : ""}, ${shortDate(m.startsAt)}</span></div></li>`;
   };
 
   app.get("/admin/subscribers", (c) => {
@@ -289,7 +290,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
         ${perDay ? html`<p class="warning" role="status"><strong>Today's limit of ${settings.perDay.toLocaleString("en")} emails is reached.</strong> The rest goes out by itself as soon as there's room.</p>` : ""}
         <section class="card"><h2>Emails</h2>${sent.length ? html`<ul class="list">${sent.map((m) => progress(c, m))}</ul>` : html`<p class="muted">Nothing yet. The next thing you publish shows here before it goes out, ${settings.sendAt ? html`once a day at ${settings.sendAt}` : `${mailingWaitMinutes} minutes later`}.</p>`}</section>
         ${total > 8 || q ? html`<form method="get" action="/admin/subscribers" class="toolbar" role="search" aria-label="Find a subscriber"><label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" value="${q}" maxlength="100" placeholder="Find an email address" aria-label="Find an email address" /></label><button>Search</button></form>` : ""}
-        <section class="card"><h2>${q ? "Found" : "On the list"}: ${people(total)}</h2>
+        <section class="card"><h2>${q ? "Found" : "On the list"}: ${countPeople(total)}</h2>
           ${
             rows.length
               ? html`<ul class="list">${rows.map(
@@ -299,7 +300,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
               : html`<p class="muted">${q ? "Nobody has that in their address." : html`Nobody yet. Try it yourself at <a href="/subscribe">/subscribe</a>, or <a href="/admin/subscribers/import">bring over a list</a> you already have.`}</p>`
           }
           ${shown < 500 ? loadMore(`${link({ shown: shown + step })}#n${rows.length + 1}`, step, total - rows.length) : ""}
-          ${unconfirmed && !q ? html`<p class="muted">${people(unconfirmed)} asked and ${unconfirmed === 1 ? "hasn't" : "haven't"} confirmed yet. Addresses that aren't confirmed in ${unconfirmedDays} days are deleted.</p>` : ""}
+          ${unconfirmed && !q ? html`<p class="muted">${countPeople(unconfirmed)} asked and ${unconfirmed === 1 ? "hasn't" : "haven't"} confirmed yet. Addresses that aren't confirmed in ${unconfirmedDays} days are deleted.</p>` : ""}
           ${total && !q ? html`<div class="actions">${button(c, "/admin/subscribers/download", "Download the list")}</div>` : ""}</section>`,
     });
   });
@@ -366,22 +367,24 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
         "There are no email addresses in that file. Check that it's the right one.",
       );
     const all = subscribers.count() + fresh.length - gone.length;
-    const save = fresh.length ? `Add ${people(fresh.length)}` : `Take off ${people(gone.length)}`;
+    const save = fresh.length
+      ? `Add ${countPeople(fresh.length)}`
+      : `Take off ${countPeople(gone.length)}`;
     return page(c, {
       title: fresh.length || gone.length ? `${save}?` : "Nothing to change from that file",
       back: ["Bring over a list", "/admin/subscribers/import"],
       body: html`<section class="card"><h2>In ${file.name}</h2><ul class="list">
-          <li><span>${people(fresh.length)} to add</span><span class="muted">Such as ${fresh.slice(0, 3).join(", ") || "nobody"}</span></li>
-          ${known ? html`<li><span>${people(known)} on your list already</span><span class="muted">Nothing changes for them</span></li>` : ""}
-          ${left.map(([why, n]) => html`<li><span>${people(n)} left out</span><span class="muted">The file says “${why}”</span></li>`)}
+          <li><span>${countPeople(fresh.length)} to add</span><span class="muted">Such as ${fresh.slice(0, 3).join(", ") || "nobody"}</span></li>
+          ${known ? html`<li><span>${countPeople(known)} on your list already</span><span class="muted">Nothing changes for them</span></li>` : ""}
+          ${left.map(([why, n]) => html`<li><span>${countPeople(n)} left out</span><span class="muted">The file says “${why}”</span></li>`)}
           ${unreadable ? html`<li><span>${unreadable === 1 ? "1 row" : `${unreadable.toLocaleString("en")} rows`} left out</span><span class="muted">No address that could work</span></li>` : ""}</ul></section>
         ${
           fresh.length || gone.length
             ? html`<section class="card"><form method="post" action="/admin/subscribers/import">${hidden(c)}<input type="hidden" name="_kept" value="${holdForm(c, changes)}" />
-              ${gone.length ? html`<label class="check"><input type="checkbox" name="takeOff" value="1" checked /> <span>Take ${people(gone.length)} off your list here, because the file says they stopped</span></label>` : ""}
+              ${gone.length ? html`<label class="check"><input type="checkbox" name="takeOff" value="1" checked /> <span>Take ${countPeople(gone.length)} off your list here, because the file says they stopped</span></label>` : ""}
               <label class="check"><input type="checkbox" name="agreed" value="1" required /> <span>These people asked for emails from this site, and haven't stopped them since</span></label>
               <p class="muted">They're on the list right away and don't have to confirm again. They hear from you when you publish the next new thing. An old file can have people in it who stopped later, so use a fresh one.</p>
-              ${all > perDay ? html`<p class="muted">With ${people(all)} on the list and ${perDay.toLocaleString("en")} emails a day, each new post takes ${Math.ceil(all / perDay)} days to reach everyone. You can change that number in <a href="/admin/subscribers/settings">Settings</a>.</p>` : ""}
+              ${all > perDay ? html`<p class="muted">With ${countPeople(all)} on the list and ${perDay.toLocaleString("en")} emails a day, each new post takes ${Math.ceil(all / perDay)} days to reach everyone. You can change that number in <a href="/admin/subscribers/settings">Settings</a>.</p>` : ""}
               <div class="actions"><button class="primary">${save}</button><a class="button quiet" href="/admin/subscribers">Cancel</a></div></form></section>`
             : html`<p><a class="button" href="/admin/subscribers">Back to subscribers</a></p>`
         }`,
@@ -398,8 +401,8 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
       ...subscribers.exported(me()).map((s) => [s.email, s.addedAt]),
     ]),
   );
-  app.post("/admin/subscribers/:id/remove", (c) => {
-    subscribers.remove(me(), c.req.param("id"));
+  app.post("/admin/subscribers/:id/remove", async (c) => {
+    await people.subscribers.get(c.req.param("id")).remove();
     return c.redirect("/admin/subscribers?done=subscriber-removed", 303);
   });
 

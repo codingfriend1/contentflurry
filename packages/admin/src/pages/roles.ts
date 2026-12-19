@@ -17,6 +17,7 @@ import {
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
+import { codeName } from "../names.ts";
 import { addressOf, areaBoxes, boxesIn, countOf, listOf, permissionFrom } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -176,7 +177,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
           ${role.agents.length ? html`<p>${role.agents.map((a, i) => html`${i ? ", " : ""}${agentLink(a)}`)}</p>` : ""}
           ${
             holders.length || teams.length
-              ? html`<p>${holders.map((p, i) => html`${i ? ", " : ""}<a href="/admin/people/${p.id}">${p.name}</a>`)}${teams.length ? html`${holders.length ? ". " : ""}Given by ${teams.map((g, i) => html`${i ? ", " : ""}<a href="/admin/teams?edit=${encodeURIComponent(g.id)}">${g.name}</a>`)}` : ""}</p>
+              ? html`<p>${holders.map((p, i) => html`${i ? ", " : ""}<a href="/admin/people/${p.id}">${p.name}</a>`)}${teams.length ? html`${holders.length ? ". " : ""}Given by ${teams.map((g, i) => html`${i ? ", " : ""}<a href="/admin/teams?edit=${encodeURIComponent(codeName(g))}">${g.name}</a>`)}` : ""}</p>
                 <p class="muted">You can delete this role once nobody has it.</p>`
               : role.agents.length
                 ? ""

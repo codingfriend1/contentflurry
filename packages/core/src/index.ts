@@ -368,3 +368,4 @@ export { ContentService, type ContentServiceOptions } from "./services/content.t
 export { GroupService } from "./services/groups.ts";
 export { InsightsService, type InsightsServiceOptions } from "./services/insights.ts";
 export { PeopleService } from "./services/people.ts";
+export { TeamService } from "./services/teams.ts";
