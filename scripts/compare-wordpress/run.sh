@@ -22,7 +22,7 @@ export default {
   site: { defaultLocale: "en", locales: ["en"] },
   theme: "@contentflurry/theme-editorial",
   plugins: [],
-  types: {},
+  content: {},
 };
 EOF
 node "$repo/packages/cli/src/bin.ts" import "$work/seed.xml" "$work/contentflurry" > "$work/import.log" 2>&1

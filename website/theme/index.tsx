@@ -6,7 +6,7 @@ import { NotFound, Page } from "./layouts/Page.tsx";
 
 export default defineTheme({
   Document: Shell,
-  layouts: { home: Home, guide: Guide, page: Page, default: Page, notFound: NotFound },
+  layouts: { home: Home, guides: Guide, page: Page, default: Page, notFound: NotFound },
   title: (doc, ctx) => {
     const site = String(ctx.site.title ?? "ContentFlurry");
     const own = doc ? String(doc.data.title ?? "") : "";

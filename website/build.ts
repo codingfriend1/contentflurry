@@ -79,7 +79,7 @@ for (const file of readdirSync(dir)
   .filter((f) => f.endsWith(".md"))
   .sort()) {
   const { meta, body } = frontMatter(file, readFileSync(join(dir, file), "utf8"));
-  publish("guide", {
+  publish("guides", {
     title: meta.title,
     slug: file.replace(/^\d+[a-z]?-/, "").replace(/\.md$/, ""),
     summary: meta.summary,
@@ -92,7 +92,7 @@ for (const file of readdirSync(dir)
 // The error reference, made from the codes themselves so it can't fall out of date. Error
 // responses link here from their `type`.
 const fill = (t: string) => t.replace(/\{(\w+)\}/g, "…");
-publish("guide", {
+publish("guides", {
   title: "Error codes",
   slug: "error-codes",
   summary: "Every error ContentFlurry can show, what it means and how to fix it.",

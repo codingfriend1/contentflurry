@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-214**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-215**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -19,6 +19,7 @@ Add a decision to the subject it belongs to, with the next number: **D-214**. Wh
 ## Content
 
 - **D-006. Structure is code, settings are content.** A type can be described in the settings file or made in the admin (D-165), and both are the same from then on. Site settings are versioned like a page, so they have drafts, history and undo.
+- **D-214. A kind of content is a plain object under the name code uses for several of them.** `content: { events: { url, titleField, fields } }` in the settings file says who can read it in words (`url` for pages, `public: true`, or private with neither) instead of a wrapper and flags. The rest of the code reads it as a `TypeDef`, through `toTypeDef`. It's the first step of the plugin and theme API where code says `content.events.find(…)`; the built-in types and plugins move to the same shape and names next.
 - **D-007. One draft for each item.** A live page can be edited without changing it, and there's nothing to merge.
 - **D-008. Formatted text is ProseMirror JSON.** It can be checked, searched, converted and drawn anywhere, which HTML can't.
 - **D-022. Agents write Markdown.** Models write it well. It's converted both ways in the core, and HTML in it is shown as text.

@@ -4,11 +4,11 @@ export default {
   site: { defaultLocale: "en", locales: ["en"] },
   theme: "./theme",
   plugins: [],
-  types: {
-    guide: {
-      kind: "collection",
-      route: "/guides/:slug",
-      title: "title",
+  content: {
+    guides: {
+      one: "Guide",
+      url: "/guides/:slug",
+      titleField: "title",
       fields: {
         title: { kind: "text", required: true },
         slug: { kind: "slug", indexed: true, unique: true, required: true },

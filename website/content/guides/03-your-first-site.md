@@ -44,7 +44,7 @@ export default {
   site: { defaultLocale: "en", locales: ["en"] },
   theme: "@contentflurry/theme-editorial",
   plugins: [],
-  types: {},
+  content: {},
 };
 ```
 

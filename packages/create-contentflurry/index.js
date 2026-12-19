@@ -57,7 +57,7 @@ export default {
   // A built-in theme, or a folder of your own such as "./theme".
   theme: "@contentflurry/theme-editorial",
   plugins: [],
-  types: {},
+  content: {},
 };
 `,
     // So a code editor can suggest and check while someone writes a plugin or a theme.

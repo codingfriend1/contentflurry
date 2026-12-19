@@ -23,7 +23,7 @@ function siteDir(): string {
   site: { defaultLocale: "en", locales: ["en"] },
   theme: "@contentflurry/theme-starter",
   plugins: [],
-  types: {},
+  content: {},
 };
 `,
   );

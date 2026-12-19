@@ -61,7 +61,9 @@ export abstract class CustomTypes extends Rules {
   /** What people here call a kind of content, such as “Books” where categories are books. */
   called(type: string): Called {
     const row = this.db.typeCalled.find({ type }).first();
-    return row ? { one: row.one, many: row.many } : { one: typeName(type), many: typeNames(type) };
+    if (row) return { one: row.one, many: row.many };
+    const def = this.types[type];
+    return { one: def?.one ?? typeName(type), many: def?.label ?? typeNames(type) };
   }
 
   /** Whether it can be called something else here. One that was made here has a name of its own, to change. */

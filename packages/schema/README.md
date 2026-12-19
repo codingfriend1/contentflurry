@@ -3,11 +3,13 @@
 Describe a kind of content once. The admin's form, the checks, the web API, Claude's tools and the theme's data all follow from it.
 
 ```ts
-import { f, type } from "@contentflurry/schema";
+import { type ContentType, f } from "@contentflurry/schema";
 
-export const recipe = type.collection({
-  route: "/recipes/:slug",
-  title: "title",
+export const recipes: ContentType = {
+  label: "Recipes",
+  one: "Recipe",
+  url: "/recipes/:slug",
+  titleField: "title",
   fields: {
     title: f.text({ required: true }),
     slug: f.slug({ from: "title", unique: true, required: true }),
@@ -17,10 +19,12 @@ export const recipe = type.collection({
     categories: f.reference("category", { many: true }),
     method: f.richText(),
   },
-});
+};
 ```
 
-`type.collection` has any number of items. `type.singleton` has one, such as the site's settings. With a `route`, each item gets a page. `title` names the field people recognize it by.
+That's how a site's settings file and a plugin describe a kind of content, under the name code uses for several of them. `url` gives each item a page, `public: true` lets anyone read them without pages, and with neither they're private. `single: true` means there's only one, such as the site's settings. `titleField` names the field people recognize an item by, and `personal` says which fields are about one person.
+
+Inside, the site reads it with `toTypeDef` as a `TypeDef`, the shape the rest of the code uses: `kind` is `collection` or `singleton`, `route` is the page address, `shown` means public and `title` is the title field. The built-in types are written that way with `type.collection` and `type.singleton`.
 
 ## Fields
 

@@ -74,19 +74,21 @@ The site is backed up before a move or a removal. Bringing that backup back undo
 
 ## Describe a type in code
 
-The admin is the easy way. If you keep your site's files in Git, or want full control over a type's fields and address, describe it under `types` in `contentflurry.config.ts`:
+The admin is the easy way. If you keep your site's files in Git, or want full control over a type's fields and address, describe it under `content` in `contentflurry.config.ts`. Each key is what code calls several of them, such as `events`:
 
 ```ts
-import { f, type } from "@contentflurry/schema";
+import { f } from "@contentflurry/schema";
 
 export default {
   site: { defaultLocale: "en", locales: ["en"] },
   theme: "./theme",
   plugins: [],
-  types: {
-    event: type.collection({
-      route: "/events/:slug",
-      title: "title",
+  content: {
+    events: {
+      label: "Events",
+      one: "Event",
+      url: "/events/:slug",
+      titleField: "title",
       fields: {
         title: f.text({ required: true }),
         slug: f.slug({ from: "title", unique: true, required: true }),
@@ -95,7 +97,7 @@ export default {
         cover: f.media({ accept: ["image/*"] }),
         description: f.richText(),
       },
-    }),
+    },
   },
 };
 ```
@@ -104,10 +106,18 @@ Restart the site and **Events** appears under **Content**, with a form built fro
 
 A plugin can bring types too. If you already made a type with the same name in the admin, and the plugin's has pages, the plugin takes it over: everything you wrote stays, at the same address, and fields the plugin doesn't have stay as your own. You're told before you turn it on.
 
-## Collections and singletons
+## What a type can say
 
-- `type.collection` is for many items (events, recipes). Give it a `route` so each item gets its own address, or leave it out for items that only appear inside other pages.
-- `type.singleton` is for one item, like site settings or a footer.
+| | What it does |
+|---|---|
+| `label`, `one` | What the admin calls several and one, such as "Events" and "Event". Left out, they're made from the key |
+| `titleField` | The field that names an item in lists and search |
+| *(nothing)* | Private: only people who manage the site can read them, such as messages from a form |
+| `public: true` | Anyone can read the live ones, and themes can show them, though they have no pages of their own |
+| `url: "/events/:slug"` | Each one has a page at that address, so they're public too |
+| `single: true` | There's only one, such as a footer. It has no `url` |
+| `fields` | Its fields, below. `indexed: true` lets a theme or plugin filter and sort by one |
+| `personal` | Each item is about one person, such as an order: `{ emailField, otherFields, deleteAfterDays, keepForTax }`. Those fields go when the person asks to be erased, or `deleteAfterDays` after the item last changed. `keepForTax` names fields the law needs kept longer |
 
 ## Field kinds
 
