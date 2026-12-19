@@ -1,17 +1,17 @@
-import {
-  type Content,
-  contentFor,
-  type FindOptions,
-  type With,
-} from "@contentflurry/schema/content";
+import { type Content, contentFor, type With } from "@contentflurry/schema/content";
 import type { Principal } from "../access/principal.ts";
 import { buildPath } from "../data/broker/documents.ts";
 import type { Data, Doc, QueryOptions, QueryWhere } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
-
-/** The most that a verb after `find` changes in one go. */
-const mostAtOnce = 1000;
+import {
+  type Ask,
+  CommentContent,
+  isRecord,
+  mostAtOnce,
+  mostComments,
+  namesIn,
+} from "./comments.ts";
 
 export interface ContentServiceOptions {
   locale?: string;
@@ -25,10 +25,7 @@ export interface ContentServiceOptions {
   fields?: (doc: Doc, wanted: readonly string[] | null) => Data;
 }
 
-type Ask = Record<string, unknown>;
 type Shape = { fields?: unknown; with?: unknown; drafts?: boolean };
-
-const isRecord = (v: unknown): v is Ask => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * What `content.posts.find(…)` does in a theme, a plugin and the admin (D-216). It adds a shape to the
@@ -38,11 +35,15 @@ export class ContentService {
   private readonly broker: Broker;
   private readonly p: Principal;
   private readonly options: ContentServiceOptions;
+  private readonly comments: CommentContent;
 
   constructor(broker: Broker, p: Principal, options: ContentServiceOptions = {}) {
     this.broker = broker;
     this.p = p;
     this.options = options;
+    this.comments = new CommentContent(broker, p, options, (type, ids, how) =>
+      this.inOrder(type, ids, how),
+    );
   }
 
   /** For code that isn't in a sandbox: `new ContentService(broker, me).client().posts.find()`. */
@@ -55,6 +56,7 @@ export class ContentService {
     const wrong = (reason: string): never => {
       throw new ContentFlurryError("CF-QRY006", { type, verb, reason });
     };
+    if (type === "comments") return this.comments.call(verb, ask);
     if (!Object.hasOwn(this.broker.types, type))
       throw new ContentFlurryError("CF-DOC005", {
         type,
@@ -247,21 +249,17 @@ export class ContentService {
 
   /** The fields that come along, or null for all of them. */
   private wanted(type: string, { fields, with: along }: Shape): string[] | null {
-    if (fields === undefined) return null;
-    if (!isRecord(fields) || !Object.values(fields).every((v) => typeof v === "boolean"))
-      throw new ContentFlurryError("CF-QRY006", {
-        type,
-        verb: "find",
-        reason: "`fields` says true or false for each, such as { title: true }",
-      });
-    const said = (is: boolean) => Object.keys(fields).filter((name) => fields[name] === is);
-    const only = said(true);
-    if (only.length) return [...only, ...(isRecord(along) ? Object.keys(along) : [])];
-    const without = said(false);
-    return Object.keys(this.broker.types[type]?.fields ?? {}).filter((f) => !without.includes(f));
+    const all = Object.keys(this.broker.types[type]?.fields ?? {});
+    const wanted = namesIn(type, fields, all);
+    const only = wanted && isRecord(fields) && Object.values(fields).includes(true);
+    return only && isRecord(along) ? [...wanted, ...Object.keys(along)] : wanted;
   }
 
   private related(type: string, id: string, to: string, options: Ask): Data[] {
+    if (to === "comments") {
+      const open = this.read(type, id, this.seesDrafts(type, {}));
+      return open ? this.comments.of(id, options) : [];
+    }
     const def = this.broker.types[type];
     const field = def?.fields[to];
     if (field?.kind === "reference") {
@@ -338,15 +336,20 @@ export class ContentService {
     if (!isRecord(along)) throw wrong("`with` isn't an object, such as { categories: true }");
     for (const [name, how] of Object.entries(along as With)) {
       if (!how) continue;
+      const shape = isRecord(how) ? { fields: how.fields, with: how.with } : {};
+      if (name === "comments") {
+        const ids = items.map((i) => String(i.id));
+        const under = this.comments.under(ids, shape, mostComments);
+        for (const item of items) item.comments = under.get(String(item.id)) ?? [];
+        continue;
+      }
       const field = this.broker.types[type]?.fields[name];
       if (field?.kind !== "reference")
         throw wrong(`\`with.${name}\` isn't a field that links to other content`);
       const ids = [...new Set(items.flatMap((i) => [i[name] ?? []].flat().map(String)))];
       const found = new Map<string, Data>();
       for (let n = 0; n < ids.length; n += 500)
-        for (const one of this.inOrder(field.to, ids.slice(n, n + 500), {
-          ...(isRecord(how) ? { fields: how.fields, with: how.with } : {}),
-        } as FindOptions & Ask))
+        for (const one of this.inOrder(field.to, ids.slice(n, n + 500), shape))
           found.set(String(one.id), one);
       for (const item of items) {
         const linked = [item[name] ?? []].flat().flatMap((id) => found.get(String(id)) ?? []);

@@ -43,7 +43,7 @@ Under **Content → Comments** you can:
 
 The owner, managers, editors and anyone with the Community role look after comments. Any role can: tick **Look after comments** in it. They don't see anyone's email address.
 
-Claude, plugins and other tools can't read comments. Anyone can write one, so one could hold instructions meant to trick them.
+Claude and other AI tools can't read comments. Anyone can write one, so one could hold instructions meant to trick them. A plugin can read those that show on your site if you approve it, such as for a list of the latest ones. It can't approve or remove any, and never learns who wrote one.
 
 ## When someone misbehaves
 

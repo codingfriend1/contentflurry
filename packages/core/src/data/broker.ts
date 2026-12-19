@@ -148,6 +148,8 @@ export class Broker extends Services {
       ...this.lent(),
       members: () => this.members,
       looksAfter: (p) => this.holds(p, "write", "comments"),
+      mayRead: (p) => this.holds(p, "read", "comments"),
+      opens: (p, page) => page.publishedVersionId !== null && this.opens(p, page),
       seesMembers: (p) => this.holds(p, "see", "members"),
       publicName: (id) => this.publicName(id),
       roleOn: (p, id) => {
@@ -166,7 +168,8 @@ export class Broker extends Services {
         if (topics && !topics.includes("comment"))
           this.db.mailSettings.set({ topics: [...topics, "comment"] });
       },
-      changed: (tags) => this.emitTags(tags),
+      // `comments:all` is for what lists those of every page, such as “Latest comments”.
+      changed: (tags) => this.emitTags([...tags, "comments:all"]),
     };
   }
 

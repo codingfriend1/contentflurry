@@ -92,7 +92,7 @@ The secret part of an invite link is hidden, and people appear by id rather than
 
 ## Comments
 
-Anyone can write a comment, so we treat each as hostile. It's plain text, escaped wherever it shows, and web addresses in it aren't links. Posting one takes a confirmed email address, works only from your own site's pages, and has limits. AI agents, plugins and API keys can't read comments at all, because a comment could hold instructions aimed at them.
+Anyone can write a comment, so we treat each as hostile. It's plain text, escaped wherever it shows, and web addresses in it aren't links. Posting one takes a confirmed email address, works only from your own site's pages, and has limits. AI agents and API keys can't read comments at all, because a comment could hold instructions aimed at them. A plugin reads the ones on your site only if you approve it, and can't see who wrote them.
 
 ## Privacy
 
