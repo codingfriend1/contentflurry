@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "releases": [
+    {
+      "version": "0.14.1",
+      "changes": [
+        "When the server runs two copies of your site at once, as some hosts do, one waits for the other to finish saving instead of failing with “database is locked”. Two copies that start together after an update no longer both try to update the database."
+      ]
+    },
     {
       "version": "0.14.0",
       "changes": [
