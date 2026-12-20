@@ -54,7 +54,6 @@ One line decides it:
 | `label`, `one` | What the admin calls several and one. Left out, they're made from the name |
 | `titleField` | The field that names an item in lists and search |
 | `fields` | [Its fields](/docs/fields) |
-| `personal` | Each item is about one person, such as an order: `{ emailField, otherFields, deleteAfterDays, keepForTax }`. It names the item's own fields about them, which are emptied when they ask to be erased. [See what stays and what goes](/docs/orders-and-stock#an-order) |
 
 ## Link types together
 

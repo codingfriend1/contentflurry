@@ -1,0 +1,92 @@
+import type { FieldDef } from "./f.ts";
+import type { TypeDef } from "./types.ts";
+
+/** A field that's erased when the person it's about asks, and how long it's kept (D-211, D-213). */
+export interface ErasableField {
+  name: string;
+  /** The most: it's erased this many days after the item last changed. */
+  autoEraseAfterDays: number;
+  /** The least, even when they ask: days after the item last changed, or as long as tax law says. */
+  preserveDays: number | "asTaxLawRequires";
+}
+
+type Fields = Readonly<Record<string, FieldDef>>;
+const isEmail = (field: FieldDef | undefined) => field?.kind === "text" && field.format === "email";
+
+/** What's erased in a type whose items are each about one person, or null. */
+export function erasableFields({ fields }: Pick<TypeDef, "fields">): {
+  /** The field with their address, which is how the site finds the items about someone. */
+  emailField: string;
+  /** All of them, the address first. */
+  fields: readonly ErasableField[];
+} | null {
+  const all = Object.entries(fields).flatMap(([name, f]): ErasableField[] =>
+    f.eraseOnRequest
+      ? [
+          {
+            name,
+            autoEraseAfterDays: f.autoEraseAfterDays ?? mostDays,
+            preserveDays: f.eraseOnRequest.preserveDays,
+          },
+        ]
+      : [],
+  );
+  const address = all.find(({ name }) => isEmail(fields[name]));
+  if (!address) return null;
+  return { emailField: address.name, fields: [address, ...all.filter((f) => f !== address)] };
+}
+
+const mostDays = 3650;
+const someDays = (value: unknown) =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= mostDays;
+
+/** What's wrong with how the fields of a type say when they're erased, and the field it's about. */
+export function erasableProblem(fields: Fields): { field: string; message: string } | null {
+  const marked: [string, FieldDef][] = [];
+  for (const [field, def] of Object.entries(fields)) {
+    const { eraseOnRequest, autoEraseAfterDays: most } = def;
+    if (eraseOnRequest === undefined && most === undefined) continue;
+    const { preserveDays: least, ...others } = Object(eraseOnRequest) as Record<string, unknown>;
+    if (least !== 0 && least !== "asTaxLawRequires" && !someDays(least))
+      return {
+        field,
+        message: `say how long it stays when the person asks to be erased, such as \`eraseOnRequest: { preserveDays: 0 }\` for not at all. It's up to ${mostDays} days, or "asTaxLawRequires"`,
+      };
+    const [strange] = Object.keys(others);
+    if (strange)
+      return { field, message: `\`eraseOnRequest\` has no \`${strange}\`, only \`preserveDays\`` };
+    if (!someDays(most))
+      return {
+        field,
+        message: `say when it's erased if nobody asks, from 1 to ${mostDays} days: \`autoEraseAfterDays: 365\``,
+      };
+    if (typeof least === "number" && least > Number(most))
+      return {
+        field,
+        message: `it can't be preserved for ${least} days and erased after ${most}. Make \`autoEraseAfterDays\` at least as long as \`preserveDays\``,
+      };
+    marked.push([field, def]);
+  }
+  const [first] = marked;
+  if (!first) return null;
+  const [address, second] = marked.filter(([, field]) => isEmail(field));
+  if (!address)
+    return {
+      field: first[0],
+      message:
+        "the site finds what's about someone by their address, so the type needs that too: `email: f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 365 })`",
+    };
+  if (second)
+    return {
+      field: second[0],
+      message: `each item is about one person, and \`${address[0]}\` already has their address. Make this one an \`f.text\``,
+    };
+  const kept = address[1].autoEraseAfterDays ?? 0;
+  const longer = marked.find(([, field]) => (field.autoEraseAfterDays ?? 0) > kept);
+  return longer
+    ? {
+        field: longer[0],
+        message: `it's kept longer than \`${address[0]}\`, and without the address the site can't find it when they ask. Keep \`${address[0]}\` at least as long`,
+      }
+    : null;
+}

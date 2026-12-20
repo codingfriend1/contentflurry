@@ -1,3 +1,4 @@
+export { type ErasableField, erasableFields, erasableProblem } from "./erasable.ts";
 export { type Field, type FieldDef, f, type Holds } from "./f.ts";
 export { fieldToZod, plainFieldSchema } from "./fields.ts";
 export {
@@ -7,7 +8,7 @@ export {
   moneyFromText,
   moneyText,
 } from "./money.ts";
-export type { ContentType, Personal, TypeDef } from "./types.ts";
+export type { ContentType, TypeDef } from "./types.ts";
 export {
   builtInTypes,
   dateStyles,

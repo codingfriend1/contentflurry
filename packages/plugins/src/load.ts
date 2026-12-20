@@ -9,7 +9,7 @@ import {
   readSources,
   runInSandbox,
 } from "@contentflurry/render";
-import type { TypeDef } from "@contentflurry/schema";
+import { erasableFields, type TypeDef } from "@contentflurry/schema";
 import { infoOf, type LoadedPlugin, manifestSchema } from "./definition.ts";
 import { inferPermissions } from "./infer.ts";
 import {
@@ -168,8 +168,10 @@ export async function loadPluginFiles(
   const info = infoOf(parsed.data, [...interactive.parts.keys()]);
   info.permissions = doc ? [docAsk, ...asks] : asks;
   // The address is how a person's items are found, by the site and by the plugin.
-  for (const t of Object.values(info.types))
-    if (t.personal) Object.assign(t.fields[t.personal.emailField] ?? {}, { indexed: true });
+  for (const t of Object.values(info.types)) {
+    const about = erasableFields(t);
+    if (about) Object.assign(t.fields[about.emailField] ?? {}, { indexed: true });
+  }
   const both = Object.keys(info.votes).find((name) => Object.hasOwn(info.polls, name));
   if (both) fail(dir, `"${both}" is in both \`votes\` and \`polls\`. Give one another name`);
   const strange = Object.entries(info.webhooks).find(
@@ -224,7 +226,7 @@ function notItsOwn(
 ): PluginPermission[] {
   const own = types as Record<string, TypeDef>;
   const keepsPeople =
-    Object.keys(people).length > 0 || Object.values(own).some((type) => type.personal);
+    Object.keys(people).length > 0 || Object.values(own).some((type) => erasableFields(type));
   return inferred.flatMap((p) => {
     let [table = ""] = p.tables;
     if (table === "me") return keepsPeople ? [] : [{ ...p, tables: ["members"] }];

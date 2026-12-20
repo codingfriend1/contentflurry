@@ -94,7 +94,7 @@ Whoever is using the site right now.
 | Call | What it does |
 |---|---|
 | `user.isSignedIn` | True or false. Null on a site without members, and when nobody is waiting |
-| `user.me` | The member who sent the form, with `email`. Only for a plugin with a `personal` type |
+| `user.me` | The member who sent the form, with `email`. Only for a plugin with fields that [`eraseOnRequest`](/docs/fields#erase-what-says-who-someone-is) |
 | `user.vote(id, name)`, `user.unvote(id, name)` | Gives one of your votes, or takes it back |
 | `user.voted(id, name)` | Whether they gave it |
 | `user.poll(id, choice, name)`, `user.unpoll(id, name)` | Answers one of your polls, or takes it back |

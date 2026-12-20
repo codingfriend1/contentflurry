@@ -359,6 +359,18 @@ UPDATE extension_versions SET status = 'retired' WHERE kind = 'theme' AND status
   // 0.20.0: a plugin's permissions are written as a role's are, and the owner can keep it within a role.
   "ALTER TABLE plugins ADD COLUMN role TEXT;",
   approvalsAsRoles,
+  // 0.22.0: a field can be preserved for some days too, and not only for tax, and the owner can change
+  // how long each is kept.
+  `
+ALTER TABLE held_for_tax RENAME TO erase_requests;
+CREATE TABLE erase_rules (
+  type TEXT NOT NULL,
+  field TEXT NOT NULL,
+  auto_erase_after_days INTEGER NOT NULL,
+  preserve_days TEXT NOT NULL,
+  PRIMARY KEY (type, field)
+);
+`,
 ];
 
 /** The version of a database that has everything. */

@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { erasableFields, erasableProblem, f } from "../src/index.ts";
+
+const days = (autoEraseAfterDays: number, preserveDays: number | "asTaxLawRequires" = 0) => ({
+  eraseOnRequest: { preserveDays },
+  autoEraseAfterDays,
+});
+
+describe("fields that are erased when someone asks", () => {
+  it("finds them with the address first, and none in a type that isn't about people", () => {
+    const fields = {
+      name: f.text(days(30, 30)),
+      item: f.text(),
+      company: f.text(days(30, "asTaxLawRequires")),
+      email: f.email(days(90)),
+    };
+    expect(erasableProblem(fields)).toBeNull();
+    expect(erasableFields({ fields })).toEqual({
+      emailField: "email",
+      fields: [
+        { name: "email", autoEraseAfterDays: 90, preserveDays: 0 },
+        { name: "name", autoEraseAfterDays: 30, preserveDays: 30 },
+        { name: "company", autoEraseAfterDays: 30, preserveDays: "asTaxLawRequires" },
+      ],
+    });
+    expect(erasableFields({ fields: { email: f.email() } })).toBeNull();
+  });
+
+  it.each([
+    ["no address", { name: f.text(days(30)) }, "name", /by their address/],
+    [
+      "an unmarked address",
+      { name: f.text(days(30)), email: f.email() },
+      "name",
+      /by their address/,
+    ],
+    ["two addresses", { email: f.email(days(30)), to: f.email(days(30)) }, "to", /one person/],
+    [
+      "one that outlasts it",
+      { email: f.email(days(30)), name: f.text(days(31)) },
+      "name",
+      /longer/,
+    ],
+    [
+      "no end",
+      { email: f.email({ eraseOnRequest: { preserveDays: 0 } }) },
+      "email",
+      /if nobody asks/,
+    ],
+    [
+      "only true",
+      { email: f.email({ ...days(30), eraseOnRequest: true as never }) },
+      "email",
+      /how long/,
+    ],
+    ["too many days", { email: f.email(days(4000)) }, "email", /1 to 3650/],
+    ["only days", { email: f.email({ autoEraseAfterDays: 30 }) }, "email", /when the person asks/],
+    [
+      "preserving past the end",
+      { email: f.email(days(30, 31)) },
+      "email",
+      /preserved for 31 days and erased after 30/,
+    ],
+    ["another word", { email: f.email(days(30, "forever" as never)) }, "email", /asTaxLawRequires/],
+  ])("refuses %s", (_, fields, field, message) => {
+    expect(erasableProblem(fields)).toEqual({ field, message: expect.stringMatching(message) });
+  });
+});

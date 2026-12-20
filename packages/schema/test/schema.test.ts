@@ -31,7 +31,6 @@ describe("toTypeDef", () => {
         titleField: "email",
         url: "/orders/:slug",
         fields,
-        personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 30 },
       }),
     ).toEqual({
       kind: "collection",
@@ -40,7 +39,6 @@ describe("toTypeDef", () => {
       title: "email",
       route: "/orders/:slug",
       fields,
-      personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 30 },
     });
   });
 

@@ -19,7 +19,7 @@ import {
   weekdays,
 } from "@contentflurry/core";
 import { freshSeconds, type InteractiveParts } from "@contentflurry/render";
-import { currencyProblem, type TypeDef } from "@contentflurry/schema";
+import { currencyProblem, erasableProblem, type TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
 import { type SentEvent, siteEvent } from "./permissions.ts";
 import { type PluginService, servicesSchema } from "./services.ts";
@@ -210,46 +210,18 @@ export const manifestSchema = z.strictObject({
             .optional(),
           /** What's live is for anyone to read and for themes to show, without pages, such as videos from another site. */
           shown: z.boolean().optional(),
-          /**
-           * Each item is about one person, such as an order, and these are the type's own fields that say
-           * who. They're emptied when the person is erased, and the rest stays (D-211, D-213).
-           */
-          personal: z
-            .strictObject({
-              emailField: z.string(),
-              otherFields: z.array(z.string()).max(30).optional(),
-              deleteAfterDays: z.number().int().min(1).max(3650),
-              keepForTax: z.array(z.string()).max(30).optional(),
-            })
-            .optional(),
         })
-        .refine(
-          (t) =>
-            !t.personal ||
-            (t.fields[t.personal.emailField] as { kind?: string } | undefined)?.kind === "text",
-          {
-            path: ["personal", "emailField"],
-            error: 'name one of its text fields, such as "email"',
-          },
-        )
         .superRefine((t, ctx) => {
           const message = sensitiveProblem(t as Pick<TypeDef, "fields" | "title">);
           if (message) ctx.addIssue({ code: "custom", message, path: ["fields"] });
-        })
-        .refine((t) => (t.personal?.otherFields ?? []).every((f) => Object.hasOwn(t.fields, f)), {
-          path: ["personal", "otherFields"],
-          error: "name only its own fields",
-        })
-        .refine(
-          (t) =>
-            (t.personal?.keepForTax ?? []).every(
-              (f) => f === t.personal?.emailField || (t.personal?.otherFields ?? []).includes(f),
-            ),
-          {
-            path: ["personal", "keepForTax"],
-            error: "name only fields that are in `emailField` or `otherFields`",
-          },
-        ),
+          const problem = erasableProblem(t.fields as TypeDef["fields"]);
+          if (problem)
+            ctx.addIssue({
+              code: "custom",
+              message: problem.message,
+              path: ["fields", problem.field],
+            });
+        }),
     )
     .default({}),
   /** What the owner can change in the admin; handlers read it as `options`. */

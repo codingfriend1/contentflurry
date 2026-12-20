@@ -753,15 +753,28 @@ const groupMembers = table({
 });
 
 /**
- * Items about someone who was erased, with fields the law still needs on the record (D-213). Those go
- * once the record no longer has to be kept, as `recordSettings` says.
+ * Items about someone who asked to be erased, with fields that have to be kept a while longer (D-213).
+ * Those are erased once their days are over, or once tax law no longer needs them.
  */
-const heldForTax = table({
+const eraseRequests = table({
   about: "nothing",
   restore: "replace",
   columns: {
     documentId: text().key(),
     at: time(),
+  },
+});
+
+/** How long the owner keeps a field about a person, where that isn't what its plugin starts with (D-236). */
+const eraseRules = table({
+  about: "nothing",
+  restore: "replace",
+  columns: {
+    type: text().key(),
+    field: text().key(),
+    autoEraseAfterDays: number(),
+    /** A number of days, 0 for none, or `asTaxLawRequires`. */
+    preserveDays: text(),
   },
 });
 
@@ -1106,7 +1119,8 @@ export const tables = {
   users,
   groups,
   groupMembers,
-  heldForTax,
+  eraseRequests,
+  eraseRules,
   recordSettings,
   memberPasskeys,
   memberSessions,

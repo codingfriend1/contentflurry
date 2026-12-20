@@ -1,4 +1,10 @@
-import { type ContentType, currencyProblem, type TypeDef, toTypeDef } from "@contentflurry/schema";
+import {
+  type ContentType,
+  currencyProblem,
+  erasableProblem,
+  type TypeDef,
+  toTypeDef,
+} from "@contentflurry/schema";
 import { z } from "zod";
 import { fieldNameProblem, kindNameProblem, sensitiveProblem } from "../access/role.ts";
 
@@ -51,28 +57,21 @@ export const configSchema = z.strictObject({
               message: "there's only one, so it has no page of its own: leave out `url`",
               path: ["url"],
             });
-          const personal = t.personal;
-          if (!personal) return;
-          if (t.fields[personal.emailField]?.kind !== "text")
+          const problem = erasableProblem(t.fields);
+          if (problem)
             ctx.addIssue({
               code: "custom",
-              message: "`personal.emailField` has to name a text field",
-              path: ["personal", "emailField"],
+              message: problem.message,
+              path: ["fields", problem.field],
             });
-          for (const f of personal.otherFields ?? [])
-            if (!Object.hasOwn(t.fields, f))
-              ctx.addIssue({
-                code: "custom",
-                message: `there's no field ${f} for \`personal.otherFields\``,
-                path: ["personal", "otherFields"],
-              });
-          for (const f of personal.keepForTax ?? [])
-            if (f !== personal.emailField && !(personal.otherFields ?? []).includes(f))
-              ctx.addIssue({
-                code: "custom",
-                message: `${f} has to be \`personal.emailField\` or in \`personal.otherFields\``,
-                path: ["personal", "keepForTax"],
-              });
+          // Other names that mean nothing are harmless, but someone counts on this one.
+          if ("personal" in t)
+            ctx.addIssue({
+              code: "custom",
+              message:
+                "mark each field instead, such as `name: f.text({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 365 })`",
+              path: ["personal"],
+            });
         })
         .transform((t): TypeDef => toTypeDef(t)),
     )

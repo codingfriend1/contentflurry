@@ -1,36 +1,56 @@
-import type { Personal, TypeDef } from "@contentflurry/schema";
+import { type ErasableField, erasableFields, type TypeDef } from "@contentflurry/schema";
 import type { Database } from "./database.ts";
 
 /**
- * Items that are about one person, such as orders (D-211, D-213). Their type says which field has the
- * person's email address, which other fields are about them, and which of those the law needs on the
- * record. They're in that person's export. When the person is erased, or when the item hasn't changed
- * for as long as its type says, what's about them is taken out and the rest stays: what was bought,
- * when and for how much. Fields the law needs stay until the record no longer has to be kept.
+ * Items that are about one person, such as orders (D-211, D-213). Their type marks the fields
+ * about the person, one with their email address among them, and how long each has to be
+ * kept. They're in that person's export. When the person is erased, or when the item hasn't changed
+ * for as long as a field says, what's about them is taken out and the rest stays: what was bought,
+ * when and for how much. A field that has to be kept longer, such as for tax law, goes after that.
  */
 export interface KeptAbout {
   type: string;
   id: string;
   createdAt: string;
+  updatedAt: string;
   data: Record<string, unknown>;
 }
 
 type Types = Readonly<Record<string, TypeDef>>;
 
+/** The types whose items are each about one person, as their plugin describes them. */
 const aboutSomeone = (types: Types) =>
-  Object.entries(types).flatMap(([type, def]) =>
-    def.personal ? [[type, def.personal] as const] : [],
+  Object.entries(types).flatMap(([type, def]) => {
+    const about = erasableFields(def);
+    return about ? [[type, about] as const] : [];
+  });
+
+/**
+ * How long each field about a person is kept: as the owner chose, or else as its plugin starts with.
+ * When a plugin's update doesn't fit what the owner chose, nothing outlasts the address, which is how
+ * the rest is found.
+ */
+export function keptFields(db: Database, type: string, def: TypeDef): ErasableField[] {
+  const chosen = new Map(
+    db.eraseRules
+      .find({ type })
+      .all()
+      .map((r) => [r.field, r]),
   );
-
-/** Every field that's about the person, the address first. */
-export const personalFields = (p: Personal): string[] => [
-  p.emailField,
-  ...(p.otherFields ?? []).filter((f) => f !== p.emailField),
-];
-
-/** The fields that are about the person and that the law doesn't need on the record. */
-const notForTax = (p: Personal): string[] =>
-  personalFields(p).filter((f) => !(p.keepForTax ?? []).includes(f));
+  // The address comes first.
+  let longest = Number.POSITIVE_INFINITY;
+  return (erasableFields(def)?.fields ?? []).map((start, i) => {
+    const own = chosen.get(start.name);
+    const least = own?.preserveDays ?? start.preserveDays;
+    const most = Math.min(longest, own?.autoEraseAfterDays ?? start.autoEraseAfterDays);
+    if (i === 0) longest = most;
+    return {
+      name: start.name,
+      autoEraseAfterDays: most,
+      preserveDays: least === "asTaxLawRequires" ? least : Math.min(Number(least), most),
+    };
+  });
+}
 
 /** The items about whoever has this address, newest version of each. */
 export function keptAbout(db: Database, types: Types, email: string): KeptAbout[] {
@@ -38,7 +58,7 @@ export function keptAbout(db: Database, types: Types, email: string): KeptAbout[
   return aboutSomeone(types).flatMap(([type, { emailField: field }]) =>
     (
       db.ask(
-        `SELECT d.id, d.created_at AS createdAt, v.data FROM documents d
+        `SELECT d.id, d.created_at AS createdAt, d.updated_at AS updatedAt, v.data FROM documents d
          JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
          WHERE d.type = ? AND EXISTS (SELECT 1 FROM versions o WHERE o.document_id = d.id
            AND lower(trim(json_extract(o.data, ?))) = ?)
@@ -46,11 +66,12 @@ export function keptAbout(db: Database, types: Types, email: string): KeptAbout[
         type,
         `$.${field}`,
         address,
-      ) as { id: string; createdAt: string; data: string }[]
+      ) as { id: string; createdAt: string; updatedAt: string; data: string }[]
     ).map((row) => ({
       type,
       id: row.id,
       createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
       data: JSON.parse(row.data) as Record<string, unknown>,
     })),
   );
@@ -73,40 +94,66 @@ export function scrubFields(db: Database, id: string, fields: readonly string[])
     db.prepare(sql).run(id);
 }
 
-/**
- * Take what's about someone out of an item. What the law needs on the record is held until it no longer
- * has to be kept. Returns whether anything was held.
- */
-export function anonymize(db: Database, def: TypeDef, id: string, at: string): boolean {
-  const p = def.personal;
-  if (!p) return false;
-  scrubFields(db, id, notForTax(p));
-  const held = (p.keepForTax ?? []).length > 0;
-  if (held) db.heldForTax.put({ documentId: id, at });
-  return held;
-}
+/** When an item is from and last changed, which is what its fields' days count from. */
+type Ages = { createdAt: string; updatedAt: string };
+const daysBefore = (now: string, days: number) =>
+  new Date(Date.parse(now) - days * 86_400_000).toISOString();
 
-/** Items whose personal details haven't changed for as long as their type keeps them, and are still there. */
-export function overdueAbout(
+/** Whether a field was kept for as long as it has to be, even when someone asks to be erased. */
+const mayGo = ({ preserveDays }: ErasableField, item: Ages, now: string, taxYears: number) =>
+  preserveDays === "asTaxLawRequires"
+    ? keptUntil(item.createdAt, taxYears) <= now
+    : preserveDays === 0 || item.updatedAt < daysBefore(now, preserveDays);
+
+/**
+ * Items with something to erase: its days are over, or the person asked, and it no longer has to be
+ * kept. One that's empty already isn't found again.
+ */
+export function dueToGo(
   db: Database,
   types: Types,
   now: string,
-): { id: string; type: string }[] {
-  return aboutSomeone(types).flatMap(([type, p]) => {
-    const fields = notForTax(p);
-    if (!fields.length) return [];
-    // Still has something about the person: one taken out already isn't found again.
-    const there = fields.map(() => "json_extract(v.data, ?) IS NOT NULL").join(" OR ");
-    return db
-      .ask<{ id: string }>(
-        `SELECT d.id FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
-         WHERE d.type = ? AND d.updated_at < ? AND (${there})`,
+  taxYears: number,
+): { id: string; type: string; fields: string[] }[] {
+  const due = new Map<string, { id: string; type: string; fields: string[] }>();
+  for (const [type] of aboutSomeone(types))
+    for (const field of keptFields(db, type, types[type] as TypeDef))
+      for (const item of db.ask<{ id: string } & Ages>(
+        `SELECT d.id, d.created_at AS createdAt, d.updated_at AS updatedAt
+         FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
+         WHERE d.type = ? AND json_extract(v.data, ?) IS NOT NULL
+         AND (d.updated_at < ? OR d.id IN (SELECT document_id FROM erase_requests))`,
         type,
-        new Date(Date.parse(now) - p.deleteAfterDays * 86_400_000).toISOString(),
-        ...fields.map((f) => `$.${f}`),
-      )
-      .map((d) => ({ id: d.id, type }));
-  });
+        `$.${field.name}`,
+        daysBefore(now, field.autoEraseAfterDays),
+      )) {
+        if (!mayGo(field, item, now, taxYears)) continue;
+        const found = due.get(item.id) ?? { id: item.id, type, fields: [] };
+        found.fields.push(field.name);
+        due.set(item.id, found);
+      }
+  return [...due.values()];
+}
+
+/**
+ * Erase what's about someone in an item, now that they asked. What still has to be kept goes by itself
+ * once it doesn't.
+ */
+export function eraseAsked(
+  db: Database,
+  def: TypeDef,
+  item: { id: string; type: string } & Ages,
+  now: string,
+  taxYears: number,
+): void {
+  const fields = keptFields(db, item.type, def);
+  const going = fields.filter((f) => mayGo(f, item, now, taxYears));
+  scrubFields(
+    db,
+    item.id,
+    going.map((f) => f.name),
+  );
+  if (going.length < fields.length) db.eraseRequests.put({ documentId: item.id, at: now });
 }
 
 /**

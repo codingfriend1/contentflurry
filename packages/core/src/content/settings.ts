@@ -32,6 +32,7 @@ export const settingField = z
     [
       z.strictObject({
         kind: z.literal("text"),
+        format: z.literal("email").optional(),
         ...about,
         default: z.string().optional(),
         maxLength: z.int().min(1).max(2000).default(200),

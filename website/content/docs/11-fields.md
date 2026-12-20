@@ -42,7 +42,8 @@ fields: {
 | `default` | What a new item starts with, for text, numbers, yes or no, and choices |
 | `unique` | No two items have the same |
 | `indexed` | You can filter and sort by it. Without it, `query` and `sort` refuse the field |
-| `sensitive` | Visitors and themes never get it. See below |
+| `sensitive` | Visitors and themes never get it. [See below](#keep-a-field-secret) |
+| `eraseOnRequest` | It's erased when the person it's about asks. [See below](#erase-what-says-who-someone-is) |
 
 ## Keep a field secret
 
@@ -60,3 +61,33 @@ content.patients.find({ fields: { name: true, phone: true } });
 ```
 
 The owner reads that it's sensitive before they approve it. Without that, the field is left out, and a plugin that asks for it, filters by it or sorts by it is refused.
+
+## Erase what says who someone is
+
+Some items are about one person, such as an order or a sign-up. Say on each field that tells who it is when to erase it:
+
+```ts
+email: f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 3650 }),
+name: f.text({ eraseOnRequest: { preserveDays: 90 }, autoEraseAfterDays: 3650 }),
+```
+
+| Option | What it means |
+|---|---|
+| `eraseOnRequest` | Empty the field when the person asks to be erased. The rest of the item stays |
+| `preserveDays` | How long it stays even when they ask. `0` is not at all |
+| `autoEraseAfterDays` | Empty it after this many days, even if nobody asks |
+
+If Ada asks on day 10, her email goes right away. Her name is preserved for 90 days, so the site remembers that she asked and empties it on day 90 by itself. Days count from when the item last changed.
+
+- **These are starting values.** The owner can change the days for every plugin under **Site health → Privacy**, such as when the law changes, and an update of your plugin doesn't undo that.
+- **Write it once** when several fields share it: `const buyer = { eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 3650 }`, then `f.email(buyer)` and `f.text(buyer)`.
+- **One of them has to be an `f.email`**, which is how the site finds what's about someone. Keep it at least as long as the others. Make a second address, such as a gift's recipient, an `f.text`.
+- **Preserve only what you must**, such as a delivery address while the parcel can still come back. The owner reads it before they approve your plugin.
+- **`preserveDays: "asTaxLawRequires"`** is for what has to stay on an invoice. The owner chooses their country there, which sets the years.
+- **When they ask for a copy of their data**, the whole item is in it.
+
+These say when a field goes, and `sensitive` says who sees it. A field can have both:
+
+```ts
+phone: f.text({ sensitive: true, eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 365 }),
+```

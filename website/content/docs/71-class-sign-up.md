@@ -20,12 +20,14 @@ export default definePlugin({
     places: f.int({ label: "How many places", default: 12, min: 1 }),
   },
 
-  // The guest list. `personal` says which of these fields are about the guest, to empty if they ask.
+  // The guest list. Each guest is erased when they ask, or a year after the last change.
   types: {
     class_guest: type.collection({
       title: "name",
-      fields: { name: f.text({ required: true }), email: f.email({ indexed: true }) },
-      personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 365 },
+      fields: {
+        name: f.text({ required: true, eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 365 }),
+        email: f.email({ indexed: true, eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 365 }),
+      },
     }),
   },
 
