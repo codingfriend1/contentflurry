@@ -40,7 +40,7 @@ describe("toTypeDef", () => {
       title: "email",
       route: "/orders/:slug",
       fields,
-      personal: { email: "email", fields: ["name"], days: 30 },
+      personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 30 },
     });
   });
 

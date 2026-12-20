@@ -41,7 +41,7 @@ export default definePlugin({
         email: f.text(),
         paid: f.boolean({ indexed: true }),
       },
-      personal: { email: "email", fields: [], days: 3650 },
+      personal: { emailField: "email", otherFields: [], deleteAfterDays: 3650 },
     }),
   },
 

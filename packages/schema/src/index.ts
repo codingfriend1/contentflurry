@@ -7,7 +7,7 @@ export {
   moneyFromText,
   moneyText,
 } from "./money.ts";
-export type { ContentType, TypeDef } from "./types.ts";
+export type { ContentType, Personal, TypeDef } from "./types.ts";
 export {
   builtInTypes,
   dateStyles,

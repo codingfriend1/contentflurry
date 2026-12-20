@@ -56,7 +56,7 @@ describe("loadConfig", () => {
       kind: "collection",
       one: "Order",
       title: "email",
-      personal: { email: "email", fields: ["name"], days: 30 },
+      personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 30 },
     });
     expect(content.notices).toMatchObject({ kind: "collection", shown: true });
   });

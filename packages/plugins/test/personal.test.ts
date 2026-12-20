@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { describePermission, loadPlugin, testPlugin } from "../src/index.ts";
 
 // Keeps orders, each about the person who placed it, the way a shop plugin would.
-const shop = (personal = 'personal: { email: "email", days: 2555 },') => `
+const shop = (personal = 'personal: { emailField: "email", deleteAfterDays: 2555 },') => `
 import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
@@ -60,16 +60,24 @@ describe("a type about people", () => {
 
   it("names only its own fields as personal, and only those for tax", async () => {
     await expect(
-      testPlugin(folder(shop('personal: { email: "email", days: 30, fields: ["phone"] },'))),
+      testPlugin(
+        folder(
+          shop('personal: { emailField: "email", deleteAfterDays: 30, otherFields: ["phone"] },'),
+        ),
+      ),
     ).rejects.toThrow(/name only its own fields/);
     await expect(
-      testPlugin(folder(shop('personal: { email: "email", days: 30, forTax: ["item"] },'))),
+      testPlugin(
+        folder(
+          shop('personal: { emailField: "email", deleteAfterDays: 30, keepForTax: ["item"] },'),
+        ),
+      ),
     ).rejects.toThrow(/name only fields that are in/);
   });
 
   it("needs the field with the address to be text", async () => {
     await expect(
-      testPlugin(folder(shop('personal: { email: "item2", days: 30 },'))),
+      testPlugin(folder(shop('personal: { emailField: "item2", deleteAfterDays: 30 },'))),
     ).rejects.toThrow(/name one of its text fields/);
   });
 });

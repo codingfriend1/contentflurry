@@ -52,7 +52,7 @@ It's up to 10,000 characters, for at most 90 days after the last change. Keep id
 
 ## An order
 
-An order is about one person, so say which fields are about them:
+An order is about one person. `personal` tells the site which of the order's fields say who:
 
 ```ts
 types: {
@@ -65,16 +65,33 @@ types: {
       company: f.text(),
       total: f.money({ currency: "USD" }),
     },
-    personal: { email: "email", fields: ["name", "company"], forTax: ["company"], days: 3650 },
+    personal: { emailField: "email", otherFields: ["name", "company"], keepForTax: ["company"], deleteAfterDays: 3650 },
   }),
 },
 ```
 
-The rest happens by itself:
+The names in `personal` are fields **of the order**, listed in `fields` just above it. It adds nothing to anyone's account and reads nothing from one. Your plugin fills in the fields as usual, and `personal` tells the site what to do with them later:
 
-- **They can download it** with their other data.
-- **When they're erased**, or `days` after the last change, the personal fields go, and what was bought, when and for how much stays. Shops have to keep sales records.
-- **`forTax`** fields, such as a business buyer's name on an invoice, stay until the law no longer needs them. List only what the law needs: most shops need nothing.
+| Name | What it tells the site |
+|---|---|
+| `emailField` | The field with their address, so it can find every order about that person |
+| `otherFields` | The other fields about them |
+| `deleteAfterDays` | Empty all of these this many days after the order last changed. The order itself stays |
+| `keepForTax` | Which of these the law needs on the record |
+
+When Ada asks to be erased, or the days have passed, her order goes from the first column to the second:
+
+| Field | Before | After | Why |
+|---|---|---|---|
+| `number` | 1042 | 1042 | It isn't in `personal` |
+| `email` | ada@example.com | empty | It's the `emailField` |
+| `name` | Ada | empty | It's in `otherFields` |
+| `company` | Ada Ltd | Ada Ltd | It's in `keepForTax` |
+| `total` | $24.00 | $24.00 | It isn't in `personal` |
+
+- **What you don't name stays.** If a field can say who someone is, such as a phone number or a delivery address, put it in `otherFields`.
+- **`keepForTax` fields are emptied later**, once the law no longer needs them. The owner sets how many years that is under **Site health → Privacy**. Most shops need none.
+- **They can download their orders** with their other data, all fields included.
 
 Find someone's own orders with `user.me`, the member who sent the form:
 

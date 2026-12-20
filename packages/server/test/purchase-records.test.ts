@@ -11,7 +11,7 @@ const shop = `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
   types: { shop_order: type.collection({ title: "item", fields: { item: f.text(), email: f.text(), company: f.text() },
-    personal: { email: "email", days: 3650, fields: ["company"], forTax: ["company"] } }) },
+    personal: { emailField: "email", deleteAfterDays: 3650, otherFields: ["company"], keepForTax: ["company"] } }) },
   actions: { order: async ({ req, content }) => { const { item, email, company } = req.form(); await content.shop_order.create({ item, email, company }); } },
 });
 `;

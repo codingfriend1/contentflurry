@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { Personal, TypeDef } from "@contentflurry/schema";
 import type { Database } from "./database.ts";
 
 /**
@@ -16,7 +16,6 @@ export interface KeptAbout {
 }
 
 type Types = Readonly<Record<string, TypeDef>>;
-type Personal = NonNullable<TypeDef["personal"]>;
 
 const aboutSomeone = (types: Types) =>
   Object.entries(types).flatMap(([type, def]) =>
@@ -25,18 +24,18 @@ const aboutSomeone = (types: Types) =>
 
 /** Every field that's about the person, the address first. */
 export const personalFields = (p: Personal): string[] => [
-  p.email,
-  ...(p.fields ?? []).filter((f) => f !== p.email),
+  p.emailField,
+  ...(p.otherFields ?? []).filter((f) => f !== p.emailField),
 ];
 
 /** The fields that are about the person and that the law doesn't need on the record. */
 const notForTax = (p: Personal): string[] =>
-  personalFields(p).filter((f) => !(p.forTax ?? []).includes(f));
+  personalFields(p).filter((f) => !(p.keepForTax ?? []).includes(f));
 
 /** The items about whoever has this address, newest version of each. */
 export function keptAbout(db: Database, types: Types, email: string): KeptAbout[] {
   const address = email.trim().toLowerCase();
-  return aboutSomeone(types).flatMap(([type, { email: field }]) =>
+  return aboutSomeone(types).flatMap(([type, { emailField: field }]) =>
     (
       db.ask(
         `SELECT d.id, d.created_at AS createdAt, v.data FROM documents d
@@ -82,7 +81,7 @@ export function anonymize(db: Database, def: TypeDef, id: string, at: string): b
   const p = def.personal;
   if (!p) return false;
   scrubFields(db, id, notForTax(p));
-  const held = (p.forTax ?? []).length > 0;
+  const held = (p.keepForTax ?? []).length > 0;
   if (held) db.heldForTax.put({ documentId: id, at });
   return held;
 }
@@ -103,7 +102,7 @@ export function overdueAbout(
         `SELECT d.id FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
          WHERE d.type = ? AND d.updated_at < ? AND (${there})`,
         type,
-        new Date(Date.parse(now) - p.days * 86_400_000).toISOString(),
+        new Date(Date.parse(now) - p.deleteAfterDays * 86_400_000).toISOString(),
         ...fields.map((f) => `$.${f}`),
       )
       .map((d) => ({ id: d.id, type }));

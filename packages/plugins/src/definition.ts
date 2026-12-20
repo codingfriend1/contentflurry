@@ -211,40 +211,43 @@ export const manifestSchema = z.strictObject({
           /** What's live is for anyone to read and for themes to show, without pages, such as videos from another site. */
           shown: z.boolean().optional(),
           /**
-           * Each item is about one person, such as an order: the field with their email, the others about
-           * them, those the law needs on the record, and how long the personal details are kept (D-211, D-213).
+           * Each item is about one person, such as an order, and these are the type's own fields that say
+           * who. They're emptied when the person is erased, and the rest stays (D-211, D-213).
            */
           personal: z
             .strictObject({
-              email: z.string(),
-              days: z.number().int().min(1).max(3650),
-              fields: z.array(z.string()).max(30).optional(),
-              forTax: z.array(z.string()).max(30).optional(),
+              emailField: z.string(),
+              otherFields: z.array(z.string()).max(30).optional(),
+              deleteAfterDays: z.number().int().min(1).max(3650),
+              keepForTax: z.array(z.string()).max(30).optional(),
             })
             .optional(),
         })
         .refine(
           (t) =>
             !t.personal ||
-            (t.fields[t.personal.email] as { kind?: string } | undefined)?.kind === "text",
-          { path: ["personal", "email"], error: 'name one of its text fields, such as "email"' },
+            (t.fields[t.personal.emailField] as { kind?: string } | undefined)?.kind === "text",
+          {
+            path: ["personal", "emailField"],
+            error: 'name one of its text fields, such as "email"',
+          },
         )
         .superRefine((t, ctx) => {
           const message = sensitiveProblem(t as Pick<TypeDef, "fields" | "title">);
           if (message) ctx.addIssue({ code: "custom", message, path: ["fields"] });
         })
-        .refine((t) => (t.personal?.fields ?? []).every((f) => Object.hasOwn(t.fields, f)), {
-          path: ["personal", "fields"],
+        .refine((t) => (t.personal?.otherFields ?? []).every((f) => Object.hasOwn(t.fields, f)), {
+          path: ["personal", "otherFields"],
           error: "name only its own fields",
         })
         .refine(
           (t) =>
-            (t.personal?.forTax ?? []).every(
-              (f) => f === t.personal?.email || (t.personal?.fields ?? []).includes(f),
+            (t.personal?.keepForTax ?? []).every(
+              (f) => f === t.personal?.emailField || (t.personal?.otherFields ?? []).includes(f),
             ),
           {
-            path: ["personal", "forTax"],
-            error: "name only fields that are in `email` or `fields`",
+            path: ["personal", "keepForTax"],
+            error: "name only fields that are in `emailField` or `otherFields`",
           },
         ),
     )

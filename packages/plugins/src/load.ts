@@ -169,7 +169,7 @@ export async function loadPluginFiles(
   info.permissions = doc ? [docAsk, ...asks] : asks;
   // The address is how a person's items are found, by the site and by the plugin.
   for (const t of Object.values(info.types))
-    if (t.personal) Object.assign(t.fields[t.personal.email] ?? {}, { indexed: true });
+    if (t.personal) Object.assign(t.fields[t.personal.emailField] ?? {}, { indexed: true });
   const both = Object.keys(info.votes).find((name) => Object.hasOwn(info.polls, name));
   if (both) fail(dir, `"${both}" is in both \`votes\` and \`polls\`. Give one another name`);
   const strange = Object.entries(info.webhooks).find(
