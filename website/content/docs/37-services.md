@@ -70,8 +70,7 @@ webhooks: {
       if (message?.type !== "checkout.session.completed") return;
       const payment = message.data.object.id;
       // A service may send the same message twice.
-      if (await content.plugins.shop.order.get({ query: { payment } })) return;
-      await content.plugins.shop.order.create({ payment });
+      await content.plugins.shop.order.getOrCreate({ query: { payment } });
     },
   },
 },

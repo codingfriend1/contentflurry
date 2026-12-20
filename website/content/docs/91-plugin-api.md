@@ -85,7 +85,7 @@ Some only come where they make sense:
 
 ## content
 
-[All of it](/docs/content-api): `find`, `get`, `create`, `update`, `publish`, `remove`, `related`.
+[All of it](/docs/content-api): `find`, `get`, `create`, `update`, `upsert`, `getOrCreate`, `publish`, `remove`, `related`.
 
 ## user
 

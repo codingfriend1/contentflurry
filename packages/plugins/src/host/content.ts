@@ -23,7 +23,14 @@ export function withPermission(err: unknown, fn: string, args: unknown): unknown
   const can =
     drafts || readVerbs.includes(verb)
       ? "see"
-      : ({ remove: "delete", create: "create" }[verb] ?? "write");
+      : // `upsert` does one or the other.
+        verb === "create" ||
+          verb === "getOrCreate" ||
+          (err instanceof Error && / create .*\bdrafts\b/.test(err.message))
+        ? "create"
+        : verb === "remove"
+          ? "delete"
+          : "write";
   const also = `${verb === "publish" ? ', fields: ["published"]' : ""}${drafts ? ", if: true" : ""} }`;
   const type = isRecord(args) ? args.type : undefined;
   // What it follows a link to may be what's refused, and the message already says which that is.

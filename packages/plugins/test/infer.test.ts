@@ -73,6 +73,16 @@ describe("what a plugin needs, from its code", () => {
     ],
     ["drafts", "return content.posts.find({ drafts: true });", ["see posts true"]],
     [
+      "both to make and to change, for upsert",
+      "await content.posts.upsert({ query: { slug: req.form().slug } }, { title: req.form().title });",
+      ["see posts true", "create,write posts (slug,title)"],
+    ],
+    [
+      "nothing to change, for what's only made when it isn't there",
+      'await content.tags.getOrCreate({ query: { slug: "tea" } });',
+      ["see tags true", "create tags (slug)"],
+    ],
+    [
       "what items link to",
       "return content.posts.find({ fields: { title: true }, with: { tags: { fields: { name: true } } } });",
       ["see posts (title)", "see posts.tags (name)"],

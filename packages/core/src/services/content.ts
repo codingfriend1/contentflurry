@@ -39,6 +39,9 @@ const isState = (state: unknown): state is State => states.includes(state);
 /** Whether the item that's asked about was read with its changes. */
 const asRead = (changed: unknown): Ask => (changed === true ? { drafts: true } : {});
 
+const holdsMany = (field: object | undefined): boolean =>
+  field !== undefined && "many" in field && field.many === true;
+
 type Shape = { fields?: unknown; with?: unknown; drafts?: boolean };
 
 /**
@@ -121,12 +124,28 @@ export class ContentService {
         return name ? [{ name }] : [];
       }
       case "create":
-        return this.one(
-          this.broker.createDraft(this.p, type, data(), {
-            ...(typeof options.locale === "string" ? { locale: options.locale } : {}),
-            ...this.said("Created", options),
-          }),
-        );
+        return this.one(this.create(type, data(), options));
+      case "upsert":
+      case "getOrCreate": {
+        const query = this.has(type, verb, ask.which);
+        const { locale = this.options.locale ?? this.broker.defaultLocale } = options;
+        // Looking and making are one change, so two requests at once can't both make it.
+        const doc = this.broker.together(() => {
+          // Drafts too, which is refused to someone who sees none: they'd make another each time.
+          const find = (more: Data = {}) =>
+            this.ids(type, { query: { ...query, ...more }, drafts: true, locale, limit: 1 }, 1)[0];
+          const id = find();
+          if (id && verb === "getOrCreate") return this.broker.get(this.p, id, { drafts: true });
+          const saved = id
+            ? this.change("update", id, data(), options)
+            : this.create(type, { ...this.asData(type, query), ...data() }, options);
+          if (find({ id: saved.id })) return saved;
+          return wrong(
+            "what it saves wouldn't be found by the same query, so the next time would make another one. Give what's in the query the same value in the data, or leave it out there",
+          );
+        });
+        return this.one(doc);
+      }
       case "update":
       case "publish":
       case "unpublish":
@@ -155,6 +174,38 @@ export class ContentService {
     const near = inPlugin ?? nearest(type, known);
     if (near) throw new ContentFlurryError("CF-DOC016", { type, near });
     throw new ContentFlurryError("CF-DOC005", { type, known: known.join(", ") });
+  }
+
+  private create(type: string, data: Data, options: Ask): Doc {
+    return this.broker.createDraft(this.p, type, data, {
+      ...(typeof options.locale === "string" ? { locale: options.locale } : {}),
+      ...this.said("Created", options),
+    });
+  }
+
+  /** What one has that's made when it isn't there. A new one gets it too, so it's found the next time. */
+  private has(type: string, verb: string, which: unknown): Data {
+    const wrong = (reason: string): never => {
+      throw new ContentFlurryError("CF-QRY006", { type, verb, reason });
+    };
+    const query = isRecord(which) ? which.query : undefined;
+    if (!isRecord(query) || !Object.keys(query).length)
+      return wrong('say what it has, such as { query: { slug: "soup" } }');
+    for (const [name, value] of Object.entries(query)) {
+      if (name === "id" || name === "status")
+        return wrong(`a new one can't be given its \`${name}\`, so look for it by a field`);
+      if (!["string", "number", "boolean"].includes(typeof value))
+        return wrong(`\`${name}\` has to be a plain value, since a new one gets it too`);
+    }
+    return query;
+  }
+
+  /** A query says one of several as it is: `{ categories: id }` is a post with that one in its list. */
+  private asData(type: string, query: Data): Data {
+    const { fields = {} } = this.broker.types[type] ?? {};
+    return Object.fromEntries(
+      Object.entries(query).map(([name, v]) => [name, holdsMany(fields[name]) ? [v] : v]),
+    );
   }
 
   /** The id of the one that's meant, which has to be of this type. */
