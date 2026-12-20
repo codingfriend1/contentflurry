@@ -127,7 +127,7 @@ export function cdnRoutes(app: Hono, admin: Admin): void {
 
   // Cloudflare: copies of pages near visitors (D-129).
   const showCdn = (c: Context, look?: string) => {
-    const problem = broker.cdn(me())?.problem ?? null;
+    const problem = broker.cdn.get(me())?.problem ?? null;
     return page(c, {
       title: "Cloudflare",
       heading: html`Cloudflare ${problem ? html`<span class="badge low">Not working</span>` : ""}`,
@@ -150,7 +150,7 @@ export function cdnRoutes(app: Hono, admin: Admin): void {
   };
   app.get("/admin/cdn", (c) => {
     if (!options.cdn) return c.notFound();
-    return broker.cdn(me())
+    return broker.cdn.get(me())
       ? showCdn(c)
       : page(c, {
           title: "Cloudflare",
@@ -160,8 +160,8 @@ export function cdnRoutes(app: Hono, admin: Admin): void {
   });
   const editCdn = (c: Context, problem?: string, zone?: string) => {
     if (!options.cdn) return c.notFound();
-    broker.mayChangeCdn(me());
-    const now = broker.cdn(me());
+    broker.cdn.checkMayChange(me());
+    const now = broker.cdn.get(me());
     return page(c, {
       title: now ? "Change Cloudflare" : "Set up Cloudflare",
       back: ["Cloudflare", "/admin/cdn"],
@@ -182,10 +182,10 @@ export function cdnRoutes(app: Hono, admin: Admin): void {
     const body = formData(c);
     const typed = { zone: String(body.zone ?? ""), token: String(body.token ?? "") };
     try {
-      const account = broker.cdnToTry(me(), secret, typed);
+      const account = broker.cdn.toTry(me(), secret, typed);
       const problem = await options.cdn.clear(account);
       if (problem) return editCdn(c, `${problem}.`, typed.zone);
-      broker.saveCdn(me(), secret, account);
+      broker.cdn.save(me(), secret, account);
       return c.redirect("/admin/cdn", 303);
     } catch (err) {
       if (isContentFlurryError(err, "CF-CDN001")) return editCdn(c, err.message, typed.zone);
@@ -195,7 +195,7 @@ export function cdnRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/cdn/:action", async (c) => {
     const { cdn } = options;
     if (!cdn) return c.notFound();
-    if (!broker.cdn(me())) return c.redirect("/admin/cdn", 303);
+    if (!broker.cdn.get(me())) return c.redirect("/admin/cdn", 303);
     const action = c.req.param("action");
     if (action === "check") {
       const look = await cdn.look(`${originOf(c)}/`);
@@ -213,7 +213,7 @@ export function cdnRoutes(app: Hono, admin: Admin): void {
     if (action !== "off" && action !== "clear") return c.notFound();
     // It reads the token at once. With the settings gone before it asks, no page is kept after that.
     const clearing = cdn.clear();
-    if (action === "off") broker.removeCdn(me());
+    if (action === "off") broker.cdn.remove(me());
     const problem = await clearing;
     const title = action === "off" ? "Cloudflare is off" : "Every copy was cleared";
     return page(c, {

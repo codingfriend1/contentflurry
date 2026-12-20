@@ -1,6 +1,11 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
+import type { Principal } from "../access/principal.ts";
+import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { isPublicAddress } from "../net/public-address.ts";
+import { uuidv7 } from "./broker/helpers.ts";
+import type { BrokerHost } from "./members.ts";
+import type { OwnerMailQueue } from "./owner-mail.ts";
 
 /**
  * Webhooks: the site tells another tool that something happened. A message says what happened and to
@@ -61,8 +66,6 @@ export type WebhookEvent = keyof typeof webhookEvents;
 export type DeliveryEvent = WebhookEvent | "webhook.test";
 
 export interface NewWebhook {
-  /** Change this one instead of adding one. */
-  id?: string;
   name: string;
   url: string;
   events: readonly string[];
@@ -149,4 +152,304 @@ export function serviceHost(typed: string): string | null {
     !/\.(local|internal|home|lan)$/.test(hostname)
     ? hostname
     : null;
+}
+
+/** Stops a webhook whose tool doesn't answer. */
+const webhookJob: Principal = {
+  id: "system:webhooks",
+  kind: "system",
+  name: "Webhooks",
+  permissions: [],
+};
+
+interface WebhookHost extends BrokerHost {
+  /** Whether whoever set one up can still manage the site. Like a key, it doesn't outlast them. */
+  makerManages(person: string): boolean;
+  ownerMail: OwnerMailQueue;
+}
+
+/** The tools that are told when something happens here. */
+export class Webhooks {
+  private readonly host: WebhookHost;
+
+  constructor(host: WebhookHost) {
+    this.host = host;
+  }
+
+  find(p: Principal): Webhook[] {
+    this.host.allow(p, { can: "see", table: "settings", to: "see webhooks", person: true });
+    const rows = this.host.db.ask<{
+      id: string;
+      name: string;
+      url: string;
+      events: string;
+      madeBy: string;
+      createdAt: string;
+      stopped: Webhook["stopped"];
+      maker: string;
+      last: string | null;
+    }>(`SELECT w.*, p.name AS maker,
+           (SELECT at || ' ' || CASE WHEN done_at IS NOT NULL THEN 'sent' WHEN next_at IS NULL THEN 'failed' ELSE 'waiting' END FROM webhook_deliveries d WHERE d.webhook_id = w.id ORDER BY d.rowid DESC LIMIT 1) AS last
+         FROM webhooks w JOIN principals p ON p.id = w.made_by ORDER BY w.rowid DESC`);
+    return rows.map((r) => {
+      const [at, status] = r.last?.split(" ") ?? [];
+      return {
+        id: r.id,
+        name: r.name,
+        url: r.url,
+        events: JSON.parse(r.events) as WebhookEvent[],
+        madeBy: { id: r.madeBy, name: r.maker },
+        createdAt: r.createdAt,
+        stopped: this.host.makerManages(r.madeBy) ? r.stopped : "maker",
+        last: at ? { at, status: status as Delivery["status"] } : null,
+      };
+    });
+  }
+
+  get(p: Principal, id: string): Webhook | null {
+    return this.find(p).find((w) => w.id === id) ?? null;
+  }
+
+  private one(p: Principal, id: string): Webhook {
+    const hook = this.get(p, id);
+    if (!hook) throw new ContentFlurryError("CF-DOC001", { what: "webhook", id });
+    return hook;
+  }
+
+  /** Add one. It asks for a passkey, because from then on the site sends news to that address. */
+  create(p: Principal, input: NewWebhook): Webhook {
+    const { name, url, events } = this.check(p, input);
+    const { db } = this.host;
+    if (db.webhooks.count() >= maxWebhooks)
+      throw new ContentFlurryError("CF-HOOK001", {
+        name,
+        reason: `a site can have ${maxWebhooks}. Remove one you don't use first`,
+      });
+    const id = uuidv7();
+    this.host.change(() => {
+      db.webhooks.add({ id, name, url, events, madeBy: p.id, createdAt: this.host.now() });
+      this.saved(p, "webhook.create", "Made", id, { name, url, events });
+    });
+    return this.one(p, id);
+  }
+
+  /**
+   * Change one, with a passkey like making it. Whoever saves it vouches for it, so saving one whose
+   * maker left starts it again.
+   */
+  update(p: Principal, id: string, changes: Partial<NewWebhook>): Webhook {
+    this.checkMayChange(p);
+    const before = this.one(p, id);
+    const { name, url, events } = this.check(p, { ...before, ...changes });
+    this.host.change(() => {
+      this.host.db.webhooks.find({ id }).set({ name, url, events, madeBy: p.id });
+      this.saved(p, "webhook.update", "Changed", id, { name, url, events });
+    });
+    return this.one(p, id);
+  }
+
+  private checkMayChange(p: Principal): void {
+    this.host.allow(p, {
+      can: "write",
+      table: "settings",
+      to: "set up a webhook",
+      person: true,
+      confirm: true,
+    });
+  }
+
+  private check(p: Principal, input: NewWebhook) {
+    this.checkMayChange(p);
+    const name = input.name.trim().slice(0, 60);
+    const url = input.url.trim();
+    const events = [...new Set(input.events)].filter((e) => Object.hasOwn(webhookEvents, e));
+    const stop = (reason: string) =>
+      new ContentFlurryError("CF-HOOK001", { name: name || "(unnamed)", reason });
+    if (!name) throw stop("it needs a name, such as the tool's");
+    const problem = webhookUrlProblem(url);
+    if (problem) throw stop(problem);
+    if (!events.length) throw stop("choose at least one thing to send");
+    return { name, url, events };
+  }
+
+  private saved(
+    p: Principal,
+    action: string,
+    did: string,
+    id: string,
+    { name, url, events }: NewWebhook,
+  ): void {
+    // Many tools put a password of sorts in the address, so only its site goes in the log.
+    this.host.audit(
+      p,
+      action,
+      id,
+      `${did} the webhook ${name}, which tells ${new URL(url).host} about: ${events.join(", ")}`,
+    );
+  }
+
+  /** Stop sending for now. What happens while it's paused isn't sent later. */
+  pause(p: Principal, id: string): void {
+    const hook = this.one(p, id);
+    this.host.change(() => {
+      this.host.db.webhooks.find({ id }).set({ stopped: "paused" });
+      this.host.db.webhookDeliveries.stop({ webhookId: id }, "The webhook was paused");
+      this.host.audit(p, "webhook.pause", id, `Paused the webhook ${hook.name}`);
+    });
+  }
+
+  /** Start again, also after it stopped by itself. */
+  resume(p: Principal, id: string): void {
+    const hook = this.one(p, id);
+    this.host.change(() => {
+      this.host.db.webhooks.find({ id }).set({ stopped: null });
+      this.host.audit(p, "webhook.pause", id, `Started the webhook ${hook.name}`);
+    });
+  }
+
+  remove(p: Principal, id: string): void {
+    const hook = this.one(p, id);
+    this.host.change(() => {
+      this.host.db.webhookDeliveries.find({ webhookId: id }).remove();
+      this.host.db.webhooks.find({ id }).remove();
+      this.host.audit(p, "webhook.remove", id, `Removed the webhook ${hook.name}`);
+    });
+  }
+
+  /** Send a message that's only for checking that the tool gets it. */
+  test(p: Principal, id: string): void {
+    const hook = this.one(p, id);
+    if (hook.stopped === "maker") throw new ContentFlurryError("CF-HOOK002", { name: hook.name });
+    this.host.db.webhookDeliveries.wait(this.host.now(), {
+      webhookId: id,
+      event: "webhook.test",
+      data: {},
+    });
+  }
+
+  /** What a webhook sent lately, newest first. */
+  deliveries(p: Principal, id: string, limit = 50): Delivery[] {
+    this.one(p, id);
+    const rows = this.host.db.webhookDeliveries
+      .find({ webhookId: id })
+      .newest("at")
+      .limit(limit)
+      .all();
+    return rows.map(({ id, event, at, tries, nextAt, doneAt, problem }) => ({
+      id,
+      event: event as DeliveryEvent,
+      at,
+      status: doneAt ? "sent" : nextAt ? "waiting" : "failed",
+      tries,
+      nextAt,
+      problem,
+    }));
+  }
+
+  /** Send a message again, with the same id, so a tool that did get it can tell. */
+  resend(p: Principal, webhookId: string, id: string): void {
+    const hook = this.one(p, webhookId);
+    if (hook.stopped === "maker") throw new ContentFlurryError("CF-HOOK002", { name: hook.name });
+    if (!this.host.db.webhookDeliveries.again(this.host.now(), { id, webhookId }))
+      throw new ContentFlurryError("CF-DOC001", { what: "message", id });
+  }
+
+  /** Tell the ones that asked. Inside the transaction that makes the change, so they hear of it if, and only if, it was saved. */
+  tell(event: WebhookEvent, data: Record<string, unknown>): void {
+    const hooks = this.host.db.ask<{ id: string; madeBy: string }>(
+      "SELECT id, made_by FROM webhooks WHERE stopped IS NULL AND EXISTS (SELECT 1 FROM json_each(events) WHERE value = ?)",
+      event,
+    );
+    for (const hook of hooks)
+      if (this.host.makerManages(hook.madeBy))
+        this.host.db.webhookDeliveries.wait(this.host.now(), { webhookId: hook.id, event, data });
+  }
+
+  /** Webhooks with something to send now. For the server, like `publishDue`. */
+  due(): string[] {
+    const rows = this.host.db.ask<{ id: string }>(
+      "SELECT DISTINCT webhook_id AS id FROM webhook_deliveries WHERE next_at <= ?",
+      this.host.now(),
+    );
+    return rows.map((r) => r.id);
+  }
+
+  /** Take the next message to send for a webhook. Say how it went with `sent`. */
+  take(webhookId: string): OutgoingMessage | null {
+    const hook = this.host.db.webhooks.find({ id: webhookId }).first();
+    if (!hook) return null;
+    const { webhookDeliveries } = this.host.db;
+    if (!this.host.makerManages(hook.madeBy)) {
+      webhookDeliveries.stop(
+        { webhookId },
+        "Whoever set this webhook up can't manage the site now",
+      );
+      return null;
+    }
+    const message = webhookDeliveries.take(this.host.now(), { webhookId });
+    if (!message) return null;
+    const { id, at, data } = message;
+    return { id, webhookId, url: hook.url, event: message.event as DeliveryEvent, at, data };
+  }
+
+  /**
+   * Note how a try went, and whether to try again. A webhook whose tool answers "gone", or that gave
+   * up on a message with nothing arriving since, stops until a person starts it again.
+   */
+  sent(id: string, result: SendResult): { status: Delivery["status"]; stopped: boolean } | null {
+    const { webhookDeliveries } = this.host.db;
+    const message = webhookDeliveries.find({ id }).first();
+    if (!message) return null;
+    const { webhookId } = message;
+    const now = this.host.now();
+    const code = "status" in result ? result.status : 0;
+    if (code >= 200 && code < 300) {
+      webhookDeliveries.done(now, id);
+      return { status: "sent", stopped: false };
+    }
+    const gone = code === 410;
+    const test = message.event === "webhook.test";
+    const problem =
+      "problem" in result
+        ? result.problem
+        : code >= 300 && code < 400
+          ? `It sent us to another address (${code}). Use that address instead`
+          : `It answered with an error (${code})`;
+    return this.host.tx(() => {
+      const after = "status" in result ? result.retryAfter : 0;
+      if (webhookDeliveries.failed(now, id, problem, { after, final: test || gone }))
+        return { status: "waiting", stopped: false };
+      const arrivedSince = webhookDeliveries
+        .find({ webhookId, doneAt: { $gte: message.at } })
+        .any();
+      const stopped =
+        !test &&
+        // Someone paused it while this was on its way.
+        message.nextAt !== null &&
+        (gone || !arrivedSince) &&
+        this.host.db.webhooks
+          .find({ id: webhookId, stopped: { $exists: false } })
+          .set({ stopped: gone ? "gone" : "failing" }) > 0;
+      if (stopped) {
+        webhookDeliveries.stop(
+          { webhookId },
+          "The webhook stopped, because its tool didn't answer",
+        );
+        this.host.audit(
+          webhookJob,
+          "webhook.stop",
+          webhookId,
+          gone
+            ? "Stopped a webhook: its tool said it's no longer wanted"
+            : "Stopped a webhook: its tool didn't answer for a day",
+        );
+        this.host.ownerMail.tell("problem", {
+          subject: "A webhook stopped",
+          text: "A tool your site tells about changes isn't answering, so your site stopped trying. Open the webhook to see what went wrong and start it again.",
+          path: `/admin/webhooks/${webhookId}`,
+        });
+      }
+      return { status: "failed", stopped };
+    });
+  }
 }

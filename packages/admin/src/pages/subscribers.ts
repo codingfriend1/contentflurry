@@ -96,7 +96,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
               <p>Your site keeps their address and nothing else. It can't tell who opened an email.</p></section>`
       }
       ${
-        broker.mailSettings(me())
+        broker.mail.get(me())
           ? html`${error ?? ""}<form method="post" action="/admin/subscribers/settings" class="hook-form">${hidden(c)}
             <section class="card"><h2>What they hear about</h2>
               <fieldset class="checks"><legend class="visually-hidden">What they hear about</legend>
@@ -227,7 +227,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
   });
   app.post("/admin/subscribers/test", async (c) => {
     subscribers.list(me(), { limit: 0 });
-    const to = broker.mailSettings(me())?.notifyTo;
+    const to = broker.mail.get(me())?.notifyTo;
     const settings = subscribers.settings();
     if (!to || !settings) return c.redirect("/admin/subscribers", 303);
     const sent = await options.news?.test(to);

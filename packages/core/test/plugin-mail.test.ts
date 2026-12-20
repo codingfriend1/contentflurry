@@ -14,10 +14,10 @@ it("keeps only the address once a plugin's email is sent, to count what one pers
   const broker = new Open({ db: openDatabase(":memory:") });
   broker.principal(owner);
   const send = () =>
-    broker.mailFromPluginTo(shop, "ann@example.com", "Receipt", "A mug", "receipts");
+    broker.pluginMail.create(shop, "ann@example.com", "Receipt", "A mug", "receipts");
   // Email is off.
   expect(send()).toBe(false);
-  broker.saveMail(owner, "secret", {
+  broker.mail.save(owner, "secret", {
     host: "smtp.example.com",
     port: 465,
     password: "pw",
@@ -25,15 +25,15 @@ it("keeps only the address once a plugin's email is sent, to count what one pers
     topics: [],
   });
   expect(send()).toBe(true);
-  const mail = broker.takePluginMail();
+  const mail = broker.pluginMail.take();
   expect(mail).toMatchObject({ to: "ann@example.com", text: "A mug", why: "receipts" });
-  broker.recordPluginMail(mail?.id ?? "", null);
+  broker.pluginMail.sent(mail?.id ?? "", null);
   expect(broker.kept().map(({ email, subject, text }) => ({ email, subject, text }))).toEqual([
     { email: "ann@example.com", subject: "", text: "" },
   ]);
   for (let i = 0; i < 4; i++) expect(send()).toBe(true);
   expect(send()).toBe(false);
   expect(() =>
-    broker.mailFromPluginTo(shop, "not an address", "Receipt", "A mug", "receipts"),
+    broker.pluginMail.create(shop, "not an address", "Receipt", "A mug", "receipts"),
   ).toThrow(/isn't an email address/);
 });

@@ -2,6 +2,7 @@ import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { Backups } from "../backups/backups.ts";
 import { type Misfit, misfits, outdated, renameInRules, renames } from "../fit-content.ts";
+import { Offsite } from "../offsite.ts";
 import { Updates } from "../updates.ts";
 import { Extensions, siteTheme } from "./extensions.ts";
 
@@ -17,13 +18,14 @@ const fitJob: Principal = {
 
 /** Backups and new versions, and fitting content to changed types, which both can need. */
 export abstract class BackupLayer extends Extensions {
+  /** Copies of the whole site. */
   readonly backups = new Backups({
     ...this.lent(),
     dirs: { backupDir: this.backupDir, mediaDir: this.mediaDir },
     clock: () => this.clock(),
     failed: () => {
       this.notify("site.backup_failed", {});
-      this.tellOwner("problem", {
+      this.ownerMail.tell("problem", {
         subject: "The daily backup didn't work",
         text: "Your site couldn't make today's backup. It tries again every hour. Open Backups to make one yourself and see what's wrong.",
         path: "/admin/backups",
@@ -32,6 +34,21 @@ export abstract class BackupLayer extends Extensions {
     replace: (swap, log) => this.replaceDatabase(swap, log),
   });
 
+  /** Where copies of backups are sent. */
+  readonly offsite = new Offsite({
+    ...this.lent(),
+    backupDir: this.backupDir,
+    failing: (problem) => {
+      this.notify("site.backup_failed", {});
+      this.ownerMail.tell("problem", {
+        subject: "A backup couldn't be sent off your server",
+        text: `${problem}. Your site tries again every hour, and still keeps its own backups. Open Backups to check the settings.`,
+        path: "/admin/backups",
+      });
+    },
+  });
+
+  /** New versions of ContentFlurry. */
   readonly updates = new Updates(this.lent());
 
   /** The types whose content is the site's own: from its settings file, or made here. */

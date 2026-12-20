@@ -46,7 +46,7 @@ async function site(...plugins: Awaited<ReturnType<typeof load>>[]) {
   const host = new PluginHost({ broker, plugins, clock, limits: { timeoutMs: 1000 } });
   for (const { info } of plugins) broker.approvePlugin(owner, info.name, info.permissions);
   const work = async () => {
-    broker.runPluginSchedules(
+    broker.pluginJobs.runSchedules(
       host.active().flatMap(({ info }) =>
         Object.entries(info.schedules).map(([name, { run: _, ...schedule }]) => ({
           plugin: info.name,
@@ -57,9 +57,9 @@ async function site(...plugins: Awaited<ReturnType<typeof load>>[]) {
     );
     let ran = 0;
     for (;;) {
-      const job = broker.takePluginJob(host.active().map((x) => x.info.name));
+      const job = broker.pluginJobs.take(host.active().map((x) => x.info.name));
       if (!job) return ran;
-      broker.finishPluginJob(job.id, await host.runJob(job));
+      broker.pluginJobs.finish(job.id, await host.runJob(job));
       if (++ran > 50) throw new Error("It never ends");
     }
   };
@@ -154,7 +154,7 @@ describe("reacting to what happens", () => {
     const both = await site(await copier("one"), await copier("two"));
     both.broker.publish(owner, both.post("start").id);
     expect(await both.work()).toBeLessThan(20);
-    expect(both.broker.pluginProblems(owner)[0]?.problem).toMatch(/setting each other off/);
+    expect(both.broker.pluginJobs.problems(owner)[0]?.problem).toMatch(/setting each other off/);
   });
 
   it("tries a failure again, then tells the owner, without turning the plugin off", async () => {
@@ -165,34 +165,34 @@ describe("reacting to what happens", () => {
     expect(await work()).toBe(1);
     expect(await work()).toBe(0);
     for (const minutes of [1, 5, 30]) {
-      expect(broker.pluginProblems(owner)).toEqual([]);
+      expect(broker.pluginJobs.problems(owner)).toEqual([]);
       // Tries come back up to a tenth later.
       later(minutes * 1.1);
       expect(await work()).toBe(1);
     }
-    expect(broker.pluginProblems(owner)).toMatchObject([
+    expect(broker.pluginJobs.problems(owner)).toMatchObject([
       { plugin: "bad", count: 1, problem: expect.stringContaining("no luck") },
     ]);
     expect(broker.pluginState("bad")).toMatchObject({ status: "active", failures: 0 });
-    broker.settlePluginProblems(owner, "bad", true);
+    broker.pluginJobs.retry(owner, "bad");
     expect(await work()).toBe(1);
     later(31);
     await work();
     broker.disablePlugin(owner, "bad");
-    broker.settlePluginProblems(owner, "bad", false);
-    expect(broker.pluginProblems(owner)).toEqual([]);
+    broker.pluginJobs.dismiss(owner, "bad");
+    expect(broker.pluginJobs.problems(owner)).toEqual([]);
   });
 
   it("gives up on a job that takes the site down each time", async () => {
     const { broker, later, post } = await site(await noteTaker("posts.published"));
     broker.publish(owner, post("one").id);
     for (let i = 0; i < 4; i++) {
-      expect(broker.takePluginJob(["notes"])).not.toBeNull();
-      expect(broker.takePluginJob(["notes"])).toBeNull();
+      expect(broker.pluginJobs.take(["notes"])).not.toBeNull();
+      expect(broker.pluginJobs.take(["notes"])).toBeNull();
       later(2);
     }
-    expect(broker.takePluginJob(["notes"])).toBeNull();
-    expect(broker.pluginProblems(owner)).toHaveLength(1);
+    expect(broker.pluginJobs.take(["notes"])).toBeNull();
+    expect(broker.pluginJobs.problems(owner)).toHaveLength(1);
   });
 });
 
@@ -267,7 +267,7 @@ describe("telling other plugins", () => {
       ),
     );
     await expect(host.call("noisy", "actions/run", {})).rejects.toThrow(/20 events at most/);
-    expect(() => broker.pluginSays(owner, "order-paid", {})).toThrow();
+    expect(() => broker.pluginJobs.say(owner, "order-paid", {})).toThrow();
     await expect(load("probe", `events: { "probe:hi": () => {} }`)).rejects.toThrow(
       /its own events/,
     );
@@ -286,7 +286,7 @@ describe("telling other plugins", () => {
     );
     await host.call("ping", "events/pong:hit", {});
     expect(await work()).toBe(5);
-    expect(broker.pluginProblems(owner)[0]?.problem).toMatch(/setting each other off/);
+    expect(broker.pluginJobs.problems(owner)[0]?.problem).toMatch(/setting each other off/);
   });
 
   it("can be tested by the plugin's own tests", async () => {
@@ -367,13 +367,13 @@ describe("checking before something is published", () => {
   ])("lets it through when the check %s, and says so", async (_, body, why) => {
     const { broker, work, post } = await site(await rule(body));
     expect(broker.publish(owner, post("one").id).publishedVersionId).not.toBeNull();
-    const [problem] = broker.pluginProblems(owner);
+    const [problem] = broker.pluginJobs.problems(owner);
     expect(problem?.problem).toMatch(why);
     expect(problem?.problem).toContain("“one”");
     expect(broker.pluginState("rule").status).toBe("active");
-    broker.settlePluginProblems(owner, "rule", true);
+    broker.pluginJobs.retry(owner, "rule");
     expect(await work()).toBe(0);
-    expect(broker.pluginProblems(owner)).toEqual([]);
+    expect(broker.pluginJobs.problems(owner)).toEqual([]);
   });
 
   it("can ask for another page to be live first", async () => {
@@ -478,7 +478,7 @@ describe("running on a schedule", () => {
     broker.publish(owner, settings.id);
     expect(await work()).toBe(0);
     // Noon UTC is 7 in New York.
-    expect(broker.pluginNextRuns(owner, "daily")).toEqual([
+    expect(broker.pluginJobs.nextRuns(owner, "daily")).toEqual([
       { name: "hello", at: "2026-12-15T13:00:00.000Z" },
     ]);
     later(59);

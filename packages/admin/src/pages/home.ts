@@ -180,7 +180,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
         todo.push(
           html`<li><div><strong>${ideas === 1 ? "A rule for publishing is" : `${ideas} rules for publishing are`} suggested.</strong> <span class="muted">Nothing changes until you turn ${ideas === 1 ? "it" : "them"} on.</span></div><a class="button" href="/admin/rules">Decide</a></li>`,
         );
-      for (const x of broker.pluginProblems(p))
+      for (const x of broker.pluginJobs.problems(p))
         todo.push(
           html`<li><div><strong>The ${x.plugin} plugin couldn't finish ${x.count === 1 ? "something" : `${x.count} things`}.</strong> <span class="muted">${x.problem}</span></div><a class="button" href="/admin/plugins#plugin-${x.plugin}">Check it</a></li>`,
         );
@@ -203,22 +203,22 @@ export function homeRoutes(app: Hono, admin: Admin): void {
         todo.push(
           html`<li><div><strong>${newer.label}${newer.to ? ` ${newer.to}` : ""} is ready.</strong> <span class="muted">There's a newer version of your theme. Look at it before you use it.</span></div><a class="button" href="/admin/theme/update">See the update</a></li>`,
         );
-      for (const w of broker.webhooks(p))
+      for (const w of broker.webhooks.find(p))
         if (w.stopped && w.stopped !== "paused")
           todo.push(
             html`<li><div><strong>The webhook ${w.name} has stopped.</strong> <span class="muted">${w.stopped === "maker" ? "Whoever set it up can't manage the site now." : "Its tool didn't answer."}</span></div><a class="button" href="/admin/webhooks/${w.id}">Check it</a></li>`,
           );
-      const mail = broker.mailSettings(p);
+      const mail = broker.mail.get(p);
       if (mail?.problem)
         todo.push(
           html`<li><div><strong>Email isn't going out.</strong> <span class="muted">${mail.problem}.</span></div><a class="button" href="/admin/email">Check it</a></li>`,
         );
-      const cdn = options.cdn ? broker.cdn(p) : null;
+      const cdn = options.cdn ? broker.cdn.get(p) : null;
       if (cdn?.problem)
         todo.push(
           html`<li><div><strong>Cloudflare may show old pages.</strong> <span class="muted">${cdn.problem}.</span></div><a class="button" href="/admin/cdn">Check it</a></li>`,
         );
-      const away = options.offsite ? broker.offsite(p) : null;
+      const away = options.offsite ? broker.offsite.get(p) : null;
       if (away?.problem || (away && !away.on))
         todo.push(
           away.on

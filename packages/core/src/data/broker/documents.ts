@@ -479,7 +479,7 @@ export abstract class Documents extends CustomFields {
           `Didn't publish on schedule: ${why}`,
         );
         if (err instanceof PublishStopped)
-          this.tellOwner("problem", {
+          this.ownerMail.tell("problem", {
             subject: `“${err.title}” didn't go live on schedule`,
             text: `${err.message} It's kept as a draft.`,
             path: `/admin/edit/${err.id}`,

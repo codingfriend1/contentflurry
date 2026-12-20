@@ -113,11 +113,11 @@ it("sends what's waiting in order, stops at a failure, and one slow tool doesn't
   });
   broker.principal(owner);
   const add = (name: string) =>
-    broker.saveWebhook(owner, {
+    broker.webhooks.create(owner, {
       name,
       url: `https://${name}.example/`,
       events: ["content.published"],
-    });
+    }).id;
   const [slow, quick] = [add("slow"), add("quick")];
   const calls: string[] = [];
   let release = () => {};
@@ -141,7 +141,7 @@ it("sends what's waiting in order, stops at a failure, and one slow tool doesn't
     broker.publish(owner, broker.createDraft(owner, "posts", { title: slug, slug }).id);
   const waiting = sender.send(slow);
   await sender.send(quick);
-  expect(broker.webhookDeliveries(owner, quick).map((d) => d.status)).toEqual(["sent", "sent"]);
+  expect(broker.webhooks.deliveries(owner, quick).map((d) => d.status)).toEqual(["sent", "sent"]);
   release();
   await waiting;
   expect(calls.filter((u) => u.includes("slow"))).toHaveLength(1);

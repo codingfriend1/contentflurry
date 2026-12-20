@@ -267,7 +267,7 @@ describe("WordPress import", () => {
     const id = String(broker.bySlug(owner, "posts", "on-grace")?.id);
     expect(broker.comments.forPage(id)).toBeNull();
 
-    broker.saveMail(owner, "secret", {
+    broker.mail.save(owner, "secret", {
       host: "smtp.example.com",
       port: 465,
       password: "pw",

@@ -280,7 +280,7 @@ describe("passkeys", () => {
     };
     const first = await ask();
     const _held = await ask();
-    expect(broker.offsite(owner)).toBeNull();
+    expect(broker.offsite.get(owner)).toBeNull();
 
     const done = await ceremony("confirm", (o) => mine.get(o), _csrf);
     session = cookieOf(done, "cf_session");
@@ -295,8 +295,8 @@ describe("passkeys", () => {
     const saved = await send(path, { _csrf, _held });
     expect(saved.headers.get("location")).toBe("/admin/backups");
     expect(tested).toEqual([typedSecret]);
-    expect(broker.offsite(owner)).toMatchObject({ bucket: "my-backups", region: "auto" });
-    expect(broker.offsiteAccount("s")).toMatchObject({ secretKey: typedSecret });
+    expect(broker.offsite.get(owner)).toMatchObject({ bucket: "my-backups", region: "auto" });
+    expect(broker.offsite.account("s")).toMatchObject({ secretKey: typedSecret });
     expect((await send(path, { _csrf, _held })).status).toBe(410);
   });
 

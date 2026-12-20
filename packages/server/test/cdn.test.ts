@@ -79,7 +79,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const turnOn = () => site.broker.saveCdn(owner, site.secret, { zone, token });
+const turnOn = () => site.broker.cdn.save(owner, site.secret, { zone, token });
 const post = (title: string, slug: string) => {
   const doc = site.broker.createDraft(owner, "posts", { title, slug });
   site.broker.publish(owner, doc.id);
@@ -147,10 +147,10 @@ describe("Cloudflare", () => {
     edge.down = true;
     site.broker.unpublish(owner, id);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(site.broker.cdn(owner)?.problem).toContain("The connection failed");
+    expect(site.broker.cdn.get(owner)?.problem).toContain("The connection failed");
     edge.down = false;
     await vi.advanceTimersByTimeAsync(16_000);
-    expect(site.broker.cdn(owner)?.problem).toBeNull();
+    expect(site.broker.cdn.get(owner)?.problem).toBeNull();
     expect(await see("/blog/plan")).not.toContain("Secret plan");
   });
 
@@ -175,7 +175,7 @@ describe("Cloudflare", () => {
     expect(refused.text).not.toContain("another-token");
     const unknown = await send("/admin/cdn", { zone: zone.replace("0", "f"), token });
     expect(unknown.text).toContain("know that Zone ID");
-    expect(site.broker.cdnOn()).toBe(false);
+    expect(site.broker.cdn.isOn()).toBe(false);
     expect((await send("/admin/cdn", { zone, token })).status).toBe(303);
     const shown = await get("/admin/cdn");
     expect(shown).toContain("http.host eq &quot;example.com&quot;");
@@ -193,6 +193,6 @@ describe("Cloudflare", () => {
     expect(edge.kept.size).toBeGreaterThan(0);
     expect((await send("/admin/cdn/off")).text).toContain("Cloudflare is off");
     expect(edge.kept.size).toBe(0);
-    expect(site.broker.cdnOn()).toBe(false);
+    expect(site.broker.cdn.isOn()).toBe(false);
   });
 });

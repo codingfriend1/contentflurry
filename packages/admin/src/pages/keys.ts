@@ -28,7 +28,7 @@ export function keyRoutes(app: Hono, admin: Admin): void {
 
   const keysPage = (c: Context, made?: { token: string; name: string }) => {
     const keys = broker.keys.find(me());
-    const hooks = broker.webhooks(me());
+    const hooks = broker.webhooks.find(me());
     return page(c, {
       title: "Outside tools",
       lede: html`Connect other apps and scripts to your site. A <strong>key</strong> lets a tool read and write here. A <strong>webhook</strong> tells a tool when something happens here.`,

@@ -92,7 +92,7 @@ export function startCdn(options: {
   };
 
   const tell = async () => {
-    const account = broker.cdnAccount(secret);
+    const account = broker.cdn.account(secret);
     if (!account) return waiting.clear();
     const taken = [...waiting];
     if (!taken.length) return;
@@ -110,7 +110,7 @@ export function startCdn(options: {
     }
     busy = false;
     if (stopped) return;
-    broker.recordCdnProblem(problem);
+    broker.cdn.record(problem);
     if (problem) {
       if (!failures++) log.warn("Couldn't tell Cloudflare what changed", { problem });
       return plan(Math.min(againMs * 2 ** (failures - 1), longestWaitMs));
@@ -123,7 +123,7 @@ export function startCdn(options: {
   };
 
   const changed = (tags: readonly string[]) => {
-    if (stopped || !broker.cdnOn()) return;
+    if (stopped || !broker.cdn.isOn()) return;
     for (const tag of tags) waiting.set(tag, { left: 2 });
     // While Cloudflare doesn't answer, the next try takes this along.
     if (!failures) plan(soonMs);
@@ -134,7 +134,7 @@ export function startCdn(options: {
 
   return {
     headers(tags, seconds, always = false) {
-      if (seconds < 1 || !broker.cdnOn()) return {};
+      if (seconds < 1 || !broker.cdn.isOn()) return {};
       const own = always || tags.length > mostTags ? [anything] : tags;
       return {
         "Cloudflare-CDN-Cache-Control": `max-age=${seconds}`,
@@ -143,7 +143,7 @@ export function startCdn(options: {
     },
     changed,
     async clear(given) {
-      const account = given ?? broker.cdnAccount(secret);
+      const account = given ?? broker.cdn.account(secret);
       if (!account) return null;
       if ("problem" in account) return account.problem;
       failures = 0;

@@ -326,7 +326,7 @@ export abstract class Rules extends Search {
       id,
       `Published on schedule with a warning: ${said}`,
     );
-    this.tellOwner("problem", {
+    this.ownerMail.tell("problem", {
       subject: `“${title}” went live on schedule with a warning`,
       text: `${said} It's on your site now.`,
       path: `/admin/edit/${id}`,
@@ -335,12 +335,12 @@ export abstract class Rules extends Search {
 
   protected checkFailed(plugin: string, problem: string): void {
     const first = !this.db.pluginJobs.stuck({ plugin }).any();
-    this.queueJob(
+    this.pluginJobs.add(
       { plugin, kind: "check", name: "publish", data: {}, depth: 0 },
       problem.slice(0, 500),
     );
     if (first)
-      this.tellOwner("problem", {
+      this.ownerMail.tell("problem", {
         subject: `The ${oneLine(plugin, 60)} plugin couldn't check something before it was published`,
         text: "It was published without that check. Open Plugins to see what went wrong.",
         path: "/admin/plugins",

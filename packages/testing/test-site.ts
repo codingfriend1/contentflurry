@@ -70,7 +70,7 @@ export const npmTheme = "contentflurry-theme-harbor";
 
 /** A site with something on every admin page. */
 export async function fill({ site, owner }: Pick<TestSite, "site" | "owner">): Promise<void> {
-  site.broker.saveCdn(owner, site.secret, { zone: "0".repeat(32), token: "x".repeat(40) });
+  site.broker.cdn.save(owner, site.secret, { zone: "0".repeat(32), token: "x".repeat(40) });
   const { broker } = site;
   const publish = (type: string, data: Record<string, unknown>) =>
     broker.publish(owner, broker.createDraft(owner, type, data).id);
@@ -129,7 +129,9 @@ export default definePlugin({
   });
   await broker.useVersion(owner, "plugin", "digest", digest.id);
   broker.approvePlugin(owner, "digest", site.plugins.status("digest").plugin.info.permissions);
-  broker.causedBy("contact", maxChain, () => publish("posts", { title: "Loop", slug: "loop" }));
+  broker.pluginJobs.causedBy("contact", maxChain, () =>
+    publish("posts", { title: "Loop", slug: "loop" }),
+  );
   await site.runPluginJobs?.();
   // As if someone had looked it up, because nothing here asks npm.
   broker.keepPackage("plugin", {
@@ -255,7 +257,7 @@ We're open on Saturdays from nine to noon.
   });
   broker.teams.create(owner, { name: "News", roles: ["writer"], members: [editor.principal.id] });
   broker.keys.create(owner, { name: "Form", roles: ["editor"], days: 30 });
-  broker.saveMail(owner, site.secret, {
+  broker.mail.save(owner, site.secret, {
     host: "smtp.example.com",
     port: 465,
     password: "not-a-real-password",

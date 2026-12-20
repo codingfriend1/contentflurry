@@ -118,7 +118,7 @@ beforeEach(async () => {
   );
   for (const name of ["shop", "desk"])
     site.broker.approvePlugin(owner(), name, site.plugins.status(name).plugin.info.permissions);
-  site.broker.saveMail(owner(), site.secret, {
+  site.broker.mail.save(owner(), site.secret, {
     host: "smtp.example.com",
     port: 465,
     password: "pw",
@@ -364,7 +364,7 @@ describe("people, by kind", () => {
       site.broker.users.create(p, "shop:customers", `c${i}@example.com`);
     expect(await inShop("write")).toBe(150);
     await arrived(100);
-    expect(site.broker.takePluginMail()).toBeNull();
+    expect(site.broker.pluginMail.take()).toBeNull();
     // Whoever stops them gets none of those that still wait.
     const got = new Set(letters.map((l) => l.to));
     const all = site.broker.users.find(p, "shop:customers", { limit: 150 });
@@ -372,7 +372,7 @@ describe("people, by kind", () => {
     site.broker.users.hearFrom("plugin:shop", `shop:customers/${stopped?.id}`, false);
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3_601_000 });
     try {
-      const rest = Array.from({ length: 60 }, () => site.broker.takePluginMail()?.to);
+      const rest = Array.from({ length: 60 }, () => site.broker.pluginMail.take()?.to);
       expect(rest.filter(Boolean)).toHaveLength(49);
       expect(rest).not.toContain(stopped?.email);
     } finally {

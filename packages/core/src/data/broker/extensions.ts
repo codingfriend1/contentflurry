@@ -3,7 +3,8 @@ import type { Principal } from "../../access/principal.ts";
 import { typeName } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { plus } from "../../query/query.ts";
-import { oneLine, openPassword, sealPassword } from "../mail.ts";
+import { openPassword, sealPassword } from "../../security/sealed-password.ts";
+import { oneLine } from "../mail.ts";
 import { keepCallDays, maxPluginCalls, type PluginCall } from "../plugin-jobs.ts";
 import type { RowOf } from "../tables.ts";
 import type { NpmPackage, PackageVersion } from "../updates.ts";
@@ -561,7 +562,7 @@ export abstract class Extensions extends Leaving {
         reason ? `Turned off plugin ${name}: ${reason}` : `Turned off plugin ${name}`,
       );
       if (p.kind === "system")
-        this.tellOwner("problem", {
+        this.ownerMail.tell("problem", {
           subject: `The ${oneLine(name, 60)} plugin turned itself off`,
           text: "It failed several times in a row, so your site turned it off. The rest of your site is fine. Open Plugins to see why and turn it back on.",
           path: "/admin/plugins",

@@ -16,9 +16,10 @@ import {
 } from "./about-people.ts";
 import type { SealCheck } from "./activity-seal.ts";
 import { endedKeyDays } from "./api-keys.ts";
-import { Services } from "./broker/services.ts";
+import { MovingTypes } from "./broker/moving-types.ts";
 import type { BrokerOptions } from "./broker/store.ts";
 import type { ActivityEntry } from "./broker/types.ts";
+import { Cdn } from "./cdn.ts";
 import { type CommentHost, Comments } from "./comments.ts";
 import { Counts } from "./counts.ts";
 import { endKeys } from "./erase.ts";
@@ -51,7 +52,7 @@ import { Votes } from "./votes.ts";
  * circles to follow. What isn't content is grouped by subject, such as `roles` and `images`: classes
  * that stand on their own and get only what they need from here (D-229).
  */
-export class Broker extends Services {
+export class Broker extends MovingTypes {
   constructor(options: BrokerOptions) {
     super(options);
     this.applyTypes();
@@ -92,13 +93,16 @@ export class Broker extends Services {
   readonly subscribers = new Subscribers({
     ...this.lent(),
     plugin: (p, verb) => this.users.may(p, verb, "subscribers"),
-    mailIsOn: () => this.readMail() !== null,
+    mailIsOn: () => this.mail.isOn(),
     zone: () => this.zone(),
     pageTypes: () => this.pageTypes(),
     titleOf: (id) => this.liveTitle(id),
     pathOf: (id) => this.livePath(id),
     changed: (tags) => this.emitTags(tags),
   });
+
+  /** Letting Cloudflare keep copies of pages. */
+  readonly cdn = new Cdn(this.lent());
 
   /** Numbers plugins keep, such as stock, changed all or nothing (D-207). */
   readonly counts = new Counts(this.lent());
@@ -179,12 +183,8 @@ export class Broker extends Services {
       pageTypes: () => this.pageTypes(),
       titleOf: (id) => this.liveTitle(id),
       pathOf: (id) => this.livePath(id),
-      tellOwner: (message) => void this.tellOwner("comment", message),
-      hearAbout: () => {
-        const topics = this.readMail()?.topics;
-        if (topics && !topics.includes("comment"))
-          this.db.mailSettings.set({ topics: [...topics, "comment"] });
-      },
+      tellOwner: (message) => void this.ownerMail.tell("comment", message),
+      hearAbout: () => this.mail.hearAbout("comment"),
       // `comments:all` is for what lists those of every page, such as “Latest comments”.
       changed: (tags) => this.emitTags([...tags, "comments:all"]),
     };
@@ -194,8 +194,8 @@ export class Broker extends Services {
     return {
       ...this.lent(),
       record: (event) => this.recordSecurity(event),
-      tellOwner: (message) => void this.tellOwner("access", message),
-      mailIsOn: () => this.readMail() !== null,
+      tellOwner: (message) => void this.ownerMail.tell("access", message),
+      mailIsOn: () => this.mail.isOn(),
       comments: () => this.comments,
       groups: () => this.groups,
       users: () => this.users,
@@ -339,23 +339,11 @@ export class Broker extends Services {
     this.db.imports.put({ source, externalId, localId });
   }
 
-  /** Turn email off: the account and everything waiting are deleted. */
-  removeMail(p: Principal): void {
-    this.allow(p, { can: "write", table: "settings", to: "turn email off", person: true });
-    if (this.members.settings())
-      throw new ContentFlurryError("CF-MAIL001", {
-        reason: "members sign in by email. Turn members off first",
-      });
-    if (this.subscribers.settings())
-      throw new ContentFlurryError("CF-MAIL001", {
-        reason: "subscribers get your new posts by email. Turn subscribers off first",
-      });
-    this.change(() => {
-      this.db.mailSettings.remove();
-      this.forgetAddresses();
-      this.db.mailWaiting.every().remove();
-      this.audit(p, "mail.remove", "mail", "Turned email off");
-    });
+  protected override mailNeededBy(): string | null {
+    if (this.members.settings()) return "members sign in by email. Turn members off first";
+    return this.subscribers.settings()
+      ? "subscribers get your new posts by email. Turn subscribers off first"
+      : null;
   }
 
   protected override mayPlugin(p: Principal, verb: "read" | "email"): void {

@@ -18,7 +18,7 @@ export function startPluginJobs(options: {
   const { broker, plugins, log, timers } = options;
   return timers.every(5 * seconds, "Running plugins' jobs", async () => {
     const active = () => plugins.active().map((x) => x.info);
-    broker.runPluginSchedules(
+    broker.pluginJobs.runSchedules(
       active().flatMap((info) =>
         Object.entries(info.schedules).map(([name, { run: _, ...schedule }]) => ({
           plugin: info.name,
@@ -29,12 +29,12 @@ export function startPluginJobs(options: {
     );
     while (!timers.closing.aborted) {
       // Asked each time, since one can be turned off meanwhile.
-      const job = broker.takePluginJob(active().map((info) => info.name));
+      const job = broker.pluginJobs.take(active().map((info) => info.name));
       if (!job) return;
       const problem = await plugins.runJob(job);
       // The database may be closed by now. The job is taken again after the restart.
       if (timers.closing.aborted) return;
-      if (broker.finishPluginJob(job.id, problem))
+      if (broker.pluginJobs.finish(job.id, problem))
         log.warn("A plugin gave up on something", { plugin: job.plugin, job: job.name });
       await new Promise((rest) => setTimeout(rest, restMs));
     }

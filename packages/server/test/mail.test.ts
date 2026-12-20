@@ -275,7 +275,7 @@ describe("email in the admin", () => {
     const saved = await s.setUp();
     expect(saved.to).toBe("/admin/email?tested");
     expect(s.sent).toMatchObject([{ to: "me@gmail.example" }]);
-    expect(s.broker.mailAccount(s.secret)).toMatchObject({
+    expect(s.broker.mail.account(s.secret)).toMatchObject({
       host: "smtp.gmail.com",
       port: 587,
       password: "abcdefghijklmnop",

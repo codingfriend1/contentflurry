@@ -58,8 +58,8 @@ const hook = (
   events: readonly string[] = everything,
   url = "https://tool.example/in",
   by = owner,
-) => broker.saveWebhook(by, { name: "Chat", url, events });
-const sent = (id: string) => broker.webhookDeliveries(owner, id).reverse();
+) => broker.webhooks.create(by, { name: "Chat", url, events }).id;
+const sent = (id: string) => broker.webhooks.deliveries(owner, id).reverse();
 const names = (id: string) => sent(id).map((d) => d.event);
 const post = (p: Principal, slug: string) => broker.createDraft(p, "posts", { title: slug, slug });
 
@@ -87,14 +87,14 @@ describe("what a webhook is told", () => {
       "content.scheduled",
       "content.trashed",
     ]);
-    const first = broker.takeMessage(id);
+    const first = broker.webhooks.take(id);
     expect(first?.data).toEqual({
       id: doc.id,
       type: "posts",
       locale: "en",
       path: expect.stringContaining("a-secret-title"),
     });
-    const all = JSON.stringify(Array.from({ length: 4 }, () => broker.takeMessage(id)));
+    const all = JSON.stringify(Array.from({ length: 4 }, () => broker.webhooks.take(id)));
     expect(all).not.toContain("More");
     expect(all).not.toContain("user:owner");
   });
@@ -154,7 +154,7 @@ describe("what a webhook is told", () => {
     const doc = broker.createDraft(plugin, "subscriber", { email: "someone@example.com" });
     broker.publish(plugin, doc.id);
     expect(names(id)).toEqual(["form.received"]);
-    expect(JSON.stringify(broker.takeMessage(id))).not.toContain("someone@");
+    expect(JSON.stringify(broker.webhooks.take(id))).not.toContain("someone@");
   });
 
   it("says nothing about a change that wasn't saved", () => {
@@ -197,13 +197,13 @@ describe("setting one up", () => {
       broker.invites.create(owner, { name: "Ed", roles: ["editor"] }),
     ).principal;
     expect(() => hook(everything, undefined, editor)).toThrow();
-    expect(() => broker.webhooks(editor)).toThrow();
+    expect(() => broker.webhooks.find(editor)).toThrow();
     expect(() => hook(everything, undefined, { ...owner, confirmed: false })).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
     const agent = broker.principal(claude);
     expect(() => hook(everything, undefined, agent)).toThrow();
-    expect(() => broker.webhooks(agent)).toThrow();
+    expect(() => broker.webhooks.find(agent)).toThrow();
   });
 
   it("keeps the address out of the activity log, except its site", () => {
@@ -220,18 +220,13 @@ describe("setting one up", () => {
     const id = hook(everything, undefined, admin);
     broker.publish(owner, post(owner, "before").id);
     broker.staff.remove(owner, admin.id);
-    expect(broker.webhook(owner, id).stopped).toBe("maker");
-    expect(broker.takeMessage(id)).toBeNull();
+    expect(broker.webhooks.get(owner, id)?.stopped).toBe("maker");
+    expect(broker.webhooks.take(id)).toBeNull();
     broker.publish(owner, post(owner, "after").id);
     expect(sent(id).map((d) => d.status)).toEqual(["failed"]);
-    broker.saveWebhook(owner, {
-      id,
-      name: "Chat",
-      url: "https://tool.example/in",
-      events: everything,
-    });
+    broker.webhooks.update(owner, id, { name: "Chat" });
     broker.publish(owner, post(owner, "again").id);
-    expect(broker.takeMessage(id)).toMatchObject({ event: "content.published" });
+    expect(broker.webhooks.take(id)).toMatchObject({ event: "content.published" });
   });
 });
 
@@ -244,56 +239,56 @@ describe("sending", () => {
 
   it("hands a message to one sender at a time, and again if that one stopped halfway", () => {
     const id = published();
-    expect(broker.webhooksDue()).toEqual([id]);
-    const first = broker.takeMessage(id);
-    expect(broker.takeMessage(id)).toBeNull();
+    expect(broker.webhooks.due()).toEqual([id]);
+    const first = broker.webhooks.take(id);
+    expect(broker.webhooks.take(id)).toBeNull();
     later(121);
-    expect(broker.takeMessage(id)?.id).toBe(first?.id);
+    expect(broker.webhooks.take(id)?.id).toBe(first?.id);
   });
 
   it("tries for about a day, then stops the webhook", () => {
     const id = published();
     const start = clock.getTime();
     for (let n = 1; n < 9; n++) {
-      const m = broker.takeMessage(id);
-      expect(broker.recordSend(m?.id as string, { status: 500 })).toEqual({
+      const m = broker.webhooks.take(id);
+      expect(broker.webhooks.sent(m?.id as string, { status: 500 })).toEqual({
         status: "waiting",
         stopped: false,
       });
       clock = new Date(Date.parse(sent(id)[0]?.nextAt as string));
     }
     expect((clock.getTime() - start) / 3_600_000).toBeGreaterThan(23);
-    const last = broker.takeMessage(id);
-    expect(broker.recordSend(last?.id as string, { problem: "The connection failed" })).toEqual({
+    const last = broker.webhooks.take(id);
+    expect(broker.webhooks.sent(last?.id as string, { problem: "The connection failed" })).toEqual({
       status: "failed",
       stopped: true,
     });
-    expect(broker.webhook(owner, id).stopped).toBe("failing");
+    expect(broker.webhooks.get(owner, id)?.stopped).toBe("failing");
     broker.publish(owner, post(owner, "y").id);
     expect(sent(id)).toHaveLength(1);
-    broker.pauseWebhook(owner, id, false);
-    broker.resendDelivery(owner, id, last?.id as string);
-    expect(broker.takeMessage(id)?.id).toBe(last?.id);
-    expect(broker.recordSend(last?.id as string, { status: 204 })?.status).toBe("sent");
+    broker.webhooks.resume(owner, id);
+    broker.webhooks.resend(owner, id, last?.id as string);
+    expect(broker.webhooks.take(id)?.id).toBe(last?.id);
+    expect(broker.webhooks.sent(last?.id as string, { status: 204 })?.status).toBe("sent");
   });
 
   it("waits as long as the tool asks, and stops at once when it says the address is gone", () => {
     const id = published();
-    const m = broker.takeMessage(id)?.id as string;
-    broker.recordSend(m, { status: 429, retryAfter: 3600 });
+    const m = broker.webhooks.take(id)?.id as string;
+    broker.webhooks.sent(m, { status: 429, retryAfter: 3600 });
     expect(Date.parse(sent(id)[0]?.nextAt as string) - clock.getTime()).toBe(3_600_000);
     later(3600);
-    broker.takeMessage(id);
-    expect(broker.recordSend(m, { status: 410 })).toEqual({ status: "failed", stopped: true });
-    expect(broker.webhook(owner, id).stopped).toBe("gone");
+    broker.webhooks.take(id);
+    expect(broker.webhooks.sent(m, { status: 410 })).toEqual({ status: "failed", stopped: true });
+    expect(broker.webhooks.get(owner, id)?.stopped).toBe("gone");
   });
 
   it("tries a test once, and a failed test stops nothing", () => {
     const id = hook();
-    broker.testWebhook(owner, id);
-    const m = broker.takeMessage(id);
+    broker.webhooks.test(owner, id);
+    const m = broker.webhooks.take(id);
     expect(m?.event).toBe("webhook.test");
-    expect(broker.recordSend(m?.id as string, { status: 404 })).toEqual({
+    expect(broker.webhooks.sent(m?.id as string, { status: 404 })).toEqual({
       status: "failed",
       stopped: false,
     });
@@ -301,16 +296,16 @@ describe("sending", () => {
 
   it("drops what's waiting when it's paused, even a message on its way", () => {
     const id = published();
-    const m = broker.takeMessage(id)?.id as string;
-    broker.pauseWebhook(owner, id, true);
-    expect(broker.recordSend(m, { status: 500 })?.status).toBe("failed");
-    expect(broker.webhooksDue()).toEqual([]);
-    expect(broker.webhook(owner, id).stopped).toBe("paused");
+    const m = broker.webhooks.take(id)?.id as string;
+    broker.webhooks.pause(owner, id);
+    expect(broker.webhooks.sent(m, { status: 500 })?.status).toBe("failed");
+    expect(broker.webhooks.due()).toEqual([]);
+    expect(broker.webhooks.get(owner, id)?.stopped).toBe("paused");
   });
 
   it("forgets finished messages after a while", () => {
     const id = published();
-    broker.recordSend(broker.takeMessage(id)?.id as string, { status: 200 });
+    broker.webhooks.sent(broker.webhooks.take(id)?.id as string, { status: 200 });
     expect(broker.tidyQueues()).toBe(0);
     later((keepDeliveryDays + 1) * 86_400);
     expect(broker.tidyQueues()).toBe(1);
@@ -321,8 +316,8 @@ it("a restore brings back no webhook that was removed, and sends nothing twice",
   const id = hook();
   broker.publish(owner, post(owner, "x").id);
   const backup = broker.backups.create(owner);
-  broker.removeWebhook(owner, id);
+  broker.webhooks.remove(owner, id);
   await broker.backups.restore(owner, backup.name);
-  expect(broker.webhooks(owner)).toEqual([]);
-  expect(broker.webhooksDue()).toEqual([]);
+  expect(broker.webhooks.find(owner)).toEqual([]);
+  expect(broker.webhooks.due()).toEqual([]);
 });

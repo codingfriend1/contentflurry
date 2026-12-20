@@ -330,14 +330,14 @@ export function startOffsite(options: {
   let job: Promise<void> | undefined;
   const open = (account: S3Account) => s3(account, { ...options.s3, signal: stopping.signal });
   const account = (): OffsiteAccount => {
-    const found = broker.offsiteAccount(options.secret);
+    const found = broker.offsite.account(options.secret);
     if (!found) throw new StorageError("It isn't set up");
     if (!("folder" in found)) throw new StorageError(found.problem);
     return found;
   };
 
   const sendNow = async () => {
-    const next = broker.offsiteJob();
+    const next = broker.offsite.next();
     if (!next || stopping.signal.aborted) return;
     const to = account();
     if (!to.recipient) return;
@@ -350,10 +350,10 @@ export function startOffsite(options: {
       name: next.name,
       dir: next.dir,
       known: next.files,
-      sent: (file) => broker.recordOffsiteFile(folder, file, next.name),
+      sent: (file) => broker.offsite.sentFile(folder, file, next.name),
     });
     if (stopping.signal.aborted) return;
-    broker.recordOffsite(folder, next.name, paths);
+    broker.offsite.sent(folder, next.name, paths);
     log.info("Sent a backup off the server", { backup: next.name, files: paths.length });
     await clearOut(store, folder).catch((err: unknown) =>
       // The backup is safe; a key that can't delete only means old ones stay.
@@ -371,9 +371,9 @@ export function startOffsite(options: {
     }
     const oldest = there.filter((b) => !old.has(b.name)).at(-1);
     if (!oldest) return;
-    for (const file of broker.unusedOffsiteFiles(oldest.name)) {
+    for (const file of broker.offsite.unusedFiles(oldest.name)) {
       await store.remove(file.object);
-      broker.forgetOffsiteFile(file.object);
+      broker.offsite.forgetFile(file.object);
     }
   };
 
@@ -387,7 +387,7 @@ export function startOffsite(options: {
           const why = known?.message ?? "Something went wrong on this server. See Errors";
           if (!known) log.error("Sending a backup off the server failed", errorFields(err));
           else log.warn("A backup couldn't be sent off the server", { why });
-          broker.recordOffsiteProblem(why);
+          broker.offsite.failed(why);
         })
         .finally(() => {
           job = undefined;

@@ -79,7 +79,7 @@ export function startWebhooks(options: {
 
   const drain = async (id: string) => {
     while (!timers.closing.aborted) {
-      const message = broker.takeMessage(id);
+      const message = broker.webhooks.take(id);
       if (!message) return;
       const result = await post(
         message.url,
@@ -88,7 +88,7 @@ export function startWebhooks(options: {
       );
       // The database may be closed by now. The message is taken again after the restart.
       if (timers.closing.aborted) return;
-      const sent = broker.recordSend(message.id, result);
+      const sent = broker.webhooks.sent(message.id, result);
       if (sent?.status === "sent") continue;
       const why = "status" in result ? String(result.status) : result.problem;
       if (sent?.stopped) log.warn("Stopped a webhook whose tool doesn't answer", { id, why });
@@ -107,7 +107,7 @@ export function startWebhooks(options: {
     return job;
   };
   timers.every(5 * seconds, "Sending webhooks", () => {
-    for (const id of broker.webhooksDue()) void start(id);
+    for (const id of broker.webhooks.due()) void start(id);
   });
 
   return {

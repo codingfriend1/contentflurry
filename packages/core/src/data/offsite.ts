@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
+import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import { type AgeKeys, newAgeKeys, recipientOf } from "../security/age.ts";
+import { openPassword, sealPassword } from "../security/sealed-password.ts";
+import { backupPath, listBackups } from "./backups/files.ts";
 import { oneLine } from "./mail.ts";
+import type { BrokerHost } from "./members.ts";
 import {
   checkStorage,
   type StorageField,
@@ -76,3 +81,245 @@ export const newOffsiteFolder = (label: string): string => {
     .slice(0, 40);
   return `contentflurry/${name || "site"}-${randomBytes(4).toString("hex")}`;
 };
+
+interface OffsiteHost extends BrokerHost {
+  backupDir: string | undefined;
+  /** Sending stopped working. Told once, until it works again. */
+  failing(problem: string): void;
+}
+
+/** Where copies of backups are sent. */
+export class Offsite {
+  private readonly host: OffsiteHost;
+
+  constructor(host: OffsiteHost) {
+    this.host = host;
+  }
+
+  /** People who manage the site, and only once they've confirmed it's them. */
+  checkMayChange(p: Principal): void {
+    this.host.allow(p, {
+      can: "write",
+      table: "settings",
+      to: "set up backups off the server",
+      person: true,
+      confirm: true,
+    });
+  }
+
+  /** How backups off the server are set up, without any key that opens something, or null. */
+  get(p: Principal): OffsiteSettings | null {
+    this.host.allow(p, { can: "see", table: "settings", to: "see where backups go", person: true });
+    return this.read();
+  }
+
+  /**
+   * The account to try before saving: what was typed, with the saved secret key if none was. A saved
+   * key is only ever used at the address it was typed for.
+   */
+  toTry(p: Principal, siteSecret: string, input: NewOffsiteSettings): Required<NewOffsiteSettings> {
+    this.checkMayChange(p);
+    const next = checkOffsite(input);
+    if (next.secretKey) return next;
+    const before = this.row();
+    const saved =
+      before?.endpoint === next.endpoint && before.accessKey === next.accessKey
+        ? openPassword(siteSecret, before.secretKey, "offsite-key")
+        : null;
+    if (!saved)
+      throw new ContentFlurryError("CF-BAK001", {
+        reason: before
+          ? "type the secret key again, because the storage's address or the key's ID changed"
+          : "it needs the key's secret",
+      });
+    return { ...next, secretKey: saved };
+  }
+
+  /** Choose where backups go, or change it. In new storage the site starts a new folder and sends everything again. */
+  save(p: Principal, siteSecret: string, input: NewOffsiteSettings, label: string): void {
+    const next = this.toTry(p, siteSecret, input);
+    const before = this.row();
+    const samePlace = before?.endpoint === next.endpoint && before.bucket === next.bucket;
+    const sealed = sealPassword(siteSecret, next.secretKey, "offsite-key");
+    this.host.change(() => {
+      if (samePlace)
+        this.host.db.offsiteSettings.set({
+          region: next.region,
+          accessKey: next.accessKey,
+          secretKey: sealed,
+          problem: null,
+        });
+      else {
+        this.host.db.offsiteFiles.every().remove();
+        this.host.db.offsiteSettings.save({
+          endpoint: next.endpoint,
+          region: next.region,
+          bucket: next.bucket,
+          accessKey: next.accessKey,
+          secretKey: sealed,
+          folder: newOffsiteFolder(label),
+          recipient: before?.recipient ?? null,
+        });
+      }
+      this.host.audit(
+        p,
+        "offsite.save",
+        "offsite",
+        `${before ? "Changed where" : "Chose where"} backups off the server go: ${next.bucket} at ${new URL(next.endpoint).host}`,
+      );
+    });
+  }
+
+  /**
+   * Make a recovery key, to show once. Only the half that locks is kept, and it isn't used until the
+   * owner types the other half back, which shows they saved it.
+   */
+  newKey(p: Principal): string {
+    this.checkMayChange(p);
+    if (!this.row())
+      throw new ContentFlurryError("CF-BAK001", { reason: "choose where they go first" });
+    const keys: AgeKeys = newAgeKeys();
+    this.host.db.offsiteSettings.set({ pendingRecipient: keys.recipient });
+    return keys.identity;
+  }
+
+  /**
+   * Start using the new recovery key, or with `own` one they already have, from earlier backups or
+   * another site. With a different key, everything is sent again to a new folder.
+   */
+  confirmKey(p: Principal, typed: string, label: string, own = false): void {
+    this.checkMayChange(p);
+    const row = this.row();
+    const recipient = recipientOf(typed);
+    if (own && !recipient)
+      throw new ContentFlurryError("CF-BAK001", {
+        reason: "that isn't a recovery key. It starts with AGE-SECRET-KEY-1",
+      });
+    if (own && !row)
+      throw new ContentFlurryError("CF-BAK001", { reason: "choose where they go first" });
+    if (!row || !recipient || (!own && recipient !== row.pendingRecipient))
+      throw new ContentFlurryError("CF-BAK001", {
+        reason: "that isn't the recovery key you were just shown",
+      });
+    // The key in use already: nothing has to be sent again.
+    if (recipient === row.recipient) {
+      this.host.db.offsiteSettings.set({ pendingRecipient: null });
+      return;
+    }
+    this.host.change(() => {
+      this.host.db.offsiteFiles.every().remove();
+      this.host.db.offsiteSettings.set({
+        recipient,
+        pendingRecipient: null,
+        folder: row.recipient ? newOffsiteFolder(label) : row.folder,
+        sentName: null,
+        sentAt: null,
+        problem: null,
+      });
+      this.host.audit(
+        p,
+        "offsite.key",
+        "offsite",
+        `${row.recipient ? "Changed" : "Saved"} the recovery key for backups off the server`,
+      );
+    });
+  }
+
+  /** Stop sending backups. What's already in storage stays there. */
+  remove(p: Principal): void {
+    this.checkMayChange(p);
+    this.host.change(() => {
+      this.host.db.offsiteSettings.remove();
+      this.host.db.offsiteFiles.every().remove();
+      this.host.audit(p, "offsite.remove", "offsite", "Stopped sending backups off the server");
+    });
+  }
+
+  /** The storage account, with its key. For the sender only, never for a page. */
+  account(siteSecret: string): OffsiteAccount | { problem: string } | null {
+    const row = this.row();
+    const settings = this.read();
+    if (!row || !settings) return null;
+    const secretKey = openPassword(siteSecret, row.secretKey, "offsite-key");
+    return secretKey === null
+      ? { problem: "The saved key can't be read, because the site's secret changed. Type it again" }
+      : { ...settings, secretKey, recipient: row.recipient };
+  }
+
+  /** The newest backup, if it hasn't been sent yet, and the images already there. For the sender only. */
+  next(): { name: string; dir: string; files: Map<string, OffsiteFile> } | null {
+    const row = this.row();
+    if (!row?.recipient || !this.host.backupDir) return null;
+    const newest = listBackups(this.host.backupDir).find((b) => b.reason !== "before-restore");
+    if (!newest || (row.sentName !== null && newest.name <= row.sentName)) return null;
+    const files = this.host.db.offsiteFiles.all();
+    return {
+      name: newest.name,
+      dir: backupPath(this.host.backupDir, newest.name),
+      files: new Map(files.map((f) => [f.path, f])),
+    };
+  }
+
+  /** An image arrived. Remembered at once, so a sending that's cut off carries on where it was. */
+  sentFile(folder: string, file: OffsiteFile, backup: string): void {
+    if (this.row()?.folder !== folder) return;
+    this.host.db.offsiteFiles.put({
+      path: file.path,
+      object: file.object,
+      size: file.size,
+      sha256: file.sha256,
+      lastIn: backup,
+    });
+  }
+
+  /** A whole backup arrived, with these images in it. */
+  sent(folder: string, name: string, paths: readonly string[]): void {
+    if (this.row()?.folder !== folder) return;
+    this.host.tx(() => {
+      this.host.db.offsiteFiles.find({ path: { $in: [...paths] } }).set({ lastIn: name });
+      this.host.db.offsiteSettings.set({ sentName: name, sentAt: this.host.now(), problem: null });
+    });
+  }
+
+  /** Sending didn't work. It's tried again every hour, so the owner hears only the first time. */
+  failed(problem: string): void {
+    const row = this.row();
+    if (!row) return;
+    this.host.db.offsiteSettings.set({ problem });
+    if (row.problem || !row.recipient) return;
+    this.host.failing(problem);
+  }
+
+  /** Images in storage that no backup from `oldest` on has in it, and forgetting one that was removed. */
+  unusedFiles(oldest: string): OffsiteFile[] {
+    return this.host.db.offsiteFiles
+      .find({ lastIn: { $lt: oldest } })
+      .only("path", "object", "size", "sha256")
+      .all();
+  }
+
+  forgetFile(object: string): void {
+    this.host.db.offsiteFiles.find({ object }).remove();
+  }
+
+  private read(): OffsiteSettings | null {
+    const row = this.row();
+    return row
+      ? {
+          endpoint: row.endpoint,
+          region: row.region,
+          bucket: row.bucket,
+          accessKey: row.accessKey,
+          folder: row.folder,
+          on: row.recipient !== null,
+          sentName: row.sentName,
+          sentAt: row.sentAt,
+          problem: row.problem,
+        }
+      : null;
+  }
+
+  private row() {
+    return this.host.db.offsiteSettings.get();
+  }
+}

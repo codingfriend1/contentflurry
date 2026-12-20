@@ -54,8 +54,9 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
   };
 
   const hookPage = (c: Context, id: string, fresh = false) => {
-    const w = broker.webhook(me(), id);
-    const sent = broker.webhookDeliveries(me(), id);
+    const w = broker.webhooks.get(me(), id);
+    if (!w) return c.notFound();
+    const sent = broker.webhooks.deliveries(me(), id);
     const stopped = {
       paused: "It's paused, so it isn't told about anything.",
       failing:
@@ -106,7 +107,7 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
   };
 
   app.get("/admin/webhooks/new", (c) => {
-    broker.webhooks(me());
+    broker.webhooks.find(me());
     return page(c, {
       title: "Add a webhook",
       back: ["Outside tools", "/admin/keys"],
@@ -121,16 +122,18 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/webhooks", (c) => {
     const body = formData(c);
-    const id = body.id ? String(body.id) : undefined;
-    const saved = broker.saveWebhook(me(), {
-      ...(id ? { id } : {}),
+    const typed = {
       name: String(body.name ?? ""),
       url: String(body.url ?? ""),
       events: listOf(body.event),
-    });
-    if (id) return c.redirect(`/admin/webhooks/${saved}`);
+    };
+    if (body.id) {
+      const { id } = broker.webhooks.update(me(), String(body.id), typed);
+      return c.redirect(`/admin/webhooks/${id}`);
+    }
+    const { id } = broker.webhooks.create(me(), typed);
     c.header("Cache-Control", "no-store");
-    return hookPage(c, saved, true);
+    return hookPage(c, id, true);
   });
 
   app.post("/admin/webhooks/:id/:action", async (c) => {
@@ -138,18 +141,19 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
     const body = formData(c);
     switch (c.req.param("action")) {
       case "test":
-        broker.testWebhook(me(), id);
+        broker.webhooks.test(me(), id);
         await options.sendWebhook?.(id);
         break;
       case "resend":
-        broker.resendDelivery(me(), id, String(body.message ?? ""));
+        broker.webhooks.resend(me(), id, String(body.message ?? ""));
         await options.sendWebhook?.(id);
         break;
       case "pause":
-        broker.pauseWebhook(me(), id, body.paused !== "no");
+        if (body.paused === "no") broker.webhooks.resume(me(), id);
+        else broker.webhooks.pause(me(), id);
         break;
       case "remove":
-        broker.removeWebhook(me(), id);
+        broker.webhooks.remove(me(), id);
         return c.redirect("/admin/keys");
       default:
         return c.notFound();

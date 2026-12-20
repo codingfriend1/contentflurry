@@ -174,7 +174,7 @@ describe("helping a member sign in", () => {
   let id: string;
   let session: string;
   beforeEach(() => {
-    broker.saveMail(owner, "secret", {
+    broker.mail.save(owner, "secret", {
       host: "smtp.example.com",
       port: 465,
       password: "pw",

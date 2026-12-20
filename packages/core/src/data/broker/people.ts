@@ -65,7 +65,7 @@ export abstract class People extends Notices {
       principal: (who) => this.principal(who),
       clock: () => this.clock(),
       record: (event) => this.recordSecurity(event),
-      tellOwner: (message) => void this.tellOwner("access", message),
+      tellOwner: (message) => void this.ownerMail.tell("access", message),
       changed: (tags) => this.emitTags(tags),
     };
   }
