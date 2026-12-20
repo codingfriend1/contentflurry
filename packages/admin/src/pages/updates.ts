@@ -12,7 +12,7 @@ export function updateRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/updates", (c) => {
     if (!options.updates) return c.notFound();
     const { version, install, updater } = options.updates;
-    const now = broker.updateCheck(me());
+    const now = broker.updates.get(me());
     const next = newRelease();
     const oldNode = next?.node && olderVersion(process.versions.node, next.node) ? next.node : null;
     const { doing, last } = updater?.status() ?? { doing: null, last: null };
@@ -96,7 +96,7 @@ export function updateRoutes(app: Hono, admin: Admin): void {
     if (!options.updates || !updater) return c.notFound();
     const version = String(formData(c).version ?? "");
     if (!updater.status().doing) {
-      broker.mayUpdate(me(), version, options.updates.version);
+      broker.updates.start(me(), version, options.updates.version);
       updater.start(me(), version);
     }
     return c.redirect("/admin/updates", 303);
@@ -105,7 +105,7 @@ export function updateRoutes(app: Hono, admin: Admin): void {
     if (!options.updates) return c.notFound();
     const body = formData(c);
     const on = body.on === "1";
-    broker.setUpdateCheck(me(), on);
+    broker.updates.update(me(), { wanted: on });
     if (on) await options.updates.check();
     return c.redirect(
       body.from === "home" && !newRelease() ? "/admin?done=updated" : "/admin/updates",
@@ -114,7 +114,7 @@ export function updateRoutes(app: Hono, admin: Admin): void {
   });
   app.post("/admin/updates/now", async (c) => {
     if (!options.updates) return c.notFound();
-    broker.updateCheck(me());
+    broker.updates.get(me());
     await options.updates.check();
     return c.redirect("/admin/updates", 303);
   });

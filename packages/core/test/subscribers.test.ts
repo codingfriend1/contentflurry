@@ -153,9 +153,9 @@ describe("the list", () => {
 
   it("stays when a backup is restored, so nobody who stopped comes back", async () => {
     const id = join_("sam@example.com");
-    const { name } = broker.backup(owner);
+    const { name } = broker.backups.create(owner);
     broker.subscribers.stop(id);
-    await broker.restore(owner, name);
+    await broker.backups.restore(owner, name);
     expect(broker.subscribers.count()).toBe(0);
   });
 });

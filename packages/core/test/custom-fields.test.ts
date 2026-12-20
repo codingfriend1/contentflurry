@@ -134,10 +134,10 @@ describe("fields of your own", () => {
   it("comes back with a backup", async () => {
     const { broker } = site();
     broker.addField(owner, "pages", f.text({ label: "Mood" }));
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.removeField(owner, "pages", "mood");
     broker.addField(owner, "pages", f.text({ label: "Color" }));
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(broker.types.pages?.fields).toHaveProperty("mood");
     expect(broker.types.pages?.fields).not.toHaveProperty("color");
   });

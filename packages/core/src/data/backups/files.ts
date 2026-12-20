@@ -20,11 +20,11 @@ import {
 import { join, relative } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { constants, createZstdDecompress, zstdCompressSync } from "node:zlib";
-import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { inSql, type Restore } from "../query/table.ts";
-import { ActivitySeal } from "./activity-seal.ts";
-import { type Database, openDatabase } from "./database.ts";
-import { tables } from "./tables.ts";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { inSql, type Restore } from "../../query/table.ts";
+import { ActivitySeal } from "../activity-seal.ts";
+import { type Database, openDatabase } from "../database.ts";
+import { tables } from "../tables.ts";
 
 /**
  * Backups are folders in the data directory: a consistent copy of the database (`VACUUM INTO`),
@@ -35,6 +35,12 @@ import { tables } from "./tables.ts";
 
 export type BackupReason =
   "manual" | "daily" | "before-restore" | "before-update" | "before-change";
+
+/** Where backups are kept, and where the site's images are. */
+export interface BackupDirs {
+  backupDir: string;
+  mediaDir?: string | undefined;
+}
 
 export interface BackupInfo {
   name: string;
@@ -51,7 +57,7 @@ const namePattern = /^[0-9TZ-]+-(manual|daily|before-restore|before-update|befor
 
 export function createBackup(
   db: Database,
-  dirs: { backupDir: string; mediaDir?: string | undefined },
+  dirs: BackupDirs,
   reason: BackupReason,
   now: Date,
 ): BackupInfo {
@@ -106,7 +112,7 @@ export function listBackups(backupDir: string): BackupInfo[] {
  * How much space the backups add to the site. An image that several backups hold, or that the site
  * still has, is one file on the disk, so it's counted once or not at all.
  */
-export function backupSpace(dirs: { backupDir: string; mediaDir?: string | undefined }): number {
+export function backupSpace(dirs: BackupDirs): number {
   const counted = new Set(files(dirs.mediaDir).map((file) => statSync(file, { bigint: true }).ino));
   let total = 0n;
   for (const file of files(dirs.backupDir)) {
@@ -146,7 +152,7 @@ export async function unpackDatabase(backup: string, to: string): Promise<void> 
  */
 export function restoreBackup(
   db: Database,
-  dirs: { backupDir: string; mediaDir?: string | undefined },
+  dirs: BackupDirs,
   name: string,
   unpacked: string,
 ): void {

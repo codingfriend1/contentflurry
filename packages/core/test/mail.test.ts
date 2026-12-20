@@ -138,9 +138,9 @@ describe("the mail account", () => {
   });
 
   it("stays as it is through a restore, and goes when it's turned off", async () => {
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     on();
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(broker.mailSettings(owner)).toMatchObject({ host: settings.host });
     tell(plugin, "Hi", "a@b.example");
     broker.removeMail(owner);
@@ -210,8 +210,8 @@ describe("messages for the owner", () => {
     on();
     rmSync(join(dir, "backups"), { recursive: true, force: true });
     writeFileSync(join(dir, "backups"), "in the way");
-    expect(() => broker.backupIfDue()).toThrow();
-    expect(() => broker.backupIfDue()).toThrow();
+    expect(() => broker.backups.createDue()).toThrow();
+    expect(() => broker.backups.createDue()).toThrow();
     expect(subjects()).toEqual(["The daily backup didn't work"]);
   });
 

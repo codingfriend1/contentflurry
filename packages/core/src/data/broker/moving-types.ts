@@ -6,7 +6,7 @@ import { typeName } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { purgeDocuments } from "../erase.ts";
 import { converted, followType, renameType } from "../fit-content.ts";
-import { Backups } from "./backups.ts";
+import { BackupLayer } from "./backups.ts";
 import { named, prefixFor } from "./custom-types.ts";
 import { buildPath } from "./documents.ts";
 import type { Data, DocRow } from "./types.ts";
@@ -60,7 +60,7 @@ const labelOf = (name: string, field: FieldDef) =>
   field.label ?? typeName(name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`));
 
 /** Giving a kind of content another name, moving what's in it to another one, or removing it all (D-190). */
-export abstract class MovingTypes extends Backups {
+export abstract class MovingTypes extends BackupLayer {
   /** Whether what's on the site can live in this type: many of them, at an address of their own. */
   private holdsPages(type: string): boolean {
     const def = this.types[type];
@@ -168,7 +168,7 @@ export abstract class MovingTypes extends Backups {
         .map((route) => ({ ...route, version: row.publishedVersionId as string })),
     );
     const list = this.listAt(from);
-    if (this.backupDir) this.backup(p, "before-change");
+    if (this.backups.on) this.backups.create(p, "before-change");
     try {
       this.change(() => {
         // What links to them says the new name first, so a field that moves along does too.
@@ -443,7 +443,7 @@ export abstract class MovingTypes extends Backups {
           `${ids.length} ${ids.length === 1 ? `${this.called(type).one.toLowerCase()} is` : `${this.called(type).many.toLowerCase()} are`} still here or in the trash`,
         );
       this.allow(p, { can: "anyone", to: "delete these forever", person: true, confirm: true });
-      if (this.backupDir) this.backup(p, "before-change");
+      if (this.backups.on) this.backups.create(p, "before-change");
     }
     this.erase(() => {
       for (const field of this.linksTo(type)) {

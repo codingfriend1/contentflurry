@@ -41,7 +41,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       [
         "Last backup",
         last
-          ? `${when(last.createdAt)} (${backups.length} kept, ${size(broker.backupSpace(me()))} in all)`
+          ? `${when(last.createdAt)} (${backups.length} kept, ${size(broker.backups.space(me()))} in all)`
           : "None yet",
       ],
       [
@@ -112,7 +112,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
   // Sites set up without a backup folder (such as tests) simply have no backups to report.
   const backupsOf = (p: Principal) => {
     try {
-      return broker.backups(p);
+      return broker.backups.find(p);
     } catch {
       return [];
     }
@@ -189,7 +189,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
         todo.push(
           html`<li><div><strong>ContentFlurry ${release.version} is ready.</strong> <span class="muted">${release.security ? "It fixes a security problem, so update soon." : "See what's new and how to update."}</span></div><a class="button ${release.security ? "primary" : ""}" href="/admin/updates">See the update</a></li>`,
         );
-      else if (options.updates && broker.updateCheck(p).wanted === null)
+      else if (options.updates && broker.updates.get(p).wanted === null)
         todo.push(
           html`<li><div><strong>Want to hear about new versions?</strong> <span class="muted">They bring security fixes. Once a day your site would ask npm for the newest version number, and send nothing about you or your visitors.</span></div><form method="post" action="/admin/updates/check" class="inline actions">${hidden(c)}<input type="hidden" name="from" value="home" /><button class="primary" name="on" value="1">Yes, tell me</button><button name="on" value="0">No</button></form></li>`,
         );

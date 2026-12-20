@@ -198,10 +198,10 @@ describe("content types of your own", () => {
     const { broker } = site();
     broker.addType(owner, "Book");
     broker.addField(owner, "books", f.text({ label: "Writer" }));
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.removeType(owner, "books");
     broker.addType(owner, "Recipe");
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(broker.types.books?.fields).toHaveProperty("writer");
     expect(broker.types.recipes).toBeUndefined();
   });
@@ -230,11 +230,11 @@ describe("calling categories something else", () => {
       to: "categories",
     });
     expect(broker.types.categories?.route).toBe("/category/:slug");
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.callType(owner, "categories", null);
     expect(broker.called("categories")).toEqual({ one: "Category", many: "Categories" });
     expect(broker.types.posts?.fields.categories?.label).toBeUndefined();
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(broker.types.posts?.fields.categories?.label).toBe("Books");
   });
 

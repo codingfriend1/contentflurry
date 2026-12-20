@@ -37,7 +37,7 @@ type OpenOptions = Pick<SiteOptions, "showErrors" | "onFolderChange" | "updater"
 
 const openedBy = (site: Site): OpenSite => ({
   fetch: (request, env) => site.app.fetch(request, env as object),
-  backup: (p) => site.broker.backup(p, "before-update"),
+  backup: (p) => site.broker.backups.create(p, "before-update"),
   close: site.close,
 });
 

@@ -152,9 +152,9 @@ describe("teams", () => {
   it("isn't changed by restoring a backup", async () => {
     const sam = person("Sam", ["reviewer"]);
     const id = team("News", ["editor"], [sam.id]);
-    const before = broker.backup(owner);
+    const before = broker.backups.create(owner);
     broker.teams.remove(owner, id);
-    await broker.restore(owner, before.name);
+    await broker.backups.restore(owner, before.name);
     expect(now(sam).roles).toEqual(["reviewer"]);
     expect(broker.teams.find(owner)).toEqual([]);
   });

@@ -285,7 +285,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
             ${fieldInput("hideFromSearch", field("hideFromSearch"), site?.hideFromSearch)}
             ${
               options.updates
-                ? html`<input type="hidden" name="updatesAsked" value="1" /><label class="check"><input type="checkbox" name="updates" value="1" ${broker.updateCheck(p).wanted ? "checked" : ""} /> Tell me when there's a new version of ContentFlurry</label>
+                ? html`<input type="hidden" name="updatesAsked" value="1" /><label class="check"><input type="checkbox" name="updates" value="1" ${broker.updates.get(p).wanted ? "checked" : ""} /> Tell me when there's a new version of ContentFlurry</label>
                   <p class="muted">We recommend it, because security fixes arrive this way. Once a day your site asks npm, where ContentFlurry is published, for the newest version number. Nothing about you or your visitors is sent, but npm sees your server's address.</p>`
                 : ""
             }
@@ -324,7 +324,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const saved = now ? await content.site.update(now.id, data) : await content.site.create(data);
     if (saved.status !== "published") await content.site.publish(saved.id);
     if (options.updates && body.updatesAsked === "1") {
-      broker.setUpdateCheck(p, body.updates === "1");
+      broker.updates.update(p, { wanted: body.updates === "1" });
       if (body.updates === "1") void options.updates.check();
     }
     return c.redirect("/admin/welcome?step=4", 303);

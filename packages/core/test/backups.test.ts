@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { pruneBackups, recoverSite } from "../src/data/backups.ts";
+import { pruneBackups, recoverSite } from "../src/data/backups/files.ts";
 import { Broker, ContentFlurryError, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
@@ -51,7 +51,7 @@ describe("backups", () => {
     broker.publish(owner, a.id);
     mkdirSync(join(dir, "media", "m1"), { recursive: true });
     writeFileSync(join(dir, "media", "m1", "a.txt"), "hello");
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     expect(backup.documents).toBe(1);
     expect(backup.mediaFiles).toBe(1);
 
@@ -66,7 +66,7 @@ describe("backups", () => {
     broker.createDraft(owner, "posts", { title: "Later", slug: "later" });
     writeFileSync(join(dir, "media", "m1", "a.txt"), "changed");
 
-    const safety = await broker.restore(owner, backup.name);
+    const safety = await broker.backups.restore(owner, backup.name);
     expect(safety.reason).toBe("before-restore");
     expect(broker.get(owner, a.id).data.title).toBe("Kept");
     expect(broker.find(owner, "posts", { drafts: true }).map((d) => d.data.title)).toEqual([
@@ -78,27 +78,27 @@ describe("backups", () => {
     expect(readFileSync(join(dir, "media", "m1", "a.txt"), "utf8")).toBe("changed");
 
     // The restore can be undone with the safety copy.
-    await broker.restore(owner, safety.name);
+    await broker.backups.restore(owner, safety.name);
     expect(broker.get(owner, a.id).data.title).toBe("Changed");
   });
 
   it("is never available to AI agents, and refuses names that aren't backups", async () => {
     const { broker } = site();
-    await expect(broker.restore(agent, "x")).rejects.toThrow(ContentFlurryError);
-    await expect(broker.restore(owner, "../../etc")).rejects.toThrow(ContentFlurryError);
+    await expect(broker.backups.restore(agent, "x")).rejects.toThrow(ContentFlurryError);
+    await expect(broker.backups.restore(owner, "../../etc")).rejects.toThrow(ContentFlurryError);
   });
 
   it("takes the daily backup once a day and prunes old automatic ones", () => {
     let now = new Date("2026-12-01T00:00:00Z");
     const { dir, broker } = site(() => now);
-    expect(broker.backupIfDue()?.reason).toBe("daily");
-    expect(broker.backupIfDue()).toBeNull();
-    broker.backup(owner);
+    expect(broker.backups.createDue()?.reason).toBe("daily");
+    expect(broker.backups.createDue()).toBeNull();
+    broker.backups.create(owner);
     for (let day = 1; day <= 40; day++) {
       now = new Date(Date.UTC(2026, 11, 1 + day));
-      broker.backupIfDue();
+      broker.backups.createDue();
     }
-    const all = broker.backups(owner);
+    const all = broker.backups.find(owner);
     expect(all.filter((b) => b.reason === "manual")).toHaveLength(1);
     const daily = all.filter((b) => b.reason === "daily");
     expect(daily.length).toBeLessThanOrEqual(11);
@@ -115,7 +115,7 @@ describe("the space backups take", () => {
     // Random letters hardly compress, so this one takes more than one 16 MB piece.
     const text = randomBytes(15 * 1024 * 1024).toString("base64");
     const a = broker.createDraft(owner, "posts", { title: "Long", slug: "long", excerpt: text });
-    const { name } = broker.backup(owner);
+    const { name } = broker.backups.create(owner);
     expect(readdirSync(join(dir, "backups", name)).sort()).toEqual(["backup.json", "site.db.zst"]);
 
     const fresh = mkdtempSync(join(tmpdir(), "cf-recover-"));
@@ -136,7 +136,7 @@ describe("the space backups take", () => {
     const lastPiece = whole.lastIndexOf(Buffer.from([0x28, 0xb5, 0x2f, 0xfd]));
     expect(lastPiece).toBeGreaterThan(0);
     truncateSync(packed(dir, name), lastPiece);
-    await expect(broker.restore(owner, name)).rejects.toMatchObject({ code: "CF-BAK005" });
+    await expect(broker.backups.restore(owner, name)).rejects.toMatchObject({ code: "CF-BAK005" });
   });
 
   it("counts an image once, however many backups have it", () => {
@@ -145,13 +145,13 @@ describe("the space backups take", () => {
     mkdirSync(join(dir, "media", "m1"), { recursive: true });
     const image = join(dir, "media", "m1", "a.bin");
     writeFileSync(image, Buffer.alloc(1_000_000));
-    broker.backup(owner);
+    broker.backups.create(owner);
     now = new Date("2026-12-15T12:00:00Z");
-    broker.backup(owner);
-    expect(broker.backupSpace(owner)).toBeLessThan(500_000);
+    broker.backups.create(owner);
+    expect(broker.backups.space(owner)).toBeLessThan(500_000);
     // Once the site no longer has it, only the backups keep it.
     rmSync(image);
-    const space = broker.backupSpace(owner);
+    const space = broker.backups.space(owner);
     expect(space).toBeGreaterThan(1_000_000);
     expect(space).toBeLessThan(1_500_000);
   });
@@ -159,7 +159,7 @@ describe("the space backups take", () => {
   it("refuses a damaged backup before it changes anything", async () => {
     const { dir, broker } = site();
     broker.createDraft(owner, "posts", { title: "Then", slug: "then" });
-    const { name } = broker.backup(owner);
+    const { name } = broker.backups.create(owner);
     broker.createDraft(owner, "posts", { title: "Now", slug: "now" });
     const whole = readFileSync(packed(dir, name));
     const changed = Buffer.from(whole);
@@ -167,7 +167,9 @@ describe("the space backups take", () => {
     changed.writeUInt8(changed.readUInt8(middle) ^ 1, middle);
     for (const damaged of [changed, whole.subarray(0, -20), Buffer.from("not a backup")]) {
       writeFileSync(packed(dir, name), damaged);
-      await expect(broker.restore(owner, name)).rejects.toMatchObject({ code: "CF-BAK005" });
+      await expect(broker.backups.restore(owner, name)).rejects.toMatchObject({
+        code: "CF-BAK005",
+      });
     }
     expect(broker.find(owner, "posts", { drafts: true })).toHaveLength(2);
     expect(readdirSync(join(dir, "backups"))).toEqual([name]);
@@ -176,10 +178,13 @@ describe("the space backups take", () => {
   it("does two restores asked for at once after each other", async () => {
     const { broker } = site();
     broker.createDraft(owner, "posts", { title: "One", slug: "one" });
-    const one = broker.backup(owner).name;
+    const one = broker.backups.create(owner).name;
     broker.createDraft(owner, "posts", { title: "Two", slug: "two" });
-    const two = broker.backup(owner).name;
-    const [, second] = await Promise.all([broker.restore(owner, one), broker.restore(owner, two)]);
+    const two = broker.backups.create(owner).name;
+    const [, second] = await Promise.all([
+      broker.backups.restore(owner, one),
+      broker.backups.restore(owner, two),
+    ]);
     expect(broker.find(owner, "posts", { drafts: true })).toHaveLength(2);
     expect(second.documents).toBe(1);
   });
@@ -187,10 +192,10 @@ describe("the space backups take", () => {
   it("keeps the backup being restored while it clears out old ones", async () => {
     let day = 1;
     const { broker } = site(() => new Date(Date.UTC(2026, 11, day)));
-    const oldest = broker.backup(owner, "before-restore").name;
-    for (day = 2; day <= 5; day++) broker.backup(owner, "before-restore");
-    await broker.restore(owner, oldest);
-    expect(broker.backups(owner).map((b) => b.name)).toContain(oldest);
+    const oldest = broker.backups.create(owner, "before-restore").name;
+    for (day = 2; day <= 5; day++) broker.backups.create(owner, "before-restore");
+    await broker.backups.restore(owner, oldest);
+    expect(broker.backups.find(owner).map((b) => b.name)).toContain(oldest);
   });
 });
 
@@ -214,7 +219,7 @@ describe("version retention", () => {
 
 it("leaves no partial backup behind", () => {
   const { dir, broker } = site();
-  broker.backup(owner);
+  broker.backups.create(owner);
   expect(existsSync(join(dir, "backups"))).toBe(true);
-  expect(broker.backups(owner).every((b) => !b.name.endsWith(".partial"))).toBe(true);
+  expect(broker.backups.find(owner).every((b) => !b.name.endsWith(".partial"))).toBe(true);
 });

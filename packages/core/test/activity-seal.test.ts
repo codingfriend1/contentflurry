@@ -98,9 +98,9 @@ describe("the activity log's seals", () => {
   });
 
   it("come back with a backup, and show one that was changed", async () => {
-    const { name } = site.broker.backup(owner, "manual");
+    const { name } = site.broker.backups.create(owner, "manual");
     site.broker.sessions.failed("After the backup");
-    await site.broker.restore(owner, name);
+    await site.broker.backups.restore(owner, name);
     expect(check().broken).toBeNull();
   });
 

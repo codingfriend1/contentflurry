@@ -1,7 +1,7 @@
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { type AgeKeys, newAgeKeys, recipientOf } from "../../security/age.ts";
-import { backupPath, listBackups } from "../backups.ts";
+import { backupPath, listBackups } from "../backups/files.ts";
 import { openPassword, sealPassword } from "../mail.ts";
 import {
   checkOffsite,

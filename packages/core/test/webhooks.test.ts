@@ -168,8 +168,8 @@ describe("what a webhook is told", () => {
   it("hears once that backups fail", () => {
     const id = hook(["site.backup_failed"]);
     writeFileSync(join(dir, "backups"), "not a folder");
-    expect(() => broker.backupIfDue()).toThrow();
-    expect(() => broker.backupIfDue()).toThrow();
+    expect(() => broker.backups.createDue()).toThrow();
+    expect(() => broker.backups.createDue()).toThrow();
     expect(names(id)).toEqual(["site.backup_failed"]);
   });
 });
@@ -320,9 +320,9 @@ describe("sending", () => {
 it("a restore brings back no webhook that was removed, and sends nothing twice", async () => {
   const id = hook();
   broker.publish(owner, post(owner, "x").id);
-  const backup = broker.backup(owner);
+  const backup = broker.backups.create(owner);
   broker.removeWebhook(owner, id);
-  await broker.restore(owner, backup.name);
+  await broker.backups.restore(owner, backup.name);
   expect(broker.webhooks(owner)).toEqual([]);
   expect(broker.webhooksDue()).toEqual([]);
 });

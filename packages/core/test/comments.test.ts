@@ -367,9 +367,9 @@ describe("a member's own comments", () => {
   it("don't come back with a backup", async () => {
     const a = join_("a@example.com");
     broker.comments.approve(owner, say(a, "Regret").id);
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.members.deleteOwn(a);
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(texts()).toEqual([]);
   });
 

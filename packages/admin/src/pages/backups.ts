@@ -217,7 +217,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
         new URL(originOf(c)).hostname,
         true,
       );
-      broker.backup(me(), "daily");
+      broker.backups.create(me(), "daily");
       void offsite.send();
       return c.redirect("/admin/backups", 303);
     } catch (err) {
@@ -250,7 +250,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     try {
       broker.confirmRecoveryKey(me(), String(formData(c).key ?? ""), new URL(originOf(c)).hostname);
       // A new one, so what's sent first is the site as it is now.
-      broker.backup(me(), "daily");
+      broker.backups.create(me(), "daily");
       void offsite.send();
       return c.redirect("/admin/backups", 303);
     } catch (err) {
@@ -283,7 +283,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
   ) => {
     if (!options.offsite) return c.notFound();
     broker.mayChangeOffsite(me());
-    broker.backupFolder(me());
+    broker.backups.folder(me());
     const list = await options.offsite.list();
     const mine = broker.offsite(me())?.folder.split("/")[1];
     const others = list.some((b) => b.site !== mine);
@@ -334,7 +334,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     if (!sure) return storedPage(c, { id, sure });
     try {
       const name = await options.offsite.fetch(me(), id, String(body.key ?? ""));
-      const undo = await broker.restore(me(), name);
+      const undo = await broker.backups.restore(me(), name);
       return c.redirect(restoredLink(name, undo.name), 303);
     } catch (err) {
       if (isContentFlurryError(err, "CF-BAK002"))
@@ -345,7 +345,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     }
   });
   app.get("/admin/backups/restored", (c) => {
-    const list = broker.backups(me());
+    const list = broker.backups.find(me());
     const now = list.find((b) => b.name === c.req.query("name"));
     const before = list.find((b) => b.name === c.req.query("undo"));
     if (!now) return c.redirect("/admin/backups");
@@ -371,7 +371,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
   });
 
   app.get("/admin/backups", (c) => {
-    const list = broker.backups(me());
+    const list = broker.backups.find(me());
     return page(c, {
       title: "Backups",
       body: html`<section class="card stack">
@@ -382,7 +382,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
         ${awayCard(c)}
         <section class="card">
           <h2>Restore</h2>
-          ${list.length ? html`<p>Your ${list.length === 1 ? "backup takes" : `${list.length} backups take`} <strong>${size(broker.backupSpace(me()))}</strong> on this server. An image is stored once, however many backups have it.</p>` : ""}
+          ${list.length ? html`<p>Your ${list.length === 1 ? "backup takes" : `${list.length} backups take`} <strong>${size(broker.backups.space(me()))}</strong> on this server. An image is stored once, however many backups have it.</p>` : ""}
           <p>Restoring puts the whole site back as it was at that time. Your site as it is now is backed up first, so you can undo a restore by restoring that copy.</p>
           ${
             list.length
@@ -405,7 +405,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/backups/now", (c) => {
-    broker.backup(me());
+    broker.backups.create(me());
     void options.offsite?.send();
     return c.redirect("/admin/backups");
   });
@@ -414,7 +414,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     const body = formData(c);
     if (body.confirm !== "yes") return c.redirect("/admin/backups");
     const name = String(body.name ?? "");
-    const undo = await broker.restore(me(), name);
+    const undo = await broker.backups.restore(me(), name);
     return c.redirect(restoredLink(name, undo.name), 303);
   });
 }

@@ -214,9 +214,9 @@ describe("custom roles", () => {
     expect(broker.staff.export(owner, sam.id).sharedWithThem).toMatchObject([
       { documentId: post.id },
     ]);
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.share(owner, post.id, []);
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(() => broker.get(sam, post.id, { drafts: true })).toThrow(denied);
     broker.share(owner, post.id, [sam.id]);
     broker.staff.remove(owner, sam.id);

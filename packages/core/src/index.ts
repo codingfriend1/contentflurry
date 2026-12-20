@@ -147,7 +147,7 @@ export {
   putBackDatabase,
   readBackupName,
   recoverSite,
-} from "./data/backups.ts";
+} from "./data/backups/files.ts";
 export type { CustomField } from "./data/broker/custom-fields.ts";
 export { autosaveMessage } from "./data/broker/documents.ts";
 export { siteTheme } from "./data/broker/extensions.ts";

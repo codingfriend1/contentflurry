@@ -359,7 +359,7 @@ describe("backups off the server", () => {
     expect(() => s.broker.offsite(agent)).toThrow();
     expect(() => s.broker.offsiteToTry(agent, s.secret, input)).toThrow();
     expect(() => s.broker.newRecoveryKey(agent)).toThrow();
-    expect(() => s.broker.backupFolder(agent)).toThrow();
+    expect(() => s.broker.backups.folder(agent)).toThrow();
     expect(() => s.broker.newRecoveryKey({ ...ownerPrincipal, confirmed: false })).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );

@@ -539,11 +539,11 @@ describe("notices and backups", () => {
 
   it("keeps members as they are when a backup is restored", async () => {
     const { member, session } = join1();
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.members.deleteOwn(session);
     const kim = join1("kim@example.com").member;
     broker.members.ban(owner, kim.id, true);
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     const { members } = broker.members.list(owner);
     expect(members.map((m) => [m.email, Boolean(m.bannedAt)])).toEqual([["kim@example.com", true]]);
     expect(members.some((m) => m.id === member.id)).toBe(false);
@@ -552,12 +552,12 @@ describe("notices and backups", () => {
   it("brings members back on a new server, signed out", async () => {
     const { session } = join1();
     broker.members.addPasskey(session, key("k1"));
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     const { cpSync } = await import("node:fs");
     const from = dir;
     const fresh = open();
     cpSync(join(from, "backups"), join(dir, "backups"), { recursive: true });
-    await fresh.restore(owner, backup.name);
+    await fresh.backups.restore(owner, backup.name);
     expect(fresh.members.list(owner).members).toMatchObject([{ email: sam, passkeys: 1 }]);
     expect(fresh.members.settings()).not.toBeNull();
     expect(fresh.members.session(session)).toBeNull();

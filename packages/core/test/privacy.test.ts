@@ -108,7 +108,7 @@ describe("a person's data", () => {
     expect(done).toEqual({ placeholder: "Former member 1", documents: 0, images: 0 });
     expect(broker.get(owner, post).status).toBe("published");
     expect(live(name)).toBe(false);
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     expect(inBackup(backup.name, name)).toBe(false);
     expect(broker.staff.former(owner)).toEqual([]);
     expect(broker.auditLog(owner).some((e) => e.summary.includes("with their agreement"))).toBe(
@@ -124,14 +124,14 @@ describe("a person's data", () => {
     expect(existsSync(join(dir, "media", unused.id))).toBe(false);
     expect(live(secretTitle)).toBe(false);
     expect(live(name)).toBe(false);
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     expect(inBackup(backup.name, secretTitle) || inBackup(backup.name, name)).toBe(false);
   });
 
   it("erases them again when an older backup is restored", async () => {
-    const before = broker.backup(owner);
+    const before = broker.backups.create(owner);
     broker.staff.erase(owner, person.id, { choice: "asked", deleteDocuments: [post] });
-    await broker.restore(owner, before.name);
+    await broker.backups.restore(owner, before.name);
     expect(() => broker.get(owner, post)).toThrow();
     expect(JSON.stringify(broker.auditLog(owner))).not.toContain(name);
     expect(broker.auditLog(owner).length).toBeGreaterThan(0);

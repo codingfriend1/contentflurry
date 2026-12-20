@@ -101,10 +101,10 @@ describe("addresses", () => {
   it("is seen by another process, and comes back with a backup", async () => {
     const other = open();
     expect(other.types.posts?.route).toBe("/blog/:slug");
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.setAddresses(owner, { posts: "articles" });
     expect(other.types.posts?.route).toBe("/articles/:slug");
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(broker.types.posts?.route).toBe("/blog/:slug");
     expect(at("/blog/hello")).toBe("document");
   });
