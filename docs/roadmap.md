@@ -1,6 +1,6 @@
 # Roadmap
 
-What ContentFlurry does since **0.18.0**, and what comes next.
+What ContentFlurry does since **0.19.0**, and what comes next.
 
 ## Done
 
@@ -48,7 +48,7 @@ What ContentFlurry does since **0.18.0**, and what comes next.
 
 **AI and other tools**
 - Claude in its desktop app, and other agents over the web, with drafts you approve
-- A web API with keys, and signed webhooks
+- A web API with keys, a page in the admin to read about it and try it, and signed webhooks
 
 **Readers**
 - Counting what's really read and where readers come from, with nothing on their devices and nobody recognized

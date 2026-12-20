@@ -92,6 +92,12 @@ curl "https://example.com/api/v1/media?filename=garden.jpg&alt=Rows%20of%20garli
 
 Put the `id` you get in an image field, such as `cover`. JPEG, PNG, GIF, WebP and AVIF work, up to 25 MB.
 
+## Try it in the admin
+
+Open **Staff → API** in your admin. Every request is there, with your own fields and a **Run** button. It runs as you, so you don't need a key. People without the Staff menu find **API** under their name.
+
+It's your real site: reading changes nothing, and the button says when a request does.
+
 ## Let a tool do the work
 
 Your site describes its own API in [OpenAPI](https://www.openapis.org/) 3.1, with your own kinds of content and their fields:
@@ -106,6 +112,8 @@ Open that file in an API tester such as [Bruno](https://www.usebruno.com) or [Po
 ```bash
 npx openapi-typescript contentflurry.json -o contentflurry.d.ts
 ```
+
+Signed in to the admin, you can open that address in your browser too.
 
 Just looking? `https://contentflurry.com/openapi.json` describes a small example site, and needs no key. The [web API reference](/docs/web-api-reference) shows the same here.
 

@@ -23,7 +23,7 @@ import type { Query } from "@contentflurry/schema/content";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { sendProblem } from "./errors.ts";
-import { describeApi } from "./openapi.ts";
+import { apiTypes, describeApi } from "./openapi.ts";
 import { visitorOf } from "./visitors.ts";
 
 /** How many requests a key can make in a minute, and how many wrong keys one address can try. */
@@ -92,13 +92,9 @@ export function siteApi(options: {
   const { broker, gate, publicUrl, team } = options;
   const api = new Hono<Env>();
 
-  // Content with more than one item: the design stays out, and what a plugin keeps unless a role names it.
-  const types = (key: Principal) =>
-    broker.roles
-      .types()
-      .filter((t) => broker.types[t]?.kind === "collection" && broker.may(key, "read", t));
+  const types = (key: Principal) => apiTypes(broker, key);
   const description = (c: Context, who: Principal) =>
-    c.json(describeApi(broker, who, types(who), new URL(publicUrl ?? c.req.url).origin));
+    c.json(describeApi(broker, who, new URL(publicUrl ?? c.req.url).origin));
 
   api.get("/openapi.json", (c, next) => {
     const me = c.req.header("authorization") ? null : team?.(c);
@@ -472,6 +468,25 @@ export function siteApi(options: {
     sendProblem(c, problemFor(404, "There's nothing at this address in the API.")),
   );
   return api;
+}
+
+/**
+ * Runs requests as someone signed in to the admin, for the page where they try the API. It's the same
+ * API with the same checks, and the admin has made sure that the form came from one of its own pages.
+ */
+export function runAs(broker: Broker): (who: Principal, request: Request) => Promise<Response> {
+  const gate: KeyGate = async (c, next) => {
+    c.set("key", (c.env as unknown as { who: Principal }).who);
+    await next();
+  };
+  const api = siteApi({ broker, gate });
+  api.onError((err, c) => {
+    // Being asked for a passkey isn't an answer: the admin asks, then sends the form again.
+    if (!isContentFlurryError(err) || err.code === "CF-AUTH008") throw err;
+    const { status, ...problem } = apiProblem(err) ?? toProblem(err);
+    return c.json({ status, ...problem }, status as 400);
+  });
+  return async (who, request) => api.fetch(request, { who });
 }
 
 /** `query[slug]`, or `query[categories.slug]` for a field of what it links to. */

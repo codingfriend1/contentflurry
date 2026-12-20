@@ -3,6 +3,7 @@ import type { AdminOptions } from "./options.ts";
 import { accessRoutes } from "./pages/access.ts";
 import { accountRoutes } from "./pages/account.ts";
 import { activityRoutes } from "./pages/activity.ts";
+import { apiRoutes } from "./pages/api.ts";
 import { assetRoutes } from "./pages/assets.ts";
 import { backupRoutes } from "./pages/backups.ts";
 import { cdnRoutes } from "./pages/cdn.ts";
@@ -59,6 +60,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     trashRoutes,
     claudeRoutes,
     keyRoutes,
+    apiRoutes,
     webhookRoutes,
     emailRoutes,
     cdnRoutes,

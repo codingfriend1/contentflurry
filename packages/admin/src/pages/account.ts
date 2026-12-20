@@ -18,7 +18,7 @@ const mySession = (c: Context) => getCookie(c, sessionCookie) ?? "";
 
 /** Someone's own account and passkeys. */
 export function accountRoutes(app: Hono, admin: Admin): void {
-  const { hidden, broker, me, fail, page, button, csrf, passkeys } = admin;
+  const { hidden, broker, me, fail, page, button, csrf, passkeys, options } = admin;
 
   const publicNameCard = (c: Context, typed?: string, error?: string) => html`
     <section class="card" id="public-name">
@@ -94,6 +94,7 @@ export function accountRoutes(app: Hono, admin: Admin): void {
           <p class="muted">Everything this site holds about you: your account, passkey names, sign-ins, activity, and what you've written and uploaded.</p>
           <p>${button(c, "/admin/account/data", "Download your data")}</p>
         </section>
+        ${options.api ? html`<section class="card"><h2>For developers</h2><p><a href="/admin/api">See and try the API</a>, with what your role allows.</p></section>` : ""}
         <section class="card">
           <h2>Signed in</h2>
           <p>${button(c, `/admin/staff/${encodeURIComponent(me().id)}/signout`, "Sign out everywhere")}</p>

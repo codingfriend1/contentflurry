@@ -15,6 +15,7 @@ import type {
   ThemeRecommendations,
 } from "@contentflurry/core";
 import type { PluginHost } from "@contentflurry/plugins";
+import type { ApiDescription } from "./api-words.ts";
 
 /** A built-in plugin, as the admin shows it. */
 interface ShelfPlugin {
@@ -85,6 +86,11 @@ export interface PluginShelf extends Extensions {
 }
 
 export interface AdminOptions {
+  /** The web API: what it has for someone, and running a request as them. */
+  api?: {
+    describe(who: Principal, origin: string): ApiDescription;
+    run(who: Principal, request: Request): Promise<Response>;
+  };
   broker: Broker;
   secret: string;
   /** The desktop agent whose permissions the owner manages on the Claude page. */

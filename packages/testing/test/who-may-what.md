@@ -26,6 +26,9 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/addresses | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/admin.css | yes | yes | yes | yes | yes | yes | yes | yes |
 | GET /admin/admin.js | yes | yes | yes | yes | yes | yes | yes | yes |
+| GET /admin/api | yes | yes | yes | yes | yes | yes | yes | sign in |
+| GET /admin/api/:group | yes | yes | yes | yes | yes | yes | yes | sign in |
+| POST /admin/api/run | yes | yes | yes | yes | not there | not there | not there | sign in |
 | GET /admin/area/:area | yes | yes | not there | not there | not there | not there | not there | sign in |
 | POST /admin/audience/:id/everyone | yes | yes | yes | no | no | no | no | sign in |
 | POST /admin/audience/:id/members | yes | yes | yes | no | no | no | no | sign in |

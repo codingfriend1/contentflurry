@@ -12,7 +12,7 @@ import type { Renderer } from "@contentflurry/render";
 import { type Context, Hono } from "hono";
 import { logRequests } from "./access-log.ts";
 import { Answers, publicHeaders } from "./answers.ts";
-import { apiProblem, keyGate, siteApi } from "./api.ts";
+import { apiProblem, keyGate, runAs, siteApi } from "./api.ts";
 import type { Cdn } from "./cdn.ts";
 import { compressAnswers } from "./compress.ts";
 import { handleErrors } from "./errors.ts";
@@ -27,6 +27,7 @@ import { memberPages } from "./member-pages.ts";
 import { memberCss } from "./member-styles.ts";
 import type { News } from "./news.ts";
 import type { Offsite } from "./offsite.ts";
+import { describeApi } from "./openapi.ts";
 import { sitePages } from "./pages.ts";
 import { pluginForms } from "./plugin-forms.ts";
 import { pluginHooks } from "./plugin-hooks.ts";
@@ -135,6 +136,7 @@ export function answerRequests(site: OpenSite): Hono {
           },
         }
       : {}),
+    api: { describe: (who, origin) => describeApi(broker, who, origin), run: runAs(broker) },
     agentId: desktopAgentId,
     plugins,
     pluginErrors: () => site.pluginProblems(),

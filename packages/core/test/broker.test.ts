@@ -466,3 +466,15 @@ describe("saving without changes", () => {
     expect(reverted.versionId).toBe(live.versionId);
   });
 });
+
+it("says so when a slug is taken, and lets an item keep its own", () => {
+  const soup = broker.createDraft(owner, "posts", { title: "Soup", slug: "soup" });
+  const taken = expect.objectContaining({ code: "CF-DOC004" });
+  expect(() => broker.createDraft(owner, "posts", { title: "Other", slug: "soup" })).toThrow(taken);
+  const stew = broker.createDraft(owner, "posts", { title: "Stew", slug: "stew" });
+  const at = { baseVersionId: stew.versionId };
+  expect(() => broker.updateDraft(owner, stew.id, { slug: "soup" }, at)).toThrow(taken);
+  expect(broker.updateDraft(owner, stew.id, { title: "Stew!" }, at).slug).toBe("stew");
+  broker.trash(owner, soup.id);
+  expect(broker.createDraft(owner, "posts", { title: "New", slug: "soup" }).slug).toBe("soup");
+});

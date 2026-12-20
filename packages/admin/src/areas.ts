@@ -237,6 +237,15 @@ export function adminAreas(admin: Session) {
           href: "/admin/keys",
           blurb: "Let other apps work with your content, or tell them when something happens.",
         },
+        ...(options.api
+          ? [
+              {
+                label: "API",
+                href: "/admin/api",
+                blurb: "What another app can read and change here, and a way to try it.",
+              },
+            ]
+          : []),
         {
           label: "Check access",
           href: "/admin/access",
