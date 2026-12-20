@@ -1,3 +1,4 @@
+import type { ApiDescription } from "@contentflurry/admin";
 import type { Broker, Principal } from "@contentflurry/core";
 import { plainFieldSchema } from "@contentflurry/schema";
 
@@ -43,11 +44,25 @@ const problem = (description: string) => ({
 });
 
 /**
+ * The kinds of content it has for someone: those with more than one item, so the design stays out, and
+ * what a plugin keeps unless a role names it.
+ */
+export const apiTypes = (broker: Broker, who: Principal): string[] =>
+  broker.roles
+    .types()
+    .filter((t) => broker.types[t]?.kind === "collection" && broker.may(who, "read", t));
+
+/**
  * The web API described for tools, as OpenAPI 3.1: code generators, API testers and AI agents read
  * it. It's made for one key, with only the content, fields and actions that key has, so it tells
  * nobody about the rest.
  */
-export function describeApi(broker: Broker, key: Principal, types: string[], origin: string): Json {
+export function describeApi(
+  broker: Broker,
+  key: Principal,
+  origin: string,
+  types: string[] = apiTypes(broker, key),
+): ApiDescription {
   const paths: Record<string, Json> = {};
   const schemas: Record<string, Json> = {
     Problem: {
@@ -184,6 +199,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
           ),
         ]
       : [];
+    const seesDrafts = broker.may(key, "see", type) ? [drafts] : [];
     const item = links.length
       ? {
           allOf: [
@@ -249,7 +265,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
       summary: `List ${type}, newest first`,
       tags,
       parameters: [
-        drafts,
+        ...seesDrafts,
         limit,
         after,
         locale,
@@ -271,7 +287,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
       operationId: `get_${type}`,
       summary: `Read one of ${type}`,
       tags,
-      parameters: [idInPath, drafts, ...withLinks],
+      parameters: [idInPath, ...seesDrafts, ...withLinks],
       responses: { "200": answer("The item.", item, etag), ...missing },
     });
     if (broker.mayCreate(key, type))
@@ -306,109 +322,115 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
   }
 
   const close = { type: "boolean", description: "Whether no page had every word." };
-  add("/search", "get", {
-    operationId: "search",
-    summary: "Find live pages with these words, best first",
-    tags: ["Search"],
-    parameters: [{ ...inQuery("q", "The words to look for."), required: true }, limit, locale],
-    responses: {
-      "200": answer(
-        "What was found.",
-        object({
-          items: {
-            type: "array",
+  if (types.some((t) => broker.types[t]?.route))
+    add("/search", "get", {
+      operationId: "search",
+      summary: "Find live pages with these words, best first",
+      tags: ["Search"],
+      parameters: [{ ...inQuery("q", "The words to look for."), required: true }, limit, locale],
+      responses: {
+        "200": answer(
+          "What was found.",
+          object({
             items: {
-              allOf: [
-                types.length ? { oneOf: types.map(ref) } : { type: "object" },
-                object({
-                  snippet: {
-                    type: "string",
-                    description: "Plain text around the words, which are between asterisks.",
-                  },
-                }),
-              ],
+              type: "array",
+              items: {
+                allOf: [
+                  types.length ? { oneOf: types.map(ref) } : { type: "object" },
+                  object({
+                    snippet: {
+                      type: "string",
+                      description: "Plain text around the words, which are between asterisks.",
+                    },
+                  }),
+                ],
+              },
             },
-          },
-          close,
-        }),
-      ),
-    },
-  });
+            close,
+          }),
+        ),
+      },
+    });
 
   const images = ["Images"];
   const image = { "200": answer("The image.", ref("Image")) };
-  add("/media", "get", {
-    operationId: "list_images",
-    summary: "List images, newest first",
-    tags: images,
-    parameters: [
-      inQuery("search", "Words in the name, description or caption."),
-      inQuery("missingAlt", "Only images without a description.", { type: "boolean" }),
-      after,
-      limit,
-    ],
-    responses: {
-      "200": answer("A step of the list.", list(ref("Image"), { total: { type: "integer" } })),
-    },
-  });
-  add("/media", "post", {
-    operationId: "add_image",
-    summary: "Add an image",
-    description:
-      "The file is the whole body. Adding one the site already has answers with that one.",
-    tags: images,
-    parameters: [
-      inQuery("filename", "What the file is called."),
-      inQuery("alt", "What the image shows, for people who can't see it.", {
-        type: "string",
-        maxLength: 500,
-      }),
-    ],
-    requestBody: {
-      required: true,
-      content: Object.fromEntries(
-        ["jpeg", "png", "gif", "webp", "avif"].map((kind) => [`image/${kind}`, {}]),
-      ),
-    },
-    responses: { "201": answer("The new image.", ref("Image")), ...image },
-  });
-  add("/media/{id}", "get", {
-    operationId: "get_image",
-    summary: "Read about one image",
-    tags: images,
-    parameters: [idInPath],
-    responses: image,
-  });
-  add("/media/{id}", "patch", {
-    operationId: "update_image",
-    summary: "Change an image's description, caption or focus",
-    description: "It shows at once wherever the image is live.",
-    tags: images,
-    parameters: [idInPath],
-    requestBody: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: {
-            type: "object",
-            properties: {
-              alt: { type: "string" },
-              caption: { type: "string" },
-              focus: ref("Focus"),
+  if (broker.may(key, "read", "images"))
+    add("/media", "get", {
+      operationId: "list_images",
+      summary: "List images, newest first",
+      tags: images,
+      parameters: [
+        inQuery("search", "Words in the name, description or caption."),
+        inQuery("missingAlt", "Only images without a description.", { type: "boolean" }),
+        after,
+        limit,
+      ],
+      responses: {
+        "200": answer("A step of the list.", list(ref("Image"), { total: { type: "integer" } })),
+      },
+    });
+  if (broker.may(key, "create", "images"))
+    add("/media", "post", {
+      operationId: "add_image",
+      summary: "Add an image",
+      description:
+        "The file is the whole body. Adding one the site already has answers with that one.",
+      tags: images,
+      parameters: [
+        inQuery("filename", "What the file is called."),
+        inQuery("alt", "What the image shows, for people who can't see it.", {
+          type: "string",
+          maxLength: 500,
+        }),
+      ],
+      requestBody: {
+        required: true,
+        content: Object.fromEntries(
+          ["jpeg", "png", "gif", "webp", "avif"].map((kind) => [`image/${kind}`, {}]),
+        ),
+      },
+      responses: { "201": answer("The new image.", ref("Image")), ...image },
+    });
+  if (broker.may(key, "read", "images"))
+    add("/media/{id}", "get", {
+      operationId: "get_image",
+      summary: "Read about one image",
+      tags: images,
+      parameters: [idInPath],
+      responses: image,
+    });
+  if (broker.may(key, "write", "images"))
+    add("/media/{id}", "patch", {
+      operationId: "update_image",
+      summary: "Change an image's description, caption or focus",
+      description: "It shows at once wherever the image is live.",
+      tags: images,
+      parameters: [idInPath],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              properties: {
+                alt: { type: "string" },
+                caption: { type: "string" },
+                focus: ref("Focus"),
+              },
             },
           },
         },
       },
-    },
-    responses: image,
-  });
-  add("/media/{id}/file", "get", {
-    operationId: "get_image_file",
-    summary: "The image file itself",
-    tags: images,
-    parameters: [idInPath],
-    responses: { "200": { description: "The file.", content: { "image/*": {} } } },
-  });
+      responses: image,
+    });
+  if (broker.may(key, "read", "images"))
+    add("/media/{id}/file", "get", {
+      operationId: "get_image_file",
+      summary: "The image file itself",
+      tags: images,
+      parameters: [idInPath],
+      responses: { "200": { description: "The file.", content: { "image/*": {} } } },
+    });
 
   return {
     openapi: "3.1.0",
@@ -426,7 +448,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
       },
       schemas,
     },
-  };
+  } as unknown as ApiDescription;
 }
 
 /** An answer that always has all of these. */

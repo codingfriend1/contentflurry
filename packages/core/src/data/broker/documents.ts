@@ -69,7 +69,7 @@ export abstract class Documents extends RuleLayer {
         type,
         locale,
         status: "draft",
-        slug: slugOf(def, clean),
+        slug: this.slugFor(type, locale, clean),
         draftVersionId: versionId,
         createdBy: origin.createdBy,
         agentId: origin.agentId ?? null,
@@ -88,6 +88,19 @@ export abstract class Documents extends RuleLayer {
       }
     });
     return this.view(p, this.load(id, "head"));
+  }
+
+  /** Its slug, when no other item of its type has it. */
+  private slugFor(type: string, locale: string, data: Data, id?: string): string | null {
+    const def = this.typeDef(type);
+    const slug = slugOf(def, data);
+    const other =
+      slug && this.db.documents.find({ type, locale, slug, deletedAt: { $exists: false } }).first();
+    if (other && other.id !== id)
+      throw new ContentFlurryError("CF-DOC004", {
+        path: def.route ? buildPath(def.route, data) : slug,
+      });
+    return slug;
   }
 
   /** Patch fields. Creates a draft of a published document if there isn't one. */
@@ -190,7 +203,7 @@ export abstract class Documents extends RuleLayer {
           this.insertRefs(id, head, clean);
           this.db.documents
             .find({ id })
-            .set({ slug: slugOf(this.typeDef(row.type), clean), updatedAt: now });
+            .set({ slug: this.slugFor(row.type, row.locale, clean, id), updatedAt: now });
         });
         return this.view(p, this.load(id, "head"));
       }
@@ -212,7 +225,7 @@ export abstract class Documents extends RuleLayer {
       this.db.documents.find({ id }).set({
         draftVersionId: versionId,
         status: row.publishedVersionId ? "published_with_changes" : "draft",
-        slug: slugOf(this.typeDef(row.type), clean),
+        slug: this.slugFor(row.type, row.locale, clean, id),
         updatedAt: now,
       });
       this.audit(p, "content.update", id, `Saved ${this.one(row.type)} draft`);

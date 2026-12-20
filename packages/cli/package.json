@@ -1,7 +1,16 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "releases": [
+    {
+      "version": "0.19.0",
+      "changes": [
+        "The admin has an API page, under Staff or your name. It shows every request another app can make to your site, with your own fields, and a Run button to try each one. People see and run only what their role allows.",
+        "Signed in to the admin, you can open /api/v1/openapi.json in your browser. Everything else in the web API still needs a key.",
+        "The description of the web API leaves out images, drafts and search for a key that can't use them.",
+        "Saving a draft with a slug that's taken says so, instead of showing a server error."
+      ]
+    },
     {
       "version": "0.18.0",
       "changes": [

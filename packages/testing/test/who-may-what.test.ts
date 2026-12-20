@@ -183,6 +183,7 @@ type Fields = Record<string, string | string[] | File>;
 
 /** Pages that need more than an id in their address. */
 const pages: Record<string, () => string> = {
+  "/admin/api/:group": () => "/admin/api/posts",
   "/admin/people/:kind": () => "/admin/people/shop:customers",
   "/admin/places/:plugin/:id": () => "/admin/places/digest/latest",
   "/admin/staff/:id/erase": () => `/admin/staff/${ids.former}/erase`,
@@ -202,6 +203,9 @@ function fillForms(): void {
   const oneRule = { type: "posts", must_op_title: "shorter", must_v_title: "60" };
   Object.assign(forms, {
     "/admin/account/name": { fields: { publicName: "Riley" } },
+    "/admin/api/run": {
+      fields: { operation: "create_posts", body: '{"fields":{"title":"New"}}' },
+    },
     "/admin/addresses": { fields: { posts: "stories" } },
     "/admin/autosave/:type": { fields: { title: "New", slug: "new" } },
     "/admin/save/:type": { fields: { title: "New", slug: "new" } },

@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-232**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-233**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -200,6 +200,7 @@ Add a decision to the subject it belongs to, with the next number: **D-232**. Wh
 - **D-082. Other tools use keys, and a key is an agent.** It has roles, an end date and the limits of whoever made it, so there's no second set of rules.
 - **D-126. Agents on the web connect at `/mcp` with the same keys.** The protocol is a small file of our own, because the official package brings about ninety others. A site never fetches an address an agent chose.
 - **D-010. The web API is REST, described with OpenAPI.** It's simple to cache, to check and to use. A key is the only way in, except to the description itself, which also opens in the browser of someone signed in to the admin: it holds no content.
+- **D-232. The admin explains the web API and runs it, as the person signed in.** The page is made from the same description as `openapi.json`, for that person, so it can't show or run what their role doesn't allow. A request goes through a form of the admin to the same API code. So no key is in a browser, cookies still don't open the API, and a passkey is asked for as anywhere else. Swagger UI and the like are large scripts from others, and would need the admin's script rules loosened.
 - **D-084. Webhooks say what happened, and nothing of what it says.** A leaked address gives little away, and a tool reads the rest with its own key.
 
 ## Members and comments

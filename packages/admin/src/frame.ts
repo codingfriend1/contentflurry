@@ -62,7 +62,7 @@ export const loadMore = (href: string, step: number, left: number) =>
 
 /** What every page has around it, and the pages for when something can't be done. */
 export function adminFrame(admin: Session & Areas) {
-  const { signedIn, areas, areaOf, subnav, csrf, broker, me, now } = admin;
+  const { signedIn, areas, areaOf, subnav, csrf, broker, me, now, options } = admin;
 
   /** Draw a page: what's around it, its heading, and then what it says it shows. */
   const page = (c: Context, p: Page) => {
@@ -107,6 +107,7 @@ export function adminFrame(admin: Session & Areas) {
         <summary><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span class="who">${signedIn.getStore()?.name}</span></summary>
         <div class="user-menu">
           <a href="/admin/account">Your account and passkeys</a>
+          ${options.api ? html`<a href="/admin/api">API</a>` : ""}
           <form method="post" action="/admin/logout">${hidden(c)}<button class="link">Sign out</button></form>
         </div>
       </details>

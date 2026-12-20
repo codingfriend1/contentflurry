@@ -66,7 +66,7 @@ export function keyRoutes(app: Hono, admin: Admin): void {
       <section class="card"><h2>Using a key</h2>
         <p>The tool sends its key with every request. To check that one works:</p>
         <pre tabindex="0"><code>curl -H "Authorization: Bearer YOUR_KEY" ${originOf(c)}/api/v1/me</code></pre>
-        <p><a href="/api/v1/openapi.json" target="_blank">See what your API has</a>, described in OpenAPI for tools that read it. It opens because you're signed in. Tools send a key to get it.</p>
+        <p><a href="/admin/api">See everything the API has, and try it</a></p>
         <p class="muted"><a href="https://contentflurry.com/docs/web-api">Read the guide to the web API</a></p></section>
       <section class="card"><h2>Connecting an AI agent</h2>
         <p>Claude Code, Codex, VS Code and others can work on your site with a key of their own. Give them this address and the key. In Claude Code:</p>

@@ -196,7 +196,7 @@ export const errorCodes = {
   },
   "CF-DOC004": {
     message: "The address {path} is already used by another document.",
-    fix: "Change the slug so the address is unique, then publish again.",
+    fix: "Choose another slug, then try again.",
   },
   "CF-DOC005": {
     message: "There is no content type called `{type}`.",
