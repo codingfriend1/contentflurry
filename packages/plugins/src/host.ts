@@ -297,6 +297,7 @@ export class PluginHost {
         ...permissionsOf(
           approved.filter((p) => !people.includes(p)),
           this.kinds,
+          this.broker.plugins.settings(name),
         ),
         own,
       ],

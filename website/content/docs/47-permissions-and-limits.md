@@ -28,9 +28,25 @@ npx contentflurry plugin test guestbook
 Owners trust a short list. These make yours shorter:
 
 - **Name the `fields` you use**, or the plugin asks to read all of them.
-- **Put what's always the same in `query`**, such as a category or `featured: true`. What you put there from a variable isn't known beforehand.
+- **Put what's always the same in `query`**, such as a category or `featured: true`. A constant works too, and so does [a setting](#let-the-owner-choose). What a visitor sends doesn't, since it limits nothing.
 - **Leave out `drafts`** unless you need what isn't live.
 - **Email people without finding them first:** `people.members.find().email(…)` doesn't show you who they are, so the owner only approves the email.
+
+## Let the owner choose
+
+Use one of your `settings` in a `query`, and the limit follows what the owner picks:
+
+```ts
+settings: { category: f.text({ label: "Category", default: "grace" }) },
+```
+
+```ts
+content.posts.find({ query: { categories: { slug: options.category } } });
+```
+
+> Read your posts (published), only where categories has what you choose under “Category” (“grace” until you do)
+
+When they pick another category, the plugin reads that one instead, without a new approval. With an empty setting it finds nothing. Pass the setting as it is: after `options.category || "news"`, ContentFlurry can't tell, and asks for all posts.
 
 ## Say it yourself
 
@@ -64,6 +80,14 @@ Conditions work as in `find`:
 permissions: [
   { can: ["see"], tables: ["posts"], if: { published: true, categories: { slug: "grace" } } },
   { can: ["write"], tables: ["events"], fields: ["seats"], if: { startsAt: { $gt: "2027-01-01" } } },
+],
+```
+
+To use a setting there, write a function:
+
+```ts
+permissions: ({ options }) => [
+  { can: ["see"], tables: ["posts"], if: { published: true, categories: { slug: options.category } } },
 ],
 ```
 

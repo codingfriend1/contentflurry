@@ -12,7 +12,14 @@ import {
 import type { TypeDef } from "@contentflurry/schema";
 import { infoOf, type LoadedPlugin, manifestSchema } from "./definition.ts";
 import { inferPermissions } from "./infer.ts";
-import { asksFor, asksOf, docAsk, eventProblem, type PluginPermission } from "./permissions.ts";
+import {
+  asksFor,
+  asksOf,
+  docAsk,
+  eventProblem,
+  type PluginPermission,
+  settled,
+} from "./permissions.ts";
 import { explain, explainSyntax } from "./where.ts";
 
 const require = createRequire(import.meta.url);
@@ -25,7 +32,20 @@ export const startOf = (modules: Record<string, string>) =>
   starts.find((file) => `plugin:${file}` in modules) ?? "plugin.ts";
 
 const describeEntry = (start: string) => `
-import plugin from "plugin:${start}";
+import written from "plugin:${start}";
+let plugin = written;
+// Permissions may name a setting, whose value is only known on the site.
+if (typeof plugin?.permissions === "function") {
+  const known = plugin.settings ?? {};
+  const asText = { value() { throw new Error("permissions: a setting has to be in there as it is, such as { slug: options.category }"); } };
+  const options = new Proxy({}, {
+    get(_, name) {
+      if (!Object.hasOwn(known, name)) throw new Error(\`permissions: there's no setting called "\${String(name)}"\`);
+      return Object.defineProperty({ $option: name }, Symbol.toPrimitive, asText);
+    },
+  });
+  plugin = { ...plugin, permissions: plugin.permissions({ options }) };
+}
 globalThis.__cf_result = JSON.stringify(plugin ?? {}, (_, it) => (typeof it === "function" ? true : it));
 `;
 
@@ -143,7 +163,9 @@ export async function loadPluginFiles(
       dir,
       `the code picks ${unclear === "people" ? "who" : "a content type"} while it runs, as in \`${unclear}[name]\`, so ContentFlurry can't tell what it needs. Say it in the definition, such as \`permissions: [{ can: ["see"], tables: ["${unclear === "people" ? "members" : "posts"}"] }]\``,
     );
-  const asks = asksFor([...written, ...notItsOwn(inferred, parsed.data)]);
+  const { settings } = parsed.data;
+  const found = notItsOwn(inferred, parsed.data).map((p) => settled(p, settings));
+  const asks = asksFor([...written, ...found], settings);
   if (!Array.isArray(asks)) fail(dir, `permissions: ${asks.problem}`);
   const info = infoOf(parsed.data, [...interactive.parts.keys()]);
   info.permissions = doc ? [docAsk, ...asks] : asks;

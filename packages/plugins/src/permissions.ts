@@ -10,6 +10,9 @@ import {
   pluginMailPerAddress,
   pluginMailPerHour,
   published,
+  type SettingField,
+  type SettingValue,
+  settingValues,
   within,
 } from "@contentflurry/core";
 import type { Test } from "@contentflurry/schema/content";
@@ -33,9 +36,93 @@ export interface PluginPermission {
 }
 
 /** A condition on the slug of what a field links to, since nobody who writes a plugin knows its id. */
-type Linked = { slug: string };
+type Linked = { slug: string | Chosen };
 export const isLinked = (wanted: unknown): wanted is Linked =>
-  isRecord(wanted) && typeof wanted.slug === "string";
+  isRecord(wanted) && (typeof wanted.slug === "string" || isChosen(wanted.slug));
+
+/**
+ * A value in a condition that the owner chooses, in one of the plugin's settings. What it is until they
+ * do is part of what they approve, so a new version can't move the limit by changing its default.
+ */
+interface Chosen {
+  $option: string;
+  label: string;
+  default: Plain;
+}
+const isChosen = (v: unknown): v is Chosen => isRecord(v) && typeof v.$option === "string";
+
+type Settings = Readonly<Record<string, SettingField>>;
+
+/**
+ * Says about each setting in a condition what the owner has to know. Throws the reason when a setting
+ * can't be there.
+ */
+function withChosen(when: Record<string, unknown>, settings: Settings): Record<string, unknown> {
+  const chosen = (v: Chosen, test: string): Chosen => {
+    const field = Object.hasOwn(settings, v.$option) ? settings[v.$option] : undefined;
+    if (!field) throw new Error(`there's no setting called “${v.$option}”`);
+    if (field.kind === "media" || (field.kind === "choice" && field.many))
+      throw new Error(`“${v.$option}” can't be in a condition, since it isn't one word or number`);
+    if (/^\$[gl]te?$/.test(test) && field.kind !== "number")
+      throw new Error(`“${v.$option}” has to be a number to be in ${test}`);
+    const usual = settingValues(settings, {})[v.$option] as Plain;
+    return { $option: v.$option, label: field.label, default: usual };
+  };
+  const look = (v: unknown, test: string): unknown =>
+    isChosen(v)
+      ? chosen(v, test)
+      : Array.isArray(v)
+        ? v.map((x) => look(x, test))
+        : isRecord(v)
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, look(x, k)]))
+          : v;
+  return Object.fromEntries(
+    Object.entries(when).map(([name, wanted]) => {
+      if (name === published && isChosen(wanted))
+        throw new Error("a setting can't say whether it's about what's published");
+      return [name, look(wanted, name)];
+    }),
+  );
+}
+
+/** What was found in the code, without conditions on what isn't a setting. It then asks for more, and works. */
+export const settled = (found: PluginPermission, settings: Settings): PluginPermission =>
+  typeof found.if !== "object"
+    ? found
+    : {
+        ...found,
+        if: Object.fromEntries(
+          Object.entries(found.if).filter(([name, wanted]) => {
+            try {
+              withChosen({ [name]: wanted }, settings);
+              return true;
+            } catch {
+              return false;
+            }
+          }),
+        ),
+      };
+
+/** A condition with what the owner chose by now. Nothing has a setting that's empty. */
+function asChosen(when: If, saved: Readonly<Record<string, unknown>>): If {
+  if (when === true) return true;
+  // As it was saved: what a new version makes of it, such as a shorter one, is no choice of the owner's.
+  const now = (v: unknown): unknown =>
+    isChosen(v)
+      ? ((Object.hasOwn(saved, v.$option) ? saved[v.$option] : v.default) as SettingValue)
+      : Array.isArray(v)
+        ? v.filter((x) => !isChosen(x) || now(x) !== "").map(now)
+        : isRecord(v)
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, now(x)]))
+          : v;
+  return Object.fromEntries(
+    Object.entries(when).map(([name, wanted]) => {
+      const value = now(wanted);
+      const empty = isChosen(wanted) && (value === "" || typeof value === "object");
+      return [name, empty ? { $in: [] } : value];
+    }),
+  ) as If;
+}
 
 /** What can be allowed for something that isn't content, and what the site calls it. */
 const besides: Record<string, Partial<Record<string, string>>> = {
@@ -69,9 +156,18 @@ export const permissionIn = (ask: string): Permission | null =>
 export const docAsk = "doc";
 
 /** What each permission asks of the owner, one thing at a time, or what's wrong with one. */
-export function asksFor(permissions: readonly PluginPermission[]): string[] | { problem: string } {
+export function asksFor(
+  permissions: readonly PluginPermission[],
+  settings: Settings = {},
+): string[] | { problem: string } {
   const asks: string[] = [];
-  for (const { can, tables, fields = [all], whose = "any", if: when } of permissions)
+  for (const { can, tables, fields = [all], whose = "any", if: written } of permissions) {
+    let when = written;
+    try {
+      if (typeof written === "object") when = withChosen(written, settings);
+    } catch (err) {
+      return { problem: (err as Error).message };
+    }
     for (const table of tables) {
       const other = Object.hasOwn(besides, table) ? besides[table] : undefined;
       if (other) {
@@ -109,6 +205,7 @@ export function asksFor(permissions: readonly PluginPermission[]): string[] | { 
       if (can.includes("write") && fields.includes(published)) one(["write"], [published]);
       if (can.includes("delete")) one(["delete"], undefined);
     }
+  }
   return [...new Set(asks)];
 }
 const contentWords = ["see", "create", "write", "delete"];
@@ -180,7 +277,13 @@ function contentWordsOf(p: Permission, known?: Kinds): string {
 }
 
 function conditionWords(name: string, wanted: unknown): string {
-  const said = (v: unknown) => (typeof v === "string" ? `“${v}”` : String(v));
+  const said = (v: unknown): string =>
+    isChosen(v)
+      ? `what you choose under “${v.label}”${v.default === "" ? "" : ` (${said(v.default)} until you do)`}`
+      : typeof v === "string"
+        ? `“${v}”`
+        : String(v);
+  if (isChosen(wanted)) return `${name} is ${said(wanted)}`;
   if (wanted === true) return `“${name}” is on`;
   if (wanted === false) return `“${name}” is off`;
   if (isLinked(wanted)) return `${name} has ${said(wanted.slug)}`;
@@ -563,15 +666,21 @@ export function kindOf(table: string, kinds: Pick<Kinds, "fields">): string | nu
 }
 
 /** What was approved, as a role on this site holds it. */
-export function permissionsOf(approved: readonly string[], kinds: Kinds): Permission[] {
+export function permissionsOf(
+  approved: readonly string[],
+  kinds: Kinds,
+  /** What the owner saved in the plugin's settings. */
+  saved: Readonly<Record<string, unknown>> = {},
+): Permission[] {
   const whole = { fields: [all], whose: "any", if: true } as const;
   return approved.flatMap((ask): Permission[] => {
     if (ask === "readers:read") return [{ can: ["see"], tables: ["readers"], ...whole }];
     if (ask === "media:read") return [{ can: ["see"], tables: ["images"], ...whole }];
     if (ask === "media:write")
       return [{ can: ["see", "create", "write"], tables: ["images"], ...whole }];
-    const p = permissionIn(ask);
-    if (!p) return [];
+    const held = permissionIn(ask);
+    if (!held) return [];
+    const p = { ...held, if: asChosen(held.if, saved) } as Permission;
     const [table = ""] = p.tables;
     const named = table === all ? kinds.every : [kindOf(table, kinds)];
     return named.flatMap((type): Permission[] => {
@@ -619,7 +728,14 @@ function hereIf(when: If, type: string, kinds: Kinds): If {
   const here = Object.entries(when).flatMap(([name, wanted]): [string, Plain | Test][] => {
     if (name === published && kinds.isPrivate(type)) return [];
     const to = isLinked(wanted) ? kinds.fields(type)?.[name]?.to : undefined;
-    return [[name, isLinked(wanted) ? { $in: to ? kinds.idsOf(to, wanted.slug) : [] } : wanted]];
+    return [
+      [
+        name,
+        isLinked(wanted)
+          ? { $in: to && wanted.slug ? kinds.idsOf(to, String(wanted.slug)) : [] }
+          : wanted,
+      ],
+    ];
   });
   return here.length ? Object.fromEntries(here) : true;
 }

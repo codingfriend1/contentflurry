@@ -417,6 +417,65 @@ describe("a plugin that only needs some of a kind", () => {
     expect(left).toEqual(["people:email:owner"]);
   });
 
+  const newsTopic =
+    "ctx.content.posts.find({ query: { categories: { slug: ctx.options.topic } } })";
+  const chosen = (permissions = "", find = newsTopic) =>
+    loadPlugin(
+      pluginDir(
+        manifest(`return (await ${find}).map((p) => p.title);`, hidden).replace(
+          `permissions: [${asksPosts}],`,
+          `${permissions} settings: { topic: f.text({ label: "Topic", default: "news" }) },`,
+        ),
+      ),
+    );
+  const written = (wanted: string) =>
+    `permissions: ({ options }) => [{ can: ["see"], tables: ["posts"], if: { published: true, categories: { slug: ${wanted} } } }],`;
+
+  it.each([
+    ["found in the code", "", newsTopic],
+    // The code asks for all of them, and gets only what's written.
+    ["written", written("options.topic"), 'ctx.content[hidden("posts")].find()'],
+  ])("reads what the owner chose in a setting, %s", async (_, permissions, find) => {
+    const plugin = await chosen(permissions, find);
+    expect(plugin.info.permissions.map((a) => describePermission(a))).toEqual([
+      "Read your posts (published), only where categories has what you choose under “Topic” (“news” until you do)",
+    ]);
+    const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
+    const h = new PluginHost({ broker, plugins: [plugin] });
+    const live = (type: string, data: Record<string, unknown>) =>
+      broker.publish(owner, broker.createDraft(owner, type, data).id).id;
+    for (const slug of ["news", "food"]) {
+      const categories = [live("categories", { name: slug, slug })];
+      live("posts", { title: `On ${slug}`, slug: `on-${slug}`, categories });
+    }
+    broker.plugins.approve(owner, "probe", plugin.info.permissions);
+    const run = () => h.call("probe", "actions/run", asked(""));
+    expect(await run()).toEqual(["On news"]);
+    h.settings.save(owner, "probe", { topic: "food" });
+    expect(h.status("probe").unapproved).toEqual([]);
+    expect(await run()).toEqual(["On food"]);
+    h.settings.save(owner, "probe", { topic: "" });
+    expect(await run()).toEqual([]);
+  });
+
+  it("asks again when a new version changes what a setting starts with", async () => {
+    const { info } = await chosen();
+    const broker = new Broker({ db: openDatabase(":memory:"), types: {} });
+    const wider = await chosen();
+    wider.info.permissions = wider.info.permissions.map((a) => a.replace('"news"', '"secret"'));
+    const h = new PluginHost({ broker, plugins: [wider] });
+    broker.plugins.approve(owner, "probe", info.permissions);
+    expect(h.status("probe").unapproved).toEqual(wider.info.permissions);
+  });
+
+  it.each([
+    ["options.nothing", /no setting called/],
+    ['options.topic + "-x"', /as it is/],
+    ["{ $gt: options.topic }", /has to be a number/],
+  ])("refuses %s in a written condition", async (wanted, why) => {
+    await expect(chosen(written(wanted))).rejects.toThrow(why);
+  });
+
   it("stays within a role its owner chose, and its own data stays open", async () => {
     const plugin = await loadPlugin(
       pluginDir(

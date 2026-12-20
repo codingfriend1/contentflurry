@@ -16,7 +16,10 @@ type Known =
   | { is: "items"; of: "content" | "people"; name: string; asked: Asked }
   /** The item a handler is about. */
   | { is: "doc"; types: string[] }
-  | { is: "text"; value: Plain };
+  | { is: "text"; value: Plain }
+  /** The plugin's settings, and one of them. */
+  | { is: "options" }
+  | { is: "option"; name: string };
 type Plain = string | number | boolean;
 
 const parts = ["content", "people", "media", "groups", "insights", "user"] as const;
@@ -340,6 +343,8 @@ class Look {
   private step(known: Known | undefined, name: string | undefined): Known | undefined {
     if (known?.is === "context" && name === "doc")
       return { is: "doc", types: this.about ? [this.about] : [] };
+    if (known?.is === "context" && name === "options") return { is: "options" };
+    if (known?.is === "options") return name ? { is: "option", name } : undefined;
     if (known?.is === "part" && (known.part === "content" || known.part === "people"))
       return { is: "kind", of: known.part, name };
     // A helper may get a handler's things by any name, such as `site.content`.
@@ -675,22 +680,22 @@ class Look {
   /** A part of a query as a permission says it, when the code says exactly what it is. */
   private condition(node: AnyNode, scope: Scope): Plain | object | undefined {
     const known = this.know(node, scope);
-    if (known) return known.is === "text" ? known.value : undefined;
+    if (known) return sure(known);
     const tests = partsOf(node);
     if (!tests?.size) return undefined;
-    const sure: Record<string, unknown> = {};
+    const said: Record<string, unknown> = {};
     for (const [test, than] of tests) {
-      const value = this.know(than, scope);
+      const value = sure(this.know(than, scope));
       if (test === "$in" && than.type === "ArrayExpression") {
-        const all = than.elements.map((e) => e && this.know(e, scope));
-        if (!all.every((v) => v?.is === "text")) return undefined;
-        sure.$in = all.map((v) => v?.is === "text" && v.value);
-      } else if (value?.is !== "text") return undefined;
-      else if (test === "slug" && tests.size === 1) sure.slug = value.value;
-      else if (/^\$[gl]te?$/.test(test) && isAmount(value.value)) sure[test] = value.value;
+        const all = than.elements.map((e) => (e ? sure(this.know(e, scope)) : undefined));
+        if (all.includes(undefined)) return undefined;
+        said.$in = all;
+      } else if (value === undefined) return undefined;
+      else if (test === "slug" && tests.size === 1) said.slug = value;
+      else if (/^\$[gl]te?$/.test(test) && isAmount(value)) said[test] = value;
       else return undefined;
     }
-    return sure;
+    return said;
   }
 
   /** What it reads besides: linked items that come along, and those a query or an order goes through. */
@@ -728,9 +733,14 @@ class Look {
 
 const isPart = (name: string | undefined): name is Part =>
   (parts as readonly (string | undefined)[]).includes(name);
+/** A value that's the same each time, or what the owner chose for a setting. */
+const sure = (known: Known | undefined): Plain | object | undefined =>
+  known?.is === "text" ? known.value : known?.is === "option" ? { $option: known.name } : undefined;
 /** An amount or a date, which are all that can be more or less than something in a permission. */
-const isAmount = (v: Plain) =>
-  typeof v === "number" || (typeof v === "string" && /^\d{4}-\d\d-\d\d/.test(v));
+const isAmount = (v: Plain | object) =>
+  typeof v === "number" ||
+  typeof v === "object" ||
+  (typeof v === "string" && /^\d{4}-\d\d-\d\d/.test(v));
 
 const withoutSeeing = new Set(["email", "ban", "unban", "remove", "unsubscribe"]);
 const verbs = new Set(["get", "find", "related", "create", "update", "publish", "remove"]);
