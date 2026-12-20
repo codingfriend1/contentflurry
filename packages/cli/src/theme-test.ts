@@ -89,6 +89,7 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
   const value = (field: FieldDef, words: string): unknown => {
     switch (field.kind) {
       case "text":
+        if (field.format === "email") return "ada@example.com";
         return field.format ? undefined : words.slice(0, field.maxLength ?? words.length);
       case "richText":
         return body;

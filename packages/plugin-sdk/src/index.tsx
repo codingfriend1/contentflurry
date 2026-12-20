@@ -87,7 +87,7 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
     isSignedIn: boolean | null;
     /**
      * The member who sent this form, or null, such as to file an order under their account or find
-     * their earlier ones by email. Only for a plugin with a `personal` type, in actions.
+     * their earlier ones by email. Only for a plugin with fields that `eraseOnRequest`, in actions.
      */
     me: { kind: "member"; id: string; email: string } | null;
     /**
@@ -193,7 +193,7 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
   } & { [name: string]: Count };
   /**
    * Small things you keep for yourself between calls, such as `storage.set("last-sync", now)`: up to 200
-   * keys of 100,000 characters as JSON. Never keep anything about a person here: use a `personal` type,
+   * keys of 100,000 characters as JSON. Never keep anything about a person here: use a type with fields that `eraseOnRequest`,
    * so it goes when they're erased.
    */
   storage: {

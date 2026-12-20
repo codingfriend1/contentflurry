@@ -22,7 +22,7 @@ export const recipes: ContentType = {
 };
 ```
 
-That's how a site's settings file and a plugin describe a kind of content, under the name code uses for several of them. `url` gives each item a page, `public: true` lets anyone read them without pages, and with neither they're private. `single: true` means there's only one, such as the site's settings. `titleField` names the field people recognize an item by, and `personal` says which fields are about one person.
+That's how a site's settings file and a plugin describe a kind of content, under the name code uses for several of them. `url` gives each item a page, `public: true` lets anyone read them without pages, and with neither they're private. `single: true` means there's only one, such as the site's settings. `titleField` names the field people recognize an item by.
 
 Inside, the site reads it with `toTypeDef` as a `TypeDef`, the shape the rest of the code uses: `kind` is `collection` or `singleton`, `route` is the page address, `shown` means public and `title` is the title field. The built-in types are written that way with `type.collection` and `type.singleton`.
 
@@ -42,7 +42,7 @@ Inside, the site reads it with `toTypeDef` as a `TypeDef`, the shape the rest of
 | `f.reference` | The id of another item, or several with `many` | `many`, `onDelete` |
 | `f.json` | Anything JSON can hold | |
 
-Every field also takes `label`, `help`, `group`, `required`, `unique`, `indexed`, `localized`, `sensitive` and `renamedFrom`. Sorting and filtering need a field that's `indexed` or `unique`.
+Every field also takes `label`, `help`, `group`, `required`, `unique`, `indexed`, `localized`, `sensitive`, `eraseOnRequest`, `autoEraseAfterDays` and `renamedFrom`. Sorting and filtering need a field that's `indexed` or `unique`.
 
 The same fields describe the settings of [plugins](../plugins/README.md) and themes. `Holds<typeof field>` is the type of what's in one.
 

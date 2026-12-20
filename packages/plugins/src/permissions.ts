@@ -15,6 +15,7 @@ import {
   settingValues,
   within,
 } from "@contentflurry/core";
+import { erasableFields, type TypeDef } from "@contentflurry/schema";
 import type { Test } from "@contentflurry/schema/content";
 
 type Plain = string | number | boolean;
@@ -458,14 +459,7 @@ export function asksOf(info: {
     {
       route?: string | undefined;
       shown?: boolean | undefined;
-      personal?:
-        | {
-            emailField: string;
-            otherFields?: string[] | undefined;
-            deleteAfterDays: number;
-            keepForTax?: string[] | undefined;
-          }
-        | undefined;
+      fields: TypeDef["fields"];
     }
   >;
   actions: Record<string, unknown>;
@@ -503,13 +497,17 @@ export function asksOf(info: {
     ...(info.emails ? [`emails:${info.emails.what}`] : []),
     ...Object.values(info.people).map((k) => `kinds:${k.days}:${k.label}`),
     ...Object.values(info.groups).map((g) => `groups:${g.label}:${g.what}`),
-    ...Object.entries(info.types).flatMap(([type, t]) =>
-      t.personal
+    ...Object.entries(info.types).flatMap(([type, t]) => {
+      const { fields = [] } = erasableFields(t) ?? {};
+      const names = (some: typeof fields) => some.map((f) => f.name).join(",");
+      const least = fields.filter((f) => typeof f.preserveDays === "number" && f.preserveDays > 0);
+      // The address is kept the longest.
+      return fields[0]
         ? [
-            `personal:${type}:${t.personal.deleteAfterDays}:${[t.personal.emailField, ...(t.personal.otherFields ?? [])].join(",")}:${(t.personal.keepForTax ?? []).join(",")}`,
+            `personal:${type}:${fields[0].autoEraseAfterDays}:${names(fields)}:${names(fields.filter((f) => f.preserveDays === "asTaxLawRequires"))}${least.length ? `:${least.map((f) => `${f.name}=${f.preserveDays}`).join(",")}` : ""}`,
           ]
-        : [],
-    ),
+        : [];
+    }),
     ...new Set(
       Object.values(info.webhooks).map(({ from }) => {
         const s = info.services[from];
@@ -611,14 +609,23 @@ export function describePermission(
     return `Send visitors to ${list.format(hosts)} when they press something, such as to pay. They leave your site for that page`;
   }
   if (p.startsWith("personal:")) {
-    const [, type = "", days = "", about = "", tax = ""] = p.split(":");
+    const [, type = "", days = "", about = "", tax = "", least = ""] = p.split(":");
     const fields = about.split(",").filter(Boolean);
     const forTax = tax.split(",").filter(Boolean);
     const named = fields.length > 1 ? `: ${list.format(fields)}` : " with their email address";
     const kept = forTax.length
       ? ` ${list.format(forTax)} ${forTax.length === 1 ? "stays" : "stay"} as long as the law where you are needs ${forTax.length === 1 ? "it" : "them"} on the record, as you set it on the Privacy page.`
       : "";
-    return `Keep ${things(type)}, each about one person${named}. Those are in that person's data when they download it. When they're erased, or ${days} days after it last changes, those details are taken out and the rest stays, such as what was bought and for how much.${kept} It can see the email address of a member who's signed in and sends one of its forms, to find theirs`;
+    const preserved = least
+      .split(",")
+      .filter(Boolean)
+      .map((one) => one.split("="))
+      .map(
+        ([name, most]) =>
+          ` ${name} stays for ${most} days after the last change, even when they ask.`,
+      )
+      .join("");
+    return `Keep ${things(type)}, each about one person${named}. Those are in that person's data when they download it. When they're erased, or at most ${days} days after it last changes, those details are taken out and the rest stays, such as what was bought and for how much.${kept}${preserved} You can change how long each is kept on the Privacy page. It can see the email address of a member who's signed in and sends one of its forms, to find theirs`;
   }
   if (p.startsWith("kinds:")) {
     const [, days = "", ...label] = p.split(":");

@@ -16,6 +16,17 @@ interface Common {
    * get it, and a plugin, a key or Claude only when the owner allows this field by name (D-228).
    */
   sensitive?: boolean;
+  /**
+   * It says who the item is about, such as a buyer's name on an order. It's emptied when that person asks
+   * to be erased, and the rest of the item stays (D-211). One such field is an `f.email`.
+   *
+   * `preserveDays` is how long after the item last changed it stays even when they ask: 0 for not at
+   * all, or as long as tax law requires (D-213). It's emptied by itself after that.
+   */
+  eraseOnRequest?: { preserveDays: number | "asTaxLawRequires" };
+  /** It's also emptied this many days after the item last changed, when nobody asks. */
+  autoEraseAfterDays?: number;
+  // Both are what the site starts with. The owner can change them (D-236).
   /** A heading the admin shows this field under, with others of the same group. */
   group?: string;
   /** What this field was called before, so what's already saved moves along to the new name. */
@@ -27,7 +38,7 @@ export type FieldDef =
       kind: "text";
       multiline?: boolean;
       maxLength?: number;
-      format?: "timeZone";
+      format?: "timeZone" | "email";
       /** An example, shown while it's empty. */
       placeholder?: string;
       default?: string;
@@ -94,7 +105,12 @@ function choice(
 export const f = {
   /** Plain text: one line, or more with `multiline`. */
   text: (o: Options<"text"> = {}): Field<string> => ({ kind: "text", ...o }),
-  email: (o: Options<"text"> = {}): Field<string> => ({ kind: "text", maxLength: 254, ...o }),
+  email: (o: Options<"text", "format"> = {}): Field<string> => ({
+    kind: "text",
+    format: "email",
+    maxLength: 254,
+    ...o,
+  }),
   /** Formatted text, written in the visual editor. */
   richText: (o: Options<"richText"> = {}): Field<object> => ({ kind: "richText", ...o }),
   /** The last part of the address. A type with a `route` needs one that's `unique` and `required`. */

@@ -14,29 +14,9 @@ export interface TypeDef {
   shown?: boolean;
   /** Field used as the document's label. */
   title?: string;
-  /**
-   * Each item is about one person, such as an order, and these are the fields of the item that say
-   * who (D-211, D-213).
-   */
-  personal?: Personal;
   /** What people call several of them, and one, such as "Products" and "Product". */
   label?: string;
   one?: string;
-}
-
-/**
- * Which fields of an item say who it's about. They're the item's own fields: this adds none, and reads
- * nothing from anyone's account. Everything that isn't named here stays when the person is erased.
- */
-export interface Personal {
-  /** The field with their email address. It's how the site finds the items about someone. */
-  emailField: string;
-  /** The other fields about them, such as their name. */
-  otherFields?: string[];
-  /** How long after the item last changed these fields are emptied. The item itself stays. */
-  deleteAfterDays: number;
-  /** Those of the fields above the law needs on the record, emptied only when it no longer does. */
-  keepForTax?: string[];
 }
 
 /**
@@ -59,8 +39,6 @@ export interface ContentType {
   /** There's only one, such as the site's settings. It has no `url`. */
   single?: boolean;
   fields: Record<string, FieldDef>;
-  /** Each item is about one person, such as an order, and these are its fields that say who. */
-  personal?: Personal;
 }
 
 export function toTypeDef(t: ContentType): TypeDef {
@@ -70,7 +48,6 @@ export function toTypeDef(t: ContentType): TypeDef {
   if (t.titleField !== undefined) def.title = t.titleField;
   if (t.label !== undefined) def.label = t.label;
   if (t.one !== undefined) def.one = t.one;
-  if (t.personal) def.personal = t.personal;
   return def;
 }
 

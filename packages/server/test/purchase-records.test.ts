@@ -10,8 +10,9 @@ import { createSite, type Site } from "../src/index.ts";
 const shop = `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
-  types: { shop_order: type.collection({ title: "item", fields: { item: f.text(), email: f.text(), company: f.text() },
-    personal: { emailField: "email", deleteAfterDays: 3650, otherFields: ["company"], keepForTax: ["company"] } }) },
+  types: { shop_order: type.collection({ title: "item", fields: { item: f.text(),
+    email: f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 3650 }),
+    company: f.text({ eraseOnRequest: { preserveDays: "asTaxLawRequires" }, autoEraseAfterDays: 3650 }) } }) },
   actions: { order: async ({ req, content }) => { const { item, email, company } = req.form(); await content.shop_order.create({ item, email, company }); } },
 });
 `;
@@ -85,4 +86,32 @@ it("lets the owner choose how long records are kept, and take a guest's details 
   expect(done.headers.get("location")).toContain("done=forgot&n=1");
   const [kept] = site.broker.find(owner(), "shop_order", { drafts: true });
   expect(kept?.data).toEqual({ item: "Mug", company: "Quokka Ltd" });
+});
+
+it("lets the owner change the days a plugin starts with, and refuses ones that can't work", async () => {
+  const page = await (await send("/admin/privacy")).text();
+  expect(page).toContain("How long each detail is kept");
+  expect(page).toContain("<summary>Shop orders, from shop</summary>");
+  const _csrf = /name="_csrf" value="([^"]+)"/.exec(page)?.[1] ?? "";
+  const keep = { _csrf, type: "shop_order", "least:email": "0", "most:email": "900" };
+  const save = async (form: Record<string, string>) =>
+    (await send("/admin/privacy/keep", { ...keep, ...form })).headers.get("location");
+  expect(await save({ "least:company": "30", "most:company": "800" })).toContain("done=records");
+  expect(site.broker.records.kept()).toEqual([
+    {
+      type: "shop_order",
+      changed: true,
+      fields: [
+        { name: "email", autoEraseAfterDays: 900, preserveDays: 0 },
+        { name: "company", autoEraseAfterDays: 800, preserveDays: 30 },
+      ],
+    },
+  ]);
+  expect(await save({ "least:company": "0", "most:company": "901" })).toContain("keep-wrong");
+  expect(await save({ "least:company": "x", "most:company": "5" })).toContain("keep-wrong");
+  expect(await (await send("/admin/privacy")).text()).toContain("changed by you");
+  await save({ reset: "1" });
+  expect(site.broker.records.kept()).toMatchObject([
+    { changed: false, fields: [{}, { name: "company", preserveDays: "asTaxLawRequires" }] },
+  ]);
 });

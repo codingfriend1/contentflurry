@@ -158,6 +158,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/preview/:id | yes | yes | yes | no | no | no | yes | sign in |
 | GET /admin/privacy | yes | yes | yes | yes | yes | yes | yes | sign in |
 | POST /admin/privacy/forget | not there | not there | not there | not there | not there | not there | not there | sign in |
+| POST /admin/privacy/keep | not there | not there | not there | not there | not there | not there | not there | sign in |
 | POST /admin/privacy/notice | yes | yes | yes | not there | not there | not there | not there | sign in |
 | POST /admin/privacy/records | not there | not there | not there | not there | not there | not there | not there | sign in |
 | POST /admin/publish/:id | yes | yes | yes | no | no | no | no | sign in |

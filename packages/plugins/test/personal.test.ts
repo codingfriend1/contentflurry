@@ -5,11 +5,14 @@ import { describe, expect, it } from "vitest";
 import { describePermission, loadPlugin, testPlugin } from "../src/index.ts";
 
 // Keeps orders, each about the person who placed it, the way a shop plugin would.
-const shop = (personal = 'personal: { emailField: "email", deleteAfterDays: 2555 },') => `
+const shop = (
+  email = "f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 2555 })",
+  more = "",
+) => `
 import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
-  types: { shop_order: type.collection({ title: "item", fields: { item: f.text(), email: f.text() }, ${personal} }) },
+  types: { shop_order: type.collection({ title: "item", fields: { item: f.text(), email: ${email} }, ${more} }) },
   actions: {
     order: async ({ req, user, content }) => {
       const form = req.form();
@@ -43,41 +46,32 @@ describe("a type about people", () => {
       "each about one person with their email address. Those are in that person's data",
     );
     expect(describePermission("personal:shop_order:2555:email,name,company:company")).toContain(
-      "each about one person: email, name, and company. Those are in that person's data when they download it. When they're erased, or 2555 days after it last changes, those details are taken out and the rest stays, such as what was bought and for how much. company stays as long as the law where you are needs it",
+      "each about one person: email, name, and company. Those are in that person's data when they download it. When they're erased, or at most 2555 days after it last changes, those details are taken out and the rest stays, such as what was bought and for how much. company stays as long as the law where you are needs it",
+    );
+    expect(describePermission("personal:shop_order:2555:email,name::name=90")).toContain(
+      "name stays for 90 days after the last change, even when they ask.",
     );
   });
 
   it("asks before it sees who's signed in when it keeps nothing about people", async () => {
     const asks = async (text: string) => (await loadPlugin(folder(text))).info.permissions;
     expect(await asks(shop())).not.toContain("people:read:members");
-    expect(await asks(shop(""))).toContain("people:read:members");
-    const hides = shop("").replaceAll("user.me?", 'user["m" + "e"]?');
+    expect(await asks(shop("f.email()"))).toContain("people:read:members");
+    const hides = shop("f.email()").replaceAll("user.me?", 'user["m" + "e"]?');
     const p = await testPlugin(folder(hides.replace("user: { me }", 'user: { ["m" + "e"]: me }')));
     await expect(p.action("mine", {}, { email: "ann@example.com" })).rejects.toThrow(
       /only a plugin that keeps things about people/,
     );
   });
 
-  it("names only its own fields as personal, and only those for tax", async () => {
+  it("says what to write when a field can't be personal that way", async () => {
     await expect(
       testPlugin(
-        folder(
-          shop('personal: { emailField: "email", deleteAfterDays: 30, otherFields: ["phone"] },'),
-        ),
+        folder(shop("f.text({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 30 })")),
       ),
-    ).rejects.toThrow(/name only its own fields/);
+    ).rejects.toThrow(/by their address/);
     await expect(
-      testPlugin(
-        folder(
-          shop('personal: { emailField: "email", deleteAfterDays: 30, keepForTax: ["item"] },'),
-        ),
-      ),
-    ).rejects.toThrow(/name only fields that are in/);
-  });
-
-  it("needs the field with the address to be text", async () => {
-    await expect(
-      testPlugin(folder(shop('personal: { emailField: "item2", deleteAfterDays: 30 },'))),
-    ).rejects.toThrow(/name one of its text fields/);
+      testPlugin(folder(shop(undefined, 'personal: { emailField: "email", deleteAfterDays: 30 }'))),
+    ).rejects.toThrow(/personal/);
   });
 });

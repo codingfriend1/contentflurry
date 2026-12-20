@@ -1,13 +1,17 @@
-import type { TypeDef } from "@contentflurry/schema";
+import {
+  type ErasableField,
+  erasableFields,
+  erasableProblem,
+  type TypeDef,
+} from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import {
-  anonymize,
   defaultRecordPlace,
+  dueToGo,
+  eraseAsked,
   keptAbout,
-  keptUntil,
-  overdueAbout,
-  personalFields,
+  keptFields,
   type RecordPlace,
   recordPlaces,
   scrubFields,
@@ -34,6 +38,16 @@ interface RecordHost extends AboutHost {
   forgotten(email: string): void;
 }
 
+/** Where the business keeps its records, and for how many years the law there says to. */
+function recordRules(db: BrokerHost["db"]): { place: RecordPlace; years: number } {
+  const row = db.recordSettings.get();
+  const place = (row?.place ?? defaultRecordPlace) as RecordPlace;
+  return {
+    place,
+    years: row?.years ?? (place === "other" ? 10 : recordPlaces[place].years),
+  };
+}
+
 /** Records about people in what plugins keep, such as orders, and how long the law says to keep them (D-211, D-213). */
 export class Records {
   private readonly host: RecordHost;
@@ -44,12 +58,7 @@ export class Records {
 
   /** Where the business keeps its records, and how long the law there says to keep them. */
   get(): { place: RecordPlace; years: number } {
-    const row = this.host.db.recordSettings.get();
-    const place = (row?.place ?? defaultRecordPlace) as RecordPlace;
-    return {
-      place,
-      years: row?.years ?? (place === "other" ? 10 : recordPlaces[place].years),
-    };
+    return recordRules(this.host.db);
   }
 
   /** Choose where, and for how many years records the law needs are kept after someone is erased. */
@@ -68,6 +77,66 @@ export class Records {
         "settings.records",
         "records",
         `Records the law needs are kept ${years} years`,
+      );
+    });
+  }
+
+  /** How long each field about a person is kept, for every type that has some. */
+  kept(): { type: string; changed: boolean; fields: ErasableField[] }[] {
+    const { db, types } = this.host;
+    return Object.entries(types).flatMap(([type, def]) => {
+      const fields = keptFields(db, type, def);
+      return fields.length ? [{ type, changed: db.eraseRules.find({ type }).any(), fields }] : [];
+    });
+  }
+
+  /** Choose how long the fields about a person are kept, or with null go back to what the plugin starts with. */
+  keep(p: Principal, type: string, fields: readonly ErasableField[] | null): void {
+    this.host.allow(p, { can: "write", table: "settings", to: "choose how long details are kept" });
+    const def = this.host.types[type];
+    const starts = def && erasableFields(def)?.fields;
+    if (!starts)
+      throw new ContentFlurryError("CF-MEM009", { reason: `nothing in ${type} is about a person` });
+    const chosen = fields ?? [];
+    const wrong = erasableProblem({
+      ...def.fields,
+      ...Object.fromEntries(
+        chosen.map(({ name, autoEraseAfterDays, preserveDays }) => [
+          name,
+          {
+            ...(def.fields[name] ?? { kind: "text" }),
+            eraseOnRequest: { preserveDays },
+            autoEraseAfterDays,
+          } as TypeDef["fields"][string],
+        ]),
+      ),
+    });
+    const strange = chosen.find(({ name }) => !starts.some((s) => s.name === name));
+    if (wrong || strange)
+      throw new ContentFlurryError("CF-MEM009", {
+        reason: wrong?.message ?? `${strange?.name} isn't about a person`,
+      });
+    this.host.change(() => {
+      const { eraseRules } = this.host.db;
+      eraseRules.find({ type }).remove();
+      for (const { name, autoEraseAfterDays, preserveDays } of chosen) {
+        const start = starts.find((s) => s.name === name);
+        // What's the same follows the plugin, also when an update changes it.
+        if (start?.autoEraseAfterDays !== autoEraseAfterDays || start.preserveDays !== preserveDays)
+          eraseRules.add({
+            type,
+            field: name,
+            autoEraseAfterDays,
+            preserveDays: String(preserveDays),
+          });
+      }
+      this.host.audit(
+        p,
+        "settings.records",
+        `type:${type}`,
+        fields
+          ? `Chose how long details in every ${this.host.one(type)} are kept: ${chosen.map((f) => `${f.name} ${f.autoEraseAfterDays} days${f.preserveDays === 0 ? "" : `, at least ${f.preserveDays === "asTaxLawRequires" ? "as long as tax law requires" : f.preserveDays}`}`).join("; ")}`
+          : `Went back to how long its plugin keeps details in every ${this.host.one(type)}`,
       );
     });
   }
@@ -96,50 +165,34 @@ export class Records {
     return n;
   }
 
-  /**
-   * Take personal details out of items their type keeps them no longer, and release what the law no
-   * longer needs from items about people who were erased.
-   */
+  /** Erase what was kept long enough, and what someone asked to erase that no longer has to be kept. */
   prune(): number {
-    const due = overdueAbout(this.host.db, this.host.types, this.host.now());
-    const { years } = this.get();
-    const now = this.host.now();
-    const released = this.host.db.heldForTax
-      .every()
-      .all()
-      .flatMap((h) => {
-        const row = this.host.db.documents.find({ id: h.documentId }).first();
-        if (!row) return [{ id: h.documentId, type: "" }];
-        return keptUntil(row.createdAt, years) <= now ? [{ id: row.id, type: row.type }] : [];
-      });
-    if (due.length || released.length)
+    const { db, types } = this.host;
+    const due = dueToGo(db, types, this.host.now(), recordRules(db).years);
+    if (due.length)
       this.host.erase(() => {
-        for (const { id, type } of due) {
-          const def = this.host.types[type];
-          if (def) anonymize(this.host.db, def, id, now);
+        for (const { id, type, fields } of due) {
+          scrubFields(db, id, fields);
           this.host.audit(
             keeping,
             "content.expire",
             id,
-            `Took the personal details out of a ${this.host.one(type)} kept as long as its kind says`,
+            `Erased ${fields.join(", ")} in a ${this.host.one(type)}, kept as long as its kind says`,
           );
         }
-        for (const { id, type } of released) {
-          const personal = this.host.types[type]?.personal;
-          if (personal) scrubFields(this.host.db, id, personalFields(personal));
-          this.host.db.heldForTax.find({ documentId: id }).remove();
-          if (type)
-            this.host.audit(
-              keeping,
-              "content.expire",
-              id,
-              `Took out the details the law needed on a ${this.host.one(type)} for ${years} years`,
-            );
-        }
       });
-    for (const { id, type } of [...due, ...released])
-      if (type) this.host.changed([`doc:${id}`, `type:${type}`]);
-    return due.length + released.length;
+    for (const { documentId: id } of db.eraseRequests.every().all()) {
+      const row = db.documents.find({ id }).first();
+      const version = row?.draftVersionId ?? row?.publishedVersionId;
+      const data = version ? db.versions.find({ id: version }).first()?.data : undefined;
+      // A plugin that's off for now has no types here, so its requests wait for it.
+      const def = row && types[row.type];
+      const left =
+        row && (!def || erasableFields(def)?.fields.some(({ name }) => data?.[name] != null));
+      if (!left) db.eraseRequests.find({ documentId: id }).remove();
+    }
+    for (const { id, type } of due) this.host.changed([`doc:${id}`, `type:${type}`]);
+    return due.length;
   }
 }
 
@@ -148,10 +201,11 @@ export function anonymizeAbout(host: AboutHost, email: string, only?: readonly s
   const items = keptAbout(host.db, host.types, email).filter(
     ({ type }) => !only || only.includes(type),
   );
-  for (const { id, type } of items) {
-    const def = host.types[type];
-    if (def) anonymize(host.db, def, id, host.now());
-    host.changed([`doc:${id}`, `type:${type}`]);
+  const { years } = recordRules(host.db);
+  for (const item of items) {
+    const def = host.types[item.type];
+    if (def) eraseAsked(host.db, def, item, host.now(), years);
+    host.changed([`doc:${item.id}`, `type:${item.type}`]);
   }
   return items.length;
 }

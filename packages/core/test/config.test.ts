@@ -47,7 +47,6 @@ describe("loadConfig", () => {
           one: "Order",
           titleField: "email",
           fields: { email: { kind: "text" }, name: { kind: "text" } },
-          personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 30 },
         },
         notices: { public: true, fields: {} },
       },
@@ -56,7 +55,6 @@ describe("loadConfig", () => {
       kind: "collection",
       one: "Order",
       title: "email",
-      personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 30 },
     });
     expect(content.notices).toMatchObject({ kind: "collection", shown: true });
   });
@@ -74,17 +72,11 @@ describe("loadConfig", () => {
     ).toThrow(/only one/);
   });
 
-  it("says which personal field is missing, by its new name", () => {
-    expect(() =>
-      parseConfig({
-        content: {
-          orders: {
-            fields: { email: { kind: "text" } },
-            personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 30 },
-          },
-        },
-      }),
-    ).toThrow(/otherFields/);
+  it("refuses personal fields it couldn't find again, and the block they were in before", () => {
+    const orders = (more: object) => () => parseConfig({ content: { orders: more as never } });
+    const erase = { eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 30 };
+    expect(orders({ fields: { name: { kind: "text", ...erase } } })).toThrow(/by their address/);
+    expect(orders({ fields: {}, personal: { emailField: "email" } })).toThrow(/mark each field/);
   });
 
   it("fills defaults for an empty config", () => {

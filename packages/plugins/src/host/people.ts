@@ -7,6 +7,7 @@ import {
   type Principal,
   type UserKind,
 } from "@contentflurry/core";
+import { erasableFields } from "@contentflurry/schema";
 import { asWritten } from "../permissions.ts";
 import {
   type Asking,
@@ -80,12 +81,12 @@ export class PeopleAsks {
   me({ info, still, member }: Asking): object | null {
     const { types, people, permissions } = info;
     const keeps =
-      Object.values(types).some((t) => t.personal) ||
+      Object.values(types).some((t) => erasableFields(t)) ||
       Object.keys(people).length ||
       permissions.includes("people:read:members");
     if (!keeps)
       throw mistake(
-        `user.me: only a plugin that keeps things about people knows who's signed in. It needs a type that's \`personal\`, a kind in \`people\`, or ${asWritten("see", "members")} in its \`permissions\`.`,
+        `user.me: only a plugin that keeps things about people knows who's signed in. It needs a type with fields that \`eraseOnRequest\`, a kind in \`people\`, or ${asWritten("see", "members")} in its \`permissions\`.`,
       );
     return still || !member ? null : { kind: "member", ...member };
   }
@@ -144,7 +145,9 @@ export class PeopleAsks {
       Object.entries(info.people).map(([name, kind]) => ({
         ...kind,
         name: `${info.name}:${name}`,
-        about: Object.keys(info.types).filter((type) => info.types[type]?.personal),
+        about: Object.keys(info.types).filter((type) =>
+          erasableFields(info.types[type] ?? { fields: {} }),
+        ),
       })),
     );
   }

@@ -52,7 +52,7 @@ It's up to 10,000 characters, for at most 90 days after the last change. Keep id
 
 ## An order
 
-**1. List its fields.** An order is something your plugin keeps, so it has fields like any other type:
+An order says who bought something. Say on each field that tells who it is when to erase it:
 
 ```ts
 types: {
@@ -60,22 +60,19 @@ types: {
     title: "number",
     fields: {
       number: f.text(),
-      email: f.text(),
-      name: f.text(),
-      company: f.text(),
+      email: f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 3650 }),
+      name: f.text({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 3650 }),
+      company: f.text({
+        eraseOnRequest: { preserveDays: "asTaxLawRequires" },
+        autoEraseAfterDays: 3650,
+      }),
       total: f.money({ currency: "USD" }),
-    },
-    personal: {
-      emailField: "email",
-      otherFields: ["name", "company"],
-      keepForTax: ["company"],
-      deleteAfterDays: 3650,
     },
   }),
 },
 ```
 
-**2. Fill them in** when someone orders:
+Then save an order as you save anything else:
 
 ```ts
 order: async ({ req, content }) => {
@@ -84,27 +81,19 @@ order: async ({ req, content }) => {
 },
 ```
 
-**3. Say which are about the person.** That's the `personal` part above. It adds no fields, and it has nothing to do with the person's account. It's a note to the site about the order: these fields say who it is, so empty them when that person asks to be erased. Without it, the order is saved just the same, and the site wouldn't know what to empty.
-
-| Name | What it tells the site |
-|---|---|
-| `emailField` | The field with their address, so it can find every order about that person |
-| `otherFields` | The other fields about them |
-| `deleteAfterDays` | Empty all of these this many days after the order last changed. The order itself stays |
-| `keepForTax` | Which of these the law needs on the record |
-
-When Ada asks to be erased, or the days have passed, her order goes from the first column to the second:
+The site does the rest. When Ada asks to be erased, her order changes like this:
 
 | Field | Before | After | Why |
 |---|---|---|---|
-| `number` | 1042 | 1042 | It isn't in `personal` |
-| `email` | ada@example.com | empty | It's the `emailField` |
-| `name` | Ada | empty | It's in `otherFields` |
-| `company` | Ada Ltd | Ada Ltd | It's in `keepForTax` |
-| `total` | $24.00 | $24.00 | It isn't in `personal` |
+| `number` | 1042 | 1042 | Not about who she is |
+| `email` | ada@example.com | empty | `eraseOnRequest` |
+| `name` | Ada | empty | `eraseOnRequest` |
+| `company` | Ada Ltd | Ada Ltd | Preserved as tax law requires |
+| `total` | $24.00 | $24.00 | Not about who she is |
 
-- **What you don't name stays.** If a field can say who someone is, such as a phone number or a delivery address, put it in `otherFields`.
-- **`keepForTax` fields are emptied later**, once the law no longer needs them. The owner sets how many years that is under **Site health → Privacy**. Most shops need none.
+[Erase what says who someone is](/docs/fields#erase-what-says-who-someone-is) has all the options.
+
+- **`company` goes later by itself**, once tax law no longer needs it. The owner sets how many years that is under **Site health → Privacy**. Most shops need none.
 - **They can download their orders** with their other data, all fields included.
 
 Find someone's own orders with `user.me`, the member who sent the form:

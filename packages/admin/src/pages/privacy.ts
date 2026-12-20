@@ -4,6 +4,7 @@ import {
   isContentFlurryError,
   keepJobDays,
   keepMailDays,
+  typeName as label,
   markdownToDoc,
   personalData,
   type RecordPlace,
@@ -14,8 +15,10 @@ import {
   unjoinedDays,
   viewDays,
 } from "@contentflurry/core";
+import { erasableFields } from "@contentflurry/schema";
 import type { Hono } from "hono";
 import { html } from "hono/html";
+import { typeWords } from "../html.ts";
 import { privacyNotice } from "../privacy-notice.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -23,11 +26,13 @@ import type { Admin } from "../tools.ts";
 /** What this site keeps about people, and a notice that says so. */
 export function privacyRoutes(app: Hono, admin: Admin): void {
   const { broker, content, me, pluginLabel, options, page, button, hidden } = admin;
+  const { plural } = typeWords(broker);
 
   // ---------- records about people, such as orders (D-213) ----------
 
   const keepsRecords = () =>
-    Object.values(broker.types).some((t) => t.personal) && broker.may(me(), "write", "settings");
+    Object.values(broker.types).some((t) => erasableFields(t)) &&
+    broker.may(me(), "write", "settings");
 
   app.post("/admin/privacy/records", (c) => {
     if (!keepsRecords()) return c.notFound();
@@ -43,6 +48,33 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
     } catch (err) {
       if (!isContentFlurryError(err, "CF-MEM009")) throw err;
       return c.redirect("/admin/privacy?done=records-wrong", 303);
+    }
+    return c.redirect("/admin/privacy?done=records#records", 303);
+  });
+
+  app.post("/admin/privacy/keep", (c) => {
+    if (!keepsRecords()) return c.notFound();
+    const form = formData(c);
+    const type = String(form.type ?? "");
+    const kept = broker.records.kept().find((k) => k.type === type);
+    if (!kept) return c.notFound();
+    try {
+      broker.records.keep(
+        me(),
+        type,
+        form.reset
+          ? null
+          : kept.fields.map(({ name }) => ({
+              name,
+              autoEraseAfterDays: Number(form[`most:${name}`]),
+              preserveDays: form[`tax:${name}`]
+                ? "asTaxLawRequires"
+                : Number(form[`least:${name}`] ?? 0),
+            })),
+      );
+    } catch (err) {
+      if (!isContentFlurryError(err, "CF-MEM009")) throw err;
+      return c.redirect("/admin/privacy?done=keep-wrong#records", 303);
     }
     return c.redirect("/admin/privacy?done=records#records", 303);
   });
@@ -68,16 +100,18 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         ? html`<p class="notice" role="status">Saved.</p>`
         : done === "records-wrong"
           ? html`<p class="warning" role="alert">Use a whole number of years from 1 to 30.</p>`
-          : done === "forgot"
-            ? html`<p class="notice" role="status">Done. Their details were taken out of ${c.req.query("n") === "1" ? "1 item" : `${Number(c.req.query("n")) || 0} items`}.</p>`
-            : done === "forget-wrong"
-              ? html`<p class="warning" role="alert">That doesn't look like an email address.</p>`
-              : "";
+          : done === "keep-wrong"
+            ? html`<p class="warning" role="alert">That wasn't saved. Use whole numbers up to 3650. “Erase after” can't be shorter than “Keep at least”, and the email address has to be kept the longest, so the site can still find the rest when someone asks.</p>`
+            : done === "forgot"
+              ? html`<p class="notice" role="status">Done. Their details were taken out of ${c.req.query("n") === "1" ? "1 item" : `${Number(c.req.query("n")) || 0} items`}.</p>`
+              : done === "forget-wrong"
+                ? html`<p class="warning" role="alert">That doesn't look like an email address.</p>`
+                : "";
     return html`<section class="card" id="records">
       <h2>Orders and other records about people</h2>
       ${said}
       <p>When someone asks to be erased, their details are taken out of orders and other records about them, in every earlier version too. What's left has no name or address: what was bought, when and for how much, for your books.</p>
-      <p>Details the law needs on a record, such as a business buyer's name on an invoice, stay until the law no longer needs the record, then go by themselves. Plugins say which details those are when you approve them.</p>
+      <p>Details the law needs on a record, such as a business buyer's name on an invoice, stay until the law no longer needs the record, then go by themselves.</p>
       <form method="post" action="/admin/privacy/records">${hidden(c)}
         <input type="hidden" name="place_was" value="${place}" />
         <input type="hidden" name="years_was" value="${years}" />
@@ -91,6 +125,29 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         <p class="muted">${preset ? html`${preset.note} <a href="${preset.law}" target="_blank" rel="noopener">Read the rule</a>. If it changes, change the years here and records no longer needed go within the hour.` : "Ask your accountant how long the law where you are needs records, and set it here."} This is a starting point, not legal advice.</p>
         <button type="submit">Save</button>
       </form>
+      <h3>How long each detail is kept</h3>
+      <p class="muted">Your plugins start with these days, and you have the last word. They count from when the item last changed. What you change applies within the hour, to what's kept already too.</p>
+      ${broker.records.kept().map(({ type, changed, fields }) => {
+        const from = options.plugins?.active().find(({ info }) => Object.hasOwn(info.types, type))
+          ?.info.name;
+        return html`<details class="plugin-asks"><summary>${plural(type)}${from ? `, from ${pluginLabel(from)}` : ""}${changed ? ", changed by you" : ""}</summary>
+          <form method="post" action="/admin/privacy/keep">${hidden(c)}
+            <input type="hidden" name="type" value="${type}" />
+            ${fields.map(({ name, autoEraseAfterDays, preserveDays }) => {
+              const tax = preserveDays === "asTaxLawRequires";
+              const id = `keep-${type}-${name}`;
+              return html`<fieldset><legend>${broker.types[type]?.fields[name]?.label ?? label(name)}</legend>
+                <label class="field" for="${id}-least">Keep at least this many days, even when they ask
+                  <input id="${id}-least" type="number" name="least:${name}" min="0" max="3650" step="1" value="${tax ? 0 : preserveDays}" /></label>
+                <label class="check"><input type="checkbox" name="tax:${name}" value="1" ${tax ? "checked" : ""} /> <span>Keep it as long as tax law requires instead</span></label>
+                <label class="field" for="${id}-most">Erase after this many days, when nobody asks
+                  <input id="${id}-most" type="number" name="most:${name}" min="1" max="3650" step="1" required value="${autoEraseAfterDays}" /></label>
+              </fieldset>`;
+            })}
+            <p class="muted">Only keep something after they ask when you have a reason to, such as a parcel that's on its way.</p>
+            <div class="actions"><button type="submit">Save</button>${changed ? html`<button type="submit" name="reset" value="1" class="quiet" formnovalidate>Go back to the plugin's days</button>` : ""}</div>
+          </form></details>`;
+      })}
       <h3>Someone asked to be forgotten</h3>
       <p class="muted">Such as a guest who bought something. For a member, delete their account on their page under <strong>Audience</strong>, which does this too.</p>
       <form method="post" action="/admin/privacy/forget">${hidden(c)}
