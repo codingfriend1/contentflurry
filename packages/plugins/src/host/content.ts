@@ -24,9 +24,7 @@ export function withPermission(err: unknown, fn: string, args: unknown): unknown
     drafts || readVerbs.includes(verb)
       ? "see"
       : // `upsert` does one or the other.
-        verb === "create" ||
-          verb === "getOrCreate" ||
-          (err instanceof Error && / create .*\bdrafts\b/.test(err.message))
+        verb === "create" || (err instanceof Error && / create .*\bdrafts\b/.test(err.message))
         ? "create"
         : verb === "remove"
           ? "delete"

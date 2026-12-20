@@ -551,10 +551,6 @@ describe("a plugin that lists nothing", () => {
       "changes one, or makes it",
       'for (const slug of ["a", "new"]) await content.posts.upsert({ query: { slug } }, { title: "B" });',
     ],
-    [
-      "makes one that isn't there",
-      'for (const slug of ["a", "new"]) await content.posts.getOrCreate({ query: { slug } }, { title: "B" });',
-    ],
     ["removes one", "await content.posts.remove(id);"],
     ["removes those it finds", 'await content.posts.find({ query: { slug: "a" } }).remove();'],
     ["reads drafts", 'return content.posts.find({ query: { status: "draft" } });'],

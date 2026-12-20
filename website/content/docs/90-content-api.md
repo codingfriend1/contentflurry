@@ -20,8 +20,7 @@ const posts = await content.posts.find({ sort: { publishedAt: -1 }, limit: 10 })
 | `content.posts.get(which, options)` | The item, or null |
 | `content.posts.create(data, { locale })` | A new draft |
 | `content.posts.update(which, data)` | The item, with only those fields changed |
-| `content.posts.upsert({ query }, data, { locale })` | The item with those fields changed, or [a new draft](/docs/reading-and-writing#create-it-only-if-it-isn-t-there) when there's none |
-| `content.posts.getOrCreate({ query }, data, { locale })` | The item as it is, or a new draft when there's none |
+| `content.posts.upsert({ query }, data, { locale })` | The item with those fields changed, or [a new draft](/docs/reading-and-writing#change-it-or-make-it) when there's none |
 | `content.posts.publish(which)` | The item, now live |
 | `content.posts.remove(which)` | The item, now in the trash for 30 days |
 | `content.posts.related(id, "categories", options)` | What a field links to, or what links to it |
