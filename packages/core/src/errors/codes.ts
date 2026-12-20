@@ -113,7 +113,7 @@ export const errorCodes = {
   },
   "CF-API005": {
     message: "Say which version you're changing, in an `If-Match` header.",
-    fix: "Read the item with `?version=draft` and send back its `ETag`. That way you can't overwrite someone else's change.",
+    fix: "Read the item with `?drafts=true` and send back its `ETag`. That way you can't overwrite someone else's change.",
   },
   "CF-API006": {
     message: "The request can't be read: {reason}.",

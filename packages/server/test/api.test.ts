@@ -148,11 +148,9 @@ describe("reading", () => {
     expect(list.items[0]).toMatchObject({ status: "published", fields: { title: "live" } });
     expect(list.items[0].createdBy).toBeUndefined();
     // An author sees only drafts that are theirs, and this key made none.
-    expect((await (await call(viewer, "/content/posts?version=draft")).json()).items).toEqual([]);
-    expect((await call(viewer, `/content/posts/${live.id}?version=draft`)).status).toBe(403);
-    expect((await (await call(key(), "/content/posts?version=draft")).json()).items).toHaveLength(
-      2,
-    );
+    expect((await (await call(viewer, "/content/posts?drafts=true")).json()).items).toEqual([]);
+    expect((await call(viewer, `/content/posts/${live.id}?drafts=true`)).status).toBe(403);
+    expect((await (await call(key(), "/content/posts?drafts=true")).json()).items).toHaveLength(2);
   });
 
   it("goes through a long list in steps, without skipping or repeating", async () => {
@@ -191,7 +189,7 @@ describe("reading", () => {
     const token = key();
     const found = async (query: string) =>
       (await (await call(token, `/content/posts?${query}`)).json()).items;
-    const [soup, ...more] = await found("filter[categories.slug]=dinner&with=categories,tags");
+    const [soup, ...more] = await found("query[categories.slug]=dinner&with=categories,tags");
     expect(more).toEqual([]);
     expect(soup).toMatchObject({
       id,
@@ -199,13 +197,13 @@ describe("reading", () => {
       linked: { tags: [], categories: [{ id: dinner }] },
     });
     expect(soup.linked.categories).toHaveLength(1);
-    expect(await found("filter[categories.slug]=secret")).toEqual([]);
-    expect(await found("filter[categories.slug]=dinner")).not.toEqual([
+    expect(await found("query[categories.slug]=secret")).toEqual([]);
+    expect(await found("query[categories.slug]=dinner")).not.toEqual([
       expect.objectContaining({ linked: expect.anything() }),
     ]);
     const alone = await (await call(token, `/content/posts/${id}?with=categories`)).json();
     expect(alone.linked).toEqual({ categories: soup.linked.categories });
-    for (const bad of ["with=title", "with=constructor", "filter[title.slug]=x"])
+    for (const bad of ["with=title", "with=constructor", "query[title.slug]=x"])
       expect((await call(token, `/content/posts?${bad}`)).status, bad).toBe(400);
   });
 
@@ -213,14 +211,22 @@ describe("reading", () => {
     post("one", true);
     post("two", true);
     const token = key();
-    const res = await (await call(token, "/content/posts?filter[slug]=two")).json();
+    const res = await (await call(token, "/content/posts?query[slug]=two")).json();
     expect(res.items.map((x: { fields: { slug: string } }) => x.fields.slug)).toEqual(["two"]);
-    for (const bad of ["limit=0", "limit=x", "version=old", "filter[excerpt]=x", "filter[nope]=x"])
+    for (const bad of [
+      "limit=0",
+      "limit=x",
+      "drafts=old",
+      "query[excerpt]=x",
+      "query[nope]=x",
+      "filter[slug]=two",
+      "version=draft",
+    ])
       expect((await call(token, `/content/posts?${bad}`)).status, bad).toBe(400);
     for (const gone of ["/content/design", "/content/nope", "/nope", "/content/posts/nope"])
       expect((await call(token, gone)).status, gone).toBe(404);
     const page = site.broker.createDraft(owner, "pages", { title: "A", slug: "a" });
-    expect((await call(token, `/content/posts/${page.id}?version=draft`)).status).toBe(404);
+    expect((await call(token, `/content/posts/${page.id}?drafts=true`)).status).toBe(404);
   });
 });
 
@@ -338,8 +344,9 @@ describe("images", () => {
         next: string | null;
         total: number;
       };
-    expect((await list("?q=garlic")).items.map((m) => m.id)).toEqual([made.id]);
-    expect((await list("?missing=alt")).items.map((m) => m.filename)).toEqual(["bread.webp"]);
+    expect((await list("?search=garlic")).items.map((m) => m.id)).toEqual([made.id]);
+    expect((await list("?missingAlt=true")).items.map((m) => m.filename)).toEqual(["bread.webp"]);
+    expect((await call(token, "/media?q=garlic")).status).toBe(400);
     const first = await list("?limit=1");
     expect(first).toMatchObject({ total: 2, items: [{ filename: "bread.webp" }] });
     expect(await list(`?limit=1&after=${first.next}`)).toMatchObject({
@@ -454,7 +461,7 @@ describe("the description of the API", () => {
       anyOf: [{ type: "array", items: { type: "string", format: "uuid" } }, { type: "null" }],
       description: expect.stringContaining("`categories`"),
     });
-    expect(JSON.stringify(paths["/content/posts"]?.get)).toContain('"filter[slug]"');
+    expect(JSON.stringify(paths["/content/posts"]?.get)).toContain('"query[slug]"');
     const answer = await (await call(token, `/content/posts/${post("hello", true).id}`)).json();
     expect(Object.keys(answer).sort()).toEqual(
       Object.keys(components.schemas.posts?.properties ?? {}).sort(),

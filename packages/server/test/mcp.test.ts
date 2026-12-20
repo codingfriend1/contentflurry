@@ -53,12 +53,12 @@ describe("the address AI agents connect to", () => {
     const { client, call } = await connect(key());
     expect(client.getServerVersion()?.name).toBe("contentflurry");
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).toContain("content_create_draft");
+    expect(names).toContain("content_create");
     // A key can't reach the design, plugins or the admin, so it isn't offered them.
-    for (const name of ["theme_propose", "plugin_propose", "open_admin", "media_add"])
+    for (const name of ["theme_propose", "plugins_propose", "admin_open", "media_create"])
       expect(names).not.toContain(name);
 
-    const made = await call("content_create_draft", {
+    const made = await call("content_create", {
       type: "posts",
       fields: { title: "Hello", slug: "hello", body: "Some **bold** text" },
     });
@@ -73,15 +73,14 @@ describe("the address AI agents connect to", () => {
 
   it("keeps a key away from settings, the design and what plugins keep", async () => {
     const { call } = await connect(key({ publish: true }));
-    const info = JSON.parse((await call("site_info")).text) as { types: object };
+    const info = JSON.parse((await call("site_get")).text) as { types: object };
     expect(Object.keys(info.types)).toContain("posts");
     expect(Object.keys(info.types)).not.toContain("site");
-    expect((await call("content_list", { type: "site" })).isError).toBe(true);
+    expect((await call("content_find", { type: "site" })).isError).toBe(true);
     const doc = site.broker.createDraft(owner, "site", { title: "Mine" });
     expect((await call("content_get", { id: doc.id })).isError).toBe(true);
     expect(
-      (await call("content_update_draft", { id: doc.id, baseVersionId: doc.versionId, fields: {} }))
-        .isError,
+      (await call("content_update", { id: doc.id, version: doc.versionId, fields: {} })).isError,
     ).toBe(true);
   });
 
@@ -93,12 +92,12 @@ describe("the address AI agents connect to", () => {
       filename: "garden.webp",
     });
     const { call } = await connect(key());
-    expect((await call("media_search", { withoutDescription: true })).text).toContain(picture.id);
-    const seen = await call("media_view", { id: picture.id });
+    expect((await call("media_find", { missingAlt: true })).text).toContain(picture.id);
+    const seen = await call("media_get", { id: picture.id });
     expect(seen.content[0]).toMatchObject({ type: "image", mimeType: "image/webp" });
-    await call("media_describe", { id: picture.id, description: "Rows of garlic" });
+    await call("media_update", { id: picture.id, alt: "Rows of garlic" });
     expect(site.broker.images.get(owner, picture.id)?.alt).toBe("Rows of garlic");
-    expect((await call("media_search", { withoutDescription: true })).text).toContain('"total": 0');
+    expect((await call("media_find", { missingAlt: true })).text).toContain('"total": 0');
   });
 
   it("needs a key, and stops when it's ended", async () => {

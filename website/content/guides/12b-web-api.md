@@ -56,17 +56,19 @@ Use `pages`, or any other kind from `/api/v1/types`, in place of `posts`.
 
 ### Read
 
-You get what's live. Each item has its `fields`, and `author` says who it's by as visitors see them. Add `?version=draft` for the latest drafts, if the key's roles can see them.
+You get what's live. Each item has its `fields`, and `author` says who it's by as visitors see them. Add `?drafts=true` for the latest drafts, if the key's roles can see them.
 
 A list holds up to 50 items, or as many as you ask for with `limit`, up to 100. When there are more, `next` holds an id. Send it back as `?after=ID` for the next ones, until `next` is `null`. Nothing is skipped or repeated if content changes in between.
 
-Narrow a list with `?filter[slug]=hello`. It works on the fields that `/api/v1/types` marks with `filter`. A field that points to other content takes an id, such as `?filter[categories]=<id>` for the posts in a category. You can also name a field of that content: `?filter[categories.slug]=dinner`.
+Narrow a list with `?query[slug]=hello`. It works on the fields that `/api/v1/types` marks with `query`. A field that points to other content takes an id, such as `?query[categories]=<id>` for the posts in a category. You can also name a field of that content: `?query[categories.slug]=dinner`.
 
 Add `?with=categories,tags` to get what those fields link to in the same answer. It's in `linked`, always as a list, and leaves out what isn't live:
 
 ```json
 { "id": "…", "fields": { "title": "Soup", "categories": ["…"] }, "linked": { "categories": [{ "id": "…", "fields": { "name": "Dinner" } }] } }
 ```
+
+A parameter that a request doesn't take is refused with a 400, so a typing mistake never gets you the wrong items.
 
 ### Write
 
@@ -104,7 +106,7 @@ JPEG, PNG, GIF, WebP and AVIF work, up to 25 MB. The key needs a role that can a
 
 The answer has the image's `id` and `url`. Put the `id` in an image field, such as `cover`, or the `url` in Markdown: `![Rows of garlic](/media/…)`. A new image is private until a live page shows it, which `public` tells you. Sending a picture the site already has gives you that one.
 
-Narrow the list with `?q=` for words in the name, description or caption, or `?missing=alt` for images without a description. A new description shows at once where the image is live, so for those the key has to be allowed to publish.
+Narrow the list with `?search=` for words in the name, description or caption, or `?missingAlt=true` for images without a description. A new description shows at once where the image is live, so for those the key has to be allowed to publish.
 
 ### Let a tool read the API
 

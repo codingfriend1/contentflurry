@@ -23,9 +23,9 @@ const ifMatch = {
   description: "The version you last saw, in quotes, so you can't overwrite a change you haven't.",
   schema: { type: "string", examples: ['"VERSION"'] },
 };
-const version = inQuery("version", "What's live, or the latest draft.", {
-  enum: ["published", "draft"],
-  default: "published",
+const drafts = inQuery("drafts", "The latest drafts, and not what's live.", {
+  type: "boolean",
+  default: false,
 });
 const limit = inQuery("limit", "How many to answer with.", {
   type: "integer",
@@ -244,7 +244,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
       summary: `List content of the type ${type}, newest first`,
       tags,
       parameters: [
-        version,
+        drafts,
         limit,
         after,
         locale,
@@ -252,12 +252,12 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
         ...fields
           .filter(([, f]) => f.indexed || f.unique || f.kind === "reference")
           .map(([name, f]) =>
-            inQuery(`filter[${name}]`, `Only those with this \`${name}\`.`, {
+            inQuery(`query[${name}]`, `Only those with this \`${name}\`.`, {
               type: f.kind === "boolean" || f.kind === "number" ? f.kind : "string",
             }),
           ),
         ...links.map(({ name }) =>
-          inQuery(`filter[${name}.slug]`, `The same, by its slug instead of its id.`),
+          inQuery(`query[${name}.slug]`, `The same, by its slug instead of its id.`),
         ),
       ],
       responses: { "200": answer("A step of the list.", list(item)) },
@@ -266,7 +266,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
       operationId: `get_${type}`,
       summary: `Read one of the type ${type}`,
       tags,
-      parameters: [idInPath, version, ...withLinks],
+      parameters: [idInPath, drafts, ...withLinks],
       responses: { "200": answer("The item.", item, etag), ...missing },
     });
     if (broker.mayCreate(key, type))
@@ -337,8 +337,8 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
     summary: "List images, newest first",
     tags: images,
     parameters: [
-      inQuery("q", "Words in the name, description or caption."),
-      inQuery("missing", "Only images without a description.", { enum: ["alt"] }),
+      inQuery("search", "Words in the name, description or caption."),
+      inQuery("missingAlt", "Only images without a description.", { type: "boolean" }),
       after,
       limit,
     ],

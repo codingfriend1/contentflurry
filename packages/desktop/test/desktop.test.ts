@@ -30,7 +30,7 @@ describe("desktop extension start-up", () => {
       const client = new Client({ name: "claude-test", version: "1" });
       await client.connect(clientSide);
       const r = (await client.callTool({
-        name: "content_create_draft",
+        name: "content_create",
         arguments: {
           type: "posts",
           fields: { title: "Hello from Claude", slug: "hello", body: "First **draft**." },
@@ -46,19 +46,19 @@ describe("desktop extension start-up", () => {
       // A picture from this computer, checked by its bytes, so nothing else can be read this way.
       const add = async (path: string) =>
         (
-          (await client.callTool({ name: "media_add", arguments: { path } })) as {
+          (await client.callTool({ name: "media_create", arguments: { path } })) as {
             content: { text: string }[];
           }
         ).content[0]?.text ?? "";
       const photo = new URL("../../../examples/demo/images/garden-rows.webp", import.meta.url);
-      const added = JSON.parse(await add(fileURLToPath(photo))) as { address: string };
-      expect((await fetch(`${app.siteUrl}${added.address}`)).status).toBe(404);
+      const added = JSON.parse(await add(fileURLToPath(photo))) as { url: string };
+      expect((await fetch(`${app.siteUrl}${added.url}`)).status).toBe(404);
       expect(await add(join(siteDir, "contentflurry.config.ts"))).toContain("CF-MED001");
       expect(await add("/nowhere/cat.jpg")).toContain("CF-MED007");
       expect(await add("//elsewhere/cat.jpg")).toContain("CF-MED007");
 
-      // open_admin signs the owner in through their browser; the token never reaches Claude.
-      const o = (await client.callTool({ name: "open_admin", arguments: {} })) as {
+      // admin_open signs the owner in through their browser; the token never reaches Claude.
+      const o = (await client.callTool({ name: "admin_open", arguments: {} })) as {
         content: { text: string }[];
       };
       expect(o.content[0]?.text).not.toContain("t=");
@@ -71,7 +71,7 @@ describe("desktop extension start-up", () => {
       // A login link works once.
       expect((await fetch(opened[0] as string, { redirect: "manual" })).status).toBe(403);
       // Claude can open the import page directly.
-      await client.callTool({ name: "open_admin", arguments: { page: "import" } });
+      await client.callTool({ name: "admin_open", arguments: { page: "import" } });
       const importLogin = await fetch(opened[1] as string, { redirect: "manual" });
       expect(importLogin.headers.get("location")).toBe("/admin/import");
     } finally {

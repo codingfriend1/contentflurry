@@ -12,14 +12,14 @@ The [desktop extension](../desktop/README.md) and a site's own `/mcp` address of
 
 | | |
 | --- | --- |
-| The site | `site_info`, `open_admin` |
-| Content | `content_list`, `content_search`, `content_get`, `content_create_draft`, `content_update_draft`, `content_history`, `content_restore_version` |
-| Going live | `preview_link`, `content_publish`, `content_schedule` |
-| Images | `media_search`, `media_view`, `media_describe`, `media_move`, `media_tag`, `media_add` |
-| Themes and plugins | `theme_files`, `theme_propose`, `plugin_files`, `plugin_propose` |
-| Publishing rules | `rule_suggest` |
+| The site | `site_get`, `admin_open` |
+| Content | `content_find`, `content_search`, `content_get`, `content_create`, `content_update`, `content_versions`, `content_restore` |
+| Going live | `content_preview`, `content_publish`, `content_schedule` |
+| Images | `media_find`, `media_get`, `media_update`, `media_move`, `media_tag`, `media_create` |
+| Themes and plugins | `theme_files`, `theme_propose`, `plugins_files`, `plugins_propose` |
+| Publishing rules | `rules_suggest` |
 
-`open_admin` is only there when the site runs on the person's own computer. `media_add` is there when the agent can read their files.
+`admin_open` is only there when the site runs on the person's own computer. `media_create` is there when the agent can read their files.
 
 ## What keeps it safe
 
@@ -31,9 +31,11 @@ The [desktop extension](../desktop/README.md) and a site's own `/mcp` address of
 
 ## Add a tool
 
+Name it after a subject and a verb that plugins and the web API already use, such as `content_find` or `media_update`, and its arguments too: `query`, `search`, `limit`, `after`, `drafts`, `alt` (D-230).
+
 ```ts
 tool(
-  "content_history",
+  "content_versions",
   "List a document's versions, newest first, to find one to restore.",
   { id: z.string() },
   ({ id }) => untrusted(JSON.stringify(broker.history(agent(), id))),

@@ -105,12 +105,20 @@ export function siteApi(options: {
       throw new ContentFlurryError("CF-DOC001", { what: "content type", id: type });
     return type;
   };
-  /** Which version was asked for: what's live, or the latest draft. */
+  /** Whether the latest drafts were asked for, and not what's live. */
   const wantsDrafts = (c: Context): boolean => {
-    const version = c.req.query("version") ?? "published";
-    if (version !== "published" && version !== "draft")
-      throw new ContentFlurryError("CF-API006", { reason: "`version` is `published` or `draft`" });
-    return version === "draft";
+    const drafts = c.req.query("drafts") ?? "false";
+    if (drafts !== "true" && drafts !== "false")
+      throw new ContentFlurryError("CF-API006", { reason: "`drafts` is `true` or `false`" });
+    return drafts === "true";
+  };
+  /** Refuses what an address doesn't take. Ignoring it would answer something else than was asked. */
+  const takes = (c: Context, ...names: string[]): void => {
+    const other = Object.keys(c.req.query()).find((name) => !names.includes(name));
+    if (other !== undefined)
+      throw new ContentFlurryError("CF-API006", {
+        reason: `this address doesn't take \`${other.slice(0, 60)}\``,
+      });
   };
   const limitOf = (c: Context): number => {
     const limit = Number(c.req.query("limit") ?? 50);
@@ -248,7 +256,7 @@ export function siteApi(options: {
             ...(f.kind === "reference" ? { to: f.to } : {}),
             ...(f.kind === "choice" ? { choices: f.choices, many: Boolean(f.many) } : {}),
             required: Boolean(f.required),
-            filter: Boolean(f.indexed || f.unique || f.kind === "reference"),
+            query: Boolean(f.indexed || f.unique || f.kind === "reference"),
           })),
       })),
     });
@@ -262,13 +270,15 @@ export function siteApi(options: {
 
   api.get("/content/:type", (c) => {
     const type = typeOf(c);
+    const fields = Object.keys(c.req.query()).filter((name) => queried.test(name));
+    takes(c, "drafts", "limit", "after", "locale", "with", ...fields);
     const drafts = wantsDrafts(c);
     const limit = limitOf(c);
     const linked = linkedWith(c, type);
     const query: Query = {};
     for (const [name, value] of Object.entries(c.req.query())) {
-      // `filter[categories.slug]` is a field of what `categories` links to.
-      const [, field, inner] = /^filter\[(\w+)(?:\.(\w+))?\]$/.exec(name) ?? [];
+      // `query[categories.slug]` is a field of what `categories` links to.
+      const [, field, inner] = queried.exec(name) ?? [];
       if (!field || value === undefined) continue;
       const asked = broker.types[type]?.fields[field];
       const to = asked?.kind === "reference" ? asked.to : "";
@@ -302,6 +312,7 @@ export function siteApi(options: {
 
   api.get("/content/:type/:id", (c) => {
     const type = typeOf(c);
+    takes(c, "drafts", "with");
     const drafts = wantsDrafts(c);
     const doc = find(c, type, drafts);
     return one(c, doc, drafts, 200, linkedWith(c, type)(doc));
@@ -332,6 +343,7 @@ export function siteApi(options: {
   });
 
   api.get("/search", (c) => {
+    takes(c, "q", "limit", "locale");
     const q = (c.req.query("q") ?? "").trim().slice(0, 200);
     if (!q) throw new ContentFlurryError("CF-API006", { reason: "say what to look for with `q`" });
     const locale = c.req.query("locale");
@@ -373,10 +385,11 @@ export function siteApi(options: {
   };
 
   api.get("/media", (c) => {
+    takes(c, "search", "missingAlt", "limit", "after");
     const limit = limitOf(c);
     const ask = {
-      query: { missingAlt: c.req.query("missing") === "alt" },
-      search: c.req.query("q") ?? "",
+      query: { missingAlt: c.req.query("missingAlt") === "true" },
+      search: c.req.query("search") ?? "",
     };
     const items = broker.images.find(c.var.key, {
       ...ask,
@@ -442,6 +455,9 @@ export function siteApi(options: {
   );
   return api;
 }
+
+/** `query[slug]`, or `query[categories.slug]` for a field of what it links to. */
+const queried = /^query\[(\w+)(?:\.(\w+))?\]$/;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);

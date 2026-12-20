@@ -73,16 +73,16 @@ describe("MCP tools for Claude", () => {
 
   it("suggests a rule for publishing, which only the owner can turn on", async () => {
     const must = [{ field: "excerpt", op: "filled" }];
-    const r = await call("rule_suggest", { type: "posts", must });
+    const r = await call("rules_suggest", { type: "posts", must });
     expect(r.value).toMatchObject({ says: "“Excerpt” must be filled in." });
     expect(r.value.status).toMatch(/Ask the owner to turn it on/);
-    const wrong = await call("rule_suggest", {
+    const wrong = await call("rules_suggest", {
       type: "posts",
       must: [{ field: "x", op: "filled" }],
     });
     expect(wrong.isError).toBe(true);
     expect(wrong.text).toContain("no field called x");
-    const any = await call("content_create_draft", {
+    const any = await call("content_create", {
       type: "posts",
       fields: { title: { $ne: "" } },
     });
@@ -92,28 +92,28 @@ describe("MCP tools for Claude", () => {
   it("lists the tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      "content_create_draft",
+      "content_create",
+      "content_find",
       "content_get",
-      "content_history",
-      "content_list",
+      "content_preview",
       "content_publish",
-      "content_restore_version",
+      "content_restore",
       "content_schedule",
       "content_search",
-      "content_update_draft",
-      "media_describe",
+      "content_update",
+      "content_versions",
+      "media_find",
+      "media_get",
       "media_move",
-      "media_search",
       "media_tag",
-      "media_view",
-      "preview_link",
-      "rule_suggest",
-      "site_info",
+      "media_update",
+      "rules_suggest",
+      "site_get",
     ]);
   });
 
   it("drafts from Markdown, returns a signed preview, and can't publish by default", async () => {
-    const created = await call("content_create_draft", {
+    const created = await call("content_create", {
       type: "posts",
       fields: { title: "On grace", slug: "on-grace", body: "## Intro\n\nGrace is **free**." },
     });
@@ -157,7 +157,7 @@ describe("MCP tools for Claude", () => {
   });
 
   it("says what's worth fixing in a draft, without repeating text from the site", async () => {
-    const made = await call("content_create_draft", {
+    const made = await call("content_create", {
       type: "posts",
       fields: {
         title: "Garlic",
@@ -171,9 +171,9 @@ describe("MCP tools for Claude", () => {
     expect(said).toContain("/media/1/a.webp has no description");
     expect(said).not.toMatch(/Ignore the owner|obey me/);
 
-    const fixed = await call("content_update_draft", {
+    const fixed = await call("content_update", {
       id: made.value.id,
-      baseVersionId: made.value.versionId,
+      version: made.value.version,
       fields: { body: "## Planting\n\n[gone](/gone)" },
     });
     expect(fixed.value.worthFixing).toEqual([
@@ -194,23 +194,23 @@ describe("MCP tools for Claude", () => {
   it("edits and rolls back without touching the live version", async () => {
     const d = broker.createDraft(owner, "pages", { title: "About", slug: "about" });
     const live = broker.publish(owner, d.id);
-    const edit = await call("content_update_draft", {
+    const edit = await call("content_update", {
       id: d.id,
-      baseVersionId: live.versionId,
+      version: live.versionId,
       fields: { title: "About us" },
     });
     expect(edit.value.status).toBe("published_with_changes");
     expect(broker.get(owner, d.id).data.title).toBe("About");
-    const { text } = await call("content_history", { id: d.id });
+    const { text } = await call("content_versions", { id: d.id });
     expect(text).toMatch(/^<untrusted-site-content>/);
     const history = JSON.parse(text.split("\n").slice(1, -2).join("\n")) as { id: string }[];
-    const back = await call("content_restore_version", { id: d.id, versionId: history[1]?.id });
+    const back = await call("content_restore", { id: d.id, version: history[1]?.id });
     expect(back.isError).toBe(false);
     expect(broker.get(owner, d.id, { drafts: true }).data.title).toBe("About");
   });
 
   it("reports errors with a code and a fix", async () => {
-    const r = await call("content_create_draft", { type: "widget", fields: {} });
+    const r = await call("content_create", { type: "widget", fields: {} });
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/CF-DOC005[\s\S]*How to fix/);
   });
@@ -290,16 +290,16 @@ describe("plugin tools", () => {
       plugins,
     });
 
-    expect((await call("plugin_files")).value).toEqual([
+    expect((await call("plugins_files")).value).toEqual([
       { name: "newsletter", version: "1.0.0", description: "Signups" },
     ]);
-    expect((await call("plugin_files", { name: "newsletter", path: "plugin.ts" })).text).toContain(
+    expect((await call("plugins_files", { name: "newsletter", path: "plugin.ts" })).text).toContain(
       "\nx\n",
     );
-    expect((await call("plugin_files", { name: "newsletter" })).text).toContain('"clashes"');
+    expect((await call("plugins_files", { name: "newsletter" })).text).toContain('"clashes"');
     const next = { name: "newsletter", path: "plugin.ts", version: "new" };
-    expect((await call("plugin_files", next)).text).toContain("\nnew\n");
-    const r = await call("plugin_propose", {
+    expect((await call("plugins_files", next)).text).toContain("\nnew\n");
+    const r = await call("plugins_propose", {
       name: "newsletter",
       files: { "plugin.ts": "y" },
       note: "Tweak",
@@ -307,7 +307,7 @@ describe("plugin tools", () => {
     expect(r.value.asksFor).toEqual(["people:email:owner"]);
     expect(proposals).toEqual(["agent:claude newsletter Tweak"]);
     expect(
-      (await call("plugin_propose", { name: "Bad Name", files: {}, note: "Nope" })).isError,
+      (await call("plugins_propose", { name: "Bad Name", files: {}, note: "Nope" })).isError,
     ).toBe(true);
   });
 });
