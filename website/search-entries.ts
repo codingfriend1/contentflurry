@@ -31,7 +31,7 @@ export function searchEntries(article: {
   for (const line of article.text.replace(/```[\s\S]*?\n```/g, "").split("\n")) {
     const heading = /^#{2,4} (.+)$/.exec(line)?.[1];
     const [name = "", about = ""] = /^\| `/.test(line)
-      ? line.slice(2, -2).split(/(?<!\\) \| /)
+      ? line.slice(2).split(/(?<!\\) \|(?: |$)/)
       : [];
     if (heading) {
       place = `${url}#${anchor(heading)}`;
