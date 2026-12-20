@@ -633,12 +633,12 @@ main:has(> .writer) { max-width:none; padding-top:0; }
 body:has(#focus:checked) .writer-bar, body:has(#focus:checked) .title-input, body:has(#focus:checked) .address-line, body:has(#focus:checked) .sr-only { display:none; }
 @media (max-width: 50rem) {
   .writer-bar { margin:0 -.9rem 1.1rem; padding:.6rem .9rem; }
-  .writer-bar-inner { grid-template-columns:auto 1fr; grid-template-areas:"back actions" "tabs tabs" "status status"; row-gap:.45rem; }
-  .writer-bar .back { white-space:nowrap; }
+  .writer-bar-inner { grid-template-columns:minmax(0, 1fr) auto; column-gap:.5rem; grid-template-areas:"back actions" "tabs tabs" "status status"; row-gap:.45rem; }
+  .writer-bar .back { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .writer-bar .autosave-status { min-height:1.3em; font-size:.8rem; }
   .writer-actions { justify-self:end; }
   .writer-actions { gap:.4rem; }
-  .writer-actions .button, .writer-actions button { padding:0 .7rem; }
+  .writer-actions .button, .writer-actions button { padding:0 .55rem; }
   .writer-tabs { justify-self:stretch; }
   .writer-tabs label { flex:1; justify-content:center; padding:.55rem .5rem; }
   .writer-tabs .badge { display:none; }
