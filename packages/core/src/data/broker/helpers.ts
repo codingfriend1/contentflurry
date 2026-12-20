@@ -18,6 +18,18 @@ export const scheduler: Principal = {
 /** How long something stays in the trash before it's deleted for good. */
 export const trashDays = 30;
 
+/** Who empties the trash, in the activity log. */
+export const trashJob: Principal = {
+  id: "system:trash",
+  kind: "system",
+  name: "Trash",
+  permissions: [],
+};
+
+/** What was deleted before this has been in the trash long enough. */
+export const trashCutoff = (now: string): string =>
+  new Date(Date.parse(now) - trashDays * 86_400_000).toISOString();
+
 /** Owner and manager first. */
 export const fixedFirst = (roles: readonly string[]): string[] => {
   const fixed = Object.keys(fixedRoles);

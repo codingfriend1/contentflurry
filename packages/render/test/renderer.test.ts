@@ -329,7 +329,7 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
       mediaDir: mkdtempSync(join(tmpdir(), "cf-render-media-")),
     });
     const r = new Renderer({ broker: withMedia, theme, clock });
-    const m = withMedia.addMedia(owner, {
+    const m = withMedia.images.create(owner, {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
       filename: "cover.jpg",
       alt: "Sunrise",
@@ -342,10 +342,10 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
     expect(html).toContain(
       `<img class="cover" src="${m.url}" alt="Sunrise" width="800" height="600"/>`,
     );
-    withMedia.updateMedia(owner, m.id, { alt: "Dawn" });
+    withMedia.images.update(owner, m.id, { alt: "Dawn" });
     expect((await r.render("/blog/pic")).html).toContain('alt="Dawn"');
     // Any design that crops it keeps the part its owner chose in view.
-    withMedia.updateMedia(owner, m.id, { focus: { x: 70, y: 20 } });
+    withMedia.images.update(owner, m.id, { focus: { x: 70, y: 20 } });
     expect((await r.render("/blog/pic")).html).toContain(
       `<img data-cf-x="70" data-cf-y="20" class="cover" src="${m.url}"`,
     );

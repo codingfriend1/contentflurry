@@ -191,8 +191,8 @@ describe("removing photo locations", () => {
     const mediaDir = mkdtempSync(join(tmpdir(), "cf-strip-"));
     const broker = new Broker({ db: openDatabase(":memory:"), mediaDir });
     const photo = jpegWithMetadata(new Uint8Array(await jpegEncode(image)));
-    const m = broker.addMedia(owner, { bytes: photo, filename: "trip.jpg" });
-    const stored = readFileSync(broker.mediaFile(owner, m.id).path);
+    const m = broker.images.create(owner, { bytes: photo, filename: "trip.jpg" });
+    const stored = readFileSync(broker.images.file(owner, m.id).path);
     expect(has(stored, marker)).toBe(false);
     expect(m.size).toBe(stored.byteLength);
   });

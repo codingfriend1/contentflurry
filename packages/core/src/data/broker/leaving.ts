@@ -1,10 +1,11 @@
 import type { Principal } from "../../access/principal.ts";
 import { purgeDocuments, scrubPerson } from "../erase.ts";
+import { removeImageFiles, unusedImagesBy } from "../images/images.ts";
 import { Staff } from "../staff/staff.ts";
-import { ImageChanges } from "./image-changes.ts";
+import { ImageLayer } from "./images.ts";
 
 /** Staff, with what they made here, which needs the layers under this one. */
-export abstract class Leaving extends ImageChanges {
+export abstract class Leaving extends ImageLayer {
   /** The people who run the site. */
   readonly staff = new Staff({
     ...this.staffHost(),
@@ -19,8 +20,8 @@ export abstract class Leaving extends ImageChanges {
       return String(data[this.types[type]?.title ?? "title"] ?? data.name ?? type);
     },
     whereUsed: (id) => this.whereUsed(id),
-    unusedImagesOf: (person) => this.unusedImagesOf(person),
-    removeImageFiles: (ids) => this.removeImageFiles(ids),
+    unusedImagesOf: (person) => unusedImagesBy(this.db, person),
+    removeImageFiles: (ids) => removeImageFiles(this.mediaDir, ids),
     itemChanged: (type, id) => this.emit(type, id),
     rewriteLog: (change) => this.activitySeal.rewrite(change),
   });
@@ -40,7 +41,7 @@ export abstract class Leaving extends ImageChanges {
           scrubPerson(this.db, r.principalId, r.placeholder, this.now()),
         );
       });
-      this.removeImageFiles(images);
+      removeImageFiles(this.mediaDir, images);
     }
   }
 }

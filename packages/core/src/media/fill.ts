@@ -28,16 +28,16 @@ export async function makeMediaSizes(
   stop?: AbortSignal,
 ): Promise<Media> {
   if (!canResize(media.mime)) {
-    return broker.setMediaSizes(imageWorker, media.id, { width: 0, height: 0, sizes: [] });
+    return broker.images.setSizes(imageWorker, media.id, { width: 0, height: 0, sizes: [] });
   }
   try {
-    const file = broker.mediaFile(imageWorker, media.id);
+    const file = broker.images.file(imageWorker, media.id);
     const made = await makeSizesApart(new Uint8Array(await readFile(file.path)), media.mime);
     if (stop?.aborted) return media;
-    return broker.setMediaSizes(imageWorker, media.id, made);
+    return broker.images.setSizes(imageWorker, media.id, made);
   } catch {
     if (stop?.aborted) return media;
-    return broker.setMediaSizes(imageWorker, media.id, { width: 0, height: 0, sizes: [] });
+    return broker.images.setSizes(imageWorker, media.id, { width: 0, height: 0, sizes: [] });
   }
 }
 
@@ -47,13 +47,13 @@ export async function makeMediaSizes(
  */
 export async function fillMediaSizes(broker: Broker, stop?: AbortSignal): Promise<number> {
   let done = await fillNew(broker, stop);
-  for (const media of stop?.aborted ? [] : broker.mediaMissingWidths(imageWorker)) {
+  for (const media of stop?.aborted ? [] : broker.images.missingWidths(imageWorker)) {
     if (stop?.aborted) return done;
     try {
-      const file = broker.mediaFile(imageWorker, media.id);
+      const file = broker.images.file(imageWorker, media.id);
       const made = await makeSizesApart(new Uint8Array(await readFile(file.path)), media.mime);
       if (stop?.aborted) return done;
-      if (made.sizes.length) broker.setMediaSizes(imageWorker, media.id, made);
+      if (made.sizes.length) broker.images.setSizes(imageWorker, media.id, made);
     } catch {
       // Its file is gone or can't be read: it keeps what it has.
     }
@@ -66,7 +66,7 @@ async function fillNew(broker: Broker, stop?: AbortSignal): Promise<number> {
   let done = 0;
   for (;;) {
     if (stop?.aborted) return done;
-    const batch = broker.mediaWithoutSizes(imageWorker, 20);
+    const batch = broker.images.withoutSizes(imageWorker, 20);
     if (!batch.length) return done;
     for (const media of batch) {
       // A site that's closing has closed its database by the time the copies are made.

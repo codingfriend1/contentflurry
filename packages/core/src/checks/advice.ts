@@ -129,7 +129,7 @@ export const summaryFields = (def: TypeDef): string[] =>
 
 function mediaOf(broker: Reading, p: Principal, id: string) {
   try {
-    return broker.media(p, id);
+    return broker.images.get(p, id);
   } catch {
     return null;
   }

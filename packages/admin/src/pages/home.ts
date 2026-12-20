@@ -245,7 +245,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
         html`<li><div><strong>${helping === 1 ? "A member needs" : `${helping} members need`} help signing in.</strong> <span class="muted">They lost their passkey.</span></div><a class="button" href="/admin/members?show=help">See who</a></li>`,
       );
     const noAlt = broker.may(p, "write", "images")
-      ? broker.listMedia(p, { missingAlt: true, limit: 1 }).total
+      ? broker.images.count(p, { query: { missingAlt: true } })
       : 0;
     if (noAlt)
       todo.push(

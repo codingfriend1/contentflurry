@@ -45,7 +45,7 @@ beforeAll(async () => {
     broker.invites.accept(broker.invites.create(owner, { name, roles: [role] }));
   ids.post = one("posts");
   ids.message = one("contact_message");
-  ids.media = broker.listMedia(owner).items[0]?.id as string;
+  ids.media = broker.images.find(owner)[0]?.id as string;
   ids.member = broker.members.list(owner).members[0]?.id as string;
   ids.comment = broker.comments.list(owner, { show: "waiting" }).comments[0]?.id as string;
   keepsCustomers(base);
@@ -74,12 +74,12 @@ beforeAll(async () => {
   broker.schedulePublish(owner, ids.scheduled, new Date("2099-01-01T00:00:00Z"));
   ids.members = draft("for-members");
   broker.setAudience(owner, ids.members, "members");
-  ids.other = broker.addMedia(owner, {
+  ids.other = broker.images.create(owner, {
     bytes: picture("bread-dawn"),
     filename: "other.webp",
   }).id;
-  broker.moveMedia(owner, [ids.other], "Old");
-  broker.tagMedia(owner, [ids.other], { add: ["Garden"] });
+  broker.images.move(owner, [ids.other], "Old");
+  broker.images.tag(owner, [ids.other], { add: ["Garden"] });
   ids.former = person("Former", "writer").principal.id;
   broker.staff.remove(owner, ids.former);
   broker.groups.create(owner, "vip", { label: "VIPs" });

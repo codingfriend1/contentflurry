@@ -713,7 +713,7 @@ describe("pages only members can open", () => {
   });
 
   it("shows its images to members only", async () => {
-    const image = site.broker.addMedia(owner, {
+    const image = site.broker.images.create(owner, {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
       filename: "a.jpg",
     });

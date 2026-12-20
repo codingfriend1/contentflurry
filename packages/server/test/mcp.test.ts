@@ -86,7 +86,7 @@ describe("the address AI agents connect to", () => {
   });
 
   it("shows pictures, and takes a description", async () => {
-    const picture = site.broker.addMedia(owner, {
+    const picture = site.broker.images.create(owner, {
       bytes: new Uint8Array(
         readFileSync(new URL("../../../examples/demo/images/garden-rows.webp", import.meta.url)),
       ),
@@ -97,7 +97,7 @@ describe("the address AI agents connect to", () => {
     const seen = await call("media_view", { id: picture.id });
     expect(seen.content[0]).toMatchObject({ type: "image", mimeType: "image/webp" });
     await call("media_describe", { id: picture.id, description: "Rows of garlic" });
-    expect(site.broker.media(owner, picture.id).alt).toBe("Rows of garlic");
+    expect(site.broker.images.get(owner, picture.id).alt).toBe("Rows of garlic");
     expect((await call("media_search", { withoutDescription: true })).text).toContain('"total": 0');
   });
 

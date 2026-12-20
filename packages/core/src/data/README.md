@@ -98,6 +98,7 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`sessions`](staff/sessions.ts), [`passkeys`](staff/passkeys.ts), [`emailSignIn`](staff/email-sign-in.ts) | How staff sign in |
 | [`agents`](staff/agents.ts), [`keys`](staff/keys.ts) | What Claude may do, and keys for outside tools |
 | [`savedViews`](staff/saved-views.ts) | Views of a list that staff keep |
+| [`images`](images/images.ts) | The image library: describing, sorting, replacing and deleting them |
 | [`members`](members.ts), [`users`](users.ts), [`groups`](groups.ts) | People who use the public site, and the groups they're in |
 | [`subscribers`](subscribers.ts) | Who gets an email about something new |
 | [`comments`](comments.ts), [`votes`](votes.ts) | What visitors leave on a page |
@@ -116,7 +117,6 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`access`](broker/access.ts) | Who is asking, `allow`, `may`, fields, actions that ask for a passkey |
 | [`notices`](broker/notices.ts) | Email settings, webhooks, events and jobs for plugins |
 | [`people`](broker/people.ts) | Checking what someone can do with an item, and everything in [`staff/`](staff/) |
-| [`images`](broker/images.ts) | The image library |
 | [`reading`](broker/reading.ts) | Getting, finding and listing content, history, sharing |
 | [`search`](broker/search.ts) | Full-text search |
 | [`rules`](broker/rules.ts) | What has to be right before publishing |
@@ -124,7 +124,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`custom-fields`](broker/custom-fields.ts) | Fields the site adds to its content |
 | [`documents`](broker/documents.ts) | Drafts, publishing, scheduling, the trash |
 | [`linked-choices`](broker/linked-choices.ts) | Turning the choices of a field into items of their own |
-| [`image-changes`](broker/image-changes.ts) | Replacing or removing an image everywhere |
+| [`images`](broker/images.ts) | `images`, which changes pages too, and emptying the trash of both |
 | [`leaving`](broker/leaving.ts) | `staff`, which needs what they made here |
 | [`extensions`](broker/extensions.ts) | Versions of themes and plugins, what plugins may do |
 | [`backups`](broker/backups.ts) | Backing up, restoring, changed content types |

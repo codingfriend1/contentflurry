@@ -6,9 +6,10 @@ import { ContentFlurryError, isContentFlurryError } from "../../errors/content-f
 import { testsOf } from "../../query/asked.ts";
 import { isTest, type Plain, signs } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
+import type { Images } from "../images/images.ts";
 import { orderSql } from "../insights.ts";
 import { dateField, originOf, sitePostOrder, trashDays } from "./helpers.ts";
-import { Images } from "./images.ts";
+import { People } from "./people.ts";
 import type {
   Data,
   Doc,
@@ -31,7 +32,10 @@ const states: Record<State, string> = {
 };
 
 /** Reading content: one item, lists, what waits for review, and what lives at an address. */
-export abstract class Reading extends Images {
+export abstract class Reading extends People {
+  /** For advice on the pictures in an item. */
+  abstract readonly images: Images;
+
   /** The title of a live page, or of its draft when it isn't live. */
   protected liveTitle(id: string): string {
     const row = this.db.ask<{ type: string; data: string }>(

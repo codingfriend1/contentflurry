@@ -117,7 +117,7 @@ describe("a person's data", () => {
   });
 
   it("deletes their work and its unused images when they ask", () => {
-    const unused = broker.addMedia(person, { bytes: png, filename: "quokka.png" });
+    const unused = broker.images.create(person, { bytes: png, filename: "quokka.png" });
     const done = broker.staff.erase(owner, person.id, { choice: "asked", deleteDocuments: [post] });
     expect(done).toMatchObject({ documents: 1, images: 1 });
     expect(() => broker.get(owner, post)).toThrow();

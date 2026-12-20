@@ -247,7 +247,7 @@ it("brings over a list from a file, after showing who would be added", async () 
 
 /** A picture for a logo or a cover. */
 const picture = (filename: string, alt: string) =>
-  site.broker.addMedia(owner, {
+  site.broker.images.create(owner, {
     bytes: new Uint8Array([
       ...Buffer.from(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",

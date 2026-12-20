@@ -25,7 +25,7 @@ beforeEach(() => {
 
 describe("media", () => {
   it("stores an image under a safe name with the right extension", () => {
-    const m = broker.addMedia(owner, {
+    const m = broker.images.create(owner, {
       bytes: png,
       filename: "../../My Photo!.JPG",
       alt: "A photo",
@@ -36,38 +36,38 @@ describe("media", () => {
     expect(m.filename).toBe("my-photo.png");
     expect(m.url).toBe(`/media/${m.id}/my-photo.png`);
     expect(m).toMatchObject({ alt: "A photo", width: 10, height: 5, size: png.byteLength });
-    const file = broker.mediaFile(owner, m.id);
+    const file = broker.images.file(owner, m.id);
     expect(file.path.startsWith(join(mediaDir, m.id))).toBe(true);
     expect(readFileSync(file.path)).toEqual(Buffer.from(png));
   });
 
   it("gives the same item for the same bytes", () => {
-    const a = broker.addMedia(owner, { bytes: jpeg, filename: "a.jpg" });
-    const b = broker.addMedia(owner, { bytes: jpeg, filename: "b.jpg" });
+    const a = broker.images.create(owner, { bytes: jpeg, filename: "a.jpg" });
+    const b = broker.images.create(owner, { bytes: jpeg, filename: "b.jpg" });
     expect(b.id).toBe(a.id);
   });
 
   it("refuses SVG, HTML and oversized files", () => {
-    expect(() => broker.addMedia(owner, { bytes: svg, filename: "x.png" })).toThrow(
+    expect(() => broker.images.create(owner, { bytes: svg, filename: "x.png" })).toThrow(
       /CF-MED001|not a supported image/,
     );
     expect(() =>
-      broker.addMedia(owner, { bytes: new TextEncoder().encode("<html>"), filename: "x.jpg" }),
+      broker.images.create(owner, { bytes: new TextEncoder().encode("<html>"), filename: "x.jpg" }),
     ).toThrow(/not a supported image/);
     const big = new Uint8Array(maxMediaBytes + 1);
     big.set(jpeg);
-    expect(() => broker.addMedia(owner, { bytes: big, filename: "big.jpg" })).toThrow(
+    expect(() => broker.images.create(owner, { bytes: big, filename: "big.jpg" })).toThrow(
       /over the 25 MB limit/,
     );
   });
 
   it("lets agents add and read images, and change neither the live site nor anyone's library", () => {
-    const m = broker.addMedia(agent, { bytes: png, filename: "a.png" });
-    expect(broker.mediaIsPublic(m.id)).toBe(false);
-    expect(() => broker.updateMedia(agent, m.id, { open: true })).toThrow(limited);
-    expect(() => broker.trashMedia(agent, m.id)).toThrow();
-    expect(() => broker.swapMedia(agent, m.id, null)).toThrow(/not allowed/);
-    expect(broker.media(agent, m.id).id).toBe(m.id);
+    const m = broker.images.create(agent, { bytes: png, filename: "a.png" });
+    expect(broker.images.isPublic(m.id)).toBe(false);
+    expect(() => broker.images.update(agent, m.id, { open: true })).toThrow(limited);
+    expect(() => broker.images.trash(agent, m.id)).toThrow();
+    expect(() => broker.images.swap(agent, m.id, null)).toThrow(/not allowed/);
+    expect(broker.images.get(agent, m.id).id).toBe(m.id);
     expect(existsSync(join(mediaDir, m.id, "a.png"))).toBe(true);
   });
 
@@ -128,105 +128,109 @@ describe("import map", () => {
   });
 
   it("doesn't say where an image is kept to someone who may only add them", () => {
-    const { id } = broker.addMedia(owner, { bytes: png, filename: "soup.png" });
-    broker.moveMedia(owner, [id], "Launch in May");
+    const { id } = broker.images.create(owner, { bytes: png, filename: "soup.png" });
+    broker.images.move(owner, [id], "Launch in May");
     const adds = broker.roles.create(owner, {
       name: "Adds images",
       permissions: [{ can: ["create"], tables: ["images"], whose: "any", if: true }],
     }).id;
     const ann: Principal = { id: "u-ann", kind: "user", name: "Ann", roles: [adds] };
-    expect(broker.addMedia(ann, { bytes: png, filename: "x.png" })).toMatchObject({
+    expect(broker.images.create(ann, { bytes: png, filename: "x.png" })).toMatchObject({
       id,
       folder: "",
     });
-    expect(broker.addMedia(owner, { bytes: png, filename: "x.png" }).folder).toBe("Launch in May");
+    expect(broker.images.create(owner, { bytes: png, filename: "x.png" }).folder).toBe(
+      "Launch in May",
+    );
   });
 
   it("keeps images in folders, and finds the ones no page shows", () => {
-    const a = broker.addMedia(owner, { bytes: png, filename: "soup.png" });
-    const b = broker.addMedia(owner, { bytes: jpeg, filename: "team.jpg" });
-    expect(broker.moveMedia(owner, [a.id], "  Food  and drink ")).toBe("Food and drink");
+    const a = broker.images.create(owner, { bytes: png, filename: "soup.png" });
+    const b = broker.images.create(owner, { bytes: jpeg, filename: "team.jpg" });
+    expect(broker.images.move(owner, [a.id], "  Food  and drink ")).toBe("Food and drink");
     // The same folder, however it's typed.
-    expect(broker.moveMedia(owner, [b.id], "food AND drink")).toBe("Food and drink");
-    expect(broker.mediaFolders(owner)).toEqual([{ name: "Food and drink", count: 2 }]);
-    broker.moveMedia(owner, [b.id], "");
-    const names = (options: object) =>
-      broker.listMedia(owner, options).items.map((m) => m.filename);
+    expect(broker.images.move(owner, [b.id], "food AND drink")).toBe("Food and drink");
+    expect(broker.images.folders(owner)).toEqual([{ name: "Food and drink", count: 2 }]);
+    broker.images.move(owner, [b.id], "");
+    const names = (query: object) => broker.images.find(owner, { query }).map((m) => m.filename);
     expect(names({ folder: "Food and drink" })).toEqual(["soup.png"]);
     expect(names({ folder: "" })).toEqual(["team.jpg"]);
-    expect(broker.renameMediaFolder(owner, "Food and drink", "food and drink")).toBe(
+    expect(broker.images.renameFolder(owner, "Food and drink", "food and drink")).toBe(
       "food and drink",
     );
-    expect(() => broker.renameMediaFolder(owner, "food and drink", " ")).toThrow(/needs a name/);
+    expect(() => broker.images.renameFolder(owner, "food and drink", " ")).toThrow(/needs a name/);
 
     broker.createDraft(owner, "posts", { title: "Soup", slug: "soup", cover: a.id });
     expect(names({ unused: true })).toEqual(["team.jpg"]);
 
     const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", roles: ["reviewer"] };
-    expect(broker.mediaFolders(viewer)).toHaveLength(2);
-    expect(() => broker.moveMedia(viewer, [a.id], "Mine")).toThrow(/not allowed/);
-    expect(() => broker.renameMediaFolder(viewer, "food and drink", "Mine")).toThrow(/not allowed/);
+    expect(broker.images.folders(viewer)).toHaveLength(2);
+    expect(() => broker.images.move(viewer, [a.id], "Mine")).toThrow(/not allowed/);
+    expect(() => broker.images.renameFolder(viewer, "food and drink", "Mine")).toThrow(
+      /not allowed/,
+    );
   });
 
   it("finds images by tags, which only the team sees", () => {
-    const a = broker.addMedia(owner, { bytes: png, filename: "soup.png" });
-    const b = broker.addMedia(owner, { bytes: jpeg, filename: "team.jpg" });
-    broker.tagMedia(owner, [a.id], { add: ["  Winter ", "winter", "Hot, food", ""] });
+    const a = broker.images.create(owner, { bytes: png, filename: "soup.png" });
+    const b = broker.images.create(owner, { bytes: jpeg, filename: "team.jpg" });
+    broker.images.tag(owner, [a.id], { add: ["  Winter ", "winter", "Hot, food", ""] });
     // The same tag, however it's typed.
-    broker.tagMedia(owner, [a.id, b.id], { add: ["WINTER"] });
-    expect(broker.media(owner, a.id).tags).toEqual(["Winter", "Hot food"]);
-    expect(broker.mediaTags(owner)).toEqual([
+    broker.images.tag(owner, [a.id, b.id], { add: ["WINTER"] });
+    expect(broker.images.get(owner, a.id).tags).toEqual(["Winter", "Hot food"]);
+    expect(broker.images.tags(owner)).toEqual([
       { name: "Hot food", count: 1 },
       { name: "Winter", count: 2 },
     ]);
-    const names = (options: object) =>
-      broker.listMedia(owner, options).items.map((m) => m.filename);
+    const names = (query: object) => broker.images.find(owner, { query }).map((m) => m.filename);
     expect(names({ tag: "Hot food" })).toEqual(["soup.png"]);
-    expect(names({ search: "wint" }).sort()).toEqual(["soup.png", "team.jpg"]);
-    expect(broker.renameMediaTag(owner, "Hot food", "winter")).toBe("Winter");
-    expect(broker.media(owner, a.id).tags).toEqual(["Winter"]);
-    expect(() => broker.renameMediaTag(owner, "Winter", " , ")).toThrow(/needs a name/);
+    expect(broker.images.count(owner, { search: "wint" })).toBe(2);
+    expect(broker.images.renameTag(owner, "Hot food", "winter")).toBe("Winter");
+    expect(broker.images.get(owner, a.id).tags).toEqual(["Winter"]);
+    expect(() => broker.images.renameTag(owner, "Winter", " , ")).toThrow(/needs a name/);
     expect(() =>
-      broker.tagMedia(owner, [a.id], { add: Array.from({ length: 30 }, (_, i) => `t${i}`) }),
+      broker.images.tag(owner, [a.id], { add: Array.from({ length: 30 }, (_, i) => `t${i}`) }),
     ).toThrow(/up to 30 tags/);
-    broker.tagMedia(owner, [a.id, b.id], { remove: ["Winter"] });
-    expect(broker.mediaTags(owner)).toEqual([]);
+    broker.images.tag(owner, [a.id, b.id], { remove: ["Winter"] });
+    expect(broker.images.tags(owner)).toEqual([]);
 
-    broker.tagMedia(owner, [a.id], { add: ["Secret launch"] });
-    broker.updateMedia(owner, a.id, { open: true });
+    broker.images.tag(owner, [a.id], { add: ["Secret launch"] });
+    broker.images.update(owner, a.id, { open: true });
     const visitor: Principal = { id: "v", kind: "user", name: "Visitor", roles: ["visitor"] };
-    expect(broker.media(visitor, a.id).tags).toEqual([]);
-    expect(broker.listMedia(visitor, { search: "secret" }).total).toBe(0);
-    expect(broker.listMedia(visitor, { tag: "Secret launch" }).total).toBe(
-      broker.listMedia(visitor).total,
+    expect(broker.images.get(visitor, a.id).tags).toEqual([]);
+    expect(broker.images.count(visitor, { search: "secret" })).toBe(0);
+    expect(broker.images.count(visitor, { query: { tag: "Secret launch" } })).toBe(
+      broker.images.count(visitor),
     );
     const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", roles: ["reviewer"] };
-    expect(() => broker.tagMedia(viewer, [a.id], { add: ["Mine"] })).toThrow(/not allowed/);
+    expect(() => broker.images.tag(viewer, [a.id], { add: ["Mine"] })).toThrow(/not allowed/);
   });
 
   it("lists, describes and finds where images are used", () => {
-    const a = broker.addMedia(owner, { bytes: png, filename: "sunrise.png" });
-    const b = broker.addMedia(owner, { bytes: jpeg, filename: "fifty%.jpg", alt: "A hill" });
-    expect(broker.listMedia(owner).total).toBe(2);
-    expect(broker.listMedia(owner, { missingAlt: true }).items.map((m) => m.id)).toEqual([a.id]);
-    expect(broker.listMedia(owner, { search: "hill" }).items.map((m) => m.id)).toEqual([b.id]);
-    expect(broker.listMedia(owner, { search: "%" }).total).toBe(0);
+    const a = broker.images.create(owner, { bytes: png, filename: "sunrise.png" });
+    const b = broker.images.create(owner, { bytes: jpeg, filename: "fifty%.jpg", alt: "A hill" });
+    expect(broker.images.count(owner)).toBe(2);
+    expect(broker.images.find(owner, { query: { missingAlt: true } }).map((m) => m.id)).toEqual([
+      a.id,
+    ]);
+    expect(broker.images.find(owner, { search: "hill" }).map((m) => m.id)).toEqual([b.id]);
+    expect(broker.images.count(owner, { search: "%" })).toBe(0);
 
-    const described = broker.updateMedia(owner, a.id, {
+    const described = broker.images.update(owner, a.id, {
       alt: "  Sun over water ",
       caption: "Morning",
     });
     expect(described).toMatchObject({ alt: "Sun over water", caption: "Morning" });
     expect(described.focus).toEqual({ x: 50, y: 50 });
-    const moved = broker.updateMedia(owner, a.id, { focus: { x: 72.4, y: 0 } });
+    const moved = broker.images.update(owner, a.id, { focus: { x: 72.4, y: 0 } });
     expect(moved).toMatchObject({ alt: "Sun over water", focus: { x: 70, y: 0 } });
     for (const x of [-1, 101, Number.NaN])
-      expect(() => broker.updateMedia(owner, a.id, { focus: { x, y: 0 } })).toThrow(
+      expect(() => broker.images.update(owner, a.id, { focus: { x, y: 0 } })).toThrow(
         /stays in view/,
       );
-    expect(broker.listMedia(owner, { missingAlt: true }).total).toBe(0);
+    expect(broker.images.count(owner, { query: { missingAlt: true } })).toBe(0);
     const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", roles: ["reviewer"] };
-    expect(() => broker.updateMedia(viewer, a.id, { alt: "x" })).toThrow();
+    expect(() => broker.images.update(viewer, a.id, { alt: "x" })).toThrow();
 
     const post = broker.createDraft(owner, "posts", {
       title: "Dawn",
@@ -236,12 +240,12 @@ describe("import map", () => {
         content: [{ type: "image", attrs: { src: a.url, alt: "", mediaId: a.id } }],
       },
     });
-    expect(broker.mediaUsage(owner, a.id)).toEqual([
+    expect(broker.images.uses(owner, a.id)).toEqual([
       { id: post.id, type: "posts", title: "Dawn", live: false, opens: true },
     ]);
     broker.publish(owner, post.id);
-    expect(broker.mediaUsage(owner, a.id)[0]?.live).toBe(true);
-    expect(broker.mediaUsage(owner, b.id)).toEqual([]);
+    expect(broker.images.uses(owner, a.id)[0]?.live).toBe(true);
+    expect(broker.images.uses(owner, b.id)).toEqual([]);
     const contributor: Principal = {
       id: "u-c",
       kind: "user",
@@ -249,7 +253,7 @@ describe("import map", () => {
       roles: ["writer"],
     };
     // Counted, so "not used" stays true, but without what it's called.
-    const [hidden] = broker.mediaUsage(contributor, a.id);
+    const [hidden] = broker.images.uses(contributor, a.id);
     expect(hidden).toMatchObject({ opens: false, title: "A post you can't open" });
   });
 });

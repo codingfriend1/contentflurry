@@ -20,7 +20,7 @@ export function trashRoutes(app: Hono, admin: Admin): void {
   const inTrash = () =>
     [
       ...broker.trashed(me()),
-      ...broker.trashedMedia(me()).map((m) => ({
+      ...broker.images.trashed(me()).map((m) => ({
         id: m.id,
         type: imageKind,
         title: m.filename,
@@ -31,7 +31,7 @@ export function trashRoutes(app: Hono, admin: Admin): void {
     ].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
   app.get("/admin/trash", (c) => {
     const all = inTrash();
-    const pictures = new Map(broker.trashedMedia(me()).map((m) => [m.id, m]));
+    const pictures = new Map(broker.images.trashed(me()).map((m) => [m.id, m]));
     const types = [...new Set(all.map((item) => item.type))].sort((a, b) =>
       kindsOf(a).localeCompare(kindsOf(b)),
     );
@@ -98,7 +98,7 @@ export function trashRoutes(app: Hono, admin: Admin): void {
         const name = item.title || "(untitled)";
         try {
           if (item.type === imageKind) {
-            broker.untrashMedia(me(), item.id);
+            broker.images.untrash(me(), item.id);
             done++;
             continue;
           }
@@ -146,7 +146,7 @@ export function trashRoutes(app: Hono, admin: Admin): void {
     }
     const ids = (images: boolean) =>
       items.filter((item) => (item.type === imageKind) === images).map((item) => item.id);
-    broker.purgeMedia(me(), ids(true));
+    broker.images.purge(me(), ids(true));
     broker.purge(me(), ids(false));
     return c.redirect("/admin/trash?done=purged", 303);
   });

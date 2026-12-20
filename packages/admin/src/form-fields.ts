@@ -245,7 +245,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     let chosen: Media | null = null;
     if (current) {
       try {
-        chosen = broker.media(me(), current);
+        chosen = broker.images.get(me(), current);
       } catch {
         chosen = null;
       }
@@ -255,7 +255,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
       field.accept.some(
         (a) => a === m.mime || (a.endsWith("/*") && m.mime.startsWith(a.slice(0, -1))),
       );
-    const recent = broker.listMedia(me(), { limit: 48 }).items.filter(images);
+    const recent = broker.images.find(me(), { limit: 48 }).filter(images);
     const options =
       chosen && !recent.some((m) => m.id === chosen.id) ? [chosen, ...recent] : recent;
     const nameOf = field.label ?? label(name);

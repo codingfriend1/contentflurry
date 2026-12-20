@@ -15,7 +15,7 @@ import { type Audience, audiences, type Doc } from "./types.ts";
 /** The search index, and the cache tags of everything a change shows on. */
 export abstract class Search extends Reading {
   protected emit(type: string, id: string): void {
-    this.liveMedia = null;
+    this.changes++;
     this.tx(() => {
       const before = this.nameFound(id);
       this.index(id);

@@ -1353,7 +1353,7 @@ export class PluginHost {
     const named = typeof filename === "string" && filename.trim() ? filename : String(a.path);
     try {
       const media = this.broker.causedBy(name, depth, () =>
-        this.broker.addMedia(principal, {
+        this.broker.images.create(principal, {
           bytes,
           filename: (named.split(/[?#]/)[0] ?? "").split("/").filter(Boolean).at(-1) ?? "image",
           ...(typeof alt === "string" ? { alt } : {}),
@@ -1922,7 +1922,7 @@ export class PluginHost {
     const picture = (id: string) => {
       tags.add(`media:${id}`);
       try {
-        return this.broker.media(systemPrincipal, id);
+        return this.broker.images.get(systemPrincipal, id);
       } catch {
         return null;
       }
@@ -2341,7 +2341,7 @@ export class PluginHost {
   }
 
   private picture(p: Principal, id: string) {
-    const { url, alt, width, height, mime, srcset } = this.broker.media(p, id);
+    const { url, alt, width, height, mime, srcset } = this.broker.images.get(p, id);
     return { id, url, alt, width, height, mime, srcset };
   }
 }

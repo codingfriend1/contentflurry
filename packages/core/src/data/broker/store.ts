@@ -99,12 +99,8 @@ export abstract class Store {
 
   protected readonly confirmChanges: boolean;
   protected backupFailing = false;
-  protected liveMedia: {
-    version: number;
-    everyone: Set<string>;
-    /** Each with the groups of the pages that use it; null for every member. */
-    members: Map<string, Set<string | null>>;
-  } | null = null;
+  /** Goes up whenever what's live may have changed, for what's worked out from it and kept. */
+  protected changes = 0;
 
   /**
    * What one of this kind is called in the middle of a sentence, such as "post". Doesn't ask the database,
@@ -442,7 +438,7 @@ export abstract class Store {
   }
 
   protected emitTags(tags: string[]): void {
-    this.liveMedia = null;
+    this.changes++;
     if (this.pendingTags) {
       this.pendingTags.push(...tags);
       return;

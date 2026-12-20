@@ -75,7 +75,7 @@ export async function fill({ site, owner }: Pick<TestSite, "site" | "owner">): P
   const publish = (type: string, data: Record<string, unknown>) =>
     broker.publish(owner, broker.createDraft(owner, type, data).id);
   publish("site", { title: "Fieldnotes", tagline: "Notes from the garden", timezone: "UTC" });
-  const image = broker.addMedia(owner, {
+  const image = broker.images.create(owner, {
     bytes: new Uint8Array(readFileSync(join(repo, "examples/demo/images/garden-rows.webp"))),
     filename: "garden-rows.webp",
     alt: "Green hills in rows",

@@ -63,7 +63,7 @@ export abstract class CustomFields extends CustomTypes {
     }
     // One may have become sensitive since its words could be searched for, such as in the settings file.
     this.indexAll(Object.keys(this.types).filter((type) => this.sensitiveIn(type).length));
-    this.liveMedia = null;
+    this.changes++;
   }
 
   /** A field that links to something this site calls something else is called that too. */

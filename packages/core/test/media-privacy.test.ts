@@ -12,7 +12,7 @@ it("opens an image only once a live page shows it, and follows another program's
     new Broker({ db: openDatabase(join(dir, "site.db")), mediaDir: join(dir, "media") });
   const first = open();
   const add = (n: number) =>
-    first.addMedia(owner, {
+    first.images.create(owner, {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, n]),
       filename: `${n}.jpg`,
     }).id;
@@ -21,8 +21,8 @@ it("opens an image only once a live page shows it, and follows another program's
     first.createDraft(owner, "posts", { title: slug, slug, cover: id });
   first.publish(owner, post("a", live).id);
   const waiting = post("b", draft);
-  first.setRedirect(owner, "/old.jpg", first.media(owner, redirected).url);
-  expect([live, draft, unused, redirected].map((id) => first.mediaIsPublic(id))).toEqual([
+  first.setRedirect(owner, "/old.jpg", first.images.get(owner, redirected).url);
+  expect([live, draft, unused, redirected].map((id) => first.images.isPublic(id))).toEqual([
     true,
     false,
     false,
@@ -31,7 +31,7 @@ it("opens an image only once a live page shows it, and follows another program's
 
   // Claude's connection is another program with the same database.
   const second = open();
-  expect(second.mediaIsPublic(draft)).toBe(false);
+  expect(second.images.isPublic(draft)).toBe(false);
   first.publish(owner, waiting.id);
-  expect(second.mediaIsPublic(draft)).toBe(true);
+  expect(second.images.isPublic(draft)).toBe(true);
 });

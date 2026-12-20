@@ -106,7 +106,7 @@ describe("backups off the server", () => {
     const s = await start();
     const doc = s.broker.createDraft(ownerPrincipal, "posts", { title: "Plain words", slug: "p" });
     s.broker.publish(ownerPrincipal, doc.id);
-    s.broker.addMedia(ownerPrincipal, { filename: "a.png", bytes: png(1) });
+    s.broker.images.create(ownerPrincipal, { filename: "a.png", bytes: png(1) });
     expect(await s.get("/admin/backups")).toContain("Keep a copy off this server");
     expect((await s.connect()).to).toBe("/admin/backups");
     expect(await s.get("/admin/backups")).toContain("One step is left");
@@ -143,7 +143,7 @@ describe("backups off the server", () => {
     writeFileSync(join(s.dataDir, "media", "x", "a.txt"), "hello");
     await s.setUp();
     const before = names(s.store.files, "media");
-    s.broker.addMedia(ownerPrincipal, { filename: "b.png", bytes: png(2) });
+    s.broker.images.create(ownerPrincipal, { filename: "b.png", bytes: png(2) });
     // A second backup, in a later second.
     await s.post("/admin/backups/now");
     await s.settled();
@@ -178,7 +178,7 @@ describe("backups off the server", () => {
   it("brings a backup back with the key, and refuses another key or a swapped file", async () => {
     const s = await start();
     const doc = s.broker.createDraft(ownerPrincipal, "posts", { title: "First", slug: "first" });
-    const image = s.broker.addMedia(ownerPrincipal, { filename: "a.png", bytes: png(1) });
+    const image = s.broker.images.create(ownerPrincipal, { filename: "a.png", bytes: png(1) });
     const key = await s.setUp();
 
     // A new server: an empty site that knows only the storage account.

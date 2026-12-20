@@ -76,7 +76,7 @@ const picture = Buffer.from(
 
 /** Puts two items of every kind on an empty site: one with everything filled in, and one with the least it can have. */
 function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBlock[]) {
-  const image = broker.addMedia(owner, {
+  const image = broker.images.create(owner, {
     bytes: new Uint8Array(picture),
     filename: "sample.png",
     alt: "A sample picture",

@@ -362,23 +362,27 @@ export function siteApi(options: {
     focus: m.focus,
     url: m.url,
     // Anyone can open it at its `url`. Until a live page shows it, only people who work here can.
-    public: broker.mediaIsPublic(m.id),
+    public: broker.images.isPublic(m.id),
     createdAt: m.createdAt,
   });
   const imageAt = (c: Context<Env>): Media => {
-    const m = broker.media(c.var.key, c.req.param("id") ?? "");
+    const m = broker.images.get(c.var.key, c.req.param("id") ?? "");
     if (m.deletedAt) throw new ContentFlurryError("CF-DOC001", { what: "image", id: m.id });
     return m;
   };
 
   api.get("/media", (c) => {
     const limit = limitOf(c);
-    const { items, total } = broker.listMedia(c.var.key, {
+    const ask = {
+      query: { missingAlt: c.req.query("missing") === "alt" },
       search: c.req.query("q") ?? "",
-      missingAlt: c.req.query("missing") === "alt",
+    };
+    const items = broker.images.find(c.var.key, {
+      ...ask,
       after: c.req.query("after") ?? "",
       limit: limit + 1,
     });
+    const total = broker.images.count(c.var.key, ask);
     return c.json({
       items: items.slice(0, limit).map(image),
       next: items.length > limit ? (items[limit - 1]?.id ?? null) : null,
@@ -389,7 +393,7 @@ export function siteApi(options: {
   api.get("/media/:id", (c) => c.json(image(imageAt(c))));
 
   api.get("/media/:id/file", async (c) => {
-    const file = broker.mediaFile(c.var.key, imageAt(c).id);
+    const file = broker.images.file(c.var.key, imageAt(c).id);
     return c.body(await readFile(file.path), 200, {
       "Content-Type": file.mime,
       "X-Content-Type-Options": "nosniff",
@@ -401,7 +405,7 @@ export function siteApi(options: {
   api.post("/media", async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     const started = new Date().toISOString();
-    const added = broker.addMedia(c.var.key, {
+    const added = broker.images.create(c.var.key, {
       bytes,
       filename: c.req.query("filename") || "image",
       alt: (c.req.query("alt") ?? "").trim().slice(0, 500),
@@ -423,7 +427,7 @@ export function siteApi(options: {
       });
     return c.json(
       image(
-        broker.updateMedia(c.var.key, imageAt(c).id, {
+        broker.images.update(c.var.key, imageAt(c).id, {
           ...(alt === undefined ? {} : { alt: alt as string }),
           ...(caption === undefined ? {} : { caption: caption as string }),
           ...(focus === undefined ? {} : { focus: { x: at.x as number, y: at.y as number } }),
