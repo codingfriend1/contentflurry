@@ -52,7 +52,7 @@ It's up to 10,000 characters, for at most 90 days after the last change. Keep id
 
 ## An order
 
-An order is about one person. `personal` tells the site which of the order's fields say who:
+**1. List its fields.** An order is something your plugin keeps, so it has fields like any other type:
 
 ```ts
 types: {
@@ -65,12 +65,26 @@ types: {
       company: f.text(),
       total: f.money({ currency: "USD" }),
     },
-    personal: { emailField: "email", otherFields: ["name", "company"], keepForTax: ["company"], deleteAfterDays: 3650 },
+    personal: {
+      emailField: "email",
+      otherFields: ["name", "company"],
+      keepForTax: ["company"],
+      deleteAfterDays: 3650,
+    },
   }),
 },
 ```
 
-The names in `personal` are fields **of the order**, listed in `fields` just above it. It adds nothing to anyone's account and reads nothing from one. Your plugin fills in the fields as usual, and `personal` tells the site what to do with them later:
+**2. Fill them in** when someone orders:
+
+```ts
+order: async ({ req, content }) => {
+  const { email, name, company } = req.form();
+  await content.shop_order.create({ number: "1042", email, name, company, total: 2400 });
+},
+```
+
+**3. Say which are about the person.** That's the `personal` part above. It adds no fields, and it has nothing to do with the person's account. It's a note to the site about the order: these fields say who it is, so empty them when that person asks to be erased. Without it, the order is saved just the same, and the site wouldn't know what to empty.
 
 | Name | What it tells the site |
 |---|---|
