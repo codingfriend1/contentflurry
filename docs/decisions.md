@@ -199,7 +199,7 @@ Add a decision to the subject it belongs to, with the next number: **D-232**. Wh
 - **D-017. ContentFlurry runs inside the Claude desktop app.** There's nothing else to install, and no key or bill for each use.
 - **D-082. Other tools use keys, and a key is an agent.** It has roles, an end date and the limits of whoever made it, so there's no second set of rules.
 - **D-126. Agents on the web connect at `/mcp` with the same keys.** The protocol is a small file of our own, because the official package brings about ninety others. A site never fetches an address an agent chose.
-- **D-010. The web API is REST, described with OpenAPI.** It's simple to cache, to check and to use.
+- **D-010. The web API is REST, described with OpenAPI.** It's simple to cache, to check and to use. A key is the only way in, except to the description itself, which also opens in the browser of someone signed in to the admin: it holds no content.
 - **D-084. Webhooks say what happened, and nothing of what it says.** A leaked address gives little away, and a tool reads the rest with its own key.
 
 ## Members and comments

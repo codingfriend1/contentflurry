@@ -241,7 +241,14 @@ curl -H "Authorization: Bearer YOUR_KEY" \
   "http://localhost:4321/api/v1/content/recipes?limit=2"
 ```
 
-Ask for `/api/v1/openapi.json` the same way and you get the whole API described in OpenAPI, with your own recipe fields in it. Many tools can turn that into a ready-made client.
+The whole API is described in OpenAPI too, with your own recipe fields in it. It needs the same key, so ask for it the same way:
+
+```bash
+curl -H "Authorization: Bearer YOUR_KEY" \
+  "http://localhost:4321/api/v1/openapi.json" -o contentflurry.json
+```
+
+API testers such as [Bruno](https://www.usebruno.com) can open that file and show you every request. Just curious? Look at [an example](https://contentflurry.com/openapi.json) in your browser.
 
 ## You know how it works
 
