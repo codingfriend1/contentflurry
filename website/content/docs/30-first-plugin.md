@@ -20,7 +20,7 @@ export default definePlugin({
   version: "1.0.0",
   description: "Adds a guestbook form to the bottom of every page and keeps the entries on your site.",
 
-  // What it keeps.
+  // What it keeps: a new content type, which stays when the plugin is removed.
   types: {
     guestbook_entry: type.collection({
       title: "message",
@@ -53,7 +53,7 @@ export default definePlugin({
 });
 ```
 
-Most plugins are those three parts: something it **keeps**, something it **shows**, and something it **does**.
+Most plugins are those three parts: something it **[keeps](/docs/plugin-content)**, something it **shows**, and something it **does**.
 
 ## Every function gets one object
 

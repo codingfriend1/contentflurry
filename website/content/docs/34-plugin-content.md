@@ -4,7 +4,7 @@ section: Plugins
 order: 34
 summary: Keep what people send, or bring a whole content type with pages of its own.
 ---
-A plugin's types are [content types](/docs/content-types) named after it. This one is private, for what visitors send:
+Each one in `types` adds a [content type](/docs/content-types) to the site. Its name starts with your plugin's, so two plugins can't clash. This one is private, for what visitors send:
 
 ```ts
 types: {
@@ -15,7 +15,18 @@ types: {
 },
 ```
 
-Use it as `content.guestbook_entry`, with no permission needed. The owner finds what's in it under **Plugins**. Themes, Claude and other plugins can't read it unless the owner says so.
+Use it as `content.guestbook_entry`. Your plugin can read, create, change and delete everything in its own types, with no permission needed. While a page is drawn it can only read. The owner finds what's in it under **Plugins**. Themes, Claude and other plugins can't read it unless the owner says so.
+
+## When the plugin is off or removed
+
+What people sent is never deleted with a plugin:
+
+| Your plugin is | What's in its types |
+|---|---|
+| Turned off | Stays. The owner can read it, and your code doesn't run |
+| Removed in the admin | Stays, and the owner still finds it under **Plugins**. A type with nothing in it goes |
+| Added again | Your plugin finds everything as it was |
+| A folder that's taken out of the site | Stays in the database, and shows again when the folder is back |
 
 ## Who can see it
 
