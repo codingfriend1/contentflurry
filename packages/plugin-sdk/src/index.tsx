@@ -39,6 +39,17 @@ export interface MediaData {
   srcset: string;
 }
 
+/** A plugin's own content: `T` is the plugin and the name it gives it, such as `opening_hours.day`. */
+type OwnContent<T extends string> = {
+  [P in T extends `${infer Plugin}.${string}` ? Plugin : never]: {
+    // biome-ignore lint/suspicious/noExplicitAny: its fields are described where the kind is
+    [K in T extends `${P}.${infer Name}` ? Name : never]: ContentOf<any>;
+  };
+};
+type InCode<Name extends string> = Name extends `${infer A}-${infer B}`
+  ? `${A}_${InCode<B>}`
+  : Name;
+
 /**
  * What every handler gets, in one object: take what you need, such as `({ doc, content, options })`.
  * Every call is checked against the permissions the owner approved, and throws when something's wrong.
@@ -54,12 +65,12 @@ export interface PluginContext<
    */
   doc: Doc | null;
   /**
-   * The site's content, by the name of each kind: `await content.posts.find({ limit: 5 })`. A verb on
-   * a kind acts on one item, and the same verb after `find` on every match. Your plugin's own types need
+   * The site's content, by the name of each kind: `await content.posts.find({ limit: 5 })`, and what
+   * a plugin brings is by its plugin, also your own: `content.plugins.shop.order`. A verb on
+   * a kind acts on one item, and the same verb after `find` on every match. Your plugin's own needs
    * no permission. A page or a check can only read.
    */
-  // biome-ignore lint/suspicious/noExplicitAny: its fields are described where the type is
-  content: Content & { [type in T]: ContentOf<any> };
+  content: Content & { plugins: OwnContent<T> };
   media: {
     /** An image by its id, such as `media.get(doc.cover)`, or null. */
     get(id: unknown): MediaData | null;
@@ -478,12 +489,12 @@ export interface PluginDefinition<
    */
   permissions?: PluginPermission[] | ((given: { options: SettingValues<S> }) => PluginPermission[]);
   /**
-   * The content the plugin brings, described as in `contentflurry.config.ts` and named after the plugin:
-   * `book` and `book_chapter` for a plugin called `book`. What the site has already doesn't go here.
+   * The content the plugin brings, described as in `contentflurry.config.ts`. `order` in a plugin called
+   * `shop` is `content.plugins.shop.order` in code, for everyone. What the site has already doesn't go here.
    * With a `url`, such as `/books/:slug`, each item has a page that anyone can read, and people and
    * agents work with it like any content. Without one it's private, for what visitors send.
    */
-  content?: Record<T, Omit<ContentType, "single">>;
+  content?: Record<string, Omit<ContentType, "single">>;
   /** What the owner can change in the admin. Handlers read it as `options`. */
   settings?: S;
   /** What it shows on pages, e.g. `{ signup: { areas: ["footer", "*"], render: ({ options }) => <form>…</form> } }`. */
@@ -864,10 +875,18 @@ export const Layout = {
 };
 
 export function definePlugin<
+  N extends string,
   S extends Settings = Record<never, never>,
-  T extends string = never,
+  K extends string = never,
   W = Record<never, never>,
   V extends string = never,
->(definition: PluginDefinition<S, T, W, V>): PluginDefinition<S, T, W, V> {
+>(
+  definition: { name: N; content?: Record<K, Omit<ContentType, "single">> } & PluginDefinition<
+    S,
+    `${InCode<N>}.${K}`,
+    W,
+    V
+  >,
+): PluginDefinition<S, `${InCode<N>}.${K}`, W, V> {
   return definition;
 }

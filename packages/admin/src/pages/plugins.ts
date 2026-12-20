@@ -1,4 +1,9 @@
-import { isContentFlurryError, keepCallDays, typeNames as plural } from "@contentflurry/core";
+import {
+  isContentFlurryError,
+  keepCallDays,
+  typeNames as plural,
+  typeName,
+} from "@contentflurry/core";
 import { type PluginAsk, type PluginHost, riskOfAll } from "@contentflurry/plugins";
 import type { Context, Hono } from "hono";
 import { html, raw } from "hono/html";
@@ -113,7 +118,6 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
         !installed.has(n) &&
         (!shelf?.entry(n) || versions.some((v) => v.name === n && v.status === "proposed")),
     );
-    const adopted = broker.pluginKinds.adopted(me());
     const name = c.req.query("plugin") ?? "";
     const label = pluginLabel(name);
     const done = c.req.query("done");
@@ -170,19 +174,6 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
           const waits = state.status === "pending" || unapproved.length > 0;
           const status =
             state.status === "disabled" ? "Off" : waits ? "Waiting for your approval" : "On";
-          const all = [
-            ...asks,
-            ...adopted
-              .filter(({ type }) => Object.hasOwn(plugin.info.types, type))
-              .map(
-                ({ type, items }): PluginAsk => ({
-                  permission: "",
-                  words: `See and change your ${plural(type).toLowerCase()}, also drafts. You made that content type here, and this plugin describes it now.${items ? ` ${items === 1 ? "The one" : `All ${items}`} you have ${items === 1 ? "is" : "are"} still there.` : ""}`,
-                  risk: "medium",
-                  why: "Bad code could change what you wrote there. You can go back to an earlier version of each.",
-                }),
-              ),
-          ];
           const fresh = state.status === "pending" ? [] : unapproved;
           return html`<section class="card" id="plugin-${name}">
             <h2>${label} <span class="muted">${version}</span> <span class="badge ${status === "On" ? "published" : waits ? "waiting" : ""}">${status}</span></h2>
@@ -203,10 +194,10 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
                 : ""
             }
             ${status === "On" && !(done === "added" && c.req.query("plugin") === name) ? html`${pluginPlace(name)}${whereItShows(name)}` : ""}
-            ${waits && state.status !== "disabled" ? html`<p><strong>${fresh.length ? `It's stopped until you allow what's new.` : "It does nothing until you approve it."}</strong></p>${riskSummary(all)}` : ""}
+            ${waits && state.status !== "disabled" ? html`<p><strong>${fresh.length ? `It's stopped until you allow what's new.` : "It does nothing until you approve it."}</strong></p>${riskSummary(asks)}` : ""}
             ${
-              all.length
-                ? html`<details class="plugin-asks" ${waits ? raw("open") : ""}><summary><span>What it may do</span> ${riskLevel(riskOfAll(all))}</summary>${askList(all, fresh)}</details>`
+              asks.length
+                ? html`<details class="plugin-asks" ${waits ? raw("open") : ""}><summary><span>What it may do</span> ${riskLevel(riskOfAll(asks))}</summary>${askList(asks, fresh)}</details>`
                 : html`<p class="plugin-asks">It uses nothing but its own data. ${riskLevel("low")}</p>`
             }
             ${status === "On" ? withinRole(c, name, label, permissions, state.role) : ""}
@@ -247,7 +238,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/plugins/npm/look", async (c) => {
     const offer = (await options.pluginShelf?.npmOffer(me(), c.req.query("package") ?? "")) ?? null;
     if (!offer) return c.redirect("/admin/plugins");
-    const keeps = offer.types.map((t) => t.replaceAll("_", " "));
+    const keeps = offer.types.map((t) => typeName(t).toLowerCase());
     return page(c, {
       title: `Add ${offer.name}`,
       back: ["Plugins", "/admin/plugins"],

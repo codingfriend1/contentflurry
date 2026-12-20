@@ -72,8 +72,8 @@ export default definePlugin({ name: "film", version: "1.0.0", description: "Film
   content: { films: { ${route} titleField: "title", fields: {
     title: f.text({ required: true }), slug: f.slug({ from: "title", unique: true, required: true }), year: f.text() } } } });`;
 
-it("gives a plugin a content type the site made before it, with what's in it", async () => {
-  const { open, write, problems } = siteWith({ film: source("film", "Nothing yet") });
+it("keeps the site's own content apart from a plugin's with the same name", async () => {
+  const { open, write } = siteWith({ film: source("film", "Nothing yet") });
   const s = await open();
   const owner = s.broker.principal(ownerPrincipal);
   s.broker.kinds.create(owner, "Film");
@@ -81,20 +81,14 @@ it("gives a plugin a content type the site made before it, with what's in it", a
   s.broker.publish(owner, id);
   s.close();
 
-  // It can't hide what has pages, and the site starts without it.
-  write("film", films(""));
-  const refused = await open();
-  expect(refused.plugins.has("film")).toBe(false);
-  expect(problems.join()).toContain("already has one with that name");
-  expect(refused.broker.kinds.find(owner)).toEqual(["films"]);
-  refused.close();
-
   write("film", films('url: "/movies/:slug",'));
-  const used = await open();
-  expect(used.plugins.has("film")).toBe(true);
-  expect(used.broker.types.films?.fields).toHaveProperty("year");
-  expect((await used.app.request("/films/heat")).status).toBe(200);
-  used.close();
+  const both = await open();
+  expect(both.plugins.has("film")).toBe(true);
+  expect(both.broker.types["plugins.film.films"]?.fields).toHaveProperty("year");
+  expect(both.broker.types.films?.fields).not.toHaveProperty("year");
+  expect((await both.app.request("/films/heat")).status).toBe(200);
+  expect((await both.app.request("/movies/heat")).status).toBe(404);
+  both.close();
 });
 
 it("still uses a new version of a folder's own plugin", async () => {

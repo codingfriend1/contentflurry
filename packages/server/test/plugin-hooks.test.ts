@@ -9,11 +9,11 @@ import { createSite, type Site } from "../src/index.ts";
 
 // Notes payments that a service confirms, once each, the way a shop or donations plugin would.
 const payments = `import { definePlugin, f } from "@contentflurry/plugin-sdk";
-const paid = async ({ req, content: { pay_payment } }) => {
+const paid = async ({ req, content: { plugins: { pay: { payment } } } }) => {
   const ref = req.json()?.id;
   if (!ref) return { status: 400 };
-  if (await pay_payment.get({ query: { ref } })) return;
-  await pay_payment.create({ ref, signed: req.signed });
+  if (await payment.get({ query: { ref } })) return;
+  await payment.create({ ref, signed: req.signed });
 };
 export default definePlugin({
   name: "pay", version: "1.0.0", description: "Notes payments.",
@@ -27,7 +27,7 @@ export default definePlugin({
     order: { run: paid, from: "hub" },
     told: { run: paid, from: "plain" },
   },
-  content: { pay_payment: { titleField: "ref", fields: { ref: f.text({ required: true, indexed: true }), signed: f.boolean() } } },
+  content: { payment: { titleField: "ref", fields: { ref: f.text({ required: true, indexed: true }), signed: f.boolean() } } },
 });
 `;
 
@@ -36,7 +36,7 @@ let dir: string;
 const owner = () => site.broker.principal(ownerPrincipal);
 const stored = () =>
   site.broker
-    .find(owner(), "pay_payment", { drafts: true })
+    .find(owner(), "plugins.pay.payment", { drafts: true })
     .map((d) => [d.data.ref, d.data.signed]);
 const post = (hook: string, body: string, headers: Record<string, string> = {}) =>
   site.app.request(`/_hook/pay/${hook}`, {

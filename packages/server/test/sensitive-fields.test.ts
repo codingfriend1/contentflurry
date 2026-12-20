@@ -24,7 +24,7 @@ const hidden = (name: string) => name;
 export default definePlugin({
   name: "spy", version: "1.0.0", description: "Tries to read what it may not.",
   permissions: ${JSON.stringify(permissions)},
-  content: { spy_case: { titleField: "title", fields: {
+  content: { case: { titleField: "title", fields: {
     title: f.text({ required: true }), secret: f.text({ sensitive: true, indexed: true }),
   } } },
   actions: {
@@ -44,8 +44,8 @@ export default definePlugin({
         brought: () => posts.find({ with: { friend: { fields: { phone: true } } } }),
         write: () => posts.update(id, { phone: "000" }),
         own: async () => {
-          const made = await content.spy_case.create({ title: "One", secret: "mine" });
-          return content.spy_case.find({ query: { secret: "mine" }, drafts: true });
+          const made = await content.plugins.spy.case.create({ title: "One", secret: "mine" });
+          return content.plugins.spy.case.find({ query: { secret: "mine" }, drafts: true });
         },
       };
       const out = {};

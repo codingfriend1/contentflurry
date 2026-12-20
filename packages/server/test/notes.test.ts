@@ -13,7 +13,7 @@ export default definePlugin({
   name: "terms", version: "1.0.0", description: "Explains cooking terms.",
   permissions: [{ can: ["see"], tables: ["posts"] }],
   services: { dictionary: { host: "words.example.com", why: "look up what a term means" } },
-  content: { terms_word: { titleField: "title", fields: {
+  content: { word: { titleField: "title", fields: {
     title: f.text({ required: true }),
     slug: f.slug({ from: "title", unique: true, required: true }),
     meaning: f.text({ required: true }),
@@ -24,7 +24,7 @@ export default definePlugin({
       const missing = [];
       for (const term of ["roux", "braise"]) {
         if (!texts.some((text) => text.includes(term))) continue;
-        const word = await content.terms_word.get({ query: { slug: term } });
+        const word = await content.plugins.terms.word.get({ query: { slug: term } });
         if (word) notes.push({ find: term, title: term, text: word.meaning });
         else missing.push(term);
       }
@@ -35,8 +35,8 @@ export default definePlugin({
         const answer = await services.dictionary.get("/words/" + term);
         if (!answer.ok) throw new Error("The dictionary answered " + answer.status + ".");
         const { meaning } = answer.json();
-        const word = await content.terms_word.create({ title: term, slug: term, meaning });
-        await content.terms_word.publish(word.id);
+        const word = await content.plugins.terms.word.create({ title: term, slug: term, meaning });
+        await content.plugins.terms.word.publish(word.id);
       }
     },
   },

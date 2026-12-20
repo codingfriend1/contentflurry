@@ -1,3 +1,4 @@
+import { pathSteps, pluginKind } from "@contentflurry/core";
 import { type AnyNode, type Expression, type Pattern, parse } from "acorn";
 import { isLinked, type PluginPermission } from "./permissions.ts";
 
@@ -12,6 +13,8 @@ type Known =
   | { is: "part"; part: Part }
   /** A kind of content or of people, such as `content.posts`. Without a name, the code picks it as it runs. */
   | { is: "kind"; of: "content" | "people"; name: string | undefined }
+  /** `content.plugins`, and one plugin in it. */
+  | { is: "plugins"; plugin?: string | null }
   /** What `find` or `get` gave. `asked` is what it asked for. */
   | { is: "items"; of: "content" | "people"; name: string; asked: Asked }
   /** The item a handler is about. */
@@ -101,7 +104,7 @@ export function inferPermissions(modules: readonly string[]): Found {
 /** Posts “where categories has “news”” already says that it looks at the addresses of categories. */
 const withoutImplied = (reads: PluginPermission[]): PluginPermission[] =>
   reads.filter(({ tables: [table = ""], fields }) => {
-    const [type, name, ...more] = table.split(".");
+    const [type, name, ...more] = pathSteps(table);
     const from = reads.filter((r) => r.tables[0] === type);
     const said = ({ if: when }: PluginPermission) =>
       typeof when === "object" && isLinked(when[name ?? ""]);
@@ -233,8 +236,8 @@ class Look {
         // `"posts.published"` and `"publish:posts"` say what their handler's `doc` is.
         const name = nameOf(node.key, node.computed) ?? "";
         this.about =
-          /^([a-z]\w*)\.(?:published|unpublished|deleted)$/.exec(name)?.[1] ??
-          /^publish:([a-z]\w*)$/.exec(name)?.[1] ??
+          /^((?:plugins\.\w+\.)?[a-z]\w*)\.(?:published|unpublished|deleted)$/.exec(name)?.[1] ??
+          /^publish:((?:plugins\.\w+\.)?[a-z]\w*)$/.exec(name)?.[1] ??
           before;
         this.walk(node.value, scope, node);
         this.about = before;
@@ -345,6 +348,16 @@ class Look {
       return { is: "doc", types: this.about ? [this.about] : [] };
     if (known?.is === "context" && name === "options") return { is: "options" };
     if (known?.is === "options") return name ? { is: "option", name } : undefined;
+    if (known?.is === "part" && known.part === "content" && name === "plugins")
+      return { is: "plugins" };
+    if (known?.is === "plugins") {
+      if (known.plugin === undefined) return { is: "plugins", plugin: name ?? null };
+      return {
+        is: "kind",
+        of: "content",
+        name: name && known.plugin ? pluginKind(known.plugin, name) : undefined,
+      };
+    }
     if (known?.is === "part" && (known.part === "content" || known.part === "people"))
       return { is: "kind", of: known.part, name };
     // A helper may get a handler's things by any name, such as `site.content`.

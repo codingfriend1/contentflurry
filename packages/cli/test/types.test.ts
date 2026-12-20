@@ -100,3 +100,22 @@ it("is written by a command, and only when something changed", async () => {
   expect(existsSync(join(dir, "data"))).toBe(true);
   expect(siteFiles("any")["tsconfig.json"]).toContain("contentflurry-types.d.ts");
 });
+
+it("puts what a plugin brings under its name", () => {
+  const types = {
+    ...builtInTypes,
+    "plugins.opening_hours.day": type.collection({ fields: { day: f.text({ required: true }) } }),
+  };
+  const use = (line: string) =>
+    check(
+      types,
+      `import type { Content } from "@contentflurry/schema/content";
+export async function go(content: Content) { ${line} }`,
+    );
+  expect(
+    use(
+      `const all = await content.plugins.opening_hours.day.find(); const d: string | undefined = all[0]?.day; return d;`,
+    ),
+  ).toBe("");
+  expect(use(`await content.plugins.opening_hours.day.create({ day: 5 });`)).toContain("TS2");
+});

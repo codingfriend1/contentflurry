@@ -189,7 +189,7 @@ export function adminContentFor(call: ContentCall): AdminContent {
   return new Proxy({} as AdminContent, {
     get(_, type) {
       if (type === "of") return of;
-      return typeof type !== "string" || type === "comments"
+      return typeof type !== "string" || type === "comments" || type === "plugins"
         ? Reflect.get(content, type)
         : of(type);
     },

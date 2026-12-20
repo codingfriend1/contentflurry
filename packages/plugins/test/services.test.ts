@@ -142,7 +142,7 @@ describe("contacting outside services", () => {
   it("says where, and everything that could go there, before it's approved", async () => {
     const { info } = await loadPlugin(
       folder(`${services()} permissions: [{ can: ["see"], tables: ["post"], if: true }, { can: ["see"], tables: ["images"] }],
-        content: { mail_person: { fields: { email: f.text() } } },
+        content: { person: { fields: { email: f.text() } } },
         ${ask}`),
     );
     expect(describePermission(info.permissions.at(-1) as string)).toBe(
@@ -427,9 +427,9 @@ describe("contacting outside services", () => {
       let answer = () => {};
       const { broker, host } = await site(
         `services: { mailer: { host: "a.com", why: "x" } },
-         content: { mail_note: { fields: { text: f.text() } } },
+         content: { note: { fields: { text: f.text() } } },
          actions: { go: async ({ services, content }) => {
-           await services.mailer.get("/").catch(() => {}); await content.mail_note.create({ text: "late" }); } }`,
+           await services.mailer.get("/").catch(() => {}); await content.plugins.mail.note.create({ text: "late" }); } }`,
         () =>
           new Promise((done) => {
             answer = () => done({ status: 200, headers: {}, body: "" });
@@ -441,7 +441,7 @@ describe("contacting outside services", () => {
       else host.stop();
       answer();
       await expect(going).rejects.toThrow(end === "off" ? /turned off/ : /stopping/);
-      expect(broker.find(owner, "mail_note", { drafts: true })).toEqual([]);
+      expect(broker.find(owner, "plugins.mail.note", { drafts: true })).toEqual([]);
     }
   });
 

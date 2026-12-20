@@ -55,7 +55,7 @@ export abstract class BackupLayer extends Extensions {
   /** The types whose content is the site's own: from its settings file, or made here. */
   private settledTypes(): Record<string, TypeDef> {
     return Object.fromEntries(
-      [...this.ownTypes, ...this.made, ...this.adopted].map((t) => [t, this.typeDef(t)] as const),
+      [...this.ownTypes, ...this.made].map((t) => [t, this.typeDef(t)] as const),
     );
   }
 

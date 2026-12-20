@@ -117,7 +117,10 @@ export {
 } from "./content/time-zones.ts";
 export {
   type Called,
+  isPluginKind,
   oneOf,
+  pathSteps,
+  pluginKind,
   pluralOf,
   severalOf,
   typeName,

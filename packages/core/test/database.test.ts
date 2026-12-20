@@ -11,7 +11,7 @@ import { openDatabase } from "../src/index.ts";
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 
 /** The last version before 0.15.0, and what undoes the changes since. Staff teams were called groups until 0.15.0. */
-const version0143 = latestVersion - 12;
+const version0143 = latestVersion - 13;
 const before0150 = `
   ALTER TABLE erase_requests RENAME TO held_for_tax; DROP TABLE erase_rules;
   ALTER TABLE plugins DROP COLUMN role;
@@ -162,7 +162,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"99 9da1c64b314a"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"100 9da1c64b314a"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {

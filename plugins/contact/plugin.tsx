@@ -2,7 +2,7 @@ import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 // A contact form on the page whose address ends in /contact or /contact-us, or wherever someone
 // puts it in the text of a page. Messages are stored on
-// the site (contact_message), never sent anywhere else, and the owner is told about each one.
+// the site (content.plugins.contact.message), never sent anywhere else, and the owner is told about each one.
 
 const looksLikeEmail = (s: string) =>
   s.length <= 254 && /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(s);
@@ -15,7 +15,7 @@ export default definePlugin({
   description:
     "Adds a contact form to your contact page, keeps the messages on your site and tells you about each one.",
   content: {
-    contact_message: {
+    message: {
       titleField: "email",
       fields: {
         email: f.email({ required: true, indexed: true, label: "Email" }),
@@ -139,7 +139,7 @@ export default definePlugin({
         return {
           message: `Your message is longer than ${maxMessage} characters, so it wasn't sent. Please go back and make it shorter.`,
         };
-      await content.contact_message.create({ email, ...(name ? { name } : {}), message });
+      await content.plugins.contact.message.create({ email, ...(name ? { name } : {}), message });
       await people.staff.find({ query: { role: "owner" } }).email({
         subject: "New message",
         text: `From ${name ? `${name}, ` : ""}${email}\n\n${message}`,

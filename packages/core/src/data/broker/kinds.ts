@@ -14,7 +14,6 @@ export abstract class KindLayer extends BackupLayer {
       types: this.types,
       own: new Map(usual.map((type) => [type, this.types[type]?.fields ?? {}])),
       made: this.made,
-      adopted: this.adopted,
       plugin: this.pluginDefs,
       collected: this.collectedTypes,
       removed: this.removedFields,

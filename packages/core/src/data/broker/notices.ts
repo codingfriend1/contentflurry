@@ -1,5 +1,6 @@
 import type { Principal } from "../../access/principal.ts";
 import { isTimeZone } from "../../content/time-zones.ts";
+import { typeName } from "../../content/type-names.ts";
 import { Mail, oneLine } from "../mail.ts";
 import { OwnerMailQueue } from "../owner-mail.ts";
 import { PluginJobs } from "../plugin-jobs.ts";
@@ -69,7 +70,7 @@ export abstract class Notices extends Access {
     const title = oneLine(String(data[this.types[type]?.title ?? "title"] ?? ""), 120);
     this.ownerMail.tell("review", {
       subject: `A draft is waiting for you${title ? `: ${title}` : ""}`,
-      text: `${title ? `“${title}”` : "A draft"} (${type.replaceAll("_", " ")}) is ready for you to look over. Nothing goes live until you publish it.`,
+      text: `${title ? `“${title}”` : "A draft"} (${typeName(type).toLowerCase()}) is ready for you to look over. Nothing goes live until you publish it.`,
       path: `/admin/edit/${id}`,
     });
   }

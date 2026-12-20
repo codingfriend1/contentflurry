@@ -9,15 +9,15 @@ const shop = (email = "f.email({ eraseOnRequest: true, autoEraseAfterDays: 2555 
 import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
-  content: { shop_order: { titleField: "item", fields: { item: f.text(), email: ${email} }, ${more} } },
+  content: { order: { titleField: "item", fields: { item: f.text(), email: ${email} }, ${more} } },
   actions: {
     order: async ({ req, user, content }) => {
       const form = req.form();
-      await content.shop_order.create({ item: form.item, email: user.me?.email ?? form.email });
+      await content.plugins.shop.order.create({ item: form.item, email: user.me?.email ?? form.email });
     },
     mine: async ({ user: { me }, content }) => {
       if (!me) return { message: "Sign in to see your orders" };
-      const all = await content.shop_order.find({ query: { email: me.email } });
+      const all = await content.plugins.shop.order.find({ query: { email: me.email } });
       return { message: all.map((o) => o.item).join(", ") };
     },
   },
@@ -39,13 +39,15 @@ describe("a type about people", () => {
     expect(await p.action("mine", {}, { email: "ann@example.com" })).toEqual({
       message: expect.stringMatching(/^(Mug, Cup|Cup, Mug)$/),
     });
-    expect(describePermission("personal:shop_order:2555:email:")).toContain(
+    expect(describePermission("personal:plugins.shop.order:2555:email:")).toContain(
       "each about one person with their email address. Those are in that person's data",
     );
-    expect(describePermission("personal:shop_order:2555:email,name,company:company")).toContain(
+    expect(
+      describePermission("personal:plugins.shop.order:2555:email,name,company:company"),
+    ).toContain(
       "each about one person: email, name, and company. Those are in that person's data when they download it. When they're erased, or at most 2555 days after it last changes, those details are taken out and the rest stays, such as what was bought and for how much. company stays as long as the law where you are needs it",
     );
-    expect(describePermission("personal:shop_order:2555:email,name::name=90")).toContain(
+    expect(describePermission("personal:plugins.shop.order:2555:email,name::name=90")).toContain(
       "name stays for 90 days after the last change, even when they ask.",
     );
   });

@@ -8,6 +8,7 @@ import {
   checkSettings,
   inTheText,
   openDatabase,
+  pluginKind,
   type View,
 } from "@contentflurry/core";
 import type {
@@ -130,7 +131,7 @@ export interface TestPlugin {
   requests(): SentRequest[];
   /** Run one of its schedules now. */
   run(schedule: string): Promise<void>;
-  /** The fields of everything of a type, drafts too: what the plugin stored. */
+  /** The fields of everything in one of its own kinds of content, drafts too, such as `stored("order")`. */
   stored(type: string): Record<string, unknown>[];
   /** What the plugin emailed, oldest first: staff, or `to` an address or a kind of people. */
   emails(): { to?: string; subject: string; text: string }[];
@@ -353,7 +354,11 @@ export async function testPlugin(
       if (!found) throw new Error(listed(`schedule called "${schedule}"`, schedules));
       await call(found.run, { event: { id: "test", name: schedule, at: at(), data: {} } });
     },
-    stored: (type) => broker.find(owner, type, { drafts: true, limit: 200 }).map((d) => d.data),
+    stored: (kind) => {
+      const own = pluginKind(name, kind);
+      const type = Object.hasOwn(plugin.info.types, own) ? own : kind;
+      return broker.find(owner, type, { drafts: true, limit: 200 }).map((d) => d.data);
+    },
     emails: () =>
       host.outbox
         .map(({ to, subject, text }) => ({ ...(to ? { to } : {}), subject, text }))

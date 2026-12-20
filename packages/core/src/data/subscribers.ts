@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
+import { typeName } from "../content/type-names.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { plus } from "../query/query.ts";
 import type { Database } from "./database.ts";
@@ -422,7 +423,7 @@ export class Subscribers {
         person: true,
       });
     if (!this.hearAbout(page.type))
-      throw refused(`subscribers don't get emails about a ${page.type.replaceAll("_", " ")}`);
+      throw refused(`subscribers don't get emails about a ${typeName(page.type).toLowerCase()}`);
     const now = this.host.now();
     const status = this.db.mailings.find({ documentId }).first()?.status;
     if (send && (status === "sending" || status === "sent"))

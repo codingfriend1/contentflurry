@@ -1,7 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { ContentFlurryError, isContentFlurryError, loadConfig, nearest } from "@contentflurry/core";
+import {
+  ContentFlurryError,
+  isContentFlurryError,
+  loadConfig,
+  nearest,
+  pluginKind,
+} from "@contentflurry/core";
 import {
   describePermission,
   loadPlugin,
@@ -18,7 +24,6 @@ type Out = (line: string) => void;
 
 /** A small plugin that works as it is: a form, a place to keep what's sent, and a thank-you. */
 const starter = (name: string) => {
-  const type = `${name.replaceAll("-", "_")}_note`;
   return {
     "plugin.tsx": `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
@@ -31,7 +36,7 @@ export default definePlugin({
 
   // What it keeps. Only people who manage the site can read it, under Plugins in the admin.
   content: {
-    ${type}: {
+    note: {
       titleField: "message",
       fields: { message: f.text({ required: true, multiline: true }) },
     },
@@ -61,7 +66,7 @@ export default definePlugin({
     send: async ({ req, content }) => {
       const message = (req.form().message ?? "").trim().slice(0, 1000);
       if (!message) return { message: "Please write something first." };
-      await content.${type}.create({ message });
+      await content.${pluginKind(name, "note")}.create({ message });
       return { message: "Thank you! Your note was sent." };
     },
   },
@@ -99,13 +104,13 @@ test("keeps a note and says thank you", async () => {
   const plugin = await testPlugin(import.meta.dirname);
   const answer = await plugin.action("send", { message: "Hello" });
   assert.deepEqual(answer, { message: "Thank you! Your note was sent." });
-  assert.deepEqual(plugin.stored("${type}"), [{ message: "Hello" }]);
+  assert.deepEqual(plugin.stored("note"), [{ message: "Hello" }]);
 });
 
 test("doesn't keep an empty note", async () => {
   const plugin = await testPlugin(import.meta.dirname);
   await plugin.action("send", { message: " " });
-  assert.deepEqual(plugin.stored("${type}"), []);
+  assert.deepEqual(plugin.stored("note"), []);
 });
 `,
   };

@@ -189,7 +189,7 @@ describe("site server", () => {
 export default definePlugin({
   name: "good", version: "1.0.0", description: "Counts things.",
   permissions: [{ can: ["see"], tables: ["posts"] }],
-  content: { good_count: { fields: { n: f.int() } } },
+  content: { count: { fields: { n: f.int() } } },
   actions: { ping: () => "pong" },
 });`,
     );
@@ -203,7 +203,7 @@ export default definePlugin({
     );
     expect((await app.request("/")).status).toBe(200);
     expect(log.join("\n")).toContain("Plugin not loaded");
-    expect(broker.types.good_count).toBeDefined();
+    expect(broker.types["plugins.good.count"]).toBeDefined();
     await expect(plugins.call("good", "actions/ping", {})).rejects.toThrow(/approval/);
 
     const link = new URL(createLoginLink(secret, "http://localhost"));
@@ -281,7 +281,7 @@ export default definePlugin({
     await post({ email: "a@b.example" });
     await post({ email: "bot@b.example", website: "spam" });
     expect(await (await post({ email: "nope" })).text()).toContain("doesn't look like an email");
-    const subs = broker.find(owner, "newsletter_subscriber", { drafts: true, limit: 10 });
+    const subs = broker.find(owner, "plugins.newsletter.subscriber", { drafts: true, limit: 10 });
     expect(subs.map((d) => d.data.email)).toEqual(["a@b.example"]);
     expect(plugins.outbox).toHaveLength(1);
     expect(subs[0]?.createdBy).toBe("plugin:newsletter");

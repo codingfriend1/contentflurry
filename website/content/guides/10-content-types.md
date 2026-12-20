@@ -82,6 +82,6 @@ The site is backed up before a move or a removal. Bringing that backup back undo
 
 ## Plugins and code can bring types too
 
-If a plugin brings a type with the same name as one you made, and its items have pages, the plugin takes yours over: everything you wrote stays, at the same address, and fields the plugin doesn't have stay as your own. You're told before you turn it on.
+A plugin's types are its own, beside yours. If it brings recipes and you have some already, there are two lists. The plugin can still work with yours if you allow it, and you stay the one who decides what fields they have. To have one list, [move everything](#rename-combine-or-remove-a-type) from one to the other.
 
 Do you keep your site's files in Git? Then [describe your types in code](/docs/content-types). Change those in the file, not in the admin.

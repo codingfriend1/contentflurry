@@ -99,7 +99,7 @@ If you wrote something there besides posts and pages, such as books, events or r
 
 If you put them in an order by hand, that's listed with your custom fields as **Order**, a number to sort by.
 
-Do you have a plugin for one of these that waits for your approval? The import says so before you start, so you can turn it on first. If you find the plugin later, [it can take over](/guides/content-types#make-a-content-type) the type the import made.
+Do you have a plugin for one of these that waits for your approval? The import says so before you start, so you can turn it on first. If you find the plugin later, you can [move everything](/guides/content-types#rename-combine-or-remove-a-type) from the type the import made into the plugin's.
 
 They look like posts until your theme has [a layout for them](/docs/layouts). Only their text, fields and pictures come across: what a plugin did with them, such as selling products, stays behind. What visitors couldn't open there, such as a form, is folded away.
 

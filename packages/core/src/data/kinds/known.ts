@@ -15,8 +15,6 @@ export interface KnownKinds {
   readonly own: Map<string, TypeDef["fields"]>;
   /** The ones this site made. */
   readonly made: Set<string>;
-  /** The ones this site made that a plugin describes now (D-188). */
-  readonly adopted: Set<string>;
   /** The ones plugins bring, as they describe them. */
   readonly plugin: Map<string, TypeDef>;
   /** The ones only a plugin reads and writes. */

@@ -2,6 +2,7 @@ import type { Saved } from "@contentflurry/schema/admin";
 import { type Content, contentFor, type Query, type With } from "@contentflurry/schema/content";
 import type { Principal } from "../access/principal.ts";
 import { factsOf, textFacts } from "../content/about.ts";
+import { isPluginKind } from "../content/type-names.ts";
 import type { Data, Doc, FindOptions, State } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
 import { buildPath } from "../data/paths.ts";
@@ -145,7 +146,13 @@ export class ContentService {
 
   private noType(type: string): never {
     const known = Object.keys(this.broker.types);
-    const near = nearest(type, known);
+    // What a plugin brings is under its plugin, which is easily left out.
+    const inPlugin = known.find(
+      (kind) =>
+        isPluginKind(kind) &&
+        (kind.endsWith(`.${type}`) || kind.split(".").slice(1).join("_") === type),
+    );
+    const near = inPlugin ?? nearest(type, known);
     if (near) throw new ContentFlurryError("CF-DOC016", { type, near });
     throw new ContentFlurryError("CF-DOC005", { type, known: known.join(", ") });
   }

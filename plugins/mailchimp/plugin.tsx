@@ -46,7 +46,7 @@ export default definePlugin({
   },
   content: {
     // So a post never has a second email, even when it goes live again or Mailchimp answered late.
-    mailchimp_email: {
+    email: {
       titleField: "title",
       fields: {
         title: f.text({ required: true, label: "Post" }),
@@ -168,7 +168,7 @@ export default definePlugin({
 
       const title = String(post.title);
       const link = `${ctx.siteUrl}${post.url}?utm_medium=email&utm_source=mailchimp`;
-      const known = await ctx.content.mailchimp_email.get({ query: { post: post.id } });
+      const known = await ctx.content.plugins.mailchimp.email.get({ query: { post: post.id } });
       let campaign = String(known?.campaign ?? "");
       if (!campaign) {
         const sender = check(
@@ -193,7 +193,7 @@ export default definePlugin({
           },
         });
         campaign = check(made, "a new email").json().id;
-        await ctx.content.mailchimp_email.create({ title, post: post.id, campaign });
+        await ctx.content.plugins.mailchimp.email.create({ title, post: post.id, campaign });
       }
 
       const at = `/3.0/campaigns/${encodeURIComponent(campaign)}`;

@@ -48,7 +48,7 @@ const steps = {
   blank: ({ people }) => people.customers.find().email({ subject: "New mugs" }),
   writeMembers: ({ people }) => people[hidden("members")].find().email({ subject: "Hi", text: "All" }),
   receipt: ({ user }) => user.email({ subject: "Thanks", text: "You paid." }),
-  order: ({ content, email }) => content.shop_orders.create({ title: "One", email }),
+  order: ({ content, email }) => content.plugins.shop.orders.create({ title: "One", email }),
 };
 ${plugin(
   "shop",
@@ -56,7 +56,7 @@ ${plugin(
   people: { customers: { label: "Customers", one: "Customer", days: 30 } },
   emails: { what: "you bought something here" },
   groups: { vip: { label: "VIP", what: "our best customers" } },
-  content: { shop_orders: { titleField: "title", fields: { title: f.text(), email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 90 }) } } },`,
+  content: { orders: { titleField: "title", fields: { title: f.text(), email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 90 }) } } },`,
 )}`;
 const desk = `
 const hidden = (name) => name;
@@ -183,7 +183,7 @@ it("gives each kind of person a page under Audience, where the owner can erase t
   const erased = await site.app.request(`${at}/erase`, { method: "POST", headers, body });
   expect(erased.headers.get("location")).toBe(`${at}?done=removed`);
   expect(await open()).not.toContain(sam);
-  const orders = site.broker.find(site.plugins.principalOf("shop"), "shop_orders", {
+  const orders = site.broker.find(site.plugins.principalOf("shop"), "plugins.shop.orders", {
     drafts: true,
   });
   expect(orders.map((o) => o.data.title)).toEqual(["One"]);
@@ -232,7 +232,7 @@ describe("people, by kind", () => {
     expect((await inShop("all")).map((p: { email: string }) => p.email)).toEqual([
       "kim@example.com",
     ]);
-    const orders = site.broker.find(owner(), "shop_orders", { drafts: true });
+    const orders = site.broker.find(owner(), "plugins.shop.orders", { drafts: true });
     expect(orders.map((o) => o.data.email).sort()).toEqual(["kim@example.com", undefined]);
   });
 

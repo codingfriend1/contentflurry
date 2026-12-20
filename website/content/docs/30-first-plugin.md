@@ -22,7 +22,7 @@ export default definePlugin({
 
   // What it keeps: a new content type, which stays when the plugin is removed.
   content: {
-    guestbook_entry: {
+    entry: {
       titleField: "message",
       fields: { message: f.text({ required: true, multiline: true }) },
     },
@@ -46,7 +46,7 @@ export default definePlugin({
   actions: {
     sign: async ({ req, content }) => {
       const message = (req.form().message ?? "").trim().slice(0, 1000);
-      if (message) await content.guestbook_entry.create({ message });
+      if (message) await content.plugins.guestbook.entry.create({ message });
       return { message: "Thanks for signing!" };
     },
   },
