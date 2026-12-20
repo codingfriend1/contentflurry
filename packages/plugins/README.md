@@ -6,11 +6,24 @@ Loads plugins, runs them in the [sandbox](../render/README.md#the-sandbox), and 
 const plugin = await loadPlugin("./plugins/guestbook");
 plugin.info.permissions; // what it asks for
 
-await host.renderSlot("footer", "/about"); // the widgets there
-await host.call("guestbook", "actions/sign", { req: { body: "name=Ada" } });
+await host.widgets.draw("footer", "/about"); // the widgets there
+await host.call("guestbook", "actions/sign", { req: { form: { name: "Ada" } } });
 ```
 
 Each function in a plugin is written where it's named, and `host.call` runs one by that path, such as `actions/sign` or `widgets/form`. It runs in a new sandbox each time, with a second and 32 MB. It has no memory of the last run: what it wants to keep, it saves as content of its own type.
+
+What the host does with plugins is grouped by subject, with the [verbs of the core](../core/src/data/README.md#the-other-subjects) (D-229). What's about plugins themselves is on the host: `find`, `status`, `save`, `remove`, `isActive`.
+
+| | |
+| --- | --- |
+| [`widgets`](src/host/widgets.ts) | Where each one shows, moving it, its options, and drawing it |
+| [`settings`](src/host/settings.ts), [`services`](src/host/services.ts) | What the owner chose, and the keys they filled in |
+| [`pages`](src/host/pages.ts) | A plugin's pages in the admin |
+| [`forms`](src/host/forms.ts), [`hooks`](src/host/hooks.ts) | Who handles what a visitor or a service sends |
+| [`jobs`](src/host/jobs.ts), [`checks`](src/host/checks.ts) | Reacting to changes, schedules, and looking before something is published |
+| [`notes`](src/host/notes.ts) | Words in the text of a page that open a note |
+
+What a plugin's code asks the site for comes in one place, [`asks.ts`](src/host/asks.ts): a table with a function for each thing a plugin can do. One to add goes there. `notWhileWaiting` and `notInWidget` refuse what can't be done while a page is drawn.
 
 ## What a plugin may do
 
@@ -65,7 +78,7 @@ Nothing a plugin does can stop a page from showing, or something from being save
 
 ## Notes in the text
 
-A plugin's `notes.find` gets the text of a page and says which words open a note. [`notes.ts`](../render/src/notes.ts) in render marks them, and `RichText` draws them. `PluginHost.notes` passes on only text the plugin may read, as the broker says. What it returns as `missing` waits in the queue, for its `notes.prepare`.
+A plugin's `notes.find` gets the text of a page and says which words open a note. [`notes.ts`](../render/src/notes.ts) in render marks them, and `RichText` draws them. `host.notes.find` passes on only text the plugin may read, as the broker says. What it returns as `missing` waits in the queue, for its `notes.prepare`.
 
 ## Pages in the admin
 
@@ -79,7 +92,10 @@ A plugin names a service and a path. [`services.ts`](src/services.ts) adds the a
 
 | | |
 | --- | --- |
-| [`host.ts`](src/host.ts) | Reading a plugin, running its functions, its widgets on pages |
+| [`definition.ts`](src/definition.ts) | What a plugin's definition can have in it |
+| [`load.ts`](src/load.ts) | Reading a plugin from its files |
+| [`handler.ts`](src/handler.ts) | What a function in a plugin gets |
+| [`host.ts`](src/host.ts), [`host/`](src/host) | Running its functions, and everything above |
 | [`permissions.ts`](src/permissions.ts) | What it asks for, in words and as permissions |
 | [`services.ts`](src/services.ts) | Requests to other companies |
 | [`fragment.ts`](src/fragment.ts) | Turns what its JSX describes into safe HTML |

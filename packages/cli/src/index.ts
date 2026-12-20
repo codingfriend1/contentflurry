@@ -315,7 +315,7 @@ export async function main(
         );
         // What the admin's import suggests, so both give the same site.
         const types = suggestedTypes(site.broker, old);
-        const presses = likeAnswers(site.plugins.list().map(({ plugin }) => plugin.info));
+        const presses = likeAnswers(site.plugins.find().map(({ plugin }) => plugin.info));
         const fields = suggestedFields(site.broker, old, types, presses);
         for (const kind of old.kinds) {
           const to = types.get(kind.type);

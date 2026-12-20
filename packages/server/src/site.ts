@@ -381,7 +381,7 @@ export async function createSite(
     theme: themes.live(),
     log,
     slots: async (slot, path, page, inText, visitor) => {
-      const drawn = await plugins.renderSlot(slot, path, page, inText, visitor);
+      const drawn = await plugins.widgets.draw(slot, path, page, inText, visitor);
       // Pages without the form carry the tag too, so turning it on draws them again.
       const here = !options.noMail && broker.subscribers.settings()?.place === slot;
       return {
@@ -391,8 +391,8 @@ export async function createSite(
       };
     },
     pieces: (plugin, name, path, page, visitor) =>
-      plugins.renderInText(plugin, name, path, page, visitor),
-    notes: (page, texts, draft) => plugins.notes(page, texts, draft),
+      plugins.widgets.drawInText(plugin, name, path, page, visitor),
+    notes: (page, texts, draft) => plugins.notes.find(page, texts, draft),
     staticSite: options.staticSite ?? false,
   });
   themes.attach(renderer);

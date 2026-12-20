@@ -136,7 +136,7 @@ describe("the admin", () => {
     // Enough to notice if following links ever stops working.
     expect(pages.length).toBeGreaterThan(45);
     // One that fails on some pages is turned off, and then nothing of it was checked.
-    for (const { plugin, state } of s.site.plugins.list())
+    for (const { plugin, state } of s.site.plugins.find())
       expect(`${plugin.info.name} ${state.status} ${state.lastError}`).toBe(
         `${plugin.info.name} active null`,
       );

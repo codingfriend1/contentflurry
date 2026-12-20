@@ -35,7 +35,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     const p = me();
     const backups = backupsOf(p);
     const last = backups[0];
-    const plugins = options.plugins?.list() ?? [];
+    const plugins = options.plugins?.find() ?? [];
     const count = (st: string) => plugins.filter((x) => x.state.status === st).length;
     const rows: [string, string][] = [
       [
@@ -149,7 +149,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
         todo.push(
           html`<li><div><strong>A plugin couldn't load.</strong> <span class="muted">${err}</span></div><a class="button" href="/admin/plugins">Open plugins</a></li>`,
         );
-      for (const s of options.plugins?.list() ?? []) {
+      for (const s of options.plugins?.find() ?? []) {
         const ready = options.pluginShelf?.update(p, s.plugin.info.name);
         if (ready)
           todo.push(

@@ -361,10 +361,10 @@ export class SitePlugins extends SiteExtensions {
 
   /** Installed plugins, for an agent to see what exists. */
   list(): { name: string; version: string; description: string; inText?: string[] }[] {
-    const widgets = this.host.textWidgets().filter((x) => this.host.isActive(x.plugin));
+    const widgets = this.host.widgets.inText().filter((x) => this.host.isActive(x.plugin));
     const lines = (name: string) =>
       widgets.filter((x) => x.plugin === name).map((x) => `::plugin ${textWidgetName(x, widgets)}`);
-    return this.host.list().map(({ plugin: { info } }) => ({
+    return this.host.find().map(({ plugin: { info } }) => ({
       name: info.name,
       version: info.version,
       description: info.description,
@@ -386,7 +386,7 @@ export class SitePlugins extends SiteExtensions {
     }
     this.folders.set(name, plugin);
     if (this.hasVersion(name)) return "version";
-    this.host.replace(plugin);
+    this.host.save(plugin);
     return this.host.isActive(name) ? "used" : "waiting";
   }
 
@@ -444,7 +444,7 @@ export class SitePlugins extends SiteExtensions {
         return;
       }
       this.useTypes(plugin);
-      this.host.replace(plugin);
+      this.host.save(plugin);
     } catch (err) {
       this.log.error("Plugin version could not be used", {
         plugin: name,

@@ -131,7 +131,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
     const wants = options.site?.recommends?.() ?? { types: [], pages: [], plugins: [] };
     if (!wants.types.length && !wants.pages.length && !wants.plugins.length) return "";
     const missing = new Set(missingPages(admin).map(({ id }) => id));
-    const plugins = options.plugins?.list() ?? [];
+    const plugins = options.plugins?.find() ?? [];
     const items = [
       ...wants.types.map((t) => {
         const has = Boolean(broker.types[t.id]);

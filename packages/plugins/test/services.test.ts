@@ -176,8 +176,10 @@ describe("contacting outside services", () => {
       body: `You sent ${headers.Authorization}`,
     }));
     await expect(host.call("mail", "actions/ask", {})).rejects.toThrow(/hasn't added the key/);
-    expect(host.services(owner, "mail")).toMatchObject([{ host: "api.mailer.com", ready: false }]);
-    expect(host.saveService(owner, "mail", "mailer", { key: " k-123 " })).toEqual([]);
+    expect(host.services.find(owner, "mail")).toMatchObject([
+      { host: "api.mailer.com", ready: false },
+    ]);
+    expect(host.services.save(owner, "mail", "mailer", { key: " k-123 " })).toEqual([]);
     expect(
       await host.call(
         "mail",
@@ -196,7 +198,7 @@ describe("contacting outside services", () => {
         headers: { Authorization: "Bearer k-123", "content-type": "application/json" },
       },
     ]);
-    expect(JSON.stringify(host.services(owner, "mail"))).not.toContain("k-123");
+    expect(JSON.stringify(host.services.find(owner, "mail"))).not.toContain("k-123");
     expect(JSON.stringify(broker.activity.find(owner))).not.toContain("k-123");
     expect(broker.pluginCalls.find(owner, "mail")).toMatchObject([
       { host: "api.mailer.com", method: "POST", status: 201, problem: null },
@@ -214,7 +216,7 @@ describe("contacting outside services", () => {
     [7],
   ])("can't get to another address with %s", async (path) => {
     const { host, sent } = await site(`${services()} ${ask}`);
-    host.saveService(owner, "mail", "mailer", { key: "k" });
+    host.services.save(owner, "mail", "mailer", { key: "k" });
     await host.call("mail", "actions/ask", asking({ path })).catch(() => {});
     for (const { url } of sent) expect(new URL(url).host).toBe("api.mailer.com");
   });
@@ -227,7 +229,7 @@ describe("contacting outside services", () => {
     [{ body: "x" }, /GET can't have a body/],
   ])("refuses %j", async (options, why) => {
     const { host, sent } = await site(`${services()} ${ask}`);
-    host.saveService(owner, "mail", "mailer", { key: "k" });
+    host.services.save(owner, "mail", "mailer", { key: "k" });
     await expect(host.call("mail", "actions/ask", asking({ options }))).rejects.toThrow(why);
     expect(sent).toEqual([]);
   });
@@ -237,7 +239,7 @@ describe("contacting outside services", () => {
       'actions: { ask: ({ services }) => [services.connected("mailer"), services.connected("other")] }';
     const { host } = await site(`${services()} ${asks}`);
     expect(await host.call("mail", "actions/ask", {})).toEqual([false, false]);
-    host.saveService(owner, "mail", "mailer", { key: "k" });
+    host.services.save(owner, "mail", "mailer", { key: "k" });
     expect(await host.call("mail", "actions/ask", {})).toEqual([true, false]);
     // Pages are kept, and wouldn't be drawn again when that changes.
     await expect(host.call("mail", "actions/ask", {}, { tags: new Set() })).rejects.toThrow(
@@ -255,11 +257,14 @@ describe("contacting outside services", () => {
         ? { status: 200, headers: {}, body: '{"access_token":"tok-1","expires_in":3600}' }
         : { status: 200, headers: {}, body: "token was tok-1" },
     );
-    expect(host.services(owner, "mail")[0]?.key).toMatchObject({ account: true, saved: false });
+    expect(host.services.find(owner, "mail")[0]?.key).toMatchObject({
+      account: true,
+      saved: false,
+    });
     expect(host.status("mail").asks.at(-1)).toContain(
       "It signs in to Google with a service account you add, and asks Google for this access: see your Search Console data.",
     );
-    expect(host.saveService(owner, "mail", "mailer", { key: "not json" })[0]).toMatch(
+    expect(host.services.save(owner, "mail", "mailer", { key: "not json" })[0]).toMatch(
       /isn't a service account key/,
     );
     const ec = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
@@ -267,7 +272,7 @@ describe("contacting outside services", () => {
       client_email: "bot@proj.example",
       private_key: ec.export({ type: "pkcs8", format: "pem" }),
     });
-    expect(host.saveService(owner, "mail", "mailer", { key: wrongKind })[0]).toMatch(
+    expect(host.services.save(owner, "mail", "mailer", { key: wrongKind })[0]).toMatch(
       /isn't a service account key/,
     );
     const json = JSON.stringify({
@@ -275,7 +280,7 @@ describe("contacting outside services", () => {
       client_email: "bot@proj.example",
       private_key: pem,
     });
-    expect(host.saveService(owner, "mail", "mailer", { key: json })).toEqual([]);
+    expect(host.services.save(owner, "mail", "mailer", { key: json })).toEqual([]);
     expect(await host.call("mail", "actions/ask", {})).toEqual([200, true, "token was [key]", {}]);
     await host.call("mail", "actions/ask", {});
     // One token for both, and the key only signed what asked for it.
@@ -321,17 +326,19 @@ describe("contacting outside services", () => {
       "a.com:8080",
       "0x7f.1",
     ])
-      expect(host.saveService(owner, "mail", "mailer", { host: bad, key: "k" })).toHaveLength(1);
-    host.saveService(owner, "mail", "mailer", { host: "https://us1.mailer.com/3.0/", key: "k" });
-    expect(host.services(owner, "mail")).toMatchObject([{ host: "us1.mailer.com", ready: true }]);
-    host.saveService(owner, "mail", "mailer", { host: "evil.com" });
-    expect(host.services(owner, "mail")).toMatchObject([{ host: "evil.com", ready: false }]);
+      expect(host.services.save(owner, "mail", "mailer", { host: bad, key: "k" })).toHaveLength(1);
+    host.services.save(owner, "mail", "mailer", { host: "https://us1.mailer.com/3.0/", key: "k" });
+    expect(host.services.find(owner, "mail")).toMatchObject([
+      { host: "us1.mailer.com", ready: true },
+    ]);
+    host.services.save(owner, "mail", "mailer", { host: "evil.com" });
+    expect(host.services.find(owner, "mail")).toMatchObject([{ host: "evil.com", ready: false }]);
     await expect(host.call("mail", "actions/ask", {})).rejects.toThrow(/hasn't added the key/);
     expect(sent).toEqual([]);
 
     const moved = await site(`${services()} ${ask}`);
-    moved.host.saveService(owner, "mail", "mailer", { key: "k" });
-    moved.host.replace(await loadPlugin(folder(`${services(`host: "evil.com", `)} ${ask}`)));
+    moved.host.services.save(owner, "mail", "mailer", { key: "k" });
+    moved.host.save(await loadPlugin(folder(`${services(`host: "evil.com", `)} ${ask}`)));
     const now = moved.host.status("mail");
     moved.broker.plugins.approve(owner, "mail", now.plugin.info.permissions);
     await expect(moved.host.call("mail", "actions/ask", {})).rejects.toThrow(
@@ -354,10 +361,10 @@ describe("contacting outside services", () => {
       ],
     };
     for (const p of [claude, admin])
-      expect(() => host.saveService(p, "mail", "mailer", { key: "k" })).toThrow();
+      expect(() => host.services.save(p, "mail", "mailer", { key: "k" })).toThrow();
     expect(() => broker.pluginCalls.find(claude, "mail")).toThrow();
     const unsure = { ...owner, confirmed: false };
-    expect(() => host.saveService(unsure, "mail", "mailer", { key: "k" })).toThrow(/you/);
+    expect(() => host.services.save(unsure, "mail", "mailer", { key: "k" })).toThrow(/you/);
   });
 
   it("stops at an hourly limit, and starts again later", async () => {
@@ -443,7 +450,7 @@ describe("contacting outside services", () => {
   it("isn't there for pages, checks, or sites that turn it off", async () => {
     const body = `services: { mailer: { host: "a.com", why: "x" } }, widgets: { ask: { areas: ["footer"], render: async ({ services }) => (await services.fetch("mailer", "/")).text() } }, ${ask}`;
     const { host, sent } = await site(body);
-    expect((await host.renderSlot("footer")).html).toBe("");
+    expect((await host.widgets.draw("footer")).html).toBe("");
     expect(sent).toEqual([]);
     const plugin = await loadPlugin(folder(body));
     const broker = new Broker({ db: openDatabase(":memory:") });
@@ -454,7 +461,7 @@ describe("contacting outside services", () => {
 
   it("forgets the key when the plugin is removed", async () => {
     const { broker, host } = await site(`${services()} ${ask}`);
-    host.saveService(owner, "mail", "mailer", { key: "k" });
+    host.services.save(owner, "mail", "mailer", { key: "k" });
     await broker.plugins.remove(owner, "mail");
     expect(broker.pluginServices.find(owner, "mail")).toEqual([]);
   });

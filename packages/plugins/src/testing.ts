@@ -16,7 +16,10 @@ import type {
   TypeDef,
   WebhookResponse,
 } from "@contentflurry/plugin-sdk";
-import { type Given, loadPlugin, PluginHost, pluginTypes, widgetGiven } from "./host.ts";
+import type { Given } from "./handler.ts";
+import { widgetGiven } from "./host/widgets.ts";
+import { PluginHost } from "./host.ts";
+import { loadPlugin, pluginTypes } from "./load.ts";
 import { siteEvent } from "./permissions.ts";
 import { accountTokenAddress } from "./services.ts";
 
@@ -202,14 +205,14 @@ export async function testPlugin(
   broker.plugins.approve(owner, name, options.approved ?? permissions);
   for (const [service, about] of Object.entries(plugin.info.services)) {
     if (options.connected && !options.connected.includes(service)) continue;
-    host.saveService(owner, name, service, {
+    host.services.save(owner, name, service, {
       host: `${service}.filled-in.example`,
       key: about.key?.account ? testAccount() : "test-key",
     });
   }
   const listed = (what: string, all: Record<string, unknown>) =>
     `${name} has no ${what}. It has: ${Object.keys(all).join(", ") || "none"}.`;
-  const problems = options.settings ? host.saveSettings(owner, name, options.settings) : [];
+  const problems = options.settings ? host.settings.save(owner, name, options.settings) : [];
   if (problems.length) throw new Error(problems.join(" "));
   const unknown = Object.keys(options.settings ?? {}).find((k) => !(k in plugin.info.settings));
   if (unknown) throw new Error(listed(`setting called "${unknown}"`, plugin.info.settings));
@@ -245,7 +248,7 @@ export async function testPlugin(
           : { path: page.path ?? null, doc: aboutOf(page) };
       const voter = as.name === undefined ? undefined : { key: as.name };
       return explained(() =>
-        host.fragment(
+        host.drawing.fragment(
           name,
           it.run,
           {
@@ -333,7 +336,7 @@ export async function testPlugin(
     },
     check(type, data, live = false) {
       const item = { id: "test", type, path: `/${String(data.slug ?? "test")}`, live, data };
-      const found = host.checkPublish(item, false).find((x) => x.plugin === name);
+      const found = host.checks.publish(item, false).find((x) => x.plugin === name);
       if (!found) throw new Error(listed(`check before "publish:${type}"`, plugin.info.before));
       if (found.failed) throw new Error(found.failed);
       return found.reasons;
@@ -373,7 +376,7 @@ export async function testPlugin(
       broker.insights.rank();
     },
     adminPage: (page, query = {}) =>
-      explained(async () => (await host.adminPage(name, page, query)).html),
+      explained(async () => (await host.pages.draw(name, page, query)).html),
   };
 }
 

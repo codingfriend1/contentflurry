@@ -90,7 +90,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/plugins", async (c) => {
     const shelf = options.pluginShelf;
-    const list = options.plugins?.list() ?? [];
+    const list = options.plugins?.find() ?? [];
     const errors = options.pluginErrors?.() ?? [];
     const versions = broker.extensions.find(me(), "plugin");
     const offers = (await shelf?.offers(me())) ?? [];
@@ -352,7 +352,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const calls = broker.pluginCalls.find(me(), name);
     return html`<section class="card" id="services"><h2>Outside services</h2>
       <p class="muted">The plugin can contact these and nothing else. It never sees your keys: ContentFlurry adds them, and only for the address they belong to.</p>
-      ${host.services(me(), name).map((s) => {
+      ${host.services.find(me(), name).map((s) => {
         const wrong = problem?.service === s.service ? problem.text : "";
         const id = `service-${s.service}`;
         return html`<form method="post" action="/admin/plugins/${name}/services/${s.service}" class="service" autocomplete="off">${hidden(c)}
@@ -481,7 +481,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     broker.plugins.checkMayOpenPage(me(), name, pageName);
     const asked = Object.fromEntries(new URL(c.req.url).searchParams);
     try {
-      const drawn = await options.plugins.adminPage(name, pageName, asked);
+      const drawn = await options.plugins.pages.draw(name, pageName, asked);
       return page(c, {
         title: drawn.title,
         ...(drawn.lede ? { lede: drawn.lede } : {}),
@@ -514,7 +514,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const reset = body.reset === "1";
     const declared = options.plugins.status(name).plugin.info.settings;
     const sent = reset ? {} : sentOptions(declared, body);
-    const problems = options.plugins.saveSettings(me(), name, sent);
+    const problems = options.plugins.settings.save(me(), name, sent);
     if (problems.length) return pluginSettingsPage(c, name, { sent, problems });
     return c.redirect(
       `/admin/plugins/${name}/settings?done=${reset ? "original" : "settings"}`,
@@ -526,7 +526,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const { name, service } = c.req.param();
     if (!options.plugins || !hasServices(name)) return c.notFound();
     const body = formData(c);
-    const [text] = options.plugins.saveService(me(), name, service, {
+    const [text] = options.plugins.services.save(me(), name, service, {
       host: String(body.host ?? ""),
       key: String(body.key ?? ""),
       signing: String(body.signing ?? ""),

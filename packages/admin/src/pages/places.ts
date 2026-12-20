@@ -111,9 +111,14 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     const body = formData(c);
     const which = { plugin: String(body.plugin ?? ""), id: String(body.id ?? "") };
     if (!find(which.plugin, which.id)) return c.notFound();
-    if (body.go === "again") return c.redirect(optionsHref(plugins.placeAgain(me(), which)), 303);
+    if (body.go === "again") return c.redirect(optionsHref(plugins.widgets.copy(me(), which)), 303);
     const go = body.go === "up" || body.go === "down" ? body.go : null;
-    plugins.moveWidget(me(), which, go ?? { area: String(body.area ?? "") || null }, themePlaces());
+    plugins.widgets.move(
+      me(),
+      which,
+      go ?? { area: String(body.area ?? "") || null },
+      themePlaces(),
+    );
     return c.redirect(
       `/admin/places?changed=${encodeURIComponent(`${which.plugin}/${which.id}`)}`,
       303,
@@ -148,7 +153,7 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     const it = plugins && find(c.req.param("plugin"), c.req.param("id"));
     if (!it || !placesAgain(it.widget)) return c.notFound();
     const sent = sentOptions(it.widget.options, formData(c));
-    const problems = plugins.saveWidgetOptions(me(), it, sent);
+    const problems = plugins.widgets.saveOptions(me(), it, sent);
     if (problems.length) return optionsPage(c, it, sent, problems);
     return c.redirect(
       `/admin/places?saved=1&changed=${encodeURIComponent(`${it.plugin}/${it.id}`)}`,

@@ -76,7 +76,7 @@ describe("messages from outside services", () => {
     const body = JSON.stringify({ id: "pay_1" });
     // No secret yet: nothing can be checked, so nothing gets through.
     expect((await post("paid", body, { "stripe-signature": stripe(body) })).status).toBe(401);
-    expect(site.plugins.saveService(owner(), "pay", "cards", { signing: "whsec_test" })).toEqual(
+    expect(site.plugins.services.save(owner(), "pay", "cards", { signing: "whsec_test" })).toEqual(
       [],
     );
     expect((await post("paid", body)).status).toBe(401);
@@ -100,7 +100,7 @@ describe("messages from outside services", () => {
   });
 
   it("checks a plain HMAC of the body, in the header the plugin names", async () => {
-    site.plugins.saveService(owner(), "pay", "hub", { signing: "hub-secret" });
+    site.plugins.services.save(owner(), "pay", "hub", { signing: "hub-secret" });
     const body = JSON.stringify({ id: "order_1" });
     const mac = createHmac("sha256", "hub-secret").update(body).digest("hex");
     expect((await post("order", body, { "x-hub-signature-256": mac })).status).toBe(401);
@@ -118,8 +118,8 @@ describe("messages from outside services", () => {
   });
 
   it("shows the owner where to paste each address, and never the secret", async () => {
-    site.plugins.saveService(owner(), "pay", "cards", { signing: "whsec_test" });
-    const services = site.plugins.services(owner(), "pay");
+    site.plugins.services.save(owner(), "pay", "cards", { signing: "whsec_test" });
+    const services = site.plugins.services.find(owner(), "pay");
     expect(services.find((s) => s.service === "cards")).toMatchObject({
       signs: { label: "Signing secret", saved: true },
       ready: true,

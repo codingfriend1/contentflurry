@@ -52,7 +52,7 @@ export function siteWords(admin: Session & Areas & Frame) {
   /** The widgets of plugins that are on, each with its name and whether visitors can see it. */
   const placed = () => {
     const places = themePlaces();
-    return (options.plugins?.placements() ?? [])
+    return (options.plugins?.widgets.find() ?? [])
       .filter((x) => options.plugins?.isActive(x.plugin))
       .map((x) => ({
         ...x,
@@ -96,8 +96,8 @@ export function siteWords(admin: Session & Areas & Frame) {
   /** What the owner still has to fill in before a plugin can contact its services, in words. */
   const missingServices = (name: string): string[] =>
     options.plugins?.reachesOut && hasServices(name)
-      ? options.plugins
-          .services(me(), name)
+      ? options.plugins.services
+          .find(me(), name)
           .filter((s) => !s.ready && !s.optional)
           .map((s) => (s.host ? `a key for ${s.host}` : `the address of its ${s.service} service`))
       : [];

@@ -85,7 +85,7 @@ export function adminAreas(admin: Session) {
   const workTypes = () => contentTypes().filter(([t]) => opens("see", t));
   /** A removed plugin's data stays listed while there is some, so it can still be read and deleted. */
   const pluginDataShown = (type: string) => {
-    const list = options.plugins?.list();
+    const list = options.plugins?.find();
     if (!list || list.some(({ plugin }) => Object.hasOwn(plugin.info.types ?? {}, type)))
       return true;
     const p = signedIn.getStore();
@@ -110,7 +110,7 @@ export function adminAreas(admin: Session) {
     return !p || broker.may(p, verb, on);
   };
   const pluginPages = (): Area[] =>
-    (options.plugins?.list() ?? [])
+    (options.plugins?.find() ?? [])
       .filter(({ state, unapproved }) => state.status === "active" && !unapproved.length)
       .filter(({ plugin }) => {
         const p = signedIn.getStore();
