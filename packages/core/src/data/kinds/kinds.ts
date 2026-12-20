@@ -151,7 +151,8 @@ export class Kinds {
    *     broker.kinds.create(p, "Case study"); // "case_studies", at /case-studies/…
    *     broker.kinds.create(p, "Child", "Children"); // "children"
    *
-   * It starts with a title, a text, an excerpt, a cover and a date. Only the owner and managers can
+   * It starts with a title, a text, an excerpt, a cover and a date, and `fields.remove` takes the ones
+   * it can do without. Only the owner and managers can
    * work with it until a role opens it.
    */
   create(p: Principal, called: string, many = ""): string {

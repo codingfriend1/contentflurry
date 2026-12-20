@@ -2256,6 +2256,22 @@ describe("fields of your own", () => {
 });
 
 describe("content types of your own", () => {
+  it("has one plain form for a type without a text", async () => {
+    const type = broker.kinds.create(ownerPrincipal, "Question");
+    expect((await get(`/admin/new/${type}`)).text).toContain('class="writer-tabs"');
+    expect((await get("/admin/types")).text).toContain(
+      `/admin/types/remove?type=${type}&amp;name=body`,
+    );
+    await post(`/admin/types/remove?type=${type}&name=body`, {});
+    const { text } = await get(`/admin/new/${type}`);
+    expect(text).not.toContain('class="writer-tabs"');
+    expect(text).not.toContain('name="body"');
+    for (const name of ["title", "slug", "excerpt"]) expect(text).toContain(`name="${name}"`);
+    expect((await get(`/admin/types?done=${type}%2Fbody`)).text).toContain("“Text” is removed");
+    await post(`/admin/types/back?type=${type}&name=body`, {});
+    expect((await get(`/admin/new/${type}`)).text).toContain('name="body"');
+  });
+
   it("makes the choices of a field a list of its own", async () => {
     const field = { label: "Flavor", kind: "choice", choices: "Sweet\nSour" };
     await post("/admin/types/field?type=posts", { ...field, help: "", many: "1" });

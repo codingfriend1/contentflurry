@@ -56,8 +56,13 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     const card = (type: string) => {
       const shown = all.filter((f) => f.type === type && !f.removed);
       const removed = all.filter((f) => f.type === type && f.removed);
+      const first = broker.fields.startedWith(type).map(
+        ({ name, label }) =>
+          html`<li><div class="grow"><strong>${label}</strong><br /><span class="muted">Every type you make starts with it. In a theme: <code>${name}</code></span></div>
+        <div class="actions">${button(c, `/admin/types/remove?${about(type, name)}`, "Remove", "small", `Remove “${label}” from every ${singular(type)}? What was written in it is kept, and you can bring it back.`)}</div></li>`,
+      );
       return html`<section class="card"><div class="card-head"><h2>${plural(type)}</h2><a class="button" href="/admin/types/field?${about(type)}" aria-label="Add a field to ${plural(type).toLowerCase()}">Add a field</a></div>
-        ${shown.length ? html`<ul class="list">${shown.map(row)}</ul>` : html`<p class="muted">No fields of your own yet.</p>`}
+        ${first.length || shown.length ? html`<ul class="list">${first}${shown.map(row)}</ul>` : html`<p class="muted">No fields of your own yet.</p>`}
         ${
           own.includes(type)
             ? html`<div class="actions"><span class="muted grow">At <code>${address(type)}</code></span><a class="button small quiet" href="/admin/roles/type/${type}" aria-label="Who works with these: ${plural(type).toLowerCase()}">Who works with these</a><a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="Rename, move or remove ${plural(type).toLowerCase()}">Rename, move or remove</a></div>`
@@ -84,7 +89,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
           : ""
       }${
         made
-          ? html`<section class="card theme-updated" role="status"><h2>${plural(made)} are ready</h2><p>Each gets a page at <code>${address(made)}</code>, with a title, text, excerpt, picture and date. Add what else it needs below. Only the owner and managers can write them, until you <a href="/admin/roles/type/${made}">choose who else</a>.</p><p><a class="button" href="/admin/new/${made}">Write the first ${singular(made)}</a></p></section>`
+          ? html`<section class="card theme-updated" role="status"><h2>${plural(made)} are ready</h2><p>Each gets a page at <code>${address(made)}</code>, with a title, text, excerpt, picture and date. Add what else it needs below, and remove what it doesn't. Only the owner and managers can write them, until you <a href="/admin/roles/type/${made}">choose who else</a>.</p><p><a class="button" href="/admin/new/${made}">Write the first ${singular(made)}</a></p></section>`
           : ""
       }${changed(c)}${
         done

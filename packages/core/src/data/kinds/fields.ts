@@ -24,6 +24,9 @@ const group = "Your fields";
 const mostFields = 50;
 const mostChoices = 100;
 
+/** What a kind of content made here starts with and can do without. It always has a title, an address and a date. */
+const spare: Record<string, string> = { body: "Text", excerpt: "Excerpt", cover: "Cover" };
+
 /** Words the editor's own form uses, or that mean something else next to a field in the web API. */
 const taken = ["author", "items", "publish_at", "menu_rows"];
 
@@ -60,6 +63,14 @@ export class Fields {
     return this.host.known.own.has(type);
   }
 
+  /** The fields a kind this site made came with and can do without: `remove` takes one, `restore` puts it back. */
+  startedWith(type: string): { name: string; label: string }[] {
+    if (!this.host.known.made.has(type)) return [];
+    return Object.entries(spare)
+      .filter(([name]) => Object.hasOwn(this.host.known.types[type]?.fields ?? {}, name))
+      .map(([name, label]) => ({ name, label }));
+  }
+
   /**
    * Add a field to a kind of content, and get its name. It's made from the label unless you have one,
    * such as the name an old site used:
@@ -68,6 +79,11 @@ export class Fields {
    */
   create(p: Principal, type: string, field: FieldDef, wanted?: string): string {
     this.checkMayChange(p, type);
+    // One it came with, such as an import asks for, is the same field again.
+    if (wanted && this.hidden(type).includes(wanted)) {
+      this.restore(p, type, wanted);
+      return wanted;
+    }
     let name = "";
     this.save(
       p,
@@ -114,22 +130,47 @@ export class Fields {
   /** Take a field out of sight everywhere. What's written in it is kept, for when it's brought back. */
   remove(p: Principal, type: string, name: string): void {
     this.checkMayChange(p, type);
-    const { field } = oneField(this.host.db, type, name);
+    const first = this.startedWith(type).find((f) => f.name === name);
+    const own = this.host.known.own.get(type)?.[name];
+    const field = first && own ? { ...own, label: first.label } : null;
+    const { label } = field ?? oneField(this.host.db, type, name).field;
     this.save(
       p,
       "remove",
       type,
-      `Removed the field “${field.label}” from every ${this.host.one(type)}`,
-      () => this.host.db.customFields.find({ type, name }).set({ removed: true }),
+      `Removed the field “${label}” from every ${this.host.one(type)}`,
+      () => {
+        // `put`, since one is there already after a plugin that described this kind is gone.
+        if (field)
+          this.host.db.customFields.put({
+            type,
+            name,
+            field,
+            position: nextFieldPosition(this.host.db),
+            removed: true,
+          });
+        else this.host.db.customFields.find({ type, name }).set({ removed: true });
+      },
     );
   }
 
   restore(p: Principal, type: string, name: string): void {
     this.checkMayChange(p, type);
     const { field } = oneField(this.host.db, type, name);
-    this.save(p, "restore", type, `Brought back the field “${field.label}”`, () =>
-      this.host.db.customFields.find({ type, name }).set({ removed: false }),
-    );
+    this.save(p, "restore", type, `Brought back the field “${field.label}”`, () => {
+      const saved = this.host.db.customFields.find({ type, name });
+      if (this.hidden(type).includes(name)) saved.remove();
+      else saved.set({ removed: false });
+    });
+  }
+
+  /** The fields a kind this site made came with, and that were removed. */
+  private hidden(type: string): string[] {
+    const own = this.host.known.own.get(type) ?? {};
+    if (!this.host.known.made.has(type)) return [];
+    return savedFields(this.host.db, type)
+      .filter((f) => f.removed && Object.hasOwn(own, f.name))
+      .map((f) => f.name);
   }
 
   /** Move a field one place up or down in the editor. */
@@ -187,10 +228,10 @@ export class Fields {
       if (!def) continue;
       // One that comes with ContentFlurry wins, if a later version brings the same name.
       const added = saved.filter((f) => f.type === type && !Object.hasOwn(own, f.name));
-      const names = Object.entries(own).map(([name, f]): [string, FieldDef] => [
-        name,
-        this.sayLink(f),
-      ]);
+      const hidden = this.hidden(type);
+      const names = Object.entries(own)
+        .filter(([name]) => !hidden.includes(name))
+        .map(([name, f]): [string, FieldDef] => [name, this.sayLink(f)]);
       const shown = added
         .filter((f) => !f.removed)
         .map((f): [string, FieldDef] => [f.name, { ...f.field, group }]);
@@ -199,7 +240,8 @@ export class Fields {
         names.filter(([, f]) => Boolean(f.group) === has),
       );
       def.fields = Object.fromEntries([...(plain ?? []), ...shown, ...(headed ?? [])]);
-      this.host.known.removed.set(type, new Set(added.filter((f) => f.removed).map((f) => f.name)));
+      const gone = added.filter((f) => f.removed).map((f) => f.name);
+      this.host.known.removed.set(type, new Set([...hidden, ...gone]));
       this.host.known.validators.delete(type);
     }
     // One may have become sensitive since its words could be searched for, such as in the settings file.
