@@ -158,7 +158,7 @@ describe("teams", () => {
   });
 
   it("keep working when they were made before they had names", async () => {
-    const id = broker.saveTeam(owner, { name: "News", roles: [], members: [] });
+    const id = broker.teams.create(owner, { name: "News", roles: [], members: [] }).id;
     const [found] = await teams(owner).find();
     expect(`team:${found?.name}`).toBe(id);
     expect(await teams(owner).get(found?.name ?? "")).toMatchObject({ label: "News" });

@@ -396,7 +396,7 @@ describe("passkeys", () => {
       ["member", sam.principal.id],
     ]);
     expect(made.headers.get("location")).toBe("/admin/teams?done=updated");
-    const team = broker.teams(owner)[0];
+    const team = broker.teams.find(owner)[0];
     expect(team).toMatchObject({ roles: ["designer", "writer"], members: [{ name: "Sam" }] });
     const form = await app.request(`/admin/staff/${sam.principal.id}/access`, {
       headers: { cookie: session },

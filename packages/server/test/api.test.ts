@@ -376,12 +376,12 @@ describe("images", () => {
     expect((await call(viewer, `/media/${id}`)).status).toBe(200);
     expect((await add(viewer)).status).toBe(403);
     // This one only reads what's live, so it isn't told about a picture nobody can see yet.
-    const role = site.broker.saveRole(owner, {
+    const role = site.broker.roles.create(owner, {
       name: "Reader",
       permissions: [
         { can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: { published: true } },
       ],
-    });
+    }).id;
     const reader = key({ roles: [role] });
     expect((await call(reader, `/media/${id}`)).status).toBe(404);
     expect(await (await call(reader, "/media")).json()).toMatchObject({ items: [], total: 0 });
@@ -461,10 +461,10 @@ describe("the description of the API", () => {
   });
 
   it("holds only what the key can see and do", async () => {
-    const role = site.broker.saveRole(owner, {
+    const role = site.broker.roles.create(owner, {
       name: "Titles",
       permissions: [{ can: ["see"], tables: ["posts"], fields: ["title"], whose: "any", if: true }],
-    });
+    }).id;
     const api = await describeFor(key({ roles: [role] }));
     const fields = Object.keys(api.components.schemas["posts.fields"]?.properties ?? {});
     expect(fields).toContain("title");

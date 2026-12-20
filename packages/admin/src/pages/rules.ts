@@ -172,7 +172,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
   });
   const ruleFrom = (body: ReturnType<typeof formData>): Rule => {
     const type = String(body.type ?? "");
-    const fields = ruleFields(broker.types, type, broker.roleTypes());
+    const fields = ruleFields(broker.types, type, broker.roles.types());
     const read = (pre: string) => [
       ...fields.flatMap(({ path, field }) => readCondition(path, field, body, pre)),
       ...[body[`${pre}more`] ?? []].flat().map((w) => JSON.parse(String(w)) as RuleCondition),
@@ -185,7 +185,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
     const name = typeName(rule.type);
     const lower = name.toLowerCase();
     const def = broker.types[rule.type];
-    const fields = ruleFields(broker.types, rule.type, broker.roleTypes());
+    const fields = ruleFields(broker.types, rule.type, broker.roles.types());
     const needed = rule.must.flatMap((n) => ("check" in n ? [n.check] : []));
     const compared = rule.must.flatMap((n) => ("check" in n ? [] : [n]));
     // "Parent: Excerpt" is the excerpt of the page's parent.

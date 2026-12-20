@@ -19,10 +19,10 @@ beforeEach(() => {
 const person = (name: string, roles: string[], teams: string[] = []) =>
   broker.acceptInvite(broker.createInvite(owner, { name, roles, teams })).principal;
 const team = (name: string, roles: string[], members: string[] = [], by = owner) =>
-  broker.saveTeam(by, { name, roles, members });
+  broker.teams.create(by, { name, roles, members }).id;
 const now = (p: Principal) => broker.principal(p);
 const pageRole = () =>
-  broker.saveRole(owner, {
+  broker.roles.create(owner, {
     name: "Page publisher",
     permissions: [
       {
@@ -33,7 +33,7 @@ const pageRole = () =>
         if: true,
       },
     ],
-  });
+  }).id;
 
 describe("several roles", () => {
   it("adds up what each role allows, and says which one allows it", () => {
@@ -80,9 +80,9 @@ describe("teams", () => {
       roles: ["reviewer"],
       teams: [{ id, name: "News" }],
     });
-    broker.saveTeam(owner, { id, name: "News", roles: ["writer"], members: [kim.id] });
+    broker.teams.update(owner, id, { name: "News", roles: ["writer"], members: [kim.id] });
     expect([now(sam), now(kim)].map((p) => p.roles?.includes("writer"))).toEqual([false, true]);
-    broker.removeTeam(owner, id);
+    broker.teams.remove(owner, id);
     expect(now(kim).roles).toEqual(["reviewer"]);
   });
 
@@ -90,8 +90,8 @@ describe("teams", () => {
     const [a, b] = [team("A", ["writer"]), team("B", ["editor"])];
     const sam = person("Sam", [], [a, b]);
     expect(now(sam).roles?.toSorted()).toEqual(["editor", "writer"]);
-    broker.removeTeam(owner, a);
-    broker.removeTeam(owner, b);
+    broker.teams.remove(owner, a);
+    broker.teams.remove(owner, b);
     expect(now(sam).roles).toEqual([]);
     expect(broker.may(now(sam), "see", "posts")).toBe(false);
   });
@@ -106,11 +106,11 @@ describe("teams", () => {
     expect(() => broker.setAccess(admin, sam.id, { roles: [], teams: [admins] })).toThrow(only);
     expect(() => broker.createInvite(admin, { name: "X", teams: [admins] })).toThrow(only);
     const join = (id: string, name: string, roles: string[]) =>
-      broker.saveTeam(admin, { id, name, roles, members: [sam.id] });
+      broker.teams.update(admin, id, { name, roles, members: [sam.id] });
     expect(() => join(admins, "Admins", ["manager"])).toThrow(only);
     expect(() => join(admins, "Admins", ["editor"])).toThrow(only);
     expect(() => join(plain, "Plain", ["manager"])).toThrow(only);
-    expect(() => broker.removeTeam(admin, admins)).toThrow(only);
+    expect(() => broker.teams.remove(admin, admins)).toThrow(only);
     // Someone who is an admin only through a team is as protected as any other.
     broker.setAccess(owner, sam.id, { roles: ["writer"], teams: [admins] });
     expect(() => broker.removePerson(admin, sam.id)).toThrow(only);
@@ -123,7 +123,7 @@ describe("teams", () => {
     const admin = person("Ada", ["manager"]);
     const id = team("News", ["editor"]);
     const token = broker.createInvite(admin, { name: "X", roles: ["reviewer"], teams: [id] });
-    broker.saveTeam(owner, { id, name: "News", roles: ["manager"], members: [] });
+    broker.teams.update(owner, id, { name: "News", roles: ["manager"], members: [] });
     expect(broker.acceptInvite(token).principal.roles).toEqual(["reviewer"]);
   });
 
@@ -131,10 +131,13 @@ describe("teams", () => {
     const role = pageRole();
     const sam = person("Sam", ["reviewer"]);
     const id = team("News", [role], [sam.id]);
-    expect(broker.roles(owner).find((r) => r.id === role)).toMatchObject({ people: 1, teams: 1 });
-    expect(() => broker.removeRole(owner, role)).toThrow(/1 team has it/);
+    expect(broker.roles.find(owner).find((r) => r.id === role)).toMatchObject({
+      people: 1,
+      teams: 1,
+    });
+    expect(() => broker.roles.remove(owner, role)).toThrow(/1 team has it/);
     broker.removePerson(owner, sam.id);
-    expect(broker.teams(owner).find((g) => g.id === id)?.members).toEqual([]);
+    expect(broker.teams.find(owner).find((g) => g.id === id)?.members).toEqual([]);
     broker.erasePerson(owner, sam.id, { choice: "agreed" });
     // A seal is random letters, which can spell any short name.
     const rows = db.prepare("SELECT * FROM audit_log").all();
@@ -146,9 +149,9 @@ describe("teams", () => {
     const sam = person("Sam", ["reviewer"]);
     const id = team("News", ["editor"], [sam.id]);
     const before = broker.backup(owner);
-    broker.removeTeam(owner, id);
+    broker.teams.remove(owner, id);
     await broker.restore(owner, before.name);
     expect(now(sam).roles).toEqual(["reviewer"]);
-    expect(broker.teams(owner)).toEqual([]);
+    expect(broker.teams.find(owner)).toEqual([]);
   });
 });

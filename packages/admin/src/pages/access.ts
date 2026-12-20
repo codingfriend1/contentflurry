@@ -64,7 +64,7 @@ export function accessRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/access", async (c) => {
     const people = broker.accessSubjects(me());
-    const teams = broker.teams(me());
+    const teams = broker.teams.find(me());
     const who = c.req.query("who") ?? "";
     const itemId = c.req.query("item") ?? "";
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);

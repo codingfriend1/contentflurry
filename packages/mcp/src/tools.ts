@@ -279,7 +279,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       types: Object.fromEntries(
         Object.entries(broker.types)
           .filter(
-            ([name]) => broker.roleTypes().includes(name) && broker.may(agent(), "read", name),
+            ([name]) => broker.roles.types().includes(name) && broker.may(agent(), "read", name),
           )
           .map(([name, def]) => [
             name,
@@ -305,7 +305,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       ),
       // What the owner decided has to be right before something of this type is published.
       beforePublishing: Object.fromEntries(
-        broker.roleTypes().flatMap((name) => {
+        broker.roles.types().flatMap((name) => {
           const rules = broker.may(agent(), "read", name) ? broker.rulesInWords(name) : [];
           return rules.length ? [[name, rules]] : [];
         }),

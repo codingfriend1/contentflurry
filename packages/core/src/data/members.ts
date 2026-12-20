@@ -156,7 +156,8 @@ export interface BrokerHost {
   allow(p: Principal, action: Action): void;
   change<T>(run: () => T): T;
   tx<T>(fn: () => T): T;
-  audit(p: Principal, action: string, target: string, summary: string): void;
+  /** `logged` is what the server log says when the summary names a person (see `Store.audit`). */
+  audit(p: Principal, action: string, target: string, summary: string, logged?: string): void;
 }
 
 /** What members need from the broker besides. */

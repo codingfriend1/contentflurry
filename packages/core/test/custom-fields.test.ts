@@ -215,12 +215,12 @@ describe("choices that become content of their own", () => {
     for (const p of [editor, claude, visitor])
       expect(() => broker.linkChoices(p, "posts", name, { add: "Genre" })).toThrow();
     // A role that goes by the choices would open something else afterwards.
-    broker.saveRole(owner, {
+    broker.roles.create(owner, {
       name: "Crime writer",
       permissions: [
         { can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: { genre: "a" } },
       ],
-    });
+    }).id;
     expect(fix(() => broker.linkChoices(owner, "posts", name, { add: "Genre" }))).toContain(
       "the role “Crime writer”",
     );

@@ -151,7 +151,7 @@ describe("when a content type changes", () => {
     const open = site();
     const before = open(event({ price: f.number(), secret: f.text() }));
     const { id } = save(before, { price: 5, secret: "shh" });
-    const role = before.saveRole(owner, {
+    const role = before.roles.create(owner, {
       name: "Helper",
       permissions: [
         {
@@ -162,7 +162,7 @@ describe("when a content type changes", () => {
           if: { price: { $gt: 1 } },
         },
       ],
-    });
+    }).id;
     const { principal } = before.acceptInvite(
       before.createInvite(owner, { name: "Sam", roles: [role] }),
       {

@@ -14,13 +14,13 @@ beforeEach(() => {
 
 describe("a summary of what roles add up to", () => {
   it("lists every line of every role, also from teams, and says which role it's from", () => {
-    const pages = broker.saveRole(owner, {
+    const pages = broker.roles.create(owner, {
       name: "Pages",
       permissions: [
         { can: ["create", "write"], tables: ["pages"], fields: ["all"], whose: "any", if: true },
       ],
-    });
-    const team = broker.saveTeam(owner, { name: "News", roles: ["writer"], members: [] });
+    }).id;
+    const team = broker.teams.create(owner, { name: "News", roles: ["writer"], members: [] }).id;
     const both = broker.accessSummary(owner, { roles: [pages], teams: [team] });
     expect(both.roles).toEqual([pages, "writer"]);
     expect(both.everything).toBe(false);

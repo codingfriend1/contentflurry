@@ -126,7 +126,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
     broker.addPerson(me(), {
       name: name || "Old author",
       publicName: name,
-      ...(broker.roles(me()).some((r) => r.id === "writer") ? { role: "writer" } : {}),
+      ...(broker.roles.find(me()).some((r) => r.id === "writer") ? { role: "writer" } : {}),
     });
 
   const whoWrote = (c: Context, kept: string, site: WordPressSite, welcome: boolean) => {

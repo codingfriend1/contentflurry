@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-229**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-230**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -10,6 +10,7 @@ Add a decision to the subject it belongs to, with the next number: **D-229**. Wh
 - **D-018. No build step.** Node runs the TypeScript as it is, so what you read is what runs. Only syntax Node can strip is used.
 - **D-019. SQLite, built into Node.** A site is one file to copy, back up and move. There's no native package to build for each computer.
 - **D-142. One broker, in layers.** Everything calls `broker.publish(…)` and the like. One door to the data keeps the permission checks in one place, and layers keep the file sizes readable.
+- **D-229. What isn't content is grouped by subject, with the verbs plugins already use.** `broker.roles.update(me, id, { name })` reads like `content.posts.update(id, { title })`, so someone who knows one subject can guess the next. `find`, `get`, `create`, `update` and `remove` mean the same everywhere, and a change leaves what it doesn't name as it was. Each subject is one class in one file that's given only what it needs. It's the code itself and not a layer over it, so there's still one place to look and one place that checks. Content, and who may do what, stay on the broker, since nearly everything uses them.
 - **D-146. Each table is described once, and asked in code.** The database, the Privacy page and restoring all read the same description. The query library is our own and small: it fits how versions and permissions work here, and adds no package.
 - **D-149. One way to do work later.** A table made with `queue` is a waiting list, and `timers.every` does something every so often. Retrying, giving up and tidying up are the same for all of them.
 - **D-143. Nothing is kept for older sites yet, except their data.** Until people rely on a release, a change replaces what was there. The database is described as it is now, and sites since 0.6.0 are brought up to date when they start. One made before that isn't opened.

@@ -67,7 +67,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const edit = c.req.query("edit");
     if (edit) return rolePage(c, savedRole(edit));
     if (c.req.query("new") !== undefined) return newRole(c);
-    const closed = broker.unopened(me());
+    const closed = broker.roles.unopened(me());
     const chosen = broker.sensitiveActions(me()).filter((x) => x.asks).length;
     const countKeys = (r: SavedRole) => r.agents.filter((a) => a.id.startsWith(keyIdPrefix)).length;
     const held = (r: SavedRole) =>
@@ -86,8 +86,8 @@ export function roleRoutes(app: Hono, admin: Admin): void {
       title: "Roles",
       lede: "A role says what someone can do. Everything is closed until a role opens it, and someone with several roles has what each of them opens.",
       actions: html`<a class="button primary" href="/admin/roles?new">Make a role</a>`,
-      body: html`<section class="card"><ul class="rows">${broker
-        .roles(me())
+      body: html`<section class="card"><ul class="rows">${broker.roles
+        .find(me())
         .map((r) =>
           r.fixed
             ? html`<li><div class="row-fixed">${about(r)}</div></li>`
@@ -129,7 +129,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
 
   function rolePage(c: Context, role: SavedRole) {
     const holders = broker.people(me()).filter((p) => p.roles.includes(role.id));
-    const teams = broker.teams(me()).filter((g) => g.roles.includes(role.id));
+    const teams = broker.teams.find(me()).filter((g) => g.roles.includes(role.id));
     const ticked = new Set(boxesIn(role.permissions).map(([id]) => id));
     const permissions = role.permissions.flatMap((p, i) => {
       const tables = contentOf(p);
@@ -193,7 +193,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const named = { name: String(body.name ?? ""), description: String(body.description ?? "") };
     if (!body.id) {
       const from = body.from ? savedRole(String(body.from)) : undefined;
-      const id = broker.saveRole(me(), { ...named, permissions: from?.permissions ?? [] });
+      const id = broker.roles.create(me(), { ...named, permissions: from?.permissions ?? [] }).id;
       return c.redirect(`${pageOf(id)}&done=saved`);
     }
     const role = savedRole(String(body.id));
@@ -207,12 +207,12 @@ export function roleRoutes(app: Hono, admin: Admin): void {
             ...role.permissions.flatMap((p) => without(p, Object.keys(areas))),
             ...areaBoxes.flatMap(([id, , box]) => (also.includes(id) ? [box] : [])),
           ];
-    broker.saveRole(me(), { ...named, id: role.id, permissions });
+    broker.roles.update(me(), role.id, { ...named, permissions });
     return c.redirect("/admin/roles?done=updated");
   });
 
   app.post("/admin/roles/delete", (c) => {
-    broker.removeRole(me(), c.req.query("id") ?? "");
+    broker.roles.remove(me(), c.req.query("id") ?? "");
     return c.redirect("/admin/roles?done=removed");
   });
 
@@ -255,7 +255,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const kinds = from ? contentOf(from) : [];
     const one = type ?? (kinds.length === 1 ? kinds[0] : undefined);
     const def = one ? broker.types[one] : undefined;
-    if (one && (!def || !broker.roleTypes().includes(one))) return c.notFound();
+    if (one && (!def || !broker.roles.types().includes(one))) return c.notFound();
     const start: Permission = {
       can: ["see", "create", "write"],
       tables: one ? [one] : [],
@@ -268,7 +268,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const isLive = now.if === true ? undefined : now.if.published;
     const some = now.fields !== undefined && !now.fields.includes(all);
     const fields = Object.entries(def?.fields ?? {});
-    const teams = [...Map.groupBy(broker.teams(me()), (g) => g.kind)];
+    const teams = [...Map.groupBy(broker.teams.find(me()), (g) => g.kind)];
     const inTeams = typeof now.whose === "object" ? now.whose : undefined;
     const named = (kind: string) => {
       const names = inTeams?.[kind] ?? [];
@@ -349,7 +349,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
   }
 
   const read = (body: ReturnType<typeof formData>) =>
-    permissionFrom(broker.types, broker.teams(me()), body);
+    permissionFrom(broker.types, broker.teams.find(me()), body);
 
   // What the choices on the page would open, in words, before they're saved.
   app.post("/admin/roles/permission/preview", (c) => {
@@ -368,8 +368,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     next: readonly Permission[],
   ) => {
     const changed = [...next, ...without(permission, Object.keys(broker.types))];
-    broker.saveRole(me(), {
-      ...role,
+    broker.roles.update(me(), role.id, {
       permissions: permission
         ? role.permissions.flatMap((p, i) => (i === index ? changed : [p]))
         : [...role.permissions, ...changed],
@@ -382,7 +381,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
       typeof body[key] === "string" ? (body[key] as string) : undefined;
     const found = roleAndPermission(text("role"), text("n"), text("was"));
     const next = read(body);
-    const wrong = permissionProblem(next, { types: broker.types, teams: broker.teams(me()) });
+    const wrong = permissionProblem(next, { types: broker.types, teams: broker.teams.find(me()) });
     if (wrong) {
       return permissionPage(
         c,
@@ -405,7 +404,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
   // Who works with one kind of content, such as a new one that no role opens yet.
   app.get("/admin/roles/type/:type", (c) => {
     const type = c.req.param("type");
-    if (!broker.roleTypes().includes(type)) return c.notFound();
+    if (!broker.roles.types().includes(type)) return c.notFound();
     const name = typeName(type);
     const lower = name.toLowerCase();
     const about = (r: SavedRole) =>
@@ -436,7 +435,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/roles/type/:type", (c) => {
-    broker.openLike(me(), c.req.param("type"), String(formData(c).like ?? ""));
+    broker.roles.openLike(me(), c.req.param("type"), String(formData(c).like ?? ""));
     return c.redirect("/admin/roles?done=updated");
   });
 

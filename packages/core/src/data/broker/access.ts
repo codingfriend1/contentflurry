@@ -19,6 +19,8 @@ import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { SignIns } from "../../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
+import type { BrokerHost } from "../members.ts";
+import { type RoleHost, Roles } from "../roles.ts";
 import { fixedFirst, listed, originOf } from "./helpers.ts";
 import { Store } from "./store.ts";
 import {
@@ -52,6 +54,30 @@ export abstract class Access extends Store {
     now: () => this.now(),
     confirmMinutes,
   });
+
+  /** The roles people, teams, Claude and keys can be given. */
+  readonly roles = new Roles(this.roleHost());
+
+  /** What every subject with a class of its own is given. */
+  protected lent(): BrokerHost {
+    return {
+      db: this.db,
+      now: () => this.now(),
+      allow: (p, action) => this.allow(p, action),
+      change: (run) => this.change(run),
+      tx: (fn) => this.tx(fn),
+      audit: (...line) => this.audit(...line),
+    };
+  }
+
+  protected roleHost(): RoleHost {
+    return {
+      ...this.lent(),
+      types: () => this.types,
+      typeDef: (type) => this.typeDef(type),
+      changed: () => this.emitTags(["names"]),
+    };
+  }
 
   /** Load a stored principal with its roles, creating it on first use. */
   principal(defaults: Principal): Principal {
@@ -176,11 +202,6 @@ export abstract class Access extends Store {
     return { id: p.id, permissions: p.permissions ?? this.withRoles(p.roles ?? []).permissions };
   }
 
-  /** The kinds of content a role can open: all of them, except the site's own settings. */
-  roleTypes(): string[] {
-    return Object.keys(this.types).filter((t) => !(reserved as readonly string[]).includes(t));
-  }
-
   /** Whether what's live of this kind is for anyone to read: it has pages, or pages show it. */
   private isPublic(on: string): boolean {
     const def = this.types[on];
@@ -208,28 +229,10 @@ export abstract class Access extends Store {
     this.emitTags(["names"]);
   }
 
-  private roleRow(id: string): { name: string; description: string } | null {
-    if (isFixed(id)) return fixedRoles[id] ?? null;
-    return this.db.roles.find({ id }).only("name", "description").first();
-  }
-
-  protected roleExists(id: string): boolean {
-    return this.roleRow(id) !== null;
-  }
-
-  /** What a role is called. Names of roles aren't secret, so anyone's page can show them. */
-  roleLabel(id: string): string {
-    return this.roleRow(id)?.name ?? "a deleted role";
-  }
-
-  roleAbout(id: string): string {
-    return this.roleRow(id)?.description ?? "";
-  }
-
   protected describeAccess(roles: readonly string[], teams: readonly string[]): string {
     return (
       [
-        ...fixedFirst(roles).map((r) => this.roleLabel(r)),
+        ...fixedFirst(roles).map((r) => this.roles.label(r)),
         ...teams.map((g) => `the team ${this.teamName(g)}`),
       ].join(", ") || "no role"
     );

@@ -130,10 +130,10 @@ describe("import map", () => {
   it("doesn't say where an image is kept to someone who may only add them", () => {
     const { id } = broker.addMedia(owner, { bytes: png, filename: "soup.png" });
     broker.moveMedia(owner, [id], "Launch in May");
-    const adds = broker.saveRole(owner, {
+    const adds = broker.roles.create(owner, {
       name: "Adds images",
       permissions: [{ can: ["create"], tables: ["images"], whose: "any", if: true }],
-    });
+    }).id;
     const ann: Principal = { id: "u-ann", kind: "user", name: "Ann", roles: [adds] };
     expect(broker.addMedia(ann, { bytes: png, filename: "x.png" })).toMatchObject({
       id,

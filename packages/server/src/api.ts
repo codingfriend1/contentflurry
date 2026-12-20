@@ -95,8 +95,8 @@ export function siteApi(options: {
 
   // Content with more than one item: the design stays out, and what a plugin keeps unless a role names it.
   const types = (key: Principal) =>
-    broker
-      .roleTypes()
+    broker.roles
+      .types()
       .filter((t) => broker.types[t]?.kind === "collection" && broker.may(key, "read", t));
   const typeOf = (c: Context<Env>): string => {
     const type = c.req.param("type") ?? "";
