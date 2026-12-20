@@ -1,7 +1,15 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "releases": [
+    {
+      "version": "0.23.0",
+      "changes": [
+        "For developers: a plugin calls a service by the name you gave it, such as services.mailer.post(\"/v1/people\", { body: { email } }), with get, post, put, patch and delete. This replaces services.fetch, which no longer works, so change your plugins before you update. See https://contentflurry.com/docs/services.",
+        "For developers: services.mailer.connected replaces services.connected(\"mailer\").",
+        "For developers: your editor completes the names of your services, and marks one that's misspelled, also in a webhook's from."
+      ]
+    },
     {
       "version": "0.22.0",
       "changes": [
