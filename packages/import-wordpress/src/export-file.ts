@@ -548,6 +548,6 @@ function whatItIs(name: string, start: string): string {
     return "it's a compressed folder. Open it first, then choose the .xml files inside";
   if (/\.sql$/i.test(name)) return "it's a copy of the database";
   if (/\.csv$/i.test(name))
-    return "it's a spreadsheet, which leaves out much of a site. A list of subscribers goes under Members → Subscribers";
+    return "it's a spreadsheet, which leaves out much of a site. A list of subscribers goes under Audience → Subscribers";
   return "it isn't WordPress's own export file";
 }

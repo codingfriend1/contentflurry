@@ -124,6 +124,31 @@ export function adminAreas(admin: Session) {
           pages: [],
         })),
       );
+  /** The kinds of people plugins keep. A plugin that's off has its page while there's someone on it. */
+  const kindPages = () => {
+    const p = signedIn.getStore();
+    if (!p || !broker.may(p, "see", "members")) return [];
+    const isOn = (name: string) => broker.pluginIsOn(name.split(":")[0] ?? "");
+    return broker.users
+      .kinds()
+      .filter(({ name }) => isOn(name) || broker.users.count(p, name))
+      .map(({ name, label }) => ({
+        label,
+        href: `/admin/people/${name}`,
+        blurb: `Kept by the plugin ${name.split(":")[0]}.`,
+      }));
+  };
+  const audience = (): Area[] => {
+    const pages = [
+      ...(seesMembers() ? [membersPage] : []),
+      ...(options.sendMail && manages() ? [subscribersPage] : []),
+      ...kindPages(),
+      ...(seesMembers() ? [groupsPage] : []),
+    ];
+    const [first] = pages;
+    const blurb = "Who your site is for: members, subscribers and other people plugins keep.";
+    return first ? [{ label: "Audience", href: first.href, blurb, pages }] : [];
+  };
   const deletes = () => Object.keys(broker.types).some((type) => opens("delete", type));
   const areas = (): Area[] =>
     manages()
@@ -180,20 +205,8 @@ export function adminAreas(admin: Session) {
           })),
       ],
     },
-    // Readers apart from the team, so customers and staff are never in one list.
-    ...(seesMembers() || (options.sendMail && manages())
-      ? [
-          {
-            label: "Members",
-            href: seesMembers() ? membersPage.href : subscribersPage.href,
-            blurb: "Readers with an account, and who gets your posts by email.",
-            pages: [
-              ...(seesMembers() ? [membersPage, groupsPage] : []),
-              ...(options.sendMail && manages() ? [subscribersPage] : []),
-            ],
-          },
-        ]
-      : []),
+    // Everyone the site is for, apart from the team, so customers and staff are never in one list.
+    ...audience(),
     {
       label: "Staff",
       href: "/admin/area/staff",

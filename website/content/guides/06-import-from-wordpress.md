@@ -153,7 +153,7 @@ Already imported your posts with an older version? Run the import again and only
 
 ## People who get your posts by email
 
-WordPress's export file has no subscribers. Plugins such as MailPoet keep them in tables of their own, and export them as a separate file. [Bring that list over](/guides/subscribers#bring-over-a-list-you-have) under **Members → Subscribers**.
+WordPress's export file has no subscribers. Plugins such as MailPoet keep them in tables of their own, and export them as a separate file. [Bring that list over](/guides/subscribers#bring-over-a-list-you-have) under **Audience → Subscribers**.
 
 ## Check the result
 

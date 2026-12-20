@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ownerPrincipal } from "@contentflurry/admin";
+import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSite, type Site } from "../src/index.ts";
@@ -36,6 +36,7 @@ const steps = {
   remove: async ({ people, email }) => (await people.customers.get({ query: { email } })).remove(),
   removeAll: ({ people }) => people.customers.find().remove(),
   empty: ({ people }) => people.customers.find({ query: { email: undefined } }).remove(),
+  search: ({ people, email }) => people.customers.find({ query: { search: email } }),
   odd: ({ people }) => people.customers.find({ query: { name: "Sam" } }),
   ban: ({ people, email }) => people.customers.get({ query: { email } }).ban(),
   members: ({ people }) => people.members.find(),
@@ -156,6 +157,53 @@ const subscribersOn = () =>
     logo: false,
     pictures: false,
   });
+
+it("gives each kind of person a page under Audience, where the owner can erase them", async () => {
+  const link = new URL(createLoginLink(site.secret, "http://localhost"));
+  const signedIn = await site.app.request(link.pathname + link.search);
+  const cookie = signedIn.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const at = "/admin/people/shop:customers";
+  const open = async (path = at) =>
+    (await site.app.request(path, { headers: { cookie, host: "localhost" } })).text();
+  expect(await open()).toContain("No customers yet.");
+  await inShop("add");
+  await inShop("add", "kim@example.com");
+  await inShop("order");
+  const page = await open();
+  const tabs = /role="group" aria-label="Audience">([\s\S]*?)<\/div>/.exec(page)?.[1] ?? "";
+  expect([...tabs.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([
+    "Members",
+    "Subscribers",
+    "Customers",
+    "Groups",
+  ]);
+  const kims = await open(`${at}?q=KIM`);
+  expect(kims).toContain("1 customer<");
+  expect(kims).not.toContain(sam);
+  // Looking for part of an address is for the admin.
+  await expect(inShop("search")).rejects.toThrow("not by search");
+
+  const body = new URLSearchParams({
+    _csrf: /name="_csrf" value="([^"]+)"/.exec(page)?.[1] ?? "",
+    id: (await inShop("find"))[0].id,
+  });
+  const headers = { cookie, host: "localhost", origin: "http://localhost" };
+  const erased = await site.app.request(`${at}/erase`, { method: "POST", headers, body });
+  expect(erased.headers.get("location")).toBe(`${at}?done=removed`);
+  expect(await open()).not.toContain(sam);
+  const orders = site.broker.find(site.plugins.principalOf("shop"), "shop_orders", {
+    drafts: true,
+  });
+  expect(orders.map((o) => o.data.title)).toEqual(["One"]);
+  expect(JSON.stringify(orders)).not.toContain(sam);
+
+  // While the plugin is off, its page stays for whoever is on it, and goes with the last of them.
+  site.broker.disablePlugin(owner(), "shop");
+  expect(await open("/admin/members")).toContain(at);
+  const left = site.broker.users.find(owner(), "shop:customers");
+  site.broker.users.remove(owner(), "shop:customers", left);
+  expect(await open("/admin/members")).not.toContain(at);
+});
 
 describe("people, by kind", () => {
   it("keeps a plugin's own kind by address, once each", async () => {

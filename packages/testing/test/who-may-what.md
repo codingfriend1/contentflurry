@@ -127,6 +127,8 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/passkey/register/options | nothing | nothing | nothing | nothing | nothing | nothing | nothing | sign in |
 | POST /admin/passkey/signin | sign in | sign in | sign in | sign in | sign in | sign in | sign in | sign in |
 | POST /admin/passkey/signin/options | nothing | nothing | nothing | nothing | nothing | nothing | nothing | nothing |
+| GET /admin/people/:kind | yes | yes | no | no | no | yes | no | sign in |
+| POST /admin/people/:kind/erase | yes | yes | no | no | no | yes | no | sign in |
 | GET /admin/places | yes | yes | not there | not there | yes | not there | not there | sign in |
 | POST /admin/places | yes | yes | not there | not there | yes | not there | not there | sign in |
 | GET /admin/places/:plugin/:id | yes | yes | not there | not there | yes | not there | not there | sign in |

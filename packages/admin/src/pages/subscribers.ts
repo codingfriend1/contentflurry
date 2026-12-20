@@ -39,7 +39,7 @@ const usual: SubscriberSettings = {
 };
 
 /**
- * Members → Subscribers (D-183): who gets an email when something new is published, and how those
+ * Audience → Subscribers (D-183): who gets an email when something new is published, and how those
  * emails are going. Only for who runs the site, since it's a list of addresses.
  */
 export function subscriberRoutes(app: Hono, admin: Admin): void {

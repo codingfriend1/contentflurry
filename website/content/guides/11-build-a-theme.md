@@ -505,7 +505,7 @@ export default function Email({ settings, posts, opening, footer, stopUrl }: Ema
 - Everyone gets the same email, and your theme never sees who is on the list. `stopUrl` becomes each person's own link. If you leave it out, the site adds a line with it.
 - If drawing it fails, people get the plain design, so nobody misses a post.
 
-The owner sees it under **Members → Subscribers → Look**, and `contentflurry theme test` checks that it can be drawn.
+The owner sees it under **Audience → Subscribers → Look**, and `contentflurry theme test` checks that it can be drawn.
 
 ### Suggesting content types, pages and plugins
 

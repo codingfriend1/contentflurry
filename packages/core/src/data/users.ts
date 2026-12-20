@@ -36,6 +36,8 @@ export interface User {
 export interface UserQuery {
   id?: string;
   email?: string;
+  /** Part of the address, for the admin's lists. Plugins can't ask for it. */
+  search?: string;
   /** By its full name, such as `shop:vip`. */
   group?: string;
   banned?: boolean;
@@ -195,7 +197,7 @@ export class Users {
     if (p.kind !== "plugin")
       this.host.allow(p, {
         can: verb === "read" ? "see" : "write",
-        table: tables[kind] ?? "members",
+        table: tables.get(kind) ?? "members",
         to: `${verb === "read" ? "see" : "change"} ${this.kind(kind)?.label.toLowerCase() ?? kind}`,
         person: true,
         confirm: verb === "remove",
@@ -243,10 +245,11 @@ export class Users {
       params.push(...values);
     };
     const from =
-      sources[kind] ?? "SELECT id, email, added_at AS addedAt, 0 AS banned, kind FROM users";
-    if (!sources[kind]) and("kind = ?", kind);
+      sources.get(kind) ?? "SELECT id, email, added_at AS addedAt, 0 AS banned, kind FROM users";
+    if (!sources.has(kind)) and("kind = ?", kind);
     if (query.id !== undefined) and("id = ?", query.id);
     if (query.email !== undefined) and("email = ?", cleanAddress(query.email));
+    if (query.search !== undefined) and("instr(email, ?) > 0", cleanAddress(query.search));
     if (query.banned !== undefined) and(`banned = ${query.banned ? 1 : 0}`);
     if (query.group !== undefined)
       and(
@@ -262,12 +265,20 @@ export class Users {
 }
 
 /** Where a person's right to see and change each kind is, when it isn't with members. */
-const tables: Record<string, string> = { staff: "people", subscribers: "settings" };
+const tables = new Map([
+  ["staff", "people"],
+  ["subscribers", "settings"],
+]);
 
-const sources: Record<string, string> = {
-  members: "SELECT id, email, added_at AS addedAt, banned_at IS NOT NULL AS banned FROM members",
-  subscribers:
+const sources = new Map([
+  [
+    "members",
+    "SELECT id, email, added_at AS addedAt, banned_at IS NOT NULL AS banned FROM members",
+  ],
+  [
+    "subscribers",
     "SELECT id, email, confirmed_at AS addedAt, 0 AS banned FROM subscribers WHERE confirmed_at IS NOT NULL",
-};
+  ],
+]);
 
 const refused = (reason: string) => new ContentFlurryError("CF-MEM009", { reason });

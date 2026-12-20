@@ -92,7 +92,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         <button type="submit">Save</button>
       </form>
       <h3>Someone asked to be forgotten</h3>
-      <p class="muted">Such as a guest who bought something. For a member, delete their account on their page under Members, which does this too.</p>
+      <p class="muted">Such as a guest who bought something. For a member, delete their account on their page under <strong>Audience</strong>, which does this too.</p>
       <form method="post" action="/admin/privacy/forget">${hidden(c)}
         <label class="field" for="forget-email">Their email address
           <input id="forget-email" type="email" name="email" required autocomplete="off" /></label>
