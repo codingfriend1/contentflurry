@@ -165,6 +165,8 @@ h2 { font-size:1.02rem; margin:0 0 .75rem; }
   .nav-toggle:checked ~ nav { transform:none; visibility:visible; }
   .nav-backdrop { position:fixed; inset:0; z-index:35; background:rgb(0 0 0 / .35); }
   .nav-toggle:checked ~ .nav-backdrop { display:block; }
+  /* The menu is a layer inside the bar, so the bar has to be over whatever else stays in view. */
+  .bar:has(.nav-toggle:checked) { z-index:40; }
   .bar nav a { padding:.7rem .75rem; }
   .bar .user { display:none; }
   .me-link { display:block; text-decoration:none; border-radius:50%; }
@@ -647,12 +649,12 @@ body:has(#focus:checked) .writer-bar, body:has(#focus:checked) .title-input, bod
      page wider than the screen. Phone fields are 16px or more, and nothing may scroll sideways. */
   input:not([type=checkbox]):not([type=radio]):not([type=color]), textarea, select, .rt-content { font-size:max(16px, 1em); }
   body { overflow-x:clip; }
-  body:has(.writer) .bar { position:static; }
+  body:has(.writer) .bar { position:relative; }
 }
 /* Phones: writing comes first. No tab bar on edit pages, a toolbar that stays at the top while
    you scroll, bigger buttons spaced apart, and saving at the top and after the text, never over it. */
 @media (max-width: 50rem) {
-  body:has(.editor) .bar { position:static; }
+  body:has(.editor) .bar { position:relative; }
   .edit-head { align-items:flex-start; flex-wrap:nowrap; margin-bottom:.9rem; }
   .edit-head h1 { font-size:1.45rem; }
   .editor { gap:.9rem; }
