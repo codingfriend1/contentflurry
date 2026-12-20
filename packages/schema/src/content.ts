@@ -178,10 +178,24 @@ export interface CommentKind extends Kind {
 // biome-ignore lint/suspicious/noEmptyInterface: other files add to it
 export interface Kinds {}
 
+/** The kinds plugins bring, by the plugin and then by name. `contentflurry types` fills it in. */
+// biome-ignore lint/suspicious/noEmptyInterface: other files add to it
+export interface PluginKinds {}
+
+type InPlugin<All> = {
+  [K in keyof All]: All[K] extends Kind ? ContentOf<All[K]> : never;
+};
+
 type BuiltIn = "posts" | "pages" | "categories" | "tags" | "menus";
 
-/** Every kind of content by its name: `content.posts`. */
-export type Content = { comments: ContentOf<CommentKind> } & {
+/** Every kind of content by its name: `content.posts`, or `content.plugins.shop.order` for a plugin's. */
+export type Content = {
+  comments: ContentOf<CommentKind>;
+  plugins: { [P in keyof PluginKinds]: InPlugin<PluginKinds[P]> } & {
+    // biome-ignore lint/suspicious/noExplicitAny: nobody described its fields
+    [plugin: string]: { [name: string]: ContentOf<any> };
+  };
+} & {
   [K in keyof Kinds]: Kinds[K] extends Kind ? ContentOf<Kinds[K]> : never;
 } & {
   // biome-ignore lint/suspicious/noExplicitAny: nobody described its fields
@@ -280,13 +294,17 @@ export function contentFor(call: ContentCall): Content {
     remove: async (which) => item(call(type, "remove", { which })),
     related: async (id, to, options) => item(call(type, "related", { id, to, options })),
   });
-  return new Proxy({} as Content, {
-    get(_, type) {
-      // `then` would make `await content` hang, and nothing is called by a symbol.
-      if (typeof type !== "string" || type === "then" || type === "toJSON") return undefined;
-      const one = kinds.get(type) ?? kind(type);
-      kinds.set(type, one);
-      return one;
-    },
-  });
+  // `then` would make `await content` hang, and nothing is called by a symbol.
+  const named = <T extends object>(one: (name: string) => unknown): T =>
+    new Proxy({} as T, {
+      get: (_, name) =>
+        typeof name !== "string" || name === "then" || name === "toJSON" ? undefined : one(name),
+    });
+  const of = (type: string) => {
+    const one = kinds.get(type) ?? kind(type);
+    kinds.set(type, one);
+    return one;
+  };
+  const plugins = named((plugin) => named((name) => of(`plugins.${plugin}.${name}`)));
+  return named<Content>((type) => (type === "plugins" ? plugins : of(type)));
 }

@@ -14,7 +14,7 @@ export default definePlugin({
   version: "1.0.0",
   description: "Adds people who sign up to your mailing list.",
   content: {
-    signup_person: { titleField: "email", fields: { email: f.email() } },
+    person: { titleField: "email", fields: { email: f.email() } },
   },
   services: {
     mailer: {
@@ -26,7 +26,7 @@ export default definePlugin({
   actions: {
     join: async ({ req, content, services, log }) => {
       const { email } = req.form();
-      await content.signup_person.create({ email });
+      await content.plugins.signup.person.create({ email });
       try {
         const answer = await services.mailer.post("/v1/people", { body: { email } });
         if (!answer.ok) log(`mailer answered ${answer.status}`);
@@ -70,8 +70,8 @@ webhooks: {
       if (message?.type !== "checkout.session.completed") return;
       const payment = message.data.object.id;
       // A service may send the same message twice.
-      if (await content.shop_order.get({ query: { payment } })) return;
-      await content.shop_order.create({ payment });
+      if (await content.plugins.shop.order.get({ query: { payment } })) return;
+      await content.plugins.shop.order.create({ payment });
     },
   },
 },

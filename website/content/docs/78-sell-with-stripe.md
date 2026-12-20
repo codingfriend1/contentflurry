@@ -33,7 +33,7 @@ export default definePlugin({
   },
 
   content: {
-    shop_order: {
+    order: {
       titleField: "what",
       fields: {
         what: f.text(),
@@ -90,7 +90,7 @@ export default definePlugin({
       if (!items.length || !siteUrl) return { message: "Your cart is empty." };
 
       // Keep the order first, so the webhook can find it.
-      const order = await content.shop_order.create({
+      const order = await content.plugins.shop.order.create({
         what: items.map((item) => item.name).join(", "),
         total: items.reduce((sum, item) => sum + item.price, 0),
         paid: false,
@@ -127,11 +127,11 @@ export default definePlugin({
         if (!session.client_reference_id) return;
 
         // Stripe may send the same message twice.
-        const order = await content.shop_order.get(session.client_reference_id);
+        const order = await content.plugins.shop.order.get(session.client_reference_id);
         if (!order || order.paid) return;
 
         const to = String(session.customer_details?.email ?? "").toLowerCase();
-        await content.shop_order.update(order.id, { paid: true, email: to });
+        await content.plugins.shop.order.update(order.id, { paid: true, email: to });
         await events.send("order-paid", { total: order.total });
         if (to)
           await email({
@@ -158,7 +158,7 @@ test("sends people to pay, and marks the order as paid once", async () => {
   await shop.action("add", { id: "mug" });
   assert.deepEqual(await shop.action("buy"), { redirect: url });
 
-  assert.equal(shop.stored("shop_order")[0]?.paid, false);
+  assert.equal(shop.stored("order")[0]?.paid, false);
 
   // The order's id, as the shop gave it to Stripe.
   const asked = new URLSearchParams(shop.requests()[0]?.body);
@@ -176,7 +176,7 @@ test("sends people to pay, and marks the order as paid once", async () => {
   await shop.webhook("paid", message);
   await shop.webhook("paid", message);
 
-  assert.equal(shop.stored("shop_order")[0]?.paid, true);
+  assert.equal(shop.stored("order")[0]?.paid, true);
   assert.equal(shop.emails().length, 1);
 });
 ```

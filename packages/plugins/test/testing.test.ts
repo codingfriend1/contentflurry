@@ -16,7 +16,7 @@ export default definePlugin({
   name: "probe",
   version: "1.0.0",
   description: "For tests.",${more}
-  content: { probe_note: { fields: { text: f.text() } } },
+  content: { note: { fields: { text: f.text() } } },
   widgets: {
     form: { areas: ["footer"], render: async (ctx: any) => {
       ${form}
@@ -25,7 +25,7 @@ export default definePlugin({
   actions: {
     send: async ({ req, content, people, now }: any) => {
       const { text } = req.form();
-      await content.probe_note.create({ text });
+      await content.plugins.probe.note.create({ text });
       await people.staff.find({ query: { role: "owner" } }).email({ subject: "New note", text });
       return { message: now };
     },
@@ -45,17 +45,17 @@ export default definePlugin({ name: "shelf", version: "1.0.0", description: "For
     const { info } = await loadPlugin(
       of(`content: {
         shelf: { label: "Books", one: "Book", url: "/books/:slug", titleField: "title", fields: { ${slug} } },
-        shelf_quote: { public: true, fields: { text: f.text() } },
+        quote: { public: true, fields: { text: f.text() } },
       }`),
     );
-    expect(info.types.shelf).toMatchObject({
+    expect(info.types["plugins.shelf.shelf"]).toMatchObject({
       kind: "collection",
       label: "Books",
       one: "Book",
       route: "/books/:slug",
       title: "title",
     });
-    expect(info.types.shelf_quote).toMatchObject({ shown: true });
+    expect(info.types["plugins.shelf.quote"]).toMatchObject({ shown: true });
   });
 
   it("says what to write instead of the old way, and what a page needs", async () => {
@@ -65,9 +65,6 @@ export default definePlugin({ name: "shelf", version: "1.0.0", description: "For
     await expect(
       loadPlugin(of('content: { shelf: { url: "/books/:slug", fields: { title: f.text() } } }')),
     ).rejects.toThrow(/has a `url`, so it needs slug/);
-    await expect(loadPlugin(of("content: { recipe: { fields: {} } }"))).rejects.toThrow(
-      /can't be in `content`.*"shelf_recipe"/,
-    );
   });
 
   it("can be tested beside other content", async () => {
@@ -94,7 +91,7 @@ describe("testPlugin", () => {
     expect(await site.action("send", { text: "Hi" })).toEqual({
       message: "2030-01-02T03:04:05.000Z",
     });
-    expect(site.stored("probe_note")).toEqual([{ text: "Hi" }]);
+    expect(site.stored("plugins.probe.note")).toEqual([{ text: "Hi" }]);
     expect(site.emails()).toEqual([{ subject: "New note", text: "Hi" }]);
     await expect(site.action("sned")).rejects.toThrow('no action called "sned". It has: send.');
     await expect(site.widget("from")).rejects.toThrow("It has: form.");
@@ -108,11 +105,11 @@ export default definePlugin({
   name: "pics", version: "1.0.0", description: "For tests.",
   permissions: [{ can: ["create"], tables: ["images"] }],
   services: { pictures: { host: "img.example.com", why: "keep pictures" } },
-  content: { pics_kept: { fields: { picture: f.media() } } },
+  content: { kept: { fields: { picture: f.media() } } },
   actions: {
     keep: async ({ media, content }: any) => {
       const r = await media.create({ from: "pictures", path: "/a.jpg", headers: { "If-None-Match": "x" } });
-      await content.pics_kept.create({ picture: r.image.id });
+      await content.plugins.pics.kept.create({ picture: r.image.id });
       return { message: r.headers.etag };
     },
   },
@@ -127,7 +124,7 @@ export default definePlugin({
     );
     expect(await site.action("keep")).toEqual({ message: "e1" });
     expect(site.requests()).toMatchObject([{ path: "/a.jpg", headers: { "if-none-match": "x" } }]);
-    expect(site.stored("pics_kept")).toEqual([{ picture: expect.any(String) }]);
+    expect(site.stored("plugins.pics.kept")).toEqual([{ picture: expect.any(String) }]);
   });
 
   it("keeps running a plugin that keeps failing, and says where it fails", async () => {
@@ -147,28 +144,28 @@ export default definePlugin({
   name: "probe",
   version: "1.0.0",
   description: "For tests.",
-  content: { probe_video: { titleField: "title", public: true, fields: { title: f.text() } } },
+  content: { video: { titleField: "title", public: true, fields: { title: f.text() } } },
   actions: {
-    add: async ({ content: { probe_video } }: any) => {
-      const { id } = await probe_video.create({ title: "Old" });
-      await probe_video.publish(id);
+    add: async ({ content: { plugins: { probe: { video } } } }: any) => {
+      const { id } = await video.create({ title: "Old" });
+      await video.publish(id);
       return { message: id };
     },
-    rename: async ({ req, content: { probe_video } }: any) => {
-      const { id } = await probe_video.update(req.form().id, { title: "New" });
-      await probe_video.publish(id);
+    rename: async ({ req, content: { plugins: { probe: { video } } } }: any) => {
+      const { id } = await video.update(req.form().id, { title: "New" });
+      await video.publish(id);
     },
-    drop: async ({ req, content }: any) => { await content.probe_video.remove(req.form().id); },
+    drop: async ({ req, content }: any) => { await content.plugins.probe.video.remove(req.form().id); },
   },
 });`,
     });
-    expect((await loadPlugin(dir)).info.permissions).toContain("shown:probe_video");
+    expect((await loadPlugin(dir)).info.permissions).toContain("shown:plugins.probe.video");
     const site = await testPlugin(dir);
     const { message: id } = (await site.action("add")) as { message: string };
     await site.action("rename", { id });
-    expect(site.stored("probe_video")).toEqual([{ title: "New" }]);
+    expect(site.stored("plugins.probe.video")).toEqual([{ title: "New" }]);
     await site.action("drop", { id });
-    expect(site.stored("probe_video")).toEqual([]);
+    expect(site.stored("plugins.probe.video")).toEqual([]);
   });
 });
 

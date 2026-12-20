@@ -25,7 +25,7 @@ function folder(name: string, body: string): string {
     join(dir, "plugin.ts"),
     `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({ name: "${name}", version: "1.0.0", description: "Tests jobs.",
-  content: { ${name}_note: { fields: { text: f.text() } } }, ${body} });`,
+  content: { note: { fields: { text: f.text() } } }, ${body} });`,
   );
   return dir;
 }
@@ -34,7 +34,7 @@ const noteTaker = (on: string, name = "notes") =>
   load(
     name,
     `permissions: [{ can: ["see"], tables: ["posts"] }],
-     events: { "${on}": async ({ event, path, content }) => { await content.${name}_note.create({ text: event.name + " " + (path ?? "") }); } }`,
+     events: { "${on}": async ({ event, path, content }) => { await content.plugins.${name}.note.create({ text: event.name + " " + (path ?? "") }); } }`,
   );
 
 async function site(...plugins: Awaited<ReturnType<typeof load>>[]) {
@@ -67,7 +67,9 @@ async function site(...plugins: Awaited<ReturnType<typeof load>>[]) {
     time += minutes * 60_000;
   };
   const notes = (name = "notes") =>
-    broker.find(owner, `${name}_note`, { drafts: true, limit: 100 }).map((d) => d.data.text);
+    broker
+      .find(owner, `plugins.${name}.note`, { drafts: true, limit: 100 })
+      .map((d) => d.data.text);
   const post = (slug: string) => broker.createDraft(owner, "posts", { title: slug, slug });
   return { broker, host, work, later, notes, post };
 }
@@ -95,7 +97,7 @@ describe("what a plugin may ask for", () => {
     ],
     ["a type where there's none", `events: { "media.added:post": () => {} }`, /no event called/],
     ["a handler by name", `events: { "media.added": "nope" }`, /has to be a function/],
-    ["its own data", `events: { "probe_note.published": () => {} }`, /own data/],
+    ["its own data", `events: { "plugins.probe.note.published": () => {} }`, /own data/],
     ["a bad time", `schedules: { a: { every: "day", at: "8am", run: () => {} } }`, /24-hour time/],
     [
       "asking by hand",
@@ -215,7 +217,7 @@ describe("telling other plugins", () => {
     load(
       name,
       `events: { "shop:order-paid": async ({ event: { name, data }, content }) => {
-         await content.${name}_note.create({ text: name + " " + data.email + " " + data.total }); } }`,
+         await content.plugins.${name}.note.create({ text: name + " " + data.email + " " + data.total }); } }`,
     );
 
   it("reaches every plugin that listens, with what was declared, in words the owner read", async () => {
@@ -368,7 +370,7 @@ describe("checking before something is published", () => {
     ["answers something else", "return { no: true };", /return its reasons as text/],
     [
       "tries to change something",
-      `await content.rule_note.create({ text: "x" });`,
+      `await content.plugins.rule.note.create({ text: "x" });`,
       /can only read/,
     ],
     [
@@ -478,7 +480,7 @@ describe("running on a schedule", () => {
     load(
       "daily",
       `schedules: { hello: { every: "day", at: "08:00", run: async ({ event, content }) => {
-         await content.daily_note.create({ text: event.name + " " + event.at }); } } }`,
+         await content.plugins.daily.note.create({ text: event.name + " " + event.at }); } } }`,
     );
 
   it("runs at that time on the site's clock, and catches up once after the site was off", async () => {
@@ -519,15 +521,15 @@ it("a plugin's own tests can make things happen and run its schedules", async ()
   const dir = folder(
     "probe",
     `permissions: [{ can: ["see"], tables: ["posts"] }],
-     events: { "posts.published": async ({ doc, content }) => { await content.probe_note.create({ text: doc.title }); } },
-     schedules: { tidy: { every: "hour", run: async ({ event, content }) => { await content.probe_note.create({ text: event.name }); } } }`,
+     events: { "posts.published": async ({ doc, content }) => { await content.plugins.probe.note.create({ text: doc.title }); } },
+     schedules: { tidy: { every: "hour", run: async ({ event, content }) => { await content.plugins.probe.note.create({ text: event.name }); } } }`,
   );
   const plugin = await testPlugin(dir);
   await plugin.happen("posts.published", plugin.add("posts", { title: "Hi" }));
   await plugin.run("tidy");
   expect(
     plugin
-      .stored("probe_note")
+      .stored("plugins.probe.note")
       .map((n) => n.text)
       .sort(),
   ).toEqual(["Hi", "tidy"]);

@@ -4,20 +4,28 @@ section: Plugins
 order: 34
 summary: Keep what people send, or bring a whole content type with pages of its own.
 ---
-`content` describes what your plugin brings, the same way as in [`contentflurry.config.ts`](/docs/content-types). Each name starts with your plugin's, so two plugins can't clash. This one is private, for what visitors send:
+`content` describes what your plugin brings, the same way as in [`contentflurry.config.ts`](/docs/content-types). This one is private, for what visitors send:
 
 ```ts
 content: {
-  guestbook_entry: {
+  entry: {
     titleField: "message",
     fields: { message: f.text({ required: true, multiline: true }) },
   },
 },
 ```
 
-**Only for content your plugin brings itself.** To work with what the site has already, such as its posts, leave `content` out and [read it](/docs/reading-and-writing).
+**Only for content your plugin brings itself.** To work with what the site has already, such as its posts, leave `content` out and [use it by its name](/docs/reading-and-writing): `content.posts`.
 
-Use it as `content.guestbook_entry`. Your plugin can read, create, change and delete everything that it brings itself, with no permission needed. While a page is drawn it can only read. Themes, Claude and other plugins can't read it unless the owner says so.
+In a plugin called `guestbook`, that's `content.plugins.guestbook.entry`:
+
+```ts
+await content.plugins.guestbook.entry.create({ message });
+```
+
+It's the same name everywhere: in your plugin, in a theme, and in `doc.type`, which is `"plugins.guestbook.entry"`. A dash in the plugin's name is `_`. Because the plugin is in it, your `recipe` can't be mixed up with the site's own.
+
+Your plugin can read, create, change and delete everything that it brings itself, with no permission needed. While a page is drawn it can only read. Themes, Claude and other plugins can't read it unless the owner says so.
 
 **In the admin** it has its own page under **Plugins**, here called “Guestbook entries”. The owner can read, search, trash and download what's there, but not edit it, since it's what visitors sent. What has a `url` or is `public` is under **Content** instead, and is written and published like a post.
 
@@ -44,16 +52,16 @@ What people sent is never deleted with a plugin:
 
 ## Bring content with pages
 
-```tsx plugins/recipe/plugin.tsx
+```tsx plugins/cooked/plugin.tsx
 import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
-  name: "recipe",
+  name: "cooked",
   version: "1.0.0",
   description: "Adds recipes, each with a page that says how long it takes.",
   content: {
     recipe: {
-      url: "/recipes/:slug",
+      url: "/cooked/:slug",
       titleField: "title",
       fields: {
         title: f.text({ required: true }),
@@ -68,7 +76,7 @@ export default definePlugin({
   widgets: {
     time: {
       areas: ["article.start"],
-      render: ({ doc }) => (doc?.type === "recipe" ? <p>Ready in {doc.minutes} minutes</p> : null),
+      render: ({ doc }) => (doc?.type === "plugins.cooked.recipe" ? <p>Ready in {doc.minutes} minutes</p> : null),
     },
   },
 });
@@ -77,7 +85,8 @@ export default definePlugin({
 - **The theme draws the page**: the title, the text and your widgets. Add what's special, such as the minutes, as a widget.
 - **Use `excerpt` and `cover`** for a summary and a picture. Search results and link previews pick those up.
 - **What people wrote outlives the plugin.** When it's removed, its content and pages stay.
-- **It can take over what the site has.** If the owner already has a type with the same name, such as from WordPress, yours takes it over with everything in it. They're told first.
+- **Give it an address of its own.** If the site has `/recipes/` already, two recipes can't both be at `/recipes/soup`.
+- **The owner can move what they have into it**, such as recipes from WordPress: [Move everything to another type](/guides/content-types#rename-combine-or-remove-a-type).
 
 ## Keep it up to date
 

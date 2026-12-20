@@ -8,7 +8,7 @@ import {
   matches,
   sensitiveProblem,
 } from "../../access/role.ts";
-import { wordsFor } from "../../content/type-names.ts";
+import { isPluginKind, wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
 import { shortIp } from "../../security/short-ip.ts";
@@ -65,8 +65,6 @@ export abstract class Store {
   protected readonly collectedTypes: Set<string>;
   /** The types this site made (D-165). */
   protected readonly made = new Set<string>();
-  /** Types this site made that a plugin describes now (D-188). */
-  protected readonly adopted = new Set<string>();
   /** The types plugins own, as they describe them. */
   protected readonly pluginDefs = new Map<string, TypeDef>();
   readonly defaultLocale: string;
@@ -140,7 +138,7 @@ export abstract class Store {
   /** Configs and plugins are checked with a kinder message before they get here. */
   protected checkNames(type: string, def: TypeDef): void {
     const problem =
-      kindNameProblem(type) ??
+      (isPluginKind(type) ? null : kindNameProblem(type)) ??
       Object.keys(def.fields).map(fieldNameProblem).find(Boolean) ??
       sensitiveProblem(def);
     if (problem) throw new Error(`A name in the type ${type} can't be used: ${problem}.`);

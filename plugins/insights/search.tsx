@@ -12,8 +12,7 @@ import type { ComponentChildren } from "preact";
 // and the page reads those. Google only gives days it's done with, after two or three of them, so a
 // day is copied once and never again. Its days are by the clock in California.
 
-export const searchType = "insights_search_day";
-export type Ctx = PluginContext<Record<string, SettingValue>, typeof searchType, "google">;
+export type Ctx = PluginContext<Record<string, SettingValue>, "insights.search_day", "google">;
 /** How far back the first runs go. Google keeps 16 months; the site keeps 400 days of its own. */
 const back = 400;
 /** Nobody found the site on a day Google leaves out, or it isn't done with it. After this many days, it is. */
@@ -87,7 +86,7 @@ async function storedDays(
 ): Promise<Day[]> {
   const all: Day[] = [];
   for (let month = monthOf(from); month <= monthOf(to); month = monthOf(shift(`${month}-01`, 31))) {
-    const days = await ctx.content[searchType].find({
+    const days = await ctx.content.plugins.insights.search_day.find({
       query: { property, month },
       limit: 31,
       ...(fields ? { fields } : {}),
@@ -98,7 +97,7 @@ async function storedDays(
 }
 
 const store = async (ctx: Ctx, property: string, day: Day) => {
-  const days = ctx.content[searchType];
+  const days = ctx.content.plugins.insights.search_day;
   const { id } = await days.create({
     title: day.day,
     slug: `${day.day}-${property.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`

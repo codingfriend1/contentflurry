@@ -1,6 +1,10 @@
 /** How a content type or field is written for people, such as "Opening hours" for `opening_hours`. */
 export const typeName = (s: string) =>
   s
+    // A plugin's kind starts with the plugin: `plugins.shop.order` is a “Shop order”.
+    .replace(/^plugins\.(\w+)\.(\w+)$/, (_, plugin: string, name: string) =>
+      name.startsWith(plugin) ? name : `${plugin} ${name}`,
+    )
     .replace(/[_-]/g, " ")
     .replace(/^\w/, (m) => m.toUpperCase())
     .replace(/([a-z])([A-Z])/g, "$1 $2");
@@ -17,6 +21,21 @@ export const severalOf = (one: string) => {
 
 /** `case_study` becomes `case_studies`. */
 export const pluralOf = (type: string) => typeNames(type).toLowerCase().replaceAll(" ", "_");
+
+/** The kind of content a plugin describes as `name`: `content.plugins.shop.order` in code. */
+export const pluginKind = (plugin: string, name: string) =>
+  `plugins.${plugin.replaceAll("-", "_")}.${name}`;
+
+export const isPluginKind = (type: string) =>
+  /^plugins\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(type);
+
+/** What a path goes through: `posts.categories` is `posts` and then `categories`. A plugin's kind is one step. */
+export function pathSteps(path: string): [type: string, ...fields: string[]] {
+  const [first = "", ...rest] = path.split(".");
+  return first === "plugins" && rest.length > 1
+    ? [[first, ...rest.splice(0, 2)].join("."), ...rest]
+    : [first, ...rest];
+}
 
 /** What one of a kind of content is called, and several of them. */
 export interface Called {

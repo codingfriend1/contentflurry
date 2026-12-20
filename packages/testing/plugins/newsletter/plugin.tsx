@@ -11,7 +11,7 @@ export default definePlugin({
   description:
     "Adds an email signup form to your pages, keeps the list on your site and tells you about each new subscriber.",
   content: {
-    newsletter_subscriber: {
+    subscriber: {
       titleField: "email",
       fields: {
         email: f.email({ required: true, indexed: true, label: "Email" }),
@@ -103,7 +103,7 @@ export default definePlugin({
         return {
           message: "That doesn't look like an email address. Please check it and try again.",
         };
-      const list = content.newsletter_subscriber;
+      const list = content.plugins.newsletter.subscriber;
       if (!(await list.get({ query: { email } }))) {
         await list.create({ email, page: String(form.page ?? "").slice(0, 200) });
         await people.staff

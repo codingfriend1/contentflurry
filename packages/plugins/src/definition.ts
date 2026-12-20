@@ -1,11 +1,11 @@
 import {
   fieldNameProblem,
-  kindNameProblem,
   mostRememberedDays,
   type Need,
   needSchema,
   type PluginSchedule,
   placeId,
+  pluginKind,
   prefixProblem,
   type Rule,
   type RuleCondition,
@@ -192,9 +192,7 @@ export const manifestSchema = z.strictObject({
   /** The same shape as in a site's settings file (D-214). */
   content: z
     .record(
-      z.string().refine((type) => !kindNameProblem(type), {
-        error: (issue) => kindNameProblem(String(issue.input)) ?? "use another name",
-      }),
+      z.string().regex(/^[a-z][a-z0-9_]*$/, "use lowercase letters, digits and _"),
       z
         .strictObject({
           label: z.string().min(1).max(60).optional(),
@@ -332,7 +330,7 @@ export const manifestSchema = z.strictObject({
       z
         .string()
         .regex(
-          /^publish:([a-z][a-z0-9_]*|\*)$/,
+          /^publish:((?:plugins\.[a-z][a-z0-9_]*\.)?[a-z][a-z0-9_]*|\*)$/,
           'use "publish:posts", or "publish:*" for all of it',
         ),
       handler,
@@ -433,7 +431,9 @@ export function infoOf(
     Object.fromEntries(Object.entries(all).map(([name, it]) => [name, to(it, name)]));
   return {
     ...(rest as unknown as PluginInfo),
-    types: content,
+    types: Object.fromEntries(
+      Object.entries(content).map(([name, type]) => [pluginKind(rest.name, name), type]),
+    ),
     parts,
     widgets: each(widgets, ({ render: _, areas, ...widget }, name) => ({
       ...widget,

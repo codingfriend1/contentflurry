@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isPluginKind } from "@contentflurry/core";
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 
 export const typesName = "contentflurry-types.d.ts";
@@ -7,11 +8,13 @@ export const typesName = "contentflurry-types.d.ts";
 const key = (name: string) => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name));
 /** `case_studies` → `CaseStudies`. Two kinds can't get the same one: `_` is part of it where it has to be. */
 const called = (type: string) =>
-  type.replace(
-    /(^|_+)([a-z])/g,
-    (_, gap: string, letter: string) =>
-      "_".repeat(Math.max(gap.length - 1, 0)) + letter.toUpperCase(),
-  );
+  type
+    .replaceAll(".", "_")
+    .replace(
+      /(^|_+)([a-z])/g,
+      (_, gap: string, letter: string) =>
+        "_".repeat(Math.max(gap.length - 1, 0)) + letter.toUpperCase(),
+    );
 
 function holds(field: FieldDef): string {
   const many = (one: string) => ("many" in field && field.many ? `${one}[]` : one);
@@ -49,6 +52,12 @@ export function typesFile(types: Readonly<Record<string, TypeDef>>): string {
     for (let n = 2; [...used.values()].includes(name); n++) name = `${called(type)}${n}`;
     used.set(type, name);
   }
+  const one = (type: string, name = type) => `${key(name)}: ${used.get(type)};`;
+  const ofPlugins = Map.groupBy(names.filter(isPluginKind), (type) => type.split(".")[1] ?? "");
+  const plugins = [...ofPlugins].map(
+    ([plugin, its]) =>
+      `    ${key(plugin)}: {\n${its.map((type) => `      ${one(type, type.split(".")[2])}\n`).join("")}    };\n`,
+  );
   const kinds = names.map((type) => {
     const def = types[type] as TypeDef;
     const fields = Object.entries(def.fields).map(
@@ -76,8 +85,11 @@ import "@contentflurry/schema/content";
 declare module "@contentflurry/schema/content" {
 ${kinds.join("\n")}
   interface Kinds {
-${names.map((type) => `    ${key(type)}: ${used.get(type)};\n`).join("")}  }
-}
+${names
+  .filter((type) => !isPluginKind(type))
+  .map((type) => `    ${one(type)}\n`)
+  .join("")}  }
+${plugins.length ? `\n  interface PluginKinds {\n${plugins.join("")}  }\n` : ""}}
 `;
 }
 

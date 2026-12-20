@@ -72,11 +72,6 @@ describe("a plugin's types with pages", () => {
     // And it can't go back and forth: what's there now may be private.
     expect(broker.pluginKinds.set({ note: paged })).toEqual(["note"]);
   });
-
-  it("can't replace the site's own", () => {
-    const broker = new Broker({ db: openDatabase(":memory:") });
-    expect(() => broker.pluginKinds.set({ posts: paged })).toThrow(/already has one/);
-  });
 });
 
 describe("private types", () => {

@@ -1247,7 +1247,7 @@ describe("plugins", () => {
     await visitor.getByLabel("Your message").fill("Do you sell garlic?");
     await visitor.getByRole("button", { name: "Send message" }).click();
     await visitor.getByText("Your message is on its way").waitFor();
-    await page.goto("/admin/content/contact_message");
+    await page.goto("/admin/content/plugins.contact.message");
     await shot("messages");
     await page.getByText("Do you sell garlic?").waitFor();
     await page.getByRole("checkbox", { name: /ann@example.com/ }).check();

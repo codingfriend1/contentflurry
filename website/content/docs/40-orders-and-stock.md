@@ -56,7 +56,7 @@ An order says who bought something. Say on each field that tells who it is when 
 
 ```ts
 content: {
-  shop_order: {
+  order: {
     titleField: "number",
     fields: {
       number: f.text(),
@@ -78,7 +78,7 @@ Then save an order as you save anything else:
 ```ts
 order: async ({ req, content }) => {
   const { email, name, company } = req.form();
-  await content.shop_order.create({ number: "1042", email, name, company, total: 2400 });
+  await content.plugins.shop.order.create({ number: "1042", email, name, company, total: 2400 });
 },
 ```
 
@@ -102,7 +102,7 @@ Find someone's own orders with `user.me`, the member who sent the form:
 ```ts
 orders: async ({ user, content }) => {
   if (!user.me) return { message: "Sign in to see your orders." };
-  const orders = await content.shop_order.find({ query: { email: user.me.email } });
+  const orders = await content.plugins.shop.order.find({ query: { email: user.me.email } });
   return { message: `You have ${orders.length} orders.` };
 },
 ```

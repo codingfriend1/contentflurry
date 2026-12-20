@@ -134,17 +134,7 @@ export class SitePlugins extends SiteExtensions {
             ...entry,
             version: info.version,
             permissions: info.permissions,
-            asks: [
-              ...this.host.asksOf(info.permissions),
-              ...this.takesOver(info.types).map(
-                (type): PluginAsk => ({
-                  permission: "",
-                  words: `See and change every ${type.replaceAll("_", " ")} you have, also drafts. You made that content type here, and the plugin takes it over with everything in it`,
-                  risk: "medium",
-                  why: "Bad code could change what you wrote there. You can go back to an earlier version of each.",
-                }),
-              ),
-            ],
+            asks: this.host.asksOf(info.permissions),
             types: ownLists(info.types),
           };
         }),
@@ -163,19 +153,6 @@ export class SitePlugins extends SiteExtensions {
     const files = readPluginSources(entry.folder);
     await this.use(p, { name, files, note: `Added ${entry.label}`, base: { name, files } });
     this.approve(p, name, shown);
-    // What it took over may need another shape. If that can't be done now, it's tried at the next start.
-    try {
-      this.broker.fitContent();
-    } catch (err) {
-      this.log.error("Couldn't move content to its types' new fields", { error: String(err) });
-    }
-  }
-
-  /** The content types the site made itself that a plugin would describe from then on (D-188). */
-  private takesOver(types: LoadedPlugin["info"]["types"]): string[] {
-    return Object.keys(types).filter(
-      (type) => types[type]?.route && this.broker.kinds.isMade(type),
-    );
   }
 
   /** Allow what it asks for, as far as the person was shown it. */
@@ -198,26 +175,29 @@ export class SitePlugins extends SiteExtensions {
     name: string,
     info: LoadedPlugin["info"],
     source: PackageVersion | null,
-    takesOver: readonly string[] = [],
   ): Promise<string | null> {
     let own: string[] = [];
     if (this.host.has(name)) own = Object.keys(this.host.status(name).plugin.info.types);
     else {
-      const before = this.broker.extensions.removedPlugins().find((v) => v.name === name);
+      // One that's there but can't run any more is on its way back too, with a version that can.
+      const { extensions } = this.broker;
+      const before = [...extensions.allActive("plugin"), ...extensions.removedPlugins()].find(
+        (v) => v.name === name,
+      );
       if (before && before.source?.package !== source?.package)
         return `your site had another plugin called “${name}”, and what that one kept isn't for this one`;
       if (before) {
         try {
           own = Object.keys((await this.load(name, before.files)).info.types);
         } catch {
-          // It can't say what was its own, so nothing is.
+          // Too old to say what was its own. The same package is trusted to, and anything else isn't.
+          if (source) own = Object.keys(info.types);
         }
       }
     }
     for (const type of Object.keys(info.types)) {
-      if (own.includes(type) || takesOver.includes(type)) continue;
-      if (this.broker.types[type]) return `your site already has a content type called “${type}”`;
-      if (this.broker.pluginKinds.holdsAny(type))
+      if (own.includes(type)) continue;
+      if (this.broker.types[type] || this.broker.pluginKinds.holdsAny(type))
         return `your site still holds “${type}” from another plugin`;
     }
     return null;
@@ -320,21 +300,14 @@ export class SitePlugins extends SiteExtensions {
   // One Claude wrote, or the site's own folder: there's nothing newer to look for.
   protected original = () => null;
 
-  protected async check({ name, files, source, base }: NewVersion): Promise<readonly string[]> {
+  protected async check({ name, files, source }: NewVersion): Promise<readonly string[]> {
     const { info } = await loadPluginFiles(files, `${name} (proposed)`);
     if (info.name !== name)
       throw new ContentFlurryError("CF-PLG001", {
         dir: name,
         reason: `its manifest is named "${info.name}"`,
       });
-    // Only one that comes with ContentFlurry, and only while it's added, when the owner is told.
-    const told = base && !this.host.has(name) && this.entry(name);
-    const reason = await this.typeProblem(
-      name,
-      info,
-      source ?? null,
-      told ? this.takesOver(info.types) : [],
-    );
+    const reason = await this.typeProblem(name, info, source ?? null);
     if (reason)
       throw new ContentFlurryError("CF-PLG006", { name: this.entry(name)?.label ?? name, reason });
     return info.permissions;

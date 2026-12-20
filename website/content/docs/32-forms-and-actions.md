@@ -23,7 +23,7 @@ actions: {
   join: async ({ req, content }) => {
     const { email } = req.form();
     if (!email?.includes("@")) return { message: "That doesn't look like an email address." };
-    await content.club_person.create({ email });
+    await content.plugins.club.person.create({ email });
     return { message: "Welcome to the club!" };
   },
 },

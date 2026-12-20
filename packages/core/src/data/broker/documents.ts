@@ -151,14 +151,13 @@ export abstract class Documents extends RuleLayer {
     }
     // An old document can still be edited when its type has lost a field since; anything unknown in
     // the patch still fails. What was in that field stays if the site's owner took it out, because
-    // it may be a mistake (D-135), or removed a field they had added (D-163), or the plugin that
-    // described the type (D-188). Otherwise it goes.
+    // it may be a mistake (D-135), or removed a field they had added (D-163). Otherwise it goes.
     const fields = this.types[row.type]?.fields ?? {};
     const saved = head ? this.versionData(head) : {};
     const current = this.known(row.type, saved);
     const removed = this.removedFields.get(row.type);
     const left = Object.entries(saved).filter(([k]) =>
-      this.ownTypes.includes(row.type) || this.made.has(row.type) || this.adopted.has(row.type)
+      this.ownTypes.includes(row.type) || this.made.has(row.type)
         ? !Object.hasOwn(fields, k)
         : removed?.has(k),
     );

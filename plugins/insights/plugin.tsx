@@ -8,7 +8,7 @@ import {
   type InsightsRow,
   Layout,
 } from "@contentflurry/plugin-sdk";
-import { type Ctx, copySearch, Numbers, SearchSection, searchType } from "./search.tsx";
+import { type Ctx, copySearch, Numbers, SearchSection } from "./search.tsx";
 
 // A page of charts made from the site's own count of readers. It's an example of an admin page: it
 // asks `insights` a few questions, and the admin draws the answers. Nothing here knows who anyone is,
@@ -334,7 +334,7 @@ export default definePlugin({
     }),
   },
   content: {
-    [searchType]: {
+    search_day: {
       titleField: "title",
       fields: {
         title: f.text({ required: true }),

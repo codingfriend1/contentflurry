@@ -1,4 +1,6 @@
+import { join } from "node:path";
 import { ownerPrincipal } from "@contentflurry/admin";
+import { openDatabase } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import { packageFrom } from "../src/extensions/npm.ts";
 import { readTar } from "../src/extensions/tar.ts";
@@ -13,7 +15,7 @@ export default definePlugin({
   name: "waves",
   version: "${over.version ?? "1.0.0"}",
   description: "Waves at everyone.",
-  content: { waves_note: { titleField: "text", fields: { text: f.text() } } },
+  content: { note: { titleField: "text", fields: { text: f.text() } } },
   ${over.more ?? ""}
   widgets: { wave: { areas: ["footer"], render: () => "${over.text ?? "A friendly wave"}" } },
 });
@@ -161,7 +163,7 @@ describe("plugins from npm", () => {
     s.publish("1.0.0");
     await s.add();
     const owner = s.broker.principal(ownerPrincipal);
-    s.broker.createDraft(owner, "waves_note", { text: "private" });
+    s.broker.createDraft(owner, "plugins.waves.note", { text: "private" });
     await s.post("/admin/plugins/waves/remove", {});
 
     // Someone else's package with the same plugin name.
@@ -175,11 +177,38 @@ describe("plugins from npm", () => {
     expect((await s.add()).headers.get("location")).toContain("done=added");
   });
 
+  it("gives one from before 0.24.0 what it kept, when its package has a version that runs here", async () => {
+    const s = await open();
+    s.publish("1.0.0");
+    await s.add();
+    const db = openDatabase(join(s.dir, "data/site.db"));
+    const owner = s.broker.principal(ownerPrincipal);
+    const { id } = s.broker.createDraft(owner, "plugins.waves.note", { text: "private" });
+    // As a site has it that comes from 0.23.0.
+    db.documents.find({ id }).set({ type: "waves_note" });
+    const old = source().replace("content: { note:", "types: { waves_note:");
+    db.extensionVersions.find({ name: "waves" }).set({ files: { "plugin.ts": old } });
+    await s.post("/admin/plugins/waves/remove", {});
+    expect(db.documents.find({ type: "waves_note" }).count()).toBe(1);
+
+    s.npm.set("waves-too", {
+      version: "1.1.0",
+      files: { "plugin.ts": source({ version: "1.1.0" }) },
+    });
+    await s.post("/admin/plugins/npm/look", { package: "waves-too" });
+    expect(await s.look("/admin/plugins/npm/look?package=waves-too")).toContain("can't be added");
+
+    s.publish("1.1.0");
+    expect((await s.add("1.1.0")).headers.get("location")).toContain("done=added");
+    expect(s.broker.get(owner, id, { drafts: true }).type).toBe("plugins.waves.note");
+    db.close();
+  });
+
   it("can't take the name of a plugin that comes with ContentFlurry, or a type the site has", async () => {
     const s = await open();
     const text = source()
       .replace('name: "waves"', 'name: "contact"')
-      .replaceAll("waves_note", "contact_note");
+      .replaceAll("plugins.waves.note", "contact_note");
     s.npm.set(pkg, { version: "1.0.0", files: { "plugin.ts": text } });
     await s.post("/admin/plugins/npm/look", { package: pkg });
     expect(await s.look(`/admin/plugins/npm/look?package=${pkg}`)).toContain(

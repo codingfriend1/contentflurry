@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
-import { ContentFlurryError, plainIssue, pluralOf } from "@contentflurry/core";
+import { ContentFlurryError, pathSteps, plainIssue } from "@contentflurry/core";
 import {
   compileModule,
   type InteractiveParts,
@@ -10,7 +10,7 @@ import {
   runInSandbox,
 } from "@contentflurry/render";
 import { erasableFields, type TypeDef } from "@contentflurry/schema";
-import { infoOf, type LoadedPlugin, manifestSchema } from "./definition.ts";
+import { infoOf, type LoadedPlugin, manifestSchema, type PluginInfo } from "./definition.ts";
 import { inferPermissions } from "./infer.ts";
 import {
   asksFor,
@@ -160,6 +160,7 @@ export async function loadPluginFiles(
   const own = Object.entries(modules).flatMap(([name, code]) =>
     name.startsWith("plugin:") ? [code] : [],
   );
+  const info = infoOf(parsed.data, [...interactive.parts.keys()]);
   const { permissions: written } = parsed.data;
   const { permissions: inferred, doc, unclear } = inferPermissions(own);
   if (unclear && !written.length)
@@ -168,10 +169,9 @@ export async function loadPluginFiles(
       `the code picks ${unclear === "people" ? "who" : "a content type"} while it runs, as in \`${unclear}[name]\`, so ContentFlurry can't tell what it needs. Say it in the definition, such as \`permissions: [{ can: ["see"], tables: ["${unclear === "people" ? "members" : "posts"}"] }]\``,
     );
   const { settings } = parsed.data;
-  const found = notItsOwn(inferred, parsed.data).map((p) => settled(p, settings));
+  const found = notItsOwn(inferred, info).map((p) => settled(p, settings));
   const asks = asksFor([...written, ...found], settings);
   if (!Array.isArray(asks)) fail(dir, `permissions: ${asks.problem}`);
-  const info = infoOf(parsed.data, [...interactive.parts.keys()]);
   info.permissions = doc ? [docAsk, ...asks] : asks;
   // The address is how a person's items are found, by the site and by the plugin.
   for (const t of Object.values(info.types)) {
@@ -188,16 +188,6 @@ export async function loadPluginFiles(
       dir,
       `webhooks.${strange[0]}: "${strange[1].from}" isn't one of the plugin's \`services\``,
     );
-  const prefix = `${info.name.replaceAll("-", "_")}_`;
-  const several = pluralOf(prefix.slice(0, -1));
-  const badType = Object.keys(info.types).find(
-    (t) => !t.startsWith(prefix) && `${t}_` !== prefix && t !== several,
-  );
-  if (badType)
-    fail(
-      dir,
-      `"${badType}" can't be in \`content\`, which is for what the plugin brings itself. If your site already has it, take it out of \`content\`: the plugin can use it anyway. Otherwise call it "${prefix}${badType}"`,
-    );
   const noSlug = Object.entries(info.types).find(
     ([, t]) =>
       t.route &&
@@ -206,12 +196,12 @@ export async function loadPluginFiles(
   if (noSlug)
     fail(
       dir,
-      `"${noSlug}" has a \`url\`, so it needs slug: f.slug({ from: "title", unique: true, required: true })`,
+      `"${noSlug.split(".").at(-1)}" has a \`url\`, so it needs slug: f.slug({ from: "title", unique: true, required: true })`,
     );
   if (Object.keys(info.events).some((e) => e.startsWith(`${info.name}:`)))
     fail(dir, "events: a plugin isn't told about its own events");
   const ownEvent = Object.keys(parsed.data.events).find((e) =>
-    Object.hasOwn(info.types, e.split(".")[0] ?? ""),
+    Object.hasOwn(info.types, pathSteps(e)[0]),
   );
   if (ownEvent)
     fail(
@@ -232,18 +222,18 @@ export async function loadPluginFiles(
 /** What it needs from others. Its own types need nothing, but what those link to may be the site's. */
 function notItsOwn(
   inferred: readonly PluginPermission[],
-  { content: own, people }: { content: Record<string, TypeDef>; people: object },
+  { types: own, people }: Pick<PluginInfo, "types" | "people">,
 ): PluginPermission[] {
   const keepsPeople =
     Object.keys(people).length > 0 || Object.values(own).some((type) => erasableFields(type));
   return inferred.flatMap((p) => {
     let [table = ""] = p.tables;
     if (table === "me") return keepsPeople ? [] : [{ ...p, tables: ["members"] }];
-    for (let [type = "", name = ""] = table.split("."); Object.hasOwn(own, type); ) {
+    for (let [type, name = "", ...more] = pathSteps(table); Object.hasOwn(own, type); ) {
       const field = own[type]?.fields[name];
       if (field?.kind !== "reference") return [];
-      table = [field.to, ...table.split(".").slice(2)].join(".");
-      [type = "", name = ""] = table.split(".");
+      table = [field.to, ...more].join(".");
+      [type, name = "", ...more] = pathSteps(table);
     }
     return [{ ...p, tables: [table] }];
   });

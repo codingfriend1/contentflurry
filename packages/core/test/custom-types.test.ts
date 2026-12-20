@@ -19,7 +19,7 @@ function site() {
       backupDir: join(dir, "backups"),
       confirmChanges: false,
     });
-  return { broker: open(), open };
+  return { broker: open(), open, db };
 }
 const fix = (run: () => unknown) => {
   try {
@@ -150,94 +150,103 @@ describe("content types of your own", () => {
     expect(broker.types.books?.fields).not.toHaveProperty("writer");
   });
 
-  it("becomes a plugin's when one brings the same type, with everything in it", () => {
-    const { broker, open } = site();
-    broker.kinds.create(owner, "Film");
-    const year = broker.fields.create(owner, "films", f.number({ label: "Year" }));
-    broker.fields.create(owner, "films", f.text({ label: "Crew" }));
-    const { id } = broker.createDraft(owner, "films", {
-      title: "Heat",
-      slug: "heat",
-      excerpt: "Two men",
-      [year]: 1995,
-      crew: "Ann",
-    });
-    broker.publish(owner, id);
-    const film = type.collection({
-      route: "/movies/:slug",
-      title: "title",
-      fields: {
-        title: f.text({ required: true }),
-        slug: f.slug({ from: "title", unique: true, required: true }),
-        year: f.text(),
-      },
-    });
-    for (const b of [broker, open()]) {
-      b.pluginKinds.set({ films: film });
-      b.fitContent();
-      const { fields = {}, route } = b.types.films ?? {};
-      // The year is the plugin's field now, and what it has no place for is still there.
-      expect(fields.year?.kind).toBe("text");
-      expect(Object.keys(fields)).toEqual(expect.arrayContaining(["crew", "excerpt"]));
-      expect(fields).not.toHaveProperty("body");
-      expect(b.get(visitor, id).data).toMatchObject({ year: "1995", excerpt: "Two men" });
-      // Nothing moves by itself.
-      expect(route).toBe("/films/:slug");
-      expect(b.resolvePath(visitor, "/films/heat").kind).toBe("document");
-      expect(b.kinds.find(owner)).toEqual([]);
-      expect(b.pluginKinds.adopted(owner)).toEqual([{ type: "films", items: 1 }]);
-      expect(() => b.kinds.remove(owner, "films")).toThrow();
-    }
-    // Without the plugin it's the site's own again.
-    const without = open();
-    without.fitContent();
-    expect(without.kinds.find(owner)).toEqual(["films"]);
-    expect(without.get(visitor, id).data.title).toBe("Heat");
-    // What only the plugin had a field for stays saved, also after an edit.
-    const { versionId } = without.get(owner, id);
-    without.updateDraft(owner, id, { title: "Heat!" }, { baseVersionId: versionId });
-    const back = open();
-    back.pluginKinds.set({ films: film });
-    back.fitContent();
-    expect(back.get(owner, id, { drafts: true }).data).toMatchObject({
-      title: "Heat!",
-      year: "1995",
-    });
-    // One that would hide it can't have it.
-    const { route: _, ...hidden } = film;
-    expect(fix(() => without.pluginKinds.set({ films: hidden }))).toContain("already has one");
-    expect(without.types.films?.route).toBe("/films/:slug");
-  });
-
-  it("is the site's own again as soon as the plugin that took it over is removed", () => {
+  it("stays the site's own beside a plugin's of the same name", () => {
     const { broker } = site();
     broker.kinds.create(owner, "Film");
-    broker.fields.create(owner, "films", f.text({ label: "Crew" }));
+    const { id } = broker.createDraft(owner, "films", { title: "Heat", slug: "heat" });
     broker.pluginKinds.set({
-      films: type.collection({
+      "plugins.film.films": type.collection({
         route: "/movies/:slug",
         title: "title",
-        fields: { title: f.text(), slug: f.slug({ from: "title" }) },
+        fields: { title: f.text(), slug: f.slug({ from: "title" }), same: f.reference("films") },
       }),
     });
-    broker.pluginKinds.set({
-      scene: type.collection({
-        route: "/scenes/:slug",
-        title: "title",
-        fields: {
-          title: f.text(),
-          slug: f.slug({ from: "title" }),
-          film: f.reference("films"),
-        },
-      }),
-    });
-    expect(() => broker.kinds.remove(owner, "films")).toThrow();
-    broker.pluginKinds.gone(["films", "scene", "menus"]);
+    expect(broker.get(owner, id, { drafts: true }).type).toBe("films");
     expect(broker.kinds.find(owner)).toEqual(["films"]);
-    expect(broker.types.scene).toBeUndefined();
-    expect(broker.types.films?.fields).toHaveProperty("crew");
+    expect(broker.kinds.called("plugins.film.films").many).toBe("Films");
+    // A link in code can't follow.
+    expect(() => broker.kinds.remove(owner, "films")).toThrow();
+    broker.pluginKinds.gone(["plugins.film.films", "menus"]);
+    expect(broker.types["plugins.film.films"]).toBeUndefined();
     expect(broker.types.menus).toBeDefined();
-    broker.kinds.remove(owner, "films");
+    expect(broker.get(owner, id, { drafts: true }).type).toBe("films");
+  });
+
+  it("gives what a plugin stored before 0.24.0 its new name, with all that's said about it", () => {
+    const { broker, open, db } = site();
+    const order = type.collection({
+      title: "item",
+      fields: { item: f.text(), email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 90 }) },
+    });
+    const product = type.collection({
+      route: "/shop/:slug",
+      title: "title",
+      fields: { title: f.text(), slug: f.slug({ from: "title" }) },
+    });
+    broker.pluginKinds.set({ shop_order: order, shop_product: product });
+    const { id } = broker.createDraft(owner, "shop_order", { item: "Mug", email: "a@b.example" });
+    const mug = broker.createDraft(owner, "shop_product", { title: "Mug", slug: "mug" }).id;
+    broker.publish(owner, mug);
+    broker.fields.create(owner, "shop_product", f.text({ label: "Colour" }));
+    broker.addresses.update(owner, { shop_product: "things" });
+    db.eraseRules.add({
+      type: "shop_order",
+      field: "email",
+      autoEraseAfterDays: 5,
+      requiredPreservationDays: "0",
+    });
+    const asks = [
+      "personal:shop_order:90:email:",
+      'allow:{"can":["see"],"tables":["shop_product"]}',
+      "pages:my_shop_order",
+    ];
+    broker.plugins.approve(owner, "shop", asks);
+
+    const now = open();
+    now.pluginKinds.set({ "plugins.shop.order": order, "plugins.shop.product": product });
+    expect(now.get(owner, id, { drafts: true })).toMatchObject({
+      type: "plugins.shop.order",
+      data: { item: "Mug" },
+    });
+    expect(now.resolvePath(visitor, "/things/mug")).toMatchObject({ doc: { id: mug } });
+    expect(now.types["plugins.shop.product"]?.fields).toHaveProperty("colour");
+    expect(now.isPrivateType("plugins.shop.order")).toBe(true);
+    expect(db.eraseRules.all().map((r) => r.type)).toEqual(["plugins.shop.order"]);
+    expect(now.plugins.state("shop").approved).toEqual([
+      "personal:plugins.shop.order:90:email:",
+      'allow:{"can":["see"],"tables":["plugins.shop.product"]}',
+      "pages:my_shop_order",
+    ]);
+  });
+
+  it("keeps what the owner allowed a plugin that stored nothing yet", () => {
+    const { broker } = site();
+    broker.plugins.approve(owner, "opening-hours", ["shown:opening_hours_day"]);
+    broker.pluginKinds.set({
+      "plugins.opening_hours.day": type.collection({ shown: true, fields: { day: f.text() } }),
+    });
+    expect(broker.plugins.state("opening-hours").approved).toEqual([
+      "shown:plugins.opening_hours.day",
+    ]);
+  });
+
+  it("gives it in a backup from before 0.24.0 its new name too", async () => {
+    const { broker, db } = site();
+    const order = { "plugins.shop.order": type.collection({ fields: { item: f.text() } }) };
+    broker.pluginKinds.set(order);
+    const { id } = broker.createDraft(owner, "plugins.shop.order", { item: "Mug" });
+    db.documents.find({ id }).set({ type: "shop_order" });
+    const backup = broker.backups.create(owner);
+    await broker.backups.restore(owner, backup.name);
+    expect(broker.get(owner, id, { drafts: true }).type).toBe("plugins.shop.order");
+  });
+
+  it("never takes what the site's own type holds for something a plugin stored", () => {
+    const { broker } = site();
+    broker.kinds.create(owner, "Shop order");
+    const { id } = broker.createDraft(owner, "shop_orders", { title: "One", slug: "one" });
+    broker.pluginKinds.set({ "plugins.shop.orders": type.collection({ fields: { a: f.text() } }) });
+    expect(broker.get(owner, id, { drafts: true }).type).toBe("shop_orders");
   });
 
   it("comes back with a backup", async () => {

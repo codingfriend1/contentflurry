@@ -15,8 +15,8 @@ it("a site tells its plugins what happened, and runs nothing as a static copy", 
 export default definePlugin({
   name: "herald", version: "1.0.0", description: "Notes what went live.",
   permissions: [{ can: ["see"], tables: ["posts"] }],
-  content: { herald_note: { fields: { text: f.text() } } },
-  events: { "posts.published": async ({ doc, content }) => { await content.herald_note.create({ text: String(doc.title) }); } },
+  content: { note: { fields: { text: f.text() } } },
+  events: { "posts.published": async ({ doc, content }) => { await content.plugins.herald.note.create({ text: String(doc.title) }); } },
 });`,
   );
   writeFileSync(
@@ -34,7 +34,7 @@ export default definePlugin({
   publish("one");
   publish("two");
   await s.runPluginJobs?.();
-  const notes = s.broker.find(owner, "herald_note", { drafts: true });
+  const notes = s.broker.find(owner, "plugins.herald.note", { drafts: true });
   expect(notes.map((n) => n.data.text).sort()).toEqual(["one", "two"]);
   s.close();
   const copy = await open(true);

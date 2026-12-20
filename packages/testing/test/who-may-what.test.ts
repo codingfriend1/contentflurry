@@ -44,7 +44,7 @@ beforeAll(async () => {
   const person = (name: string, role: Role) =>
     broker.invites.accept(broker.invites.create(owner, { name, roles: [role] }));
   ids.post = one("posts");
-  ids.message = one("contact_message");
+  ids.message = one("plugins.contact.message");
   ids.media = broker.images.find(owner)[0]?.id as string;
   ids.member = broker.members.list(owner).members[0]?.id as string;
   ids.comment = broker.comments.list(owner, { show: "waiting" }).comments[0]?.id as string;
@@ -154,7 +154,7 @@ function address({ path }: Route): string {
   const type = path.startsWith("/admin/singleton")
     ? "site"
     : path.startsWith("/admin/collected")
-      ? "contact_message"
+      ? "plugins.contact.message"
       : "posts";
   const action: Record<string, string> = {
     "/admin/staff/:id/:action": "remove",

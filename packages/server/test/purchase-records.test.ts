@@ -11,10 +11,10 @@ import { createSite, type Site } from "../src/index.ts";
 const shop = `import { definePlugin, f, settings } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
-  content: { shop_order: { titleField: "item", fields: { item: f.text(),
+  content: { order: { titleField: "item", fields: { item: f.text(),
     email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 3650 }),
     company: f.text({ eraseOnRequest: true, requiredPreservationDays: settings.site.taxRecordPreservationDays, autoEraseAfterDays: 3650 }) } } },
-  actions: { order: async ({ req, content }) => { const { item, email, company } = req.form(); await content.shop_order.create({ item, email, company }); } },
+  actions: { order: async ({ req, content }) => { const { item, email, company } = req.form(); await content.plugins.shop.order.create({ item, email, company }); } },
 });
 `;
 
@@ -85,7 +85,7 @@ it("lets the owner choose how long records are kept, and take a guest's details 
   expect(site.broker.records.get()).toEqual({ place: "de", years: 6 });
   const done = await send("/admin/privacy/forget", { _csrf, email: "Ann@Example.com" });
   expect(done.headers.get("location")).toContain("done=forgot&n=1");
-  const [kept] = site.broker.find(owner(), "shop_order", { drafts: true });
+  const [kept] = site.broker.find(owner(), "plugins.shop.order", { drafts: true });
   expect(kept?.data).toEqual({ item: "Mug", company: "Quokka Ltd" });
 });
 
@@ -94,13 +94,13 @@ it("lets the owner change the days a plugin starts with, and refuses ones that c
   expect(page).toContain("How long each detail is kept");
   expect(page).toContain("<summary>Shop orders, from shop</summary>");
   const _csrf = /name="_csrf" value="([^"]+)"/.exec(page)?.[1] ?? "";
-  const keep = { _csrf, type: "shop_order", "least:email": "0", "most:email": "900" };
+  const keep = { _csrf, type: "plugins.shop.order", "least:email": "0", "most:email": "900" };
   const save = async (form: Record<string, string>) =>
     (await send("/admin/privacy/keep", { ...keep, ...form })).headers.get("location");
   expect(await save({ "least:company": "30", "most:company": "800" })).toContain("done=records");
   expect(site.broker.records.kept()).toEqual([
     {
-      type: "shop_order",
+      type: "plugins.shop.order",
       changed: true,
       fields: [
         { name: "email", autoEraseAfterDays: 900, requiredPreservationDays: 0 },

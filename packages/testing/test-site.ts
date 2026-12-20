@@ -144,7 +144,7 @@ export default definePlugin({
   version: "1.2.0",
   description: "Shows when you're open at the bottom of every page.",
   permissions: [{ can: ["email"], tables: ["owner"] }],
-  content: { opening_hours_day: { titleField: "day", fields: { day: f.text() } } },
+  content: { day: { titleField: "day", fields: { day: f.text() } } },
   widgets: { hours: { areas: ["footer"], render: () => "Open every day from 9 to 5" } },
 });
 `,
@@ -181,7 +181,7 @@ export default definePlugin({
   });
   await site.themes.useFromNpm(owner, npmTheme, "1.0.0");
   await broker.extensions.use(owner, "theme", siteTheme, null);
-  broker.createDraft(site.plugins.principalOf("contact"), "contact_message", {
+  broker.createDraft(site.plugins.principalOf("contact"), "plugins.contact.message", {
     email: "someone.with.a.rather.long.address@example.com",
     message: "Do you sell seeds?",
   });

@@ -2,10 +2,12 @@ import {
   all,
   type Can,
   type If,
+  isPluginKind,
   isRecord,
   kindNameProblem,
   type Permission,
   type PluginSchedule,
+  pathSteps,
   pluginEvents,
   pluginMailPerAddress,
   pluginMailPerHour,
@@ -13,6 +15,7 @@ import {
   type SettingField,
   type SettingValue,
   settingValues,
+  typeName,
   within,
 } from "@contentflurry/core";
 import { erasableFields, settings, type TypeDef } from "@contentflurry/schema";
@@ -182,8 +185,8 @@ export function asksFor(
         asks.push(...can.map((word) => other[word] as string));
         continue;
       }
-      const type = table.split(".")[0] ?? "";
-      if (table !== "comments" && table !== all && kindNameProblem(type))
+      const [type] = pathSteps(table);
+      if (table !== "comments" && table !== all && !isPluginKind(type) && kindNameProblem(type))
         return { problem: `there's nothing called “${table}” that a plugin can be allowed` };
       const no = can.find(
         (word) => !(table === "comments" ? ["see"] : contentWords).includes(word),
@@ -217,12 +220,12 @@ export const asWritten = (can: string, table: string): string =>
 
 /** A type by name: the ones every site has are plural, and a plugin can call its own either way. */
 const several = (type: string) => {
-  const words = type.replaceAll("_", " ");
+  const words = isPluginKind(type) ? typeName(type).toLowerCase() : type.replaceAll("_", " ");
   return words.endsWith("s") ? words : `${words}s`;
 };
 /** What a permission is about, such as `posts`, or `posts.categories` for what those link to. */
 const things = (table: string): string => {
-  const [type = "", field] = table.split(".");
+  const [type, field] = pathSteps(table);
   if (type === all || type === "*") return "all your content";
   return field ? `${several(field)} of your ${several(type)}` : `your ${several(type)}`;
 };
@@ -243,7 +246,7 @@ export interface AboutFields {
 function contentWordsOf(p: Permission, known?: Kinds): string {
   const [asked = ""] = p.tables;
   // On a site it's known what a link goes to, so `posts.categories` is “your categories” there.
-  const table = (known && asked.includes(".") && kindOf(asked, known)) || asked;
+  const table = (known && pathSteps(asked).length > 1 && kindOf(asked, known)) || asked;
   const can = p.can as readonly Can[];
   const { published: live, ...rest } = (p.if === true ? {} : p.if) as Record<string, unknown>;
   const named = (p.fields ?? []).filter((f) => f !== all && f !== published);
@@ -285,14 +288,14 @@ export const typesNamed = (asks: readonly string[]): string[] => [
       const names =
         permissionIn(ask)?.tables ??
         (what === "event" && event.startsWith("content.") ? [type] : []);
-      return names.map((name) => name.split(".")[0] ?? "");
+      return names.map((name) => pathSteps(name)[0]);
     }),
   ),
 ];
 
 /** A name this site doesn't know, such as `post` for `posts`, finds nothing and is often a mistake. */
 function notHere(table = "", known?: Kinds): string {
-  const [type = ""] = table.split(".");
+  const [type] = pathSteps(table);
   if (!known || type === all || type === "*" || type === "comments" || known.fields(type))
     return "";
   return `. Your site has no content called “${type}”, so this does nothing`;
@@ -535,7 +538,9 @@ const contentEvents = Object.entries(pluginEvents).flatMap(([name, e]) =>
   e.typed ? [name.slice("content.".length)] : [],
 );
 /** The event the site knows as `content.published:posts`, as a plugin says it: `posts.published`. */
-const contentEvent = new RegExp(`^([a-z][a-z0-9_]*|\\*)\\.(${contentEvents.join("|")})$`);
+const contentEvent = new RegExp(
+  `^((?:plugins\\.[a-z][a-z0-9_]*\\.)?[a-z][a-z0-9_]*|\\*)\\.(${contentEvents.join("|")})$`,
+);
 
 /** What's wrong with an event a plugin wants to hear about, or null. */
 export function eventProblem(name: string): string | null {
@@ -687,7 +692,7 @@ export interface Kinds extends AboutFields {
 
 /** The kind that a table means here: `posts.categories` is whatever the categories of posts link to. */
 export function kindOf(table: string, kinds: Pick<Kinds, "fields">): string | null {
-  const [type = "", ...steps] = table.split(".");
+  const [type, ...steps] = pathSteps(table);
   return steps.reduce<string | null>((at, name) => {
     const field = at === null ? undefined : kinds.fields(at)?.[name];
     // The other way around, such as a category's posts.

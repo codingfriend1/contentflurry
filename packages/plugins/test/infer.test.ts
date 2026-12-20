@@ -30,6 +30,21 @@ describe("what a plugin needs, from its code", () => {
     ["nothing", "return 1;", []],
     ["all of what's live", "return content.posts.find();", ["see posts"]],
     [
+      "what a plugin keeps, apart from the site's own of the same name",
+      "await content.recipes.find(); return content.plugins.cooked.recipes.find();",
+      ["see recipes", "see plugins.cooked.recipes"],
+    ],
+    [
+      "what a plugin keeps, however it's written",
+      "const { plugins: { cooked } } = content; const { shop } = content.plugins; await cooked.recipe.create({ title: req.form().title }); return shop.order.find({ fields: { total: true } });",
+      ["create plugins.cooked.recipe (title)", "see plugins.shop.order (total)"],
+    ],
+    [
+      "a plugin nobody can tell by reading",
+      "return content.plugins[req.form().name].recipe.find();",
+      [expect.stringContaining("unclear")],
+    ],
+    [
       "some fields, and what it looks for or sorts by",
       "return content.posts.find({ fields: { title: true }, query: { featured: flag }, sort: { publishedAt: -1 } });",
       ["see posts (featured,publishedAt,title)"],

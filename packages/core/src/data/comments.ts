@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
+import { typeName } from "../content/type-names.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { testsOf } from "../query/asked.ts";
 import type { Plain, Test } from "../query/compare.ts";
@@ -270,7 +271,7 @@ export class Comments {
         p,
         "comment.settings",
         "comments",
-        `${before ? "Changed how comments work" : "Turned comments on"}: on ${types.map((t) => t.replaceAll("_", " ")).join(", ")}, ${approve === "every" ? "every comment waits for approval" : "a reader's first comment waits for approval"}`,
+        `${before ? "Changed how comments work" : "Turned comments on"}: on ${types.map((t) => typeName(t).toLowerCase()).join(", ")}, ${approve === "every" ? "every comment waits for approval" : "a reader's first comment waits for approval"}`,
       );
     });
     this.host.changed(["comments"]);

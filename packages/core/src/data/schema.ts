@@ -371,6 +371,9 @@ CREATE TABLE erase_rules (
   PRIMARY KEY (type, field)
 );
 `,
+  // 0.24.0: what plugins keep gets new names when each one loads (see PluginKinds). Nothing changes here,
+  // but this has the site backed up first.
+  "",
 ];
 
 /** The version of a database that has everything. */

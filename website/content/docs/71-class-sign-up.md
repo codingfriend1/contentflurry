@@ -22,7 +22,7 @@ export default definePlugin({
 
   // The guest list. Each guest is erased when they ask, or a year after the last change.
   content: {
-    class_guest: {
+    guest: {
       titleField: "name",
       fields: {
         name: f.text({ required: true, eraseOnRequest: true, autoEraseAfterDays: 365 }),
@@ -60,14 +60,14 @@ export default definePlugin({
       const address = (form.email ?? "").trim().toLowerCase();
       if (!name || !address.includes("@"))
         return { show: <p>Please fill in your name and email.</p> };
-      if (await content.class_guest.get({ query: { email: address } }))
+      if (await content.plugins.class.guest.get({ query: { email: address } }))
         return { show: <p>You're already on the list.</p> };
 
       // Null when the class is full. Two people can't both get the last place.
       if (counts.taken.add("class", 1, { max: options.places }) === null)
         return { show: <p>Sorry, the last place just went.</p> };
 
-      await content.class_guest.create({ name, email: address });
+      await content.plugins.class.guest.create({ name, email: address });
       await email({
         to: address,
         subject: `See you at ${options.title}`,
@@ -92,7 +92,7 @@ test("stops when the class is full", async () => {
   await plugin.action("join", { name: "Ada", email: "ada@example.com" });
   await plugin.action("join", { name: "Sam", email: "sam@example.com" });
 
-  assert.equal(plugin.stored("class_guest").length, 1);
+  assert.equal(plugin.stored("guest").length, 1);
   assert.equal(plugin.emails().length, 1);
   assert.match(await plugin.widget("form"), /is full/);
 });

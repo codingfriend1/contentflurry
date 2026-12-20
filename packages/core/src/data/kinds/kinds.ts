@@ -55,15 +55,15 @@ export class Kinds {
     this.host = host;
   }
 
-  /** The kinds of content this site made, without the ones a plugin describes now. */
+  /** The kinds of content this site made. */
   find(p: Principal): string[] {
     this.host.allow(p, { can: "see", table: "settings", to: "see the content types you made" });
     return [...this.host.known.made];
   }
 
-  /** Whether this type was made in the admin, also when a plugin describes it now. */
+  /** Whether this type was made in the admin. */
   isMade(type: string): boolean {
-    return this.host.known.made.has(type) || this.host.known.adopted.has(type);
+    return this.host.known.made.has(type);
   }
 
   /** What people here call a kind of content, such as “Books” where categories are books. */

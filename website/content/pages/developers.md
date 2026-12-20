@@ -27,7 +27,7 @@ export default definePlugin({
   version: "1.0.0",
   description: "A guestbook form under every page.",
   content: {
-    guestbook_entry: {
+    entry: {
       titleField: "message",
       fields: { message: f.text({ required: true, multiline: true }) },
     },
@@ -45,7 +45,7 @@ export default definePlugin({
   },
   actions: {
     sign: async ({ req, content }) => {
-      await content.guestbook_entry.create({ message: req.form().message });
+      await content.plugins.guestbook.entry.create({ message: req.form().message });
       return { message: "Thanks for signing!" };
     },
   },

@@ -105,5 +105,5 @@ export async function openWithNpm(options: SiteOptions = { version: "0.4.1" }) {
       body: new URLSearchParams({ _csrf: csrf, ...fields }),
     });
   const home = async () => (await s.app.request("http://localhost/")).text();
-  return { ...s, npm, asked, page, look, post, home };
+  return { ...s, dir, npm, asked, page, look, post, home };
 }

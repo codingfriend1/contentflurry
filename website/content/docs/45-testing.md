@@ -10,7 +10,7 @@ import { assert, test, testPlugin } from "contentflurry/testing";
 test("keeps a message", async () => {
   const plugin = await testPlugin(import.meta.dirname);
   await plugin.action("sign", { message: "Hello" });
-  assert.deepEqual(plugin.stored("guestbook_entry"), [{ message: "Hello" }]);
+  assert.deepEqual(plugin.stored("entry"), [{ message: "Hello" }]);
 });
 ```
 
@@ -48,7 +48,7 @@ await plugin.widget("ask", { page: post, name: "ada" });
 
 | | |
 |---|---|
-| `plugin.stored("guestbook_entry")` | What it kept |
+| `plugin.stored("entry")` | What it kept |
 | `plugin.emails()` | What it emailed |
 | `plugin.requests()` | What it asked other services |
 | `plugin.sent()` | What it told other plugins |

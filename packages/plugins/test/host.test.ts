@@ -42,7 +42,7 @@ export default definePlugin({
   version: "1.0.0",
   description: "Tests the sandbox.",
   permissions: [{ can: ["see"], tables: ["posts"] }],
-  content: { probe_note: { fields: { text: f.text() } } },
+  content: { note: { fields: { text: f.text() } } },
   actions: { run: async ({ req, ...ctx }) => { const input = req.query("what"); ${body} } },
 });
 `;
@@ -66,7 +66,7 @@ describe("plugin loading", () => {
       permissions: [readPosts],
       actions: { run: "actions/run" },
     });
-    expect(Object.keys(p.info.types)).toEqual(["probe_note"]);
+    expect(Object.keys(p.info.types)).toEqual(["plugins.probe.note"]);
     expect(describePermission(readPosts)).toBe("Read your posts (published)");
     expect(describePermission("people:email:owner")).toBe("Send email to you, the site owner");
   });
@@ -95,12 +95,13 @@ describe("plugin loading", () => {
     await expect(loadPlugin(pluginDir(moderate))).rejects.toThrow(/can't “delete” comments/);
     const roles = manifest("return 1;").replace('"posts"', '"plugins"');
     await expect(loadPlugin(pluginDir(roles))).rejects.toThrow(/nothing called “plugins”/);
-    const named = manifest("return 1;")
-      .replace('"probe"', '"images"')
-      .replace("probe_note", "images");
-    await expect(loadPlugin(pluginDir(named))).rejects.toThrow(/already the name of a part/);
-    const type = manifest("return 1;").replace("probe_note", "posts");
-    await expect(loadPlugin(pluginDir(type))).rejects.toThrow(/call it "probe_posts"/);
+    // Under the plugin's name, it can't be taken for the site's own or a part of the site.
+    const same = manifest("return 1;").replace("{ note:", "{ posts:");
+    expect(Object.keys((await loadPlugin(pluginDir(same))).info.types)).toEqual([
+      "plugins.probe.posts",
+    ]);
+    const outside = manifest("return 1;").replace("{ note:", '{ "plugins.other.note":');
+    await expect(loadPlugin(pluginDir(outside))).rejects.toThrow(/lowercase letters, digits and _/);
   });
 });
 
@@ -131,7 +132,7 @@ describe("plugin sandbox", () => {
     const { broker, h } = await host(
       `
       const posts = ctx.content[hidden("posts")];
-      if (input === "own") return (await ctx.content.probe_note.create({ text: "hi" })).type;
+      if (input === "own") return (await ctx.content.plugins.probe.note.create({ text: "hi" })).type;
       if (input === "posts") return posts.create({ title: "Spam", slug: "spam" });
       if (input === "drafts") return await posts.find({ drafts: true });
       if (input === "email") return ctx.people[hidden("staff")].find({ query: { role: "owner" } }).email({ subject: "Hi", text: "There" });
@@ -143,7 +144,7 @@ describe("plugin sandbox", () => {
     broker.publish(owner, post.id);
     broker.createDraft(owner, "posts", { title: "Secret", slug: "secret" });
     expect(await h.call("probe", "actions/run", asked("read"))).toEqual(["Hello"]);
-    expect(await h.call("probe", "actions/run", asked("own"))).toBe("probe_note");
+    expect(await h.call("probe", "actions/run", asked("own"))).toBe("plugins.probe.note");
     await expect(h.call("probe", "actions/run", asked("posts"))).rejects.toThrow(
       /permission|not allowed|can't/i,
     );
@@ -158,7 +159,7 @@ describe("plugin sandbox", () => {
   it("works with content by its name, with the same permissions", async () => {
     const { broker, h } = await host(
       `
-      const { [hidden("posts")]: posts, probe_note: notes } = ctx.content;
+      const { [hidden("posts")]: posts, plugins: { probe: { note: notes } } } = ctx.content;
       if (input === "read") return (await posts.find()).map((p) => [p.title, p.url]);
       if (input === "drafts") return await posts.find({ query: { status: "draft" } });
       if (input === "write") return await posts.create({ title: "Spam", slug: "spam" });
@@ -172,7 +173,7 @@ describe("plugin sandbox", () => {
     broker.publish(owner, broker.createDraft(owner, "posts", { title: "A", slug: "a" }).id);
     expect(await h.call("probe", "actions/run", asked("read"))).toEqual([["A", "/blog/a"]]);
     expect(await h.call("probe", "actions/run", asked("own"))).toEqual([
-      expect.objectContaining({ type: "probe_note", text: "bye" }),
+      expect.objectContaining({ type: "plugins.probe.note", text: "bye" }),
       1,
     ]);
     await expect(h.call("probe", "actions/run", asked("drafts"))).rejects.toThrow(
@@ -200,27 +201,28 @@ describe("plugin sandbox", () => {
 
   it("leaves other plugins' lists out of everything it may read, but not its own", async () => {
     const every = '{ can: ["see"], tables: ["all"], if: true }';
-    const ask = (name: string, own: string) =>
+    const ask = (name: string) =>
       manifest("return (await ctx.content[input].find({ drafts: true })).map((d) => d.type);")
         .replace(asksPosts, every)
-        .replace('"probe"', `"${name}"`)
-        .replaceAll("probe_note", own);
+        .replace('"probe"', `"${name}"`);
     const plugins = [
-      await loadPlugin(pluginDir(ask("probe", "probe_note"))),
-      await loadPlugin(pluginDir(ask("other", "other_note"))),
+      await loadPlugin(pluginDir(ask("probe"))),
+      await loadPlugin(pluginDir(ask("other"))),
     ];
     const broker = new Broker({
       db: openDatabase(":memory:"),
       types: pluginTypes(plugins),
-      collectedTypes: ["probe_note", "other_note"],
+      collectedTypes: ["plugins.probe.note", "plugins.other.note"],
     });
     const h = new PluginHost({ broker, plugins });
     broker.plugins.approve(owner, "probe", h.status("probe").plugin.info.permissions);
-    for (const type of ["posts", "probe_note", "other_note"])
+    for (const type of ["posts", "plugins.probe.note", "plugins.other.note"])
       broker.createDraft(owner, type, type === "posts" ? { title: "A" } : { text: "A" });
     expect(await h.call("probe", "actions/run", asked("posts"))).toEqual(["posts"]);
-    expect(await h.call("probe", "actions/run", asked("probe_note"))).toEqual(["probe_note"]);
-    await expect(h.call("probe", "actions/run", asked("other_note"))).rejects.toThrow(
+    expect(await h.call("probe", "actions/run", asked("plugins.probe.note"))).toEqual([
+      "plugins.probe.note",
+    ]);
+    await expect(h.call("probe", "actions/run", asked("plugins.other.note"))).rejects.toThrow(
       /permission|not allowed|can't/i,
     );
   });
@@ -482,7 +484,7 @@ describe("a plugin that only needs some of a kind", () => {
     const plugin = await loadPlugin(
       pluginDir(
         manifest(
-          `if (input === "own") return (await ctx.content.probe_note.create({ text: "hi" })).text;
+          `if (input === "own") return (await ctx.content.plugins.probe.note.create({ text: "hi" })).text;
            return (await ctx.content.posts.find()).map((p) => [p.title, p.excerpt ?? "none"]);`,
         ),
       ),

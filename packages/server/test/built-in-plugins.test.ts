@@ -189,7 +189,7 @@ describe("plugins that come with ContentFlurry", () => {
     );
     // Browsers send each line break as two characters, and count it as one.
     await said("/_p/contact/send", { ...fine, message: `x${"\r\nx".repeat(999)}` });
-    expect(s.broker.find(s.owner, "contact_message", { drafts: true })).toHaveLength(1);
+    expect(s.broker.find(s.owner, "plugins.contact.message", { drafts: true })).toHaveLength(1);
   });
 
   it("are added from the admin, with what they ask for, and removed with their data kept", async () => {
@@ -215,16 +215,16 @@ describe("plugins that come with ContentFlurry", () => {
     await s.press("/admin/plugins", "/admin/plugins/contact/remove");
     expect(await s.publicPage("/contact")).not.toContain("cf-contact");
     const listed = (site: typeof s) =>
-      site.broker.find(site.owner, "contact_message", { drafts: true });
+      site.broker.find(site.owner, "plugins.contact.message", { drafts: true });
     expect(listed(s)).toHaveLength(1);
     s.close();
 
     const again = await open(dir);
     expect(again.plugins.has("contact")).toBe(false);
     expect(listed(again)).toHaveLength(1);
-    expect(await again.look("/admin/plugins")).toContain("/admin/content/contact_message");
+    expect(await again.look("/admin/plugins")).toContain("/admin/content/plugins.contact.message");
     expect(() =>
-      again.broker.find(agent, "contact_message", {
+      again.broker.find(agent, "plugins.contact.message", {
         drafts: true,
       }),
     ).toThrow();
@@ -297,7 +297,7 @@ describe("plugins that come with ContentFlurry", () => {
     const s = await open(dir);
     expect(s.plugins.isActive("contact")).toBe(true);
     expect(await s.publicPage("/contact")).toContain("cf-contact");
-    expect(s.broker.find(s.owner, "contact_message", { drafts: true })).toHaveLength(1);
+    expect(s.broker.find(s.owner, "plugins.contact.message", { drafts: true })).toHaveLength(1);
     // Removed, it can still come back to what it kept.
     await s.press("/admin/plugins", "/admin/plugins/contact/remove");
     await s.press("/admin/plugins/add/contact", "/admin/plugins/add/contact");
@@ -800,8 +800,8 @@ describe("the contact form", () => {
     const { principal } = s.broker.invites.accept(
       s.broker.invites.create(s.owner, { name: "Sam", roles: [role] }),
     );
-    expect(() => s.broker.find(principal, "contact_message", { drafts: true })).toThrow();
-    expect(() => s.broker.exportCollected(principal, "contact_message")).toThrow();
+    expect(() => s.broker.find(principal, "plugins.contact.message", { drafts: true })).toThrow();
+    expect(() => s.broker.exportCollected(principal, "plugins.contact.message")).toThrow();
   });
 
   it("shows on the contact page only, keeps messages and tells the owner", async () => {
@@ -825,18 +825,18 @@ describe("the contact form", () => {
     const bad = await s.send("/_p/contact/send", { email: "ann", message: "Hi" });
     expect(await bad.text()).toContain("wasn't sent");
     await s.send("/_p/contact/send", { email: "bot@example.com", message: "x", website: "spam" });
-    const kept = s.broker.find(s.owner, "contact_message", { drafts: true });
+    const kept = s.broker.find(s.owner, "plugins.contact.message", { drafts: true });
     expect(kept.map((d) => d.data)).toMatchObject([
       { email: "ann@example.com", message: text.trim().replaceAll("\r\n", "\n") },
     ]);
     expect(s.plugins.outbox).toHaveLength(1);
-    const list = await s.look("/admin/content/contact_message");
+    const list = await s.look("/admin/content/plugins.contact.message");
     expect(list).toContain('href="mailto:ann@example.com"');
     expect(list).toContain("こんにちは");
-    const csv = await s.look("/admin/collected/contact_message.csv");
+    const csv = await s.look("/admin/collected/plugins.contact.message.csv");
     expect(csv.split("\r\n")[0]).toBe('"received","Email","Name","Message"');
     expect(csv).toContain('"ann@example.com"');
-    expect(await s.look("/admin/activity")).toContain("Downloaded 1 of contact_message");
+    expect(await s.look("/admin/activity")).toContain("Downloaded 1 of plugins.contact.message");
   });
 
   it("have settings an owner changes in the admin, kept when the plugin is removed", async () => {
@@ -1047,7 +1047,7 @@ describe("the insights plugin", () => {
         };
       },
     });
-    const stored = () => p.stored("insights_search_day").map((d) => d.day as string);
+    const stored = () => p.stored("plugins.insights.search_day").map((d) => d.day as string);
     const copied = () => stored().filter((d) => found.includes(d));
     await p.run("search");
     expect(p.requests()[0]?.path).toBe(
