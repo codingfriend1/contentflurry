@@ -218,7 +218,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
         ? html`<a class="button" href="/admin/comments/settings">Settings</a>`
         : "",
       status: wrong ? 422 : 200,
-      body: html`${(options.site?.showsComments?.() ?? true) ? "" : html`<p class="warning" role="status"><strong>Your theme doesn't show comments yet.</strong> Readers can't see them or write one. Whoever made it can add them with one line: <a href="https://contentflurry.com/guides/build-a-theme#comments">how</a>. The two themes that come with ContentFlurry have it.</p>`}
+      body: html`${(options.site?.showsComments?.() ?? true) ? "" : html`<p class="warning" role="status"><strong>Your theme doesn't show comments yet.</strong> Readers can't see them or write one. Whoever made it can add them with one line: <a href="https://contentflurry.com/docs/comments-search-email#comments">how</a>. The two themes that come with ContentFlurry have it.</p>`}
         ${broker.members.settings() ? "" : html`<p class="warning" role="status"><strong>Members are off, so nobody can write a comment.</strong> ${runsSite() ? html`<a href="/admin/members">Turn them on</a>` : ""}</p>`}
         <nav class="chips" aria-label="Show">${views.map(
           ([v, label]) =>

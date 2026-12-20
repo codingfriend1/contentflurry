@@ -13,7 +13,7 @@ const bases = ["starter", "editorial"];
 const baseFolder = (site: string, name: string) => themeDir(site, `@contentflurry/theme-${name}`);
 
 const startingStyles = `/* Your own styles. They come after the theme's, so a rule here wins.
-   Guide: https://contentflurry.com/guides/build-a-theme */
+   Guide: https://contentflurry.com/docs/first-theme */
 `;
 
 /** The config with another theme, or null when it isn't written in the usual way. */

@@ -39,7 +39,7 @@ export const pillars = [
   {
     title: "A joy to build on",
     text: "Sign-in, accounts, roles and a familiar admin are done. A single file is a plugin, themes are Preact, and npm is your store. About 18 outside libraries, nearly all MIT.",
-    link: "/guides/build-a-plugin",
+    link: "/docs",
   },
   {
     title: "Quick to start, cheap to run",

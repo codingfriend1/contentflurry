@@ -1,8 +1,9 @@
 import { type Layout, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
+import { Docs } from "./Docs.tsx";
 import { Guides } from "./Guides.tsx";
 
 // Pages whose content is made from other documents rather than their own text.
-const built: Record<string, Layout> = { guides: Guides };
+const built: Record<string, Layout> = { guides: Guides, docs: Docs };
 
 export function Page({ doc, ...page }: LayoutProps) {
   if (!doc) return NotFound();
@@ -24,7 +25,7 @@ export function NotFound() {
       <h1>Page not found</h1>
       <p>
         There's nothing at this address. Try the <a href="/">home page</a> or the{" "}
-        <a href="/guides">guides</a>.
+        <a href="/guides">guides</a>, or the <a href="/docs">docs for developers</a>.
       </p>
     </section>
   );

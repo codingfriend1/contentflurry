@@ -65,6 +65,7 @@ export function typesFile(types: Readonly<Record<string, TypeDef>>): string {
 ${fields.join("")}    };
     links: {
 ${links.join("")}    };
+    url: ${def.route ? "string" : "null"};
   }
 `;
   });

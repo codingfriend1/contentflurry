@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./admin": "./src/admin.ts",
+    "./code": "./src/code.ts",
     "./content": "./src/content.ts",
     "./f": "./src/f.ts",
     "./insights": "./src/insights.ts",

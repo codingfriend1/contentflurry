@@ -630,6 +630,21 @@ p.more {
   background: var(--cf-color-surface);
   font-size: 15px;
 }
+/* Code. Any color set has these two, so the colors suit it. */
+.code-comment {
+  color: var(--muted);
+}
+.code-keyword,
+.code-tag {
+  color: var(--cf-color-accent);
+}
+.code-string,
+.code-number {
+  color: color-mix(in srgb, var(--cf-color-accent) 55%, var(--cf-color-text));
+}
+.code figcaption {
+  font-size: 0.85rem;
+}
 /* Blocks people add while writing: callouts, banners, buttons and rows of features. */
 .callout,
 .banner,

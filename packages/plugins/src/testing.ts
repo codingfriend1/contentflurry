@@ -28,7 +28,7 @@ const owner: CorePrincipal = { id: "user:owner", kind: "user", name: "Owner", ro
 export interface TestPluginOptions {
   /** Which of its permissions the owner approved. Default: all it asks for. */
   approved?: string[];
-  /** Content types of the site, beside posts, pages and the others every site has. */
+  /** More content types, beside posts, pages and those in the site's settings file. */
   types?: Record<string, TypeDef>;
   /** What the owner chose in the plugin's settings. Default: the plugin's own defaults. */
   settings?: Record<string, string | number | boolean | string[]>;

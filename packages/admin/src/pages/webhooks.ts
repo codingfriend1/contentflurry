@@ -111,7 +111,7 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
     return page(c, {
       title: "Add a webhook",
       back: ["Outside tools", "/admin/keys"],
-      lede: html`Your site sends a short message to the tool each time something you choose happens. <a href="https://contentflurry.com/guides/webhooks">Read the guide to webhooks</a>`,
+      lede: html`Your site sends a short message to the tool each time something you choose happens. <a href="https://contentflurry.com/docs/webhooks">Read the guide to webhooks</a>`,
       body: hookForm(c),
     });
   });

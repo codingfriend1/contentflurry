@@ -1,7 +1,17 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.17.1",
+  "version": "0.18.0",
   "releases": [
+    {
+      "version": "0.18.0",
+      "changes": [
+        "Code in your posts has colors when you say its language, such as ```js, and can have a title after it, such as ```js menu.js.",
+        "For developers: new docs at contentflurry.com/docs, with a 20-minute tour, examples to copy and a search.",
+        "A plugin's tests know the kinds of content your settings file describes.",
+        "Items in the web API say the address of their page, as url.",
+        "Code editors no longer mark the address of a page, such as href={post.url}, as a mistake."
+      ]
+    },
     {
       "version": "0.17.1",
       "changes": [

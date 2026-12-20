@@ -36,7 +36,7 @@ One set of rules covers people, Claude, plugins and the keys you give other tool
 ## On the web
 
 - A strict Content Security Policy on the admin: no inline scripts, and only scripts that come from your own site.
-- Your public pages refuse every script a theme or plugin puts in them. A theme's [interactive parts](/guides/build-a-theme) each run in a frame the browser treats as another website, so they can't act as you or read your visitors' cookies. What someone types into such a part is in the theme's hands, so choose themes you trust.
+- Your public pages refuse every script a theme or plugin puts in them. A theme's [interactive parts](/docs/first-theme) each run in a frame the browser treats as another website, so they can't act as you or read your visitors' cookies. What someone types into such a part is in the theme's hands, so choose themes you trust.
 - Form protection with signed tokens and same-site checks.
 - `nosniff`, a strict referrer policy, and no framing of the admin.
 - Rich text links only allow safe schemes (`http`, `https`, `mailto`, `tel`, relative).
@@ -45,7 +45,7 @@ One set of rules covers people, Claude, plugins and the keys you give other tool
 
 ## Outbound requests
 
-Your site contacts other addresses only when you ask it to: the WordPress importer, any [webhooks](/guides/webhooks) you add, your mail server once you [set up email](/guides/email), and your own storage once you [send backups off the server](/guides/backups). All of them reach public addresses only. The importer checks every address, also after a redirect, and connects only to the one it checked. Webhooks, email and backup storage check it as the connection is made. Webhooks and backup storage don't follow redirects.
+Your site contacts other addresses only when you ask it to: the WordPress importer, any [webhooks](/docs/webhooks) you add, your mail server once you [set up email](/guides/email), and your own storage once you [send backups off the server](/guides/backups). All of them reach public addresses only. The importer checks every address, also after a redirect, and connects only to the one it checked. Webhooks, email and backup storage check it as the connection is made. Webhooks and backup storage don't follow redirects.
 
 Your site also asks npm for a [plugin](/guides/plugins) you look up there, and for new versions once you turn that on. It only ever asks registry.npmjs.org, doesn't follow redirects, and uses only what npm signed: the signature covers the name, the version and a checksum of the file. The same goes for everything an update brings. Nothing in a package runs while it's fetched.
 

@@ -46,7 +46,7 @@ Next:
   3. Change plugin.tsx. Each time you save, reload the page to see it.
   4. Run its test: npx contentflurry plugin test {name}
 
-Guide: https://contentflurry.com/guides/build-a-plugin`,
+Guide: https://contentflurry.com/docs/first-plugin`,
   pluginAdded: "It's in your contentflurry.config.ts too.",
   pluginAddYourself:
     'Add it to contentflurry.config.ts yourself, on the line that starts with plugins: "{entry}"',
@@ -61,7 +61,7 @@ Next:
   3. To change how a part is built, take a copy of only that file. This lists them: npx contentflurry theme copy
   4. Check every kind of page: npx contentflurry theme test
 
-Guide: https://contentflurry.com/guides/build-a-theme`,
+Guide: https://contentflurry.com/docs/first-theme`,
   themeAdded: "Your contentflurry.config.ts uses it now.",
   themeAddYourself:
     'To use it, write this in contentflurry.config.ts yourself, in place of the line that starts with theme: "./theme"',

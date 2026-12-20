@@ -8,7 +8,7 @@ The [Claude desktop app](/guides/claude-desktop) runs your site on your own comp
 
 ## 1. Make a key
 
-In the admin, go to **Staff → Outside tools** and choose **Make a key**. Name it after the agent, choose what it can work with, and make it. You see the key once, so copy it straight away. [More about keys](/guides/web-api).
+In the admin, go to **Staff → Outside tools** and choose **Make a key**. Name it after the agent, choose what it can work with, and make it. You see the key once, so copy it straight away. [More about keys](/docs/web-api).
 
 Contributor is a good start: the agent writes its own drafts and you publish them.
 
@@ -77,7 +77,7 @@ Ask the agent: "What can you do with my site?" Then: "Find images without a desc
 | `media_find`, `media_get`, `media_update`, `media_move`, `media_tag` | Find images, look at them, describe them, and put them in folders or tag them |
 | `rules_suggest` | Suggest something to check before publishing, for you to turn on |
 
-To add an image, the agent sends the file to the [web API](/guides/web-api) with the same key.
+To add an image, the agent sends the file to the [web API](/docs/web-api) with the same key.
 
 It can never delete anything, or reach people, plugins, the design, settings or backups. Suggesting changes to a theme or plugin works only in the Claude desktop app. A description shows at once where an image is on a live page, so for those the key has to be allowed to publish.
 

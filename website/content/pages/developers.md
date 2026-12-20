@@ -13,9 +13,13 @@ ContentFlurry is a CMS you can read in an afternoon and extend without fear. It'
 
 [How it works](/guides/how-it-works) · [Design choices](/guides/design-choices) · [Security](/guides/security)
 
+## Learn it in 20 minutes
+
+Build a small recipe site and meet content types, themes, plugins and the web API on the way. [Start the tour](/docs/learn-in-20-minutes), or look around [the docs](/docs).
+
 ## A plugin is one file
 
-```tsx
+```tsx plugins/guestbook/plugin.tsx
 import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
@@ -48,16 +52,16 @@ export default definePlugin({
 });
 ```
 
-`npx contentflurry new plugin guestbook` makes this with a test. Plugins can add content types, forms, settings, schedules, admin pages with charts, and calls to outside services the owner approves. Sign-in, payments and personal data stay in core, so a plugin, even one an AI wrote, can't leak what it was never given. [Build a plugin](/guides/build-a-plugin)
+`npx contentflurry new plugin guestbook` makes this with a test. Plugins can add content types, forms, settings, schedules, admin pages with charts, and calls to outside services the owner approves. Sign-in, payments and personal data stay in core, so a plugin, even one an AI wrote, can't leak what it was never given. [Build a plugin](/docs/first-plugin)
 
 ## Themes are Preact
 
-Layouts are Preact components drawn on the server, so pages ship HTML and no framework. Start from Editorial or Starter, change only the files you need, and declare settings in `theme.json` for the admin to show with a live preview. [Build a theme](/guides/build-a-theme)
+Layouts are Preact components drawn on the server, so pages ship HTML and no framework. Start from Editorial or Starter, change only the files you need, and declare settings in `theme.json` for the admin to show with a live preview. [Build a theme](/docs/first-theme)
 
 ## Everything has an API
 
-- A **web API** with keys, for content and images. [Web API](/guides/web-api)
-- **Signed webhooks** that name what changed. [Webhooks](/guides/webhooks)
+- A **web API** with keys, for content and images. [Web API](/docs/web-api)
+- **Signed webhooks** that name what changed. [Webhooks](/docs/webhooks)
 - An **MCP server**, so Claude and other AI agents work under the same permissions as people. [AI agents](/guides/ai-agents)
 - **npm** is the store: publish a theme or plugin there, and owners add it from the admin, with updates and undo.
 

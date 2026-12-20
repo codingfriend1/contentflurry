@@ -63,7 +63,7 @@ This is optional, and works with Cloudflare's free plan. If your site goes throu
 
 When you publish, change or remove something, your site tells Cloudflare within a second or so. Only the pages it touches are fetched again. If Cloudflare can't be reached, your site keeps trying and tells you on the dashboard. No page stays longer than an hour, so that's the longest an old one can show. The same goes for a picture you've taken off the site.
 
-Your admin, drafts, searches and what signed-in members see are never kept there. Pages with [a part that changes by itself](/guides/build-a-theme#parts-that-change-by-themselves) are kept only until that part is due.
+Your admin, drafts, searches and what signed-in members see are never kept there. Pages with [a part that changes by itself](/docs/interactive-parts#parts-that-change-by-themselves) are kept only until that part is due.
 
 Cloudflare sees who visits, as any service in front of your site does. Say so in your privacy notice.
 

@@ -14,7 +14,7 @@ const starter = (name: string) => {
   return {
     "plugin.tsx": `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 
-// Guide: https://contentflurry.com/guides/build-a-plugin
+// Guide: https://contentflurry.com/docs/first-plugin
 export default definePlugin({
   name: "${name}",
   version: "1.0.0",

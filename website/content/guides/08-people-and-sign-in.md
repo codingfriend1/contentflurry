@@ -14,7 +14,7 @@ When your site can [send email](/guides/email), people can also sign in with tha
 
 On the sign-in page, they type in that address and get an email with an 8-digit code and a **Sign in** button. The code goes in the browser that asked, and the button works on any device. Either one works once, for 10 minutes.
 
-An email is easier to get hold of than a passkey, so signing in with one doesn't count as [confirming it's you](#when-youre-asked-to-confirm-its-you). Giving someone access, changing a plugin or restoring a backup still needs the passkey. Keep one, and use email for when you don't have it with you.
+An email is easier to get hold of than a passkey, so signing in with one doesn't count as [confirming it's you](#when-you-re-asked-to-confirm-it-s-you). Giving someone access, changing a plugin or restoring a backup still needs the passkey. Keep one, and use email for when you don't have it with you.
 
 Your site keeps an address only for someone who adds one, and deletes it when they stop, when they're removed, or when you turn this off. The sign-in page says the same to everyone, so it never shows who runs your site.
 
@@ -120,9 +120,9 @@ Every kind of content has a **Shared with** field, under **Details** for posts a
 
 ### Outside tools
 
-Another app or script can read and write content with a key of its own. Make one under **Staff → Outside tools**. It stays inside the roles you choose, and can never do more than you can. See [the web API](/guides/web-api).
+Another app or script can read and write content with a key of its own. Make one under **Staff → Outside tools**. It stays inside the roles you choose, and can never do more than you can. See [the web API](/docs/web-api).
 
-The same page is where your site can tell a tool when something happens, such as a post going live. See [Webhooks](/guides/webhooks).
+The same page is where your site can tell a tool when something happens, such as a post going live. See [Webhooks](/docs/webhooks).
 
 ### New kinds of content
 

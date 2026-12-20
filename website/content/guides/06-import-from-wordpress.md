@@ -101,7 +101,7 @@ If you put them in an order by hand, that's listed with your custom fields as **
 
 Do you have a plugin for one of these that waits for your approval? The import says so before you start, so you can turn it on first. If you find the plugin later, [it can take over](/guides/content-types#make-a-content-type) the type the import made.
 
-They look like posts until your theme has [a layout for them](/guides/build-a-theme#a-layout-for-each-type). Only their text, fields and pictures come across: what a plugin did with them, such as selling products, stays behind. What visitors couldn't open there, such as a form, is folded away.
+They look like posts until your theme has [a layout for them](/docs/layouts). Only their text, fields and pictures come across: what a plugin did with them, such as selling products, stays behind. What visitors couldn't open there, such as a form, is folded away.
 
 ## Custom fields
 

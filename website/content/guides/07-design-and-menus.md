@@ -63,4 +63,4 @@ If Claude changed your theme, those changes come along. When Claude and the new 
 
 If your site has used the same theme since the start and Claude hasn't changed it, there's nothing to do: it always uses the newest version.
 
-To build your own, see [Build a theme](/guides/build-a-theme).
+To build your own, see [Build a theme](/docs/first-theme).

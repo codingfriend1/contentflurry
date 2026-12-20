@@ -42,6 +42,8 @@ export interface With {
 export interface Kind {
   fields: object;
   links: object;
+  /** What an item's address is: text in a kind with pages, and null in others. */
+  url?: string | null;
 }
 /** A kind nobody described. `contentflurry types` describes every kind a site has. */
 export interface AnyKind extends Kind {
@@ -81,6 +83,7 @@ export interface ItemBase {
   id: string;
   type: string;
   slug: string | null;
+  /** The address of its page, such as `/blog/soup`. Null without one, as in a kind that has no pages. */
   url: string | null;
   /** `published` for what's live. Others only come with `drafts`, or in types without pages. */
   status: string;
@@ -107,11 +110,16 @@ export interface TextFacts {
   embeds?: string[];
 }
 
+/** Ready for an `href` in a kind with pages, and in one nobody described. */
+// biome-ignore lint/suspicious/noExplicitAny: nobody said whether it has pages
+type Url<K extends Kind> = K extends { url: infer U } ? U : any;
+
 /** One item, such as a post. Its fields are on it: `post.title`. With `W`, links hold the items themselves. */
 export type Item<K extends Kind = AnyKind, W = unknown> = (W extends { comments: unknown }
-  ? Omit<ItemBase, "comments"> & { comments: Item<CommentKind>[] }
-  : ItemBase) &
-  (W extends { insights: unknown } ? { insights: Insights } : unknown) &
+  ? Omit<ItemBase, "comments" | "url"> & { comments: Item<CommentKind>[] }
+  : Omit<ItemBase, "url">) & { url: Url<K> } & (W extends { insights: unknown }
+    ? { insights: Insights }
+    : unknown) &
   Omit<TextFacts, keyof K["fields"]> &
   Omit<K["fields"], keyof ItemBase | (keyof W & keyof K["links"])> &
   Pick<K["links"], keyof W & keyof K["links"]>;
@@ -163,6 +171,7 @@ export interface CommentKind extends Kind {
     publishedAt: string;
   };
   links: { doc: Item | null };
+  url: null;
 }
 
 /** The site's own kinds, by name. `contentflurry types` fills it in. */

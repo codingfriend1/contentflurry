@@ -9,3 +9,4 @@ dist/
 coverage/
 build/
 website/dist
+website/theme/interactive/search-data.js

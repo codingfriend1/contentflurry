@@ -1,6 +1,6 @@
 # Plugins
 
-Loads plugins, runs them in the [sandbox](../render/README.md#the-sandbox), and hands them only what the owner approved. How to write one is in the [plugin guide](https://contentflurry.com/guides/build-a-plugin).
+Loads plugins, runs them in the [sandbox](../render/README.md#the-sandbox), and hands them only what the owner approved. How to write one is in the [plugin guide](https://contentflurry.com/docs/first-plugin).
 
 ```ts
 const plugin = await loadPlugin("./plugins/guestbook");

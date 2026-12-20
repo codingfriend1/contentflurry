@@ -179,7 +179,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
             <label>At the end (optional) <textarea name="footer" rows="2" maxlength="500">${s.footer}</textarea></label>
             <p class="muted">Such as your postal address. Some countries, like the United States, ask for one in emails that sell something. The link that stops the emails is always there.</p></section>
           <div class="actions"><button class="primary">Save and show it</button></div>
-          <p class="muted">Want a design of your own? Ask Claude to add <code>email.tsx</code> to your theme. <a href="https://contentflurry.com/guides/build-a-theme#the-email-to-subscribers" target="_blank" rel="noreferrer">How that works</a></p></form>
+          <p class="muted">Want a design of your own? Ask Claude to add <code>email.tsx</code> to your theme. <a href="https://contentflurry.com/docs/comments-search-email#the-email-to-subscribers" target="_blank" rel="noreferrer">How that works</a></p></form>
         <section class="card places-preview"><h2>What people get</h2>
           <iframe title="An email with your newest posts" src="/admin/subscribers/preview"></iframe>
           <div class="actions">${button(c, "/admin/subscribers/test", "Send me this one")}</div></section></div>`,
