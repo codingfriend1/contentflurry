@@ -1211,8 +1211,7 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
 @media (hover: none) { .tile-name, .tile-pick { opacity:1; } }
 @media (max-width: 50rem) { .library { --row:8.5rem; } .tile-size { display:none; } .library-bar .toolbar { flex-basis:100%; } .chooser { width:100vw; max-width:none; height:100dvh; border:0; border-radius:0; margin:0; } }
 .api-list { list-style:none; margin:0; padding:0; display:grid; gap:.45rem; }
-.api-list a { text-decoration:none; }
-.api-list a:hover code { text-decoration:underline; }
+.api-list a { text-underline-offset:.2em; }
 .api-method { display:inline-block; min-width:3.6rem; text-align:center; font:650 .72rem/1.7 ui-monospace, "SF Mono", Menlo, monospace; border-radius:6px; background:var(--soft); color:var(--muted); border:1px solid var(--line); }
 .api-method.get { background:var(--ok-soft); color:var(--ok); border-color:transparent; }
 .api-method.post, .api-method.patch { background:var(--warn-soft); color:var(--warn); border-color:transparent; }
