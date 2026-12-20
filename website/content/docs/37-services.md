@@ -90,7 +90,17 @@ signs: { style: "hmac", header: "X-Hub-Signature-256", prefix: "sha256=" },
 
 **Without `signs`**, anyone could send there, and `req.signed` is false. Ask the service with `services.fetch` whether it's so before you act on it.
 
-It answers 200 unless you return `{ status }`. When your code throws, it answers 500, and most services try again.
+### What to return
+
+Usually nothing. The service only wants to know whether its message arrived, so any data you return is ignored:
+
+| Your code | The service gets | What most services do |
+|---|---|---|
+| Finishes | 200 | Stop |
+| Throws | 500 | Send it again later |
+| Returns `{ status: 503 }`, or any status from 400 to 599 | That status | Send it again later |
+
+Return early to ignore a message you don't need, and let errors throw, so you get another try.
 
 ## Keep a picture
 
