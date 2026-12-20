@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Broker, maxPluginCalls, openDatabase, type Principal } from "@contentflurry/core";
+import { definePlugin } from "@contentflurry/plugin-sdk";
 import { describe, expect, it } from "vitest";
 import {
   describePermission,
@@ -37,10 +38,10 @@ const services = (host = `host: "api.mailer.com", `) =>
 const ask = `actions: {
   ask: async ({ req, services }) => {
     const { path = "/v1", options } = req.json() ?? {};
-    const r = await services.fetch("mailer", path, options);
+    const r = await services.mailer[options?.method?.toLowerCase() ?? "get"](path, options);
     return [r.status, r.ok, r.text(), r.headers];
   },
-  caught: async ({ services }) => { try { await services.fetch("mailer", "/"); return "ok"; } catch (e) { return e.message; } },
+  caught: async ({ services }) => { try { await services.mailer.get("/"); return "ok"; } catch (e) { return e.message; } },
 }`;
 /** What `ask` is to send. */
 const asking = (what: { path?: unknown; options?: unknown }) => ({
@@ -222,8 +223,8 @@ describe("contacting outside services", () => {
     [{ headers: { Host: "evil.com" } }, /"Host" can't be set/],
     [{ headers: { authorization: "mine" } }, /"authorization" can't be set/],
     [{ headers: { "X-A": "a\r\nHost: b" } }, /characters a header can't have/],
-    [{ method: "CONNECT" }, /isn't a method/],
-    [{ body: "x" }, /GET can't have a body/],
+    [{ method: "CONNECT" }, /isn't a function/],
+    [{ body: "x" }, /mailer\.get can't send a body/],
   ])("refuses %j", async (options, why) => {
     const { host, sent } = await site(`${services()} ${ask}`);
     host.services.save(owner, "mail", "mailer", { key: "k" });
@@ -233,7 +234,7 @@ describe("contacting outside services", () => {
 
   it("tells a plugin whether the owner filled in what a service needs", async () => {
     const asks =
-      'actions: { ask: ({ services }) => [services.connected("mailer"), services.connected("other")] }';
+      "actions: { ask: ({ services }) => [services.mailer.connected, services.other.connected] }";
     const { host } = await site(`${services()} ${asks}`);
     expect(await host.call("mail", "actions/ask", {})).toEqual([false, false]);
     host.services.save(owner, "mail", "mailer", { key: "k" });
@@ -400,7 +401,7 @@ describe("contacting outside services", () => {
     let answer = () => {};
     const { host } = await site(
       `services: { mailer: { host: "a.com", why: "x" } }, actions: {
-        slow: async ({ services }) => (await Promise.all([1, 2].map((n) => services.fetch("mailer", "/" + n)))).map((r) => r.json().n),
+        slow: async ({ services }) => (await Promise.all([1, 2].map((n) => services.mailer.get("/" + n)))).map((r) => r.json().n),
         quick: () => "quick",
       }`,
       async (url) => {
@@ -428,7 +429,7 @@ describe("contacting outside services", () => {
         `services: { mailer: { host: "a.com", why: "x" } },
          types: { mail_note: type.collection({ fields: { text: f.text() } }) },
          actions: { go: async ({ services, content }) => {
-           await services.fetch("mailer", "/").catch(() => {}); await content.mail_note.create({ text: "late" }); } }`,
+           await services.mailer.get("/").catch(() => {}); await content.mail_note.create({ text: "late" }); } }`,
         () =>
           new Promise((done) => {
             answer = () => done({ status: 200, headers: {}, body: "" });
@@ -445,7 +446,7 @@ describe("contacting outside services", () => {
   });
 
   it("isn't there for pages, checks, or sites that turn it off", async () => {
-    const body = `services: { mailer: { host: "a.com", why: "x" } }, widgets: { ask: { areas: ["footer"], render: async ({ services }) => (await services.fetch("mailer", "/")).text() } }, ${ask}`;
+    const body = `services: { mailer: { host: "a.com", why: "x" } }, widgets: { ask: { areas: ["footer"], render: async ({ services }) => (await services.mailer.get("/")).text() } }, ${ask}`;
     const { host, sent } = await site(body);
     expect((await host.widgets.draw("footer")).html).toBe("");
     expect(sent).toEqual([]);
@@ -494,4 +495,22 @@ describe("contacting outside services", () => {
     );
     expect(plugin.requests()).toMatchObject([{ service: "mailer", path: "/a" }, { path: "/down" }]);
   });
+});
+
+// `pnpm typecheck` is what checks this one.
+it("knows services by the names a plugin gives them, so a misspelled one is told", () => {
+  const shop = definePlugin({
+    name: "shop",
+    version: "1.0.0",
+    description: "Sells things.",
+    services: { cards: { host: "api.example.com", why: "take payments" } },
+    webhooks: {
+      paid: { from: "cards", run: async ({ services }) => void services.cards.get("/") },
+    },
+    actions: {
+      // @ts-expect-error: it's called `cards`
+      buy: async ({ services }) => void services.crads.post("/"),
+    },
+  });
+  expect(Object.keys(shop.services ?? {})).toEqual(["cards"]);
 });

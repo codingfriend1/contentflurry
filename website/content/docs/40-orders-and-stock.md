@@ -125,7 +125,7 @@ services: {
 emails: { what: "receipts for what you bought" },
 actions: {
   buy: async ({ services }) => {
-    const session = await services.fetch("cards", "/v1/sessions", { method: "POST" });
+    const session = await services.cards.post("/v1/sessions");
     return { redirect: session.json().url }; // https://pay.cards.example/…
   },
 },

@@ -4,7 +4,7 @@ section: Plugins
 order: 37
 summary: Call another company's API, and hear back from it. The owner keeps the keys.
 ---
-Name the service, then use `services.fetch` with a path:
+List the service under a name you choose, such as `mailer`. Your code then calls it by that name, with `get`, `post`, `put`, `patch` or `delete`:
 
 ```ts plugins/signup/plugin.ts
 import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
@@ -28,10 +28,7 @@ export default definePlugin({
       const { email } = req.form();
       await content.signup_person.create({ email });
       try {
-        const answer = await services.fetch("mailer", "/v1/people", {
-          method: "POST",
-          body: { email },
-        });
+        const answer = await services.mailer.post("/v1/people", { body: { email } });
         if (!answer.ok) log(`mailer answered ${answer.status}`);
       } catch {
         log("mailer didn't answer");
@@ -50,7 +47,7 @@ export default definePlugin({
 
 **A page never waits for another service.** It works in actions, webhooks, events and schedules, not in widgets. Fetch on a schedule, store the result, and show that.
 
-If your plugin is useful without it, say `optional: true`. `services.connected("mailer")` tells you whether the owner filled it in.
+If your plugin is useful without it, say `optional: true`. `services.mailer.connected` tells you whether the owner filled it in.
 
 ## Hear from a service
 
@@ -80,7 +77,14 @@ webhooks: {
 },
 ```
 
-The address is `/_hook/<plugin>/<name>`. The owner copies it from your plugin's **Settings** and pastes it into the service.
+The address comes from two names you chose:
+
+| Part of `/_hook/shop/paid` | Where it's from |
+|---|---|
+| `shop` | `name: "shop"`, at the top of your plugin |
+| `paid` | The key under `webhooks` |
+
+The owner copies it from your plugin's **Settings** and pastes it into the service.
 
 **`signs`** means the site checks each message with a secret the owner types in, and refuses anything else. Use `stripe`, or `hmac` for GitHub, Shopify and many others:
 
@@ -88,7 +92,7 @@ The address is `/_hook/<plugin>/<name>`. The owner copies it from your plugin's 
 signs: { style: "hmac", header: "X-Hub-Signature-256", prefix: "sha256=" },
 ```
 
-**Without `signs`**, anyone could send there, and `req.signed` is false. Ask the service with `services.fetch` whether it's so before you act on it.
+**Without `signs`**, anyone could send there, and `req.signed` is false. Ask the service itself whether it's so before you act on it.
 
 ### What to return
 

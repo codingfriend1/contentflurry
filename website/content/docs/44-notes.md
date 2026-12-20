@@ -50,7 +50,7 @@ notes: {
   },
   prepare: async ({ missing, services, content }) => {
     for (const term of missing) {
-      const answer = await services.fetch("dictionary", `/words/${term}`);
+      const answer = await services.dictionary.get(`/words/${term}`);
       if (!answer.ok) throw new Error(`The dictionary answered ${answer.status}.`);
       const { meaning } = answer.json();
       const word = await content.terms_word.create({ title: term, slug: term, meaning });

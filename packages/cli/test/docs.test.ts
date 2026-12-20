@@ -208,7 +208,7 @@ describe("the examples in the docs", () => {
     const sources: [string, string[]][] = [
       [
         "plugin-sdk/src/index.tsx",
-        "PluginDefinition Widget Service PluginContext PluginRequest PluginEvent FetchOptions ServiceAnswer Count".split(
+        "PluginDefinition Widget Service PluginContext PluginRequest PluginEvent ServiceCalls ServiceMessage ServiceAnswer Count".split(
           " ",
         ),
       ],

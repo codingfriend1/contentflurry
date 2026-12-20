@@ -108,10 +108,7 @@ export default definePlugin({
         form[`line_items[${i}][price_data][unit_amount]`] = item.price;
         form[`line_items[${i}][price_data][product_data][name]`] = item.name;
       });
-      const session = await services.fetch("stripe", "/v1/checkout/sessions", {
-        method: "POST",
-        form,
-      });
+      const session = await services.stripe.post("/v1/checkout/sessions", { form });
       if (!session.ok) return { message: "We can't take payments right now. Try again later." };
       return { redirect: session.json().url };
     },
