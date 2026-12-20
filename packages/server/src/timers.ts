@@ -17,28 +17,52 @@ export interface Timers {
     run: () => void | Promise<void>,
     options?: { after?: number },
   ): () => Promise<void>;
+  /** Have `finish` wait for something that was started and isn't waited for. Gives it back. */
+  track<T>(work: Promise<T>): Promise<T>;
+  /** Aborts when the site is about to close: finish what's under way, and start nothing more. */
+  ending: AbortSignal;
   /** Aborts when the site closes. The database is closed from then on, so check it after waiting for anything. */
   closing: AbortSignal;
+  /** Start nothing more, and wait for what's under way, for this long at most. `stop` comes after it. */
+  finish(limitMs: number): Promise<void>;
   stop(): void;
 }
 
 export function startTimers(log: Logger): Timers {
+  const ending = new AbortController();
   const closing = new AbortController();
+  const working = new Set<Promise<unknown>>();
   const timers = new Set<NodeJS.Timeout>();
   // unref: a timer alone never keeps the program, or a test, running.
   const keep = (timer: NodeJS.Timeout) => timers.add(timer.unref());
+  const track = <T>(work: Promise<T>) => {
+    const done = work.then(
+      () => void working.delete(done),
+      () => void working.delete(done),
+    );
+    working.add(done);
+    return work;
+  };
+  const end = () => {
+    ending.abort();
+    for (const timer of timers) clearTimeout(timer);
+  };
   return {
+    track,
+    ending: ending.signal,
     closing: closing.signal,
     every(wait, name, run, { after = wait } = {}) {
       let busy: Promise<void> | undefined;
       const now = () => {
-        if (closing.signal.aborted) return Promise.resolve();
+        if (ending.signal.aborted) return Promise.resolve();
         // Started at once, and not in the next turn: opening a site publishes what was due meanwhile.
-        busy ??= (async () => run())()
-          .catch((err: unknown) => log.error(`${name} failed`, errorFields(err)))
-          .finally(() => {
-            busy = undefined;
-          });
+        busy ??= track(
+          (async () => run())()
+            .catch((err: unknown) => log.error(`${name} failed`, errorFields(err)))
+            .finally(() => {
+              busy = undefined;
+            }),
+        );
         return busy;
       };
       const start = () => {
@@ -49,9 +73,18 @@ export function startTimers(log: Logger): Timers {
       else keep(setTimeout(start, after));
       return now;
     },
+    async finish(limitMs) {
+      end();
+      let late: NodeJS.Timeout | undefined;
+      const limit = new Promise((done) => {
+        late = setTimeout(done, limitMs);
+      });
+      await Promise.race([Promise.all(working), limit]);
+      clearTimeout(late);
+    },
     stop() {
+      end();
       closing.abort();
-      for (const timer of timers) clearTimeout(timer);
     },
   };
 }

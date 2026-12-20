@@ -53,6 +53,11 @@ export interface Site {
   runPluginJobs?: () => Promise<void>;
   /** The public address from CONTENTFLURRY_PUBLIC_URL or the config, if either is set. */
   publicUrl: string | undefined;
+  /**
+   * Starts no more jobs, and waits for the ones under way, such as an email being sent, for this long at
+   * most. Pages still work. `close` comes after it.
+   */
+  finish(limitMs: number): Promise<void>;
   /** Stops the site's timers and closes its database, for hosts that start and stop sites. */
   close(): void;
 }
@@ -308,7 +313,7 @@ export async function createSite(
     agents: !options.staticSite,
   });
   startChores({ broker, renderer, log, timers, offsite, backups: !options.noBackups });
-  if (!options.staticSite) fillSizes(broker, log, timers.closing);
+  if (!options.staticSite) fillSizes(broker, log, timers.ending);
 
   const close = () => {
     timers.stop();
@@ -332,6 +337,7 @@ export async function createSite(
     pluginVersions,
     ...(runPluginJobs ? { runPluginJobs } : {}),
     publicUrl,
+    finish: timers.finish,
     close,
   };
 }

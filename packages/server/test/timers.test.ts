@@ -56,6 +56,33 @@ it("logs a failure and goes on", async () => {
   expect(logged.join()).toContain("Counting failed");
 });
 
+it("finishes what's under way and starts nothing more, for so long at most", async () => {
+  let finish = () => {};
+  let [times, over] = [0, false];
+  const slow = () => {
+    times++;
+    return new Promise<void>((done) => {
+      finish = done;
+    });
+  };
+  const now = timers.every(10, "Slow", slow);
+  timers.every(10, "Other", () => void times++, { after: 30 });
+  await vi.advanceTimersByTimeAsync(10);
+  const waiting = timers.finish(1000).then(() => {
+    over = true;
+  });
+  await now();
+  await vi.advanceTimersByTimeAsync(500);
+  expect([times, over, timers.closing.aborted]).toEqual([1, false, false]);
+  finish();
+  await waiting;
+
+  void timers.track(new Promise(() => {}));
+  const endless = timers.finish(1000);
+  await vi.advanceTimersByTimeAsync(1000);
+  await endless;
+});
+
 it("stops everything when the site closes", async () => {
   let times = 0;
   const now = timers.every(10, "Counting", () => void times++);

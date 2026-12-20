@@ -46,7 +46,7 @@ Anything thrown on the way ends up in [`errors.ts`](src/errors.ts). Scripts get 
 
 ## What it does by itself
 
-Most are in [`chores.ts`](src/chores.ts). Each is one line with `timers.every(wait, name, run)`, which never runs the same thing twice at once and tries again next time when it fails.
+Most are in [`chores.ts`](src/chores.ts). Each is one line with `timers.every(wait, name, run)`, which never runs the same thing twice at once and tries again next time when it fails. A job that does one thing after another looks at `timers.ending` before the next, and at `timers.closing` after waiting, since the database may be closed. Something nobody waits for goes in `timers.track`, so stopping the site waits for it.
 
 | | |
 | --- | --- |

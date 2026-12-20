@@ -78,7 +78,7 @@ export function startWebhooks(options: {
   const busy = new Map<string, Promise<void>>();
 
   const drain = async (id: string) => {
-    while (!timers.closing.aborted) {
+    while (!timers.ending.aborted) {
       const message = broker.webhooks.take(id);
       if (!message) return;
       const result = await post(
@@ -100,9 +100,11 @@ export function startWebhooks(options: {
   const start = (id: string) => {
     const running = busy.get(id);
     if (running) return running;
-    const job = drain(id)
-      .catch((err: unknown) => log.error("Sending a webhook failed", errorFields(err)))
-      .finally(() => busy.delete(id));
+    const job = timers.track(
+      drain(id)
+        .catch((err: unknown) => log.error("Sending a webhook failed", errorFields(err)))
+        .finally(() => busy.delete(id)),
+    );
     busy.set(id, job);
     return job;
   };

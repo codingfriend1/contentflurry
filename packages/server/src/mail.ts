@@ -252,7 +252,7 @@ export function startMail(options: {
   // Notices to members go one at a time, each to one person.
   const tellMembers = async () => {
     if (!broker.mail.account(options.secret)) return;
-    while (!timers.closing.aborted) {
+    while (!timers.ending.aborted) {
       const mail = broker.members.takeMail();
       if (!mail) return;
       const problem = await send(options.memberLetter(mail));
@@ -264,7 +264,7 @@ export function startMail(options: {
   // Emails plugins send people who gave them their address, such as receipts, one at a time (D-209).
   const tellPeople = async () => {
     if (!broker.mail.account(options.secret)) return;
-    while (!timers.closing.aborted) {
+    while (!timers.ending.aborted) {
       const mail = broker.pluginMail.take();
       if (!mail) return;
       const problem = await send(
@@ -291,7 +291,7 @@ export function startMail(options: {
     if (!subscribers.isOn() || Date.now() < restUntil) return;
     subscribers.startDue();
     let failed = 0;
-    for (let n = 0; n < subscribersAtOnce && !timers.closing.aborted; n++) {
+    for (let n = 0; n < subscribersAtOnce && !timers.ending.aborted; n++) {
       const account = broker.mail.account(options.secret);
       if (!account) return;
       const mail = subscribers.takeMail();

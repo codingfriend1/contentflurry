@@ -1,7 +1,15 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "releases": [
+    {
+      "version": "0.17.1",
+      "changes": [
+        "A restart no longer cuts off what's under way. The server takes no new requests, and gives open ones and jobs, such as sending an email or running a plugin's job, 8 seconds to finish.",
+        "An email that was going out during a restart or an update is no longer sent a second time afterward.",
+        "A visitor who never finishes a request can no longer keep the server from stopping."
+      ]
+    },
     {
       "version": "0.17.0",
       "changes": [

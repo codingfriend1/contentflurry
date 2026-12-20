@@ -16,7 +16,7 @@ Run it with `start`, which is made for servers. Like every command here, it runs
 npx contentflurry start
 ```
 
-Unlike `dev`, it listens where the host tells it, stops cleanly when the host restarts it, and never prints a sign-in link into logs other people might read. Set these:
+Unlike `dev`, it listens where the host tells it, stops cleanly when the host restarts it, and never prints a sign-in link into logs other people might read. When it's told to stop, it takes no new requests, and open ones and jobs such as sending an email get 8 seconds to finish. What hasn't started by then waits for the next start. Set these:
 
 | Setting | For |
 |---|---|
