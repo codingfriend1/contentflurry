@@ -1,7 +1,14 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "releases": [
+    {
+      "version": "0.25.0",
+      "changes": [
+        "On a phone, the menu opens over everything on the page, also while you write.",
+        "For developers: content.posts.upsert({ query: { slug: \"soup\" } }, { title: \"Soup\" }) changes the one it finds, or makes it when there's none. Two requests at once make only one, and it never makes a copy each time it runs. See https://contentflurry.com/docs/reading-and-writing#change-it-or-make-it."
+      ]
+    },
     {
       "version": "0.24.0",
       "changes": [
