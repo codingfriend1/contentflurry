@@ -11,11 +11,11 @@ it("a site tells its plugins what happened, and runs nothing as a static copy", 
   mkdirSync(join(dir, "plugins/herald"), { recursive: true });
   writeFileSync(
     join(dir, "plugins/herald/plugin.ts"),
-    `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+    `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "herald", version: "1.0.0", description: "Notes what went live.",
   permissions: [{ can: ["see"], tables: ["posts"] }],
-  types: { herald_note: type.collection({ fields: { text: f.text() } }) },
+  content: { herald_note: { fields: { text: f.text() } } },
   events: { "posts.published": async ({ doc, content }) => { await content.herald_note.create({ text: String(doc.title) }); } },
 });`,
   );

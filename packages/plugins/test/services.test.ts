@@ -28,7 +28,7 @@ function folder(body: string): string {
   const dir = mkdtempSync(join(tmpdir(), "cf-plugin-"));
   writeFileSync(
     join(dir, "plugin.ts"),
-    `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+    `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({ name: "mail", version: "1.0.0", description: "Tests services.", ${body} });`,
   );
   return dir;
@@ -142,7 +142,7 @@ describe("contacting outside services", () => {
   it("says where, and everything that could go there, before it's approved", async () => {
     const { info } = await loadPlugin(
       folder(`${services()} permissions: [{ can: ["see"], tables: ["post"], if: true }, { can: ["see"], tables: ["images"] }],
-        types: { mail_person: type.collection({ fields: { email: f.text() } }) },
+        content: { mail_person: { fields: { email: f.text() } } },
         ${ask}`),
     );
     expect(describePermission(info.permissions.at(-1) as string)).toBe(
@@ -427,7 +427,7 @@ describe("contacting outside services", () => {
       let answer = () => {};
       const { broker, host } = await site(
         `services: { mailer: { host: "a.com", why: "x" } },
-         types: { mail_note: type.collection({ fields: { text: f.text() } }) },
+         content: { mail_note: { fields: { text: f.text() } } },
          actions: { go: async ({ services, content }) => {
            await services.mailer.get("/").catch(() => {}); await content.mail_note.create({ text: "late" }); } }`,
         () =>

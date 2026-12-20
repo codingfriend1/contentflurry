@@ -7,14 +7,14 @@ summary: Call another company's API, and hear back from it. The owner keeps the 
 List the service under a name you choose, such as `mailer`. Your code then calls it by that name, with `get`, `post`, `put`, `patch` or `delete`:
 
 ```ts plugins/signup/plugin.ts
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "signup",
   version: "1.0.0",
   description: "Adds people who sign up to your mailing list.",
-  types: {
-    signup_person: type.collection({ title: "email", fields: { email: f.email() } }),
+  content: {
+    signup_person: { titleField: "email", fields: { email: f.email() } },
   },
   services: {
     mailer: {

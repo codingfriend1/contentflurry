@@ -6,10 +6,10 @@ import { describePermission, loadPlugin, testPlugin } from "../src/index.ts";
 
 // Keeps orders, each about the person who placed it, the way a shop plugin would.
 const shop = (email = "f.email({ eraseOnRequest: true, autoEraseAfterDays: 2555 })", more = "") => `
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
-  types: { shop_order: type.collection({ title: "item", fields: { item: f.text(), email: ${email} }, ${more} }) },
+  content: { shop_order: { titleField: "item", fields: { item: f.text(), email: ${email} }, ${more} } },
   actions: {
     order: async ({ req, user, content }) => {
       const form = req.form();

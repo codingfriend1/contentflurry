@@ -20,7 +20,7 @@ type Out = (line: string) => void;
 const starter = (name: string) => {
   const type = `${name.replaceAll("-", "_")}_note`;
   return {
-    "plugin.tsx": `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+    "plugin.tsx": `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 // Guide: https://contentflurry.com/docs/first-plugin
 export default definePlugin({
@@ -30,11 +30,11 @@ export default definePlugin({
   description: "Adds a small form to the bottom of every page and keeps the notes people send.",
 
   // What it keeps. Only people who manage the site can read it, under Plugins in the admin.
-  types: {
-    ${type}: type.collection({
-      title: "message",
+  content: {
+    ${type}: {
+      titleField: "message",
       fields: { message: f.text({ required: true, multiline: true }) },
-    }),
+    },
   },
 
   // What the owner can change under Plugins in the admin. It comes to each function below as options.

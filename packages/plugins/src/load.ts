@@ -69,6 +69,10 @@ function sdkModules(): Record<string, string> {
   return sdk;
 }
 
+/** For a plugin from before 0.24.0, which described its content another way than the settings file. */
+const oldTypes =
+  "`types` is called `content` now, as in contentflurry.config.ts. Keep each name, and write it as { url, titleField, public, fields } instead of type.collection({ route, title, shown, fields }), without importing `type`";
+
 const noHost = () => {
   throw new Error("Plugins can't call the site while they are being loaded.");
 };
@@ -142,8 +146,10 @@ export async function loadPluginFiles(
       }),
     );
   } catch (err) {
-    fail(dir, explain(err, sources));
+    const reason = explain(err, sources);
+    fail(dir, reason.includes('nothing called "type" to import') ? oldTypes : reason);
   }
+  if (typeof raw === "object" && raw !== null && "types" in raw) fail(dir, oldTypes);
   const parsed = manifestSchema.safeParse(raw);
   if (!parsed.success) {
     const [issue] = parsed.error.issues;
@@ -190,7 +196,7 @@ export async function loadPluginFiles(
   if (badType)
     fail(
       dir,
-      `"${badType}" can't be in \`types\`, which is for content the plugin brings itself. If your site already has it, take it out of \`types\`: the plugin can use it anyway. Otherwise call it "${prefix}${badType}"`,
+      `"${badType}" can't be in \`content\`, which is for what the plugin brings itself. If your site already has it, take it out of \`content\`: the plugin can use it anyway. Otherwise call it "${prefix}${badType}"`,
     );
   const noSlug = Object.entries(info.types).find(
     ([, t]) =>
@@ -200,7 +206,7 @@ export async function loadPluginFiles(
   if (noSlug)
     fail(
       dir,
-      `the type "${noSlug}" has a route, so it needs slug: f.slug({ from: "title", unique: true, required: true })`,
+      `"${noSlug}" has a \`url\`, so it needs slug: f.slug({ from: "title", unique: true, required: true })`,
     );
   if (Object.keys(info.events).some((e) => e.startsWith(`${info.name}:`)))
     fail(dir, "events: a plugin isn't told about its own events");
@@ -226,9 +232,8 @@ export async function loadPluginFiles(
 /** What it needs from others. Its own types need nothing, but what those link to may be the site's. */
 function notItsOwn(
   inferred: readonly PluginPermission[],
-  { types, people }: { types: Record<string, unknown>; people: object },
+  { content: own, people }: { content: Record<string, TypeDef>; people: object },
 ): PluginPermission[] {
-  const own = types as Record<string, TypeDef>;
   const keepsPeople =
     Object.keys(people).length > 0 || Object.values(own).some((type) => erasableFields(type));
   return inferred.flatMap((p) => {

@@ -23,9 +23,9 @@ function folder(name: string, body: string): string {
   const dir = mkdtempSync(join(tmpdir(), "cf-plugin-"));
   writeFileSync(
     join(dir, "plugin.ts"),
-    `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+    `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({ name: "${name}", version: "1.0.0", description: "Tests jobs.",
-  types: { ${name}_note: type.collection({ fields: { text: f.text() } }) }, ${body} });`,
+  content: { ${name}_note: { fields: { text: f.text() } } }, ${body} });`,
   );
   return dir;
 }

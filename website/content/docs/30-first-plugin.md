@@ -13,7 +13,7 @@ This makes `plugins/guestbook` with a plugin that works and a test for it. Start
 Here's a small one, whole:
 
 ```tsx plugins/guestbook/plugin.tsx
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "guestbook",
@@ -21,11 +21,11 @@ export default definePlugin({
   description: "Adds a guestbook form to the bottom of every page and keeps the entries on your site.",
 
   // What it keeps: a new content type, which stays when the plugin is removed.
-  types: {
-    guestbook_entry: type.collection({
-      title: "message",
+  content: {
+    guestbook_entry: {
+      titleField: "message",
       fields: { message: f.text({ required: true, multiline: true }) },
-    }),
+    },
   },
 
   // What it shows.

@@ -138,13 +138,13 @@ export default definePlugin({
     package: npmPlugin,
     version: "1.2.0",
     files: {
-      "plugin.ts": `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+      "plugin.ts": `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "opening-hours",
   version: "1.2.0",
   description: "Shows when you're open at the bottom of every page.",
   permissions: [{ can: ["email"], tables: ["owner"] }],
-  types: { opening_hours_day: type.collection({ title: "day", fields: { day: f.text() } }) },
+  content: { opening_hours_day: { titleField: "day", fields: { day: f.text() } } },
   widgets: { hours: { areas: ["footer"], render: () => "Open every day from 9 to 5" } },
 });
 `,

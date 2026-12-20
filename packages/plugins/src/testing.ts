@@ -12,10 +12,11 @@ import {
 } from "@contentflurry/core";
 import type {
   ActionResponse,
+  ContentType,
   EventName,
-  TypeDef,
   WebhookResponse,
 } from "@contentflurry/plugin-sdk";
+import { type TypeDef, toTypeDef } from "@contentflurry/schema";
 import type { Given } from "./handler.ts";
 import { widgetGiven } from "./host/widgets.ts";
 import { PluginHost } from "./host.ts";
@@ -28,8 +29,8 @@ const owner: CorePrincipal = { id: "user:owner", kind: "user", name: "Owner", ro
 export interface TestPluginOptions {
   /** Which of its permissions the owner approved. Default: all it asks for. */
   approved?: string[];
-  /** More content types, beside posts, pages and those in the site's settings file. */
-  types?: Record<string, TypeDef>;
+  /** More kinds of content, beside posts, pages and those in the site's settings file. */
+  content?: Record<string, ContentType>;
   /** What the owner chose in the plugin's settings. Default: the plugin's own defaults. */
   settings?: Record<string, string | number | boolean | string[]>;
   /** The time the plugin sees as `now`. Default: the real time. */
@@ -141,11 +142,13 @@ export interface TestPlugin {
 
 /**
  * Runs the plugin in `dir` on a small site in memory: the same sandbox, permissions and checks as a
- * real one, with nothing sent, and only images it saves written to a temporary folder.
+ * real one, with nothing sent, and only images it saves written to a temporary folder. `siteTypes` are
+ * the content types of the site it's in.
  */
 export async function testPlugin(
   dir: string,
   options: TestPluginOptions = {},
+  siteTypes: Record<string, TypeDef> = {},
 ): Promise<TestPlugin> {
   const plugin = await loadPlugin(dir);
   const { name, permissions, widgets, actions, events, schedules } = plugin.info;
@@ -153,7 +156,9 @@ export async function testPlugin(
   const db = openDatabase(":memory:");
   // Images a plugin saves go in a folder that's thrown away with the system's other temporary files.
   const mediaDir = mkdtempSync(join(tmpdir(), "cf-plugin-test-"));
-  const broker = new Broker({ db, types: options.types ?? {}, mediaDir, ...clock });
+  const types = { ...siteTypes };
+  for (const [name, type] of Object.entries(options.content ?? {})) types[name] = toTypeDef(type);
+  const broker = new Broker({ db, types, mediaDir, ...clock });
   broker.pluginKinds.set(pluginTypes([plugin]));
   // A test may fail a handler on purpose, more often than a site would put up with.
   const requests: SentRequest[] = [];

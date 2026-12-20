@@ -67,10 +67,10 @@ it.each([
   again.close();
 });
 
-const films = (route: string) => `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+const films = (route: string) => `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({ name: "film", version: "1.0.0", description: "Films",
-  types: { films: type.collection({ ${route} title: "title", fields: {
-    title: f.text({ required: true }), slug: f.slug({ from: "title", unique: true, required: true }), year: f.text() } }) } });`;
+  content: { films: { ${route} titleField: "title", fields: {
+    title: f.text({ required: true }), slug: f.slug({ from: "title", unique: true, required: true }), year: f.text() } } } });`;
 
 it("gives a plugin a content type the site made before it, with what's in it", async () => {
   const { open, write, problems } = siteWith({ film: source("film", "Nothing yet") });
@@ -89,7 +89,7 @@ it("gives a plugin a content type the site made before it, with what's in it", a
   expect(refused.broker.kinds.find(owner)).toEqual(["films"]);
   refused.close();
 
-  write("film", films('route: "/movies/:slug",'));
+  write("film", films('url: "/movies/:slug",'));
   const used = await open();
   expect(used.plugins.has("film")).toBe(true);
   expect(used.broker.types.films?.fields).toHaveProperty("year");

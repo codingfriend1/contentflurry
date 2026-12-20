@@ -7,7 +7,7 @@ summary: A form with limited places, a confirmation email, and a guest list in t
 **You'll use:** a widget, an action, a count that can't go wrong, and an email.
 
 ```tsx plugins/class/plugin.tsx
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "class",
@@ -21,14 +21,14 @@ export default definePlugin({
   },
 
   // The guest list. Each guest is erased when they ask, or a year after the last change.
-  types: {
-    class_guest: type.collection({
-      title: "name",
+  content: {
+    class_guest: {
+      titleField: "name",
       fields: {
         name: f.text({ required: true, eraseOnRequest: true, autoEraseAfterDays: 365 }),
         email: f.email({ indexed: true, eraseOnRequest: true, autoEraseAfterDays: 365 }),
       },
-    }),
+    },
   },
 
   widgets: {

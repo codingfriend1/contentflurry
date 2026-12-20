@@ -20,17 +20,17 @@ Build a small recipe site and meet content types, themes, plugins and the web AP
 ## A plugin is one file
 
 ```tsx plugins/guestbook/plugin.tsx
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "guestbook",
   version: "1.0.0",
   description: "A guestbook form under every page.",
-  types: {
-    guestbook_entry: type.collection({
-      title: "message",
+  content: {
+    guestbook_entry: {
+      titleField: "message",
       fields: { message: f.text({ required: true, multiline: true }) },
-    }),
+    },
   },
   widgets: {
     form: {

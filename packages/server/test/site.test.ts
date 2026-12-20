@@ -185,11 +185,11 @@ describe("site server", () => {
     mkdirSync(join(dir, "plugins/broken"), { recursive: true });
     writeFileSync(
       join(dir, "plugins/good/plugin.ts"),
-      `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+      `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "good", version: "1.0.0", description: "Counts things.",
   permissions: [{ can: ["see"], tables: ["posts"] }],
-  types: { good_count: type.collection({ fields: { n: f.int() } }) },
+  content: { good_count: { fields: { n: f.int() } } },
   actions: { ping: () => "pong" },
 });`,
     );

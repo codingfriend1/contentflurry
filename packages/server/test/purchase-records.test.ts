@@ -8,12 +8,12 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { createSite, type Site } from "../src/index.ts";
 
 // Keeps orders, with the buyer's company on the record for tax.
-const shop = `import { definePlugin, f, settings, type } from "@contentflurry/plugin-sdk";
+const shop = `import { definePlugin, f, settings } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
-  types: { shop_order: type.collection({ title: "item", fields: { item: f.text(),
+  content: { shop_order: { titleField: "item", fields: { item: f.text(),
     email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 3650 }),
-    company: f.text({ eraseOnRequest: true, requiredPreservationDays: settings.site.taxRecordPreservationDays, autoEraseAfterDays: 3650 }) } }) },
+    company: f.text({ eraseOnRequest: true, requiredPreservationDays: settings.site.taxRecordPreservationDays, autoEraseAfterDays: 3650 }) } } },
   actions: { order: async ({ req, content }) => { const { item, email, company } = req.form(); await content.shop_order.create({ item, email, company }); } },
 });
 `;

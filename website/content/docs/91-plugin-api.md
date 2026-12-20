@@ -19,7 +19,7 @@ export default definePlugin({
 |---|---|
 | `name`, `version`, `description` | Who it is. The owner reads the description before they approve it |
 | `permissions` | [What your code can't show that it needs](/docs/permissions-and-limits#say-it-yourself). Most plugins leave it out |
-| `types` | [Content it keeps](/docs/plugin-content) |
+| `content` | [What it keeps or brings](/docs/plugin-content) |
 | `settings` | [What the owner can change](/docs/plugin-settings) |
 | `widgets` | [What it shows](/docs/widgets) |
 | `actions` | [What its forms do](/docs/forms-and-actions) |
@@ -195,7 +195,6 @@ All from `@contentflurry/plugin-sdk`:
 |---|---|
 | `definePlugin` | Wraps your plugin, so your editor can help |
 | `f` | [Fields](/docs/content-api#fields) |
-| `type.collection()`, `type.singleton()` | A content type, or one with a single item |
 | `Picture` | `<Picture media={post.cover} alt="" class="cover" />` |
 | `Interactive` | [A part that runs in the browser](/docs/interactive-parts) |
 | `Chart`, `Layout` | [Charts and layout](/docs/admin-pages) for admin pages |
