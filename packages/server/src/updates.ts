@@ -60,11 +60,11 @@ export function startUpdates(options: {
   const look = async () => {
     try {
       const found = await latest(ask);
-      if (!timers.closing.aborted) broker.keepUpdateCheck(found);
+      if (!timers.closing.aborted) broker.updates.record(found);
     } catch (err) {
       if (timers.closing.aborted) return;
       log.warn("Couldn't check for a new version", errorFields(err));
-      broker.keepUpdateCheck({
+      broker.updates.record({
         problem:
           err instanceof Answer
             ? err.message
@@ -84,7 +84,7 @@ export function startUpdates(options: {
     1 * hours,
     "Looking for a new version",
     async () => {
-      const last = broker.updateCheckDue();
+      const last = broker.updates.due();
       if (last !== null && Date.now() - last >= 24 * hours) await check();
     },
     // A little after the start, so a site that only opens for a moment doesn't ask.

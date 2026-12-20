@@ -1041,7 +1041,7 @@ export async function createSite(
       1 * hours,
       "The daily backup",
       () => {
-        const b = broker.backupIfDue();
+        const b = broker.backups.createDue();
         if (b) log.info("Backed up the site", { backup: b.name });
       },
       { after: 0 },

@@ -119,16 +119,16 @@ describe("updating ContentFlurry from the admin", () => {
       );
     expect(readState(dataDir).last).toBeNull();
     const owner = site.broker.principal(ownerPrincipal);
-    expect(() => site.broker.mayUpdate({ ...owner, confirmed: false }, "0.9.0", "0.3.0")).toThrow(
-      expect.objectContaining({ code: "CF-AUTH008" }),
-    );
+    expect(() =>
+      site.broker.updates.start({ ...owner, confirmed: false }, "0.9.0", "0.3.0"),
+    ).toThrow(expect.objectContaining({ code: "CF-AUTH008" }));
     const claude = {
       id: "agent:claude",
       kind: "agent",
       name: "Claude",
       roles: ["claude"],
     } as const;
-    expect(() => site.broker.mayUpdate(claude, "0.9.0", "0.3.0")).toThrow(
+    expect(() => site.broker.updates.start(claude, "0.9.0", "0.3.0")).toThrow(
       /not allowed|role doesn't open/,
     );
   });
@@ -181,7 +181,10 @@ describe("starting after an update", () => {
 
   it("undoes a switch that stopped the whole site", async () => {
     const { dataDir, site } = await start();
-    const { name } = site.broker.backup(site.broker.principal(ownerPrincipal), "before-update");
+    const { name } = site.broker.backups.create(
+      site.broker.principal(ownerPrincipal),
+      "before-update",
+    );
     site.close();
     const db = openDatabase(join(dataDir, "site.db"));
     db.exec("PRAGMA user_version = 9999");

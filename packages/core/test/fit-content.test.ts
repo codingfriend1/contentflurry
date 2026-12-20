@@ -56,7 +56,7 @@ describe("when a content type changes", () => {
     const { id, versionId } = save(before, { place: "Barn" });
     before.updateDraft(owner, id, { place: "Hall" }, { baseVersionId: versionId });
     expect(before.fitContent()).toBe(0);
-    expect(before.backups(owner)).toEqual([]);
+    expect(before.backups.find(owner)).toEqual([]);
 
     const after = open(
       event({ venue: f.text({ indexed: true, renamedFrom: "place" }), note: f.text() }),
@@ -64,7 +64,7 @@ describe("when a content type changes", () => {
     expect(after.fitContent()).toBe(1);
     expect(after.get(owner, id, { drafts: true })?.data.venue).toBe("Hall");
     expect(after.find(owner, "event", { query: { venue: "Barn" } })).toHaveLength(1);
-    expect(after.backups(owner).map((b) => b.reason)).toEqual(["before-change"]);
+    expect(after.backups.find(owner).map((b) => b.reason)).toEqual(["before-change"]);
     expect(after.misfits(owner)).toEqual([]);
     // Once is enough.
     expect(after.fitContent()).toBe(0);
@@ -192,10 +192,10 @@ describe("when a content type changes", () => {
     const open = site();
     const before = open(event({ place: f.text() }));
     const { id } = save(before, { place: "Barn" });
-    const { name } = before.backup(owner);
+    const { name } = before.backups.create(owner);
     const after = open(event({ venue: f.text({ renamedFrom: "place" }) }));
     after.fitContent();
-    await after.restore(owner, name);
+    await after.backups.restore(owner, name);
     expect(after.get(owner, id)?.data.venue).toBe("Barn");
   });
 });

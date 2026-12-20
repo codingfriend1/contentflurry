@@ -98,7 +98,6 @@ export abstract class Store {
   protected readonly listeners = new Set<(tags: string[]) => void>();
 
   protected readonly confirmChanges: boolean;
-  protected backupFailing = false;
   /** Goes up whenever what's live may have changed, for what's worked out from it and kept. */
   protected changes = 0;
 

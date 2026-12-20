@@ -160,10 +160,10 @@ describe("a key for an outside tool", () => {
   it("stops at once when it's ended, and a restored backup doesn't bring it back", async () => {
     const token = make(owner, ["editor"]);
     const { id } = as(token);
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.keys.end(owner, id);
     expect(broker.keys.who(token)).toBeNull();
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(broker.keys.who(token)).toBeNull();
     expect(broker.authorName(owner, id)).toBe("Zapier");
   });

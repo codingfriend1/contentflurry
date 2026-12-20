@@ -81,9 +81,9 @@ describe("actions that ask for a passkey", () => {
   });
 
   it("keeps today's choices through a restore", async () => {
-    const before = broker.backup(owner);
+    const before = broker.backups.create(owner);
     broker.setSensitiveActions(owner, ["delete pages"]);
-    await broker.restore(owner, before.name);
+    await broker.backups.restore(owner, before.name);
     expect(broker.sensitiveActions(owner).filter((a) => a.asks)).toEqual([
       { verb: "delete", on: "pages", asks: true },
     ]);

@@ -906,7 +906,7 @@ describe("admin", () => {
       backupDir: join(dir, "backups"),
       clock: () => time,
     });
-    broker.backup(ownerPrincipal, "manual");
+    broker.backups.create(ownerPrincipal, "manual");
     const plugin = {
       plugin: { info: { name: "newsletter" } },
       state: {
@@ -942,7 +942,7 @@ describe("admin", () => {
 
     plugin.state.status = "active";
     plugin.state.lastError = null as never;
-    broker.backup(ownerPrincipal, "manual");
+    broker.backups.create(ownerPrincipal, "manual");
     const draft = broker.createDraft(agent, "posts", { title: "From Claude", slug: "c" });
     const home = (await get("/admin")).text;
     expect(home).not.toContain("turned itself off");
@@ -964,7 +964,7 @@ describe("admin", () => {
     await signIn();
     const d = broker.createDraft(ownerPrincipal, "posts", { title: "Before", slug: "b" });
     expect((await post("/admin/backups/now", {})).status).toBe(302);
-    const [backup] = broker.backups(ownerPrincipal);
+    const [backup] = broker.backups.find(ownerPrincipal);
     expect((await get("/admin/backups")).text).toContain("Made by you");
     broker.updateDraft(ownerPrincipal, d.id, { title: "After" }, { baseVersionId: d.versionId });
 

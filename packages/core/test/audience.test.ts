@@ -269,10 +269,10 @@ describe("a page only members can open", () => {
   it("stays private when a backup from before that is restored", async () => {
     const id = live("pages");
     const kept = live("kept", {}, true);
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.setAudience(owner, id, "members");
     broker.setAudience(owner, kept, "everyone");
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(slugs(site)).toEqual([]);
     expect(broker.get(owner, id).audience).toBe("members");
     expect(finds(site, "pages")).toEqual([]);
@@ -340,10 +340,10 @@ describe("a page only the team can open", () => {
   it("is never opened to more people by restoring a backup", async () => {
     const id = live("a");
     const kept = forTeam("b");
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.setAudience(owner, id, "team");
     broker.setAudience(owner, kept, "members");
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(slugs(member)).toEqual([]);
     expect([id, kept].map((x) => broker.get(owner, x).audience)).toEqual(["team", "team"]);
   });

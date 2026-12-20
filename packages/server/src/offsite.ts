@@ -404,7 +404,7 @@ export function startOffsite(options: {
       }
     },
     async fetch(p, id, identity) {
-      const dirs = broker.backupFolder(p);
+      const dirs = broker.backups.folder(p);
       try {
         return await fetchBackup({ store: open(account()), id, identity, ...dirs });
       } catch (err) {

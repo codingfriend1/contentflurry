@@ -99,6 +99,7 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`agents`](staff/agents.ts), [`keys`](staff/keys.ts) | What Claude may do, and keys for outside tools |
 | [`savedViews`](staff/saved-views.ts) | Views of a list that staff keep |
 | [`images`](images/images.ts) | The image library: describing, sorting, replacing and deleting them |
+| [`backups`](backups/backups.ts), [`updates`](updates.ts) | Copies of the whole site, and new versions of ContentFlurry |
 | [`members`](members.ts), [`users`](users.ts), [`groups`](groups.ts) | People who use the public site, and the groups they're in |
 | [`subscribers`](subscribers.ts) | Who gets an email about something new |
 | [`comments`](comments.ts), [`votes`](votes.ts) | What visitors leave on a page |
@@ -127,7 +128,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`images`](broker/images.ts) | `images`, which changes pages too, and emptying the trash of both |
 | [`leaving`](broker/leaving.ts) | `staff`, which needs what they made here |
 | [`extensions`](broker/extensions.ts) | Versions of themes and plugins, what plugins may do |
-| [`backups`](broker/backups.ts) | Backing up, restoring, changed content types |
+| [`backups`](broker/backups.ts) | `backups` and `updates`, and bringing content in line when its type changes |
 | [`moving-types`](broker/moving-types.ts) | Renaming a kind of content, moving what's in it to another one, and removing it |
 | [`services`](broker/services.ts) | Cloudflare, and where backups are sent |
 
@@ -139,4 +140,4 @@ What's in an item is JSON in `versions`, so a new content type needs no new tabl
 
 ## Backups
 
-[`backups.ts`](backups.ts) copies the database, compresses it, and links the images beside it, so images that didn't change take no extra space where the disk supports it. [`offsite.ts`](offsite.ts) and the [server](../../../server/README.md) lock the files and send them to storage the owner has. A restore replaces everything in one step, except people and how they sign in. Anyone erased since stays erased.
+[`files.ts`](backups/files.ts) copies the database, compresses it, and links the images beside it, so images that didn't change take no extra space where the disk supports it. [`offsite.ts`](offsite.ts) and the [server](../../../server/README.md) lock the files and send them to storage the owner has. A restore replaces everything in one step, except people and how they sign in. Anyone erased since stays erased.

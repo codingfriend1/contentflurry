@@ -131,9 +131,9 @@ describe("people", () => {
 
   it("a restore keeps today's people and sessions", async () => {
     const { principal: editor, session } = join_("editor");
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.staff.remove(owner, editor.id);
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(broker.sessions.who(session)).toBeNull();
     expect(broker.principal(editor).roles).toEqual([]);
   });
@@ -175,9 +175,9 @@ describe("people", () => {
   });
 
   it("a restore keeps today's passkeys", async () => {
-    const backup = broker.backup(owner);
+    const backup = broker.backups.create(owner);
     broker.passkeys.create(owner, { id: "new-key", publicKey: "pk", counter: 0, name: "New" });
-    await broker.restore(owner, backup.name);
+    await broker.backups.restore(owner, backup.name);
     expect(broker.passkeys.toCheck("new-key")).not.toBeNull();
   });
 });

@@ -116,7 +116,7 @@ export function siteWords(admin: Session & Areas & Frame) {
   const newRelease = () => {
     if (!options.updates) return null;
     const running = options.updates.version;
-    const { latest } = broker.updateCheck(me());
+    const { latest } = broker.updates.get(me());
     if (!latest || !olderVersion(running, latest.version)) return null;
     const releases = latest.releases.filter((r) => olderVersion(running, r.version));
     return { ...latest, releases, security: releases.some((r) => r.security) };

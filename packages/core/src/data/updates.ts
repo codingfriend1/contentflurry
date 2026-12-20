@@ -1,4 +1,7 @@
-import { releasesIn, type ThemeRelease } from "../content/design.ts";
+import type { Principal } from "../access/principal.ts";
+import { olderVersion, releasesIn, type ThemeRelease } from "../content/design.ts";
+import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import type { BrokerHost } from "./members.ts";
 
 /** A version of ContentFlurry on npm, as its package describes itself. */
 export interface NewRelease {
@@ -73,4 +76,93 @@ export function readNewRelease(manifest: unknown): NewRelease | null {
       ? /^>=\s*(\d{1,3}(?:\.\d{1,3}){0,2})$/.exec(m.engines.node)?.[1]
       : null;
   return { version: m.version, releases: releasesIn(m.releases), node: node ?? null };
+}
+
+/** New versions of ContentFlurry: whether to look for them, and installing one (D-098). */
+export class Updates {
+  private readonly host: BrokerHost;
+
+  constructor(host: BrokerHost) {
+    this.host = host;
+  }
+
+  /** Whether the site looks for new versions, and what it found last. */
+  get(p: Principal): UpdateCheck {
+    this.host.allow(p, { can: "see", table: "settings", to: "see updates", person: true });
+    const row = this.host.db.updateCheck.get();
+    return {
+      wanted: row?.wanted ?? null,
+      checkedAt: row?.checkedAt ?? null,
+      latest: row?.latest ? (JSON.parse(row.latest) as NewRelease) : null,
+      problem: row?.problem ?? null,
+    };
+  }
+
+  /** Choose whether to look once a day. */
+  update(p: Principal, { wanted }: { wanted: boolean }): UpdateCheck {
+    this.host.allow(p, {
+      can: "write",
+      table: "settings",
+      to: "choose whether to check for new versions",
+      person: true,
+    });
+    this.host.change(() => {
+      this.host.db.updateCheck.save({ ...this.host.db.updateCheck.get(), wanted });
+      this.host.audit(
+        p,
+        "updates.check",
+        "updates",
+        wanted ? "Turned on checking for new versions" : "Turned off checking for new versions",
+      );
+    });
+    return this.get(p);
+  }
+
+  /** Refuse to install `version` unless this person may, and it's the one npm last offered. */
+  start(p: Principal, version: string, running: string): void {
+    this.host.allow(p, {
+      can: "write",
+      table: "settings",
+      to: "update ContentFlurry",
+      person: true,
+    });
+    this.host.allow(p, {
+      can: "write",
+      table: "backups",
+      to: "update ContentFlurry",
+      confirm: true,
+    });
+    const latest = this.get(p).latest;
+    if (latest?.version !== version || !olderVersion(running, version))
+      throw new ContentFlurryError("CF-UPD003", {
+        reason: `ContentFlurry ${version} isn't the newest version this site knows of`,
+      });
+    if (latest.node && olderVersion(process.versions.node, latest.node))
+      throw new ContentFlurryError("CF-UPD003", {
+        reason: `it needs Node.js ${latest.node} or newer, and this server has ${process.versions.node}`,
+      });
+    this.host.audit(
+      p,
+      "updates.install",
+      "updates",
+      `Started the update from ContentFlurry ${running} to ${version}`,
+    );
+  }
+
+  /** When the site last looked (0 for never), or null if nobody asked it to. For the site itself. */
+  due(): number | null {
+    const row = this.host.db.updateCheck.get();
+    if (!row?.wanted) return null;
+    return row.checkedAt ? Date.parse(row.checkedAt) : 0;
+  }
+
+  /** Remember what a look found. After one that didn't work, what was found before stays. */
+  record(found: NewRelease | { problem: string }): void {
+    this.host.db.updateCheck.save({
+      ...this.host.db.updateCheck.get(),
+      ...("problem" in found
+        ? found
+        : { latest: JSON.stringify(found), checkedAt: this.host.now(), problem: null }),
+    });
+  }
 }

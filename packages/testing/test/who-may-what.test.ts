@@ -98,7 +98,7 @@ beforeAll(async () => {
     when: [],
     must: [{ field: "title", op: "shorter", value: 60 }],
   });
-  ids.backup = broker.backups(owner)[0]?.name as string;
+  ids.backup = broker.backups.find(owner)[0]?.name as string;
   broker.savedViews.save(owner, "posts", { name: "Garlic", query: "q=garlic", shared: true });
   ids.view = broker.savedViews.find(owner, "posts")[0]?.id as string;
   broker.publish(
@@ -111,7 +111,7 @@ beforeAll(async () => {
   const link = new URL(createLoginLink(site.secret, "http://localhost"));
   const signedIn = await site.app.request(link.pathname + link.search);
   cookies.owner = signedIn.headers.get("set-cookie")?.split(";")[0] ?? "";
-  site.broker.backup(owner);
+  site.broker.backups.create(owner);
   const look = await site.app.request(`/admin/roles?edit=${ids.partRole}`, {
     headers: { cookie: cookies.owner },
   });

@@ -70,7 +70,7 @@ describe("checking for new versions", () => {
     const { asked, get, post, broker } = await start("0.3.0");
     expect(await get("/admin")).toContain("Want to hear about new versions?");
     expect(await get("/admin/updates")).toContain("Your site runs ContentFlurry 0.3.0");
-    expect(broker.updateCheckDue()).toBeNull();
+    expect(broker.updates.due()).toBeNull();
     expect(asked).toEqual([]);
 
     expect(await post("/admin/updates/check", { on: "1" })).toBe("/admin/updates");
@@ -91,7 +91,7 @@ describe("checking for new versions", () => {
     expect(page).toContain("Closes a hole.");
     expect(page).not.toContain("Already here.");
     expect(page).toContain("npm install --save-exact contentflurry@0.5.0");
-    expect(broker.updateCheckDue()).toBeGreaterThan(0);
+    expect(broker.updates.due()).toBeGreaterThan(0);
   });
 
   it("remembers a no, and can still be asked to look once", async () => {
@@ -104,8 +104,8 @@ describe("checking for new versions", () => {
     await post("/admin/updates/now");
     expect(asked).toHaveLength(1);
     expect(await get("/admin/updates")).toContain("You have the newest version");
-    expect(broker.updateCheck(ownerPrincipal).wanted).toBe(false);
-    expect(broker.updateCheckDue()).toBeNull();
+    expect(broker.updates.get(ownerPrincipal).wanted).toBe(false);
+    expect(broker.updates.due()).toBeNull();
   });
 
   it("explains a check that didn't work, and keeps what it knew", async () => {
@@ -141,7 +141,9 @@ describe("checking for new versions", () => {
       name: "Claude",
       roles: ["claude"],
     } as const;
-    expect(() => broker.setUpdateCheck(claude, true)).toThrow(/not allowed|role doesn't open/);
+    expect(() => broker.updates.update(claude, { wanted: true })).toThrow(
+      /not allowed|role doesn't open/,
+    );
   });
 
   it("only reads finished versions", () => {
