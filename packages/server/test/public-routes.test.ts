@@ -309,7 +309,7 @@ describe("public-site basics", () => {
     expect(xml).toContain('href="http://localhost/category/soup/feed.xml" rel="self"');
     expect(xml).not.toMatch(/Grace|Not yet/);
     // Where WordPress had it, also after the category moved.
-    broker.setRedirect(owner, "/old-category/soup/", "/category/soup");
+    broker.redirects.save(owner, "/old-category/soup/", "/category/soup");
     for (const old of ["/category/soup/feed/", "/category/soup/feed", "/old-category/soup/feed/"])
       expect((await get(old)).headers.get("location"), old).toBe("/category/soup/feed.xml");
     for (const none of ["/blog/leek/feed.xml", "/nothing/feed/", "/%E0%A4%A/feed.xml"])
@@ -356,7 +356,7 @@ describe("public-site basics", () => {
     expect(await (await app.request("http://localhost/blog/grace")).text()).toContain(
       'href="https://example.org/blog/grace"',
     );
-    broker.setRedirect(owner, "/2020/01/grace/", "/blog/grace");
+    broker.redirects.save(owner, "/2020/01/grace/", "/blog/grace");
     expect((await app.request("http://localhost/2020/01/grace/")).headers.get("location")).toBe(
       "/blog/grace",
     );

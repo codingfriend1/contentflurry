@@ -209,10 +209,10 @@ describe("content", () => {
     await expect(orders?.find()).rejects.toMatchObject({ code: "CF-AUTH001" });
     expect(await posts?.find().count()).toBe(3);
     // Nothing was changed, and the log still says who tried.
-    expect(JSON.stringify(broker.activity(owner))).toContain("request.denied");
-    const before = broker.activity(owner).total;
+    expect(JSON.stringify(broker.activity.find(owner))).toContain("request.denied");
+    const before = broker.activity.find(owner).total;
     await expect(posts?.find().remove()).rejects.toMatchObject({ code: "CF-AUTH001" });
-    expect(broker.activity(owner).total).toBe(before + 1);
+    expect(broker.activity.find(owner).total).toBe(before + 1);
   });
 
   it("doesn't log that a plugin may not see readers when it never asked", async () => {
@@ -223,10 +223,10 @@ describe("content", () => {
       roles: [],
       permissions: [{ tables: ["posts"], can: ["see"], whose: "any", fields: ["all"], if: true }],
     };
-    const before = broker.activity(owner).total;
+    const before = broker.activity.find(owner).total;
     const insights = new InsightsService(broker, plugin);
     expect(await content(plugin, { insights }).posts?.find()).toHaveLength(3);
-    expect(broker.activity(owner).total).toBe(before);
+    expect(broker.activity.find(owner).total).toBe(before);
   });
 
   it("says what's wrong with a question, and never guesses", async () => {

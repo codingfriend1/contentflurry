@@ -319,11 +319,11 @@ export async function importWordPress(
   // WordPress counts everything in one row, so a number is enough to find one.
   const placeOf = new Map([...places].map(([item, place]) => [String(item.id), place]));
 
-  const done = broker.imported(p, source);
+  const done = broker.imports.find(p, source);
   // Saying when something was last changed is for who manages people, as saying who wrote it is.
   const mayDate = broker.may(p, "write", "people");
   const remember = (key: string, id: string) => {
-    broker.recordImport(p, source, key, id);
+    broker.imports.record(p, source, key, id);
     done.set(key, id);
   };
 
@@ -363,12 +363,12 @@ export async function importWordPress(
   // already has posts (or categories, or tags) of its own keeps the addresses it has.
   const keep = (type: string, items: WpItem[], name: string) => {
     const prefix = sharedPrefix(items.map((item) => oldPath(item.link)));
-    const now = broker.addresses(p).find((a) => a.type === type);
+    const now = broker.addresses.find(p).find((a) => a.type === type);
     if (prefix === null || !now || now.chosen || now.prefix === prefix || prefixProblem(prefix))
       return;
     if (broker.find(p, type, { drafts: true, limit: 1 }).length) return;
     try {
-      broker.setAddresses(p, { [type]: prefix });
+      broker.addresses.update(p, { [type]: prefix });
       notes.add(
         `${name} keep their addresses from the old site, like /${prefix ? `${prefix}/` : ""}${slugOf(items[0] as WpItem)}.`,
       );
@@ -899,7 +899,7 @@ export async function importWordPress(
   function redirect(from: string, to: string) {
     if (from === to || keyOf(from) === "/") return;
     try {
-      broker.setRedirect(p, from, to);
+      broker.redirects.save(p, from, to);
       report.redirects++;
     } catch (err) {
       notes.add(
@@ -1063,7 +1063,7 @@ const isPublic = (item: WpItem) => !item.status || item.status === "publish";
 function sourceOf(broker: Broker, p: Principal, url: URL): string {
   const at = (host: string) => `wordpress:${host}${url.pathname.replace(/\/+$/, "")}`;
   const other = url.host.startsWith("www.") ? url.host.slice(4) : `www.${url.host}`;
-  const known = broker.importSources(p);
+  const known = broker.imports.sources(p);
   return known.includes(at(other)) && !known.includes(at(url.host)) ? at(other) : at(url.host);
 }
 

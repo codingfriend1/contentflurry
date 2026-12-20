@@ -125,7 +125,7 @@ export class PeopleService {
         const { why } = this.options;
         if (!why)
           throw refused("say why in the plugin's `emails` first, since each email ends with it");
-        return this.broker.emailUsers(p, kind, found, { ...message, why });
+        return this.broker.users.email(p, kind, found, { ...message, why });
       }
       case "unsubscribe": {
         sayWho();

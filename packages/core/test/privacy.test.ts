@@ -111,9 +111,9 @@ describe("a person's data", () => {
     const backup = broker.backups.create(owner);
     expect(inBackup(backup.name, name)).toBe(false);
     expect(broker.staff.former(owner)).toEqual([]);
-    expect(broker.auditLog(owner).some((e) => e.summary.includes("with their agreement"))).toBe(
-      true,
-    );
+    expect(
+      broker.activity.find(owner).entries.some((e) => e.summary.includes("with their agreement")),
+    ).toBe(true);
   });
 
   it("deletes their work and its unused images when they ask", () => {
@@ -133,8 +133,8 @@ describe("a person's data", () => {
     broker.staff.erase(owner, person.id, { choice: "asked", deleteDocuments: [post] });
     await broker.backups.restore(owner, before.name);
     expect(() => broker.get(owner, post)).toThrow();
-    expect(JSON.stringify(broker.auditLog(owner))).not.toContain(name);
-    expect(broker.auditLog(owner).length).toBeGreaterThan(0);
+    expect(JSON.stringify(broker.activity.find(owner).entries)).not.toContain(name);
+    expect(broker.activity.find(owner).entries.length).toBeGreaterThan(0);
   });
 
   it("refuses agents, the owner, yourself, and work that isn't theirs, changing nothing", () => {

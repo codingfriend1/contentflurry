@@ -208,7 +208,7 @@ describe("setting one up", () => {
 
   it("keeps the address out of the activity log, except its site", () => {
     hook(everything, "https://hooks.example/T000/secret-token");
-    const log = JSON.stringify(broker.activity(owner).entries);
+    const log = JSON.stringify(broker.activity.find(owner).entries);
     expect(log).toContain("hooks.example");
     expect(log).not.toContain("secret-token");
   });

@@ -134,7 +134,7 @@ export async function exportSite(
 
   // Old addresses the site redirects (imports keep every old WordPress link working).
   const owner = site.broker.principal(ownerPrincipal);
-  for (const r of site.broker.redirects(owner))
+  for (const r of site.broker.redirects.find(owner))
     if (!redirects.has(r.from)) redirects.set(r.from, r.to);
   const lines = [...redirects].map(([from, to]) => `${encodeURI(from)} ${to} 301`);
   writeFileSync(join(out, "_redirects"), lines.length ? `${lines.join("\n")}\n` : "");

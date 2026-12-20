@@ -212,7 +212,7 @@ describe("codes", () => {
     const { code: unused = "", link = "" } = again.mail.data;
     for (const hidden of [right, handle, session, again.handle, unused, link])
       expect(raw).not.toContain(hidden);
-    expect(JSON.stringify(broker.activity(owner, {}))).not.toContain("sam@");
+    expect(JSON.stringify(broker.activity.find(owner, {}))).not.toContain("sam@");
   });
 
   it("comes with a link that works in any browser, instead of the code and only once", () => {

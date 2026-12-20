@@ -224,7 +224,9 @@ describe("plugin sandbox", () => {
     }
     expect(broker.plugins.state("probe")).toMatchObject({ status: "disabled" });
     await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/failed 3 times/);
-    expect(broker.auditLog(owner).some((e) => e.action === "plugin.disable")).toBe(true);
+    expect(broker.activity.find(owner).entries.some((e) => e.action === "plugin.disable")).toBe(
+      true,
+    );
   });
 
   it("gives an item with its fields only to a plugin that may read it", async () => {

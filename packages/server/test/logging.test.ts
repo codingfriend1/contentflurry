@@ -87,7 +87,9 @@ describe("server logs", () => {
       ).toBe(true);
     }
     // The admin's own Activity page keeps the name until the person is erased.
-    expect(broker.auditLog(owner).some((e) => e.summary === "Removed Zebedee")).toBe(true);
+    expect(broker.activity.find(owner).entries.some((e) => e.summary === "Removed Zebedee")).toBe(
+      true,
+    );
   });
 
   it("reads well in a terminal: colors only for a real terminal, and NO_COLOR is respected", () => {

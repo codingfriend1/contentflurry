@@ -272,7 +272,7 @@ describe("permissions (checked in the broker)", () => {
     );
     broker.publish(owner, d.id);
     // The refusals are kept too, so an investigation can see what an agent tried.
-    expect(broker.auditLog(owner).map((e) => e.action)).toEqual([
+    expect(broker.activity.find(owner).entries.map((e) => e.action)).toEqual([
       "content.publish",
       "request.denied",
       "request.denied",
@@ -338,7 +338,9 @@ describe("permissions (checked in the broker)", () => {
     expect(() => broker.find(render, "posts", { drafts: true })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
-    expect(() => broker.auditLog(render)).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));
+    expect(() => broker.activity.find(render).entries).toThrow(
+      expect.objectContaining({ code: "CF-AUTH001" }),
+    );
   });
 
   it("starts with roles that open this much of other people's posts", () => {
@@ -393,7 +395,9 @@ describe("stored principals", () => {
     broker.agents.update(owner, "a-claude", { roles: [id] });
     const d = broker.createDraft(claude(), "posts", { title: "T", slug: "t" });
     expect(broker.publish(claude(), d.id).status).toBe("published");
-    expect(broker.auditLog(owner).some((e) => e.action === "principal.roles")).toBe(true);
+    expect(broker.activity.find(owner).entries.some((e) => e.action === "principal.roles")).toBe(
+      true,
+    );
   });
 });
 

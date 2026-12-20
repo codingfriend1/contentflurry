@@ -398,7 +398,7 @@ export default definePlugin({
     expect(html).toContain(`srcset="/media/${m.id}/w480.webp 480w, ${m.url} 1200w"`);
     expect(html).toContain('width="1200" height="600"');
 
-    broker.setRedirect(owner, "/wp-content/uploads/2023/08/coin.jpg", m.url);
+    broker.redirects.save(owner, "/wp-content/uploads/2023/08/coin.jpg", m.url);
     const old = await app.request("/wp-content/uploads/2023/08/coin.jpg");
     expect(old.status).toBe(301);
     expect(old.headers.get("location")).toBe(m.url);

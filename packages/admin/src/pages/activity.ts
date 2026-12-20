@@ -42,7 +42,7 @@ export function activityRoutes(app: Hono, admin: Admin): void {
 
   // For the owner only: the broker refuses everyone else, managers included.
   app.get("/admin/errors", (c) => {
-    const all = broker.errors(me());
+    const all = broker.errors.find(me());
     if (!all) return c.notFound();
     const search = (c.req.query("q") ?? "").trim().slice(0, 200);
     const q = search.toLowerCase();
@@ -89,7 +89,7 @@ export function activityRoutes(app: Hono, admin: Admin): void {
     });
   });
   app.post("/admin/errors/clear", (c) => {
-    broker.clearErrors(me());
+    broker.errors.clear(me());
     return c.redirect("/admin/errors?done=errors-cleared");
   });
 
@@ -97,15 +97,15 @@ export function activityRoutes(app: Hono, admin: Admin): void {
     const { query, filter } = activityFilter(c);
     const step = 100;
     const shown = shownOf(c, step, 5000);
-    const { entries, total } = broker.activity(me(), { ...filter, limit: shown });
+    const { entries, total } = broker.activity.find(me(), { ...filter, limit: shown });
     const people = broker.may(me(), "write", "settings") ? broker.staff.find(me()) : [];
     const params = (more: Record<string, string>) => {
       const q = new URLSearchParams({ ...query, ...more });
       for (const [k, v] of [...q]) if (!v) q.delete(k);
       return q.toString();
     };
-    const failed = broker
-      .activity(me(), {
+    const failed = broker.activity
+      .find(me(), {
         kind: "security",
         since: new Date(now() - 86_400_000).toISOString(),
         limit: 1000,
@@ -113,7 +113,7 @@ export function activityRoutes(app: Hono, admin: Admin): void {
       .entries.filter(
         (e) => e.action === "signin.failed" || e.action.startsWith("request."),
       ).length;
-    const { broken } = broker.checkActivity(me());
+    const { broken } = broker.activity.check(me());
     const seal = broken
       ? html`<section class="card notice" role="alert" id="changed"><h2>Something changed this log</h2>
           <p>${broken.at ? html`An entry from <strong>${when(broken.at)}</strong>, or one just before it, isn't as your site wrote it.` : "Entries are missing at the end."} Only your site should ever change this log, so someone may have opened its database another way.</p>
@@ -169,13 +169,13 @@ export function activityRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/activity/accept", (c) => {
-    broker.acceptActivity(me());
+    broker.activity.accept(me());
     return c.redirect("/admin/activity?done=activity-accepted", 303);
   });
 
   app.get("/admin/activity.csv", (c) => {
     const { filter } = activityFilter(c);
-    const { entries } = broker.activity(me(), { ...filter, limit: 10_000 });
+    const { entries } = broker.activity.find(me(), { ...filter, limit: 10_000 });
     const people = broker.may(me(), "write", "settings") ? broker.staff.find(me()) : [];
     const rows = [
       ["time", "person", "for", "action", "summary", "target", "address", "seal"],

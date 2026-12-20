@@ -128,7 +128,7 @@ describe("the space backups take", () => {
       secret: "a new secret",
     });
     // Nobody is told that something changed the activity log, only because the secret is another.
-    expect(back.checkActivity(owner)).toMatchObject({ broken: null });
+    expect(back.activity.check(owner)).toMatchObject({ broken: null });
     expect(back.get(owner, a.id, { drafts: true }).data.excerpt === text).toBe(true);
 
     // With its last piece gone, what's left is still valid Zstandard, but not a whole database.

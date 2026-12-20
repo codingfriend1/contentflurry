@@ -59,7 +59,9 @@ describe("the way in", () => {
       expect(await res.json()).toMatchObject({ code: "CF-API003" });
     }
     // Only a key that was sent and refused is worth a line.
-    const noted = site.broker.activity(owner).entries.filter((e) => e.action === "request.key");
+    const noted = site.broker.activity
+      .find(owner)
+      .entries.filter((e) => e.action === "request.key");
     expect(noted).toHaveLength(1);
   });
 

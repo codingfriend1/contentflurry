@@ -341,7 +341,9 @@ describe("checking before something is published", () => {
     const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };
     for (const [i, p] of [claude, editor, owner].entries())
       expect(broker.publish(p, post(`bad-${i}`).id).publishedVersionId).not.toBeNull();
-    expect(JSON.stringify(broker.activity(owner))).toContain("The rule plugin says: Call it Good");
+    expect(JSON.stringify(broker.activity.find(owner))).toContain(
+      "The rule plugin says: Call it Good",
+    );
 
     const good = broker.createDraft(owner, "posts", { title: "Good", slug: "good" });
     const page = broker.createDraft(owner, "pages", { title: "bad", slug: "pages" });

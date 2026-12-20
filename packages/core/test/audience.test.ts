@@ -198,7 +198,9 @@ describe("a page only members can open", () => {
     broker.unpublish(owner, id);
     broker.publish(owner, id);
     expect(broker.get(owner, id).audience).toBe("members");
-    expect(broker.auditLog(owner).some((e) => e.action === "content.audience")).toBe(true);
+    expect(broker.activity.find(owner).entries.some((e) => e.action === "content.audience")).toBe(
+      true,
+    );
 
     const writer = broker.invites.accept(
       broker.invites.create(owner, { name: "Wren", roles: ["writer"] }),

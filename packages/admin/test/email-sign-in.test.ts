@@ -220,6 +220,6 @@ describe("signing in to the admin by email", () => {
     await addAddress();
     broker.mail.remove(owner);
     expect(broker.emailSignIn.address(owner)).toBeNull();
-    expect(JSON.stringify(broker.activity(owner, {}))).not.toContain(sam);
+    expect(JSON.stringify(broker.activity.find(owner, {}))).not.toContain(sam);
   });
 });

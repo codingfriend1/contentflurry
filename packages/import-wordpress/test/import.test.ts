@@ -410,7 +410,7 @@ describe("WordPress import", () => {
 
   it("leaves the addresses alone on a site that has posts, or whose owner chose", async () => {
     broker.createDraft(owner, "posts", { title: "Mine", slug: "mine" });
-    broker.setAddresses(owner, { categories: "subjects" });
+    broker.addresses.update(owner, { categories: "subjects" });
     await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher, publish: true });
     expect(broker.resolvePath(owner, "/articles/on-grace/")).toMatchObject({
       to: "/blog/on-grace",
