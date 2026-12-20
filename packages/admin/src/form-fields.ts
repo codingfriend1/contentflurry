@@ -242,14 +242,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     help: Html | string,
   ): Html {
     const current = typeof value === "string" && value ? value : null;
-    let chosen: Media | null = null;
-    if (current) {
-      try {
-        chosen = broker.images.get(me(), current);
-      } catch {
-        chosen = null;
-      }
-    }
+    const chosen = current ? broker.images.get(me(), current) : null;
     const images = (m: Media) =>
       !field.accept ||
       field.accept.some(

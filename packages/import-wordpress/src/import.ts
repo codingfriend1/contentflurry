@@ -3,6 +3,7 @@ import {
   ContentFlurryError,
   type Data,
   type Doc,
+  existing,
   fromZoned,
   htmlToText,
   type ImportedComment,
@@ -453,7 +454,7 @@ export async function importWordPress(
     const known = key ? done.get(key) : undefined;
     if (known) {
       report.counts.images.alreadyImported++;
-      return broker.images.get(p, known);
+      return existing(broker.images.get(p, known), "image", known);
     }
     try {
       const res = await get(url, { maxBytes: maxMediaBytes });
@@ -869,7 +870,7 @@ export async function importWordPress(
   for (const item of images) {
     const id = mediaById.get(item.id);
     if (!id) continue;
-    const to = broker.images.get(p, id).url;
+    const to = existing(broker.images.get(p, id), "image", id).url;
     for (const u of [
       item.source_url,
       ...Object.values(item.media_details?.sizes ?? {}).map((s) => s.source_url),

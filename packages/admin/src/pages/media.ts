@@ -1,5 +1,6 @@
 import {
   ContentFlurryError,
+  existing,
   type ImageSwap,
   isContentFlurryError,
   type Media,
@@ -65,6 +66,8 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
   // The image library. Works as plain links and forms; the page script (client/library.ts) turns
   // it into a photo wall with details beside it, uploads by dropping, and a chooser for the editor.
   const mayAddImages = () => broker.may(me(), "write", "images");
+
+  const imageAt = (id: string) => existing(broker.images.get(me(), id), "image", id);
 
   app.get("/admin/media", (c) => {
     const q = c.req.query("q") ?? "";
@@ -292,7 +295,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
     if (body.action !== "delete") return back();
     const left: { m: Media; why: string }[] = [];
     for (const id of ids) {
-      const m = broker.images.get(me(), id);
+      const m = imageAt(id);
       // One that went there meanwhile is where it should be.
       if (m.deletedAt) continue;
       try {
@@ -321,7 +324,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
   });
 
   app.get("/admin/media/:id", (c) => {
-    const m = broker.images.get(me(), c.req.param("id"));
+    const m = imageAt(c.req.param("id"));
     const used = broker.images.uses(me(), m.id);
     const isPublic = broker.images.isPublic(m.id);
     const access = isPublic
@@ -403,7 +406,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
   // Replacing and deleting share a page, since someone deleting a picture that's in use usually
   // wants one or the other everywhere it shows.
   app.get("/admin/media/:id/change", (c) => {
-    const m = broker.images.get(me(), c.req.param("id"));
+    const m = imageAt(c.req.param("id"));
     if (m.deletedAt || !mayAddImages()) return c.redirect(`/admin/media/${m.id}`, 303);
     const used = broker.images.uses(me(), m.id);
     const live = used.filter((u) => u.live).length;
@@ -457,7 +460,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
     const id = c.req.param("id");
     if (typeof to !== "string" || !to)
       return c.redirect(`/admin/media/${id}/change?done=pickImage`, 303);
-    const m = broker.images.get(me(), id);
+    const m = imageAt(id);
     const done = broker.images.swap(me(), id, to);
     if (done.left.length) return stillUsed(c, m, done, "Replaced");
     if (!m.open && broker.images.mayTrash(me(), id)) broker.images.trash(me(), id);
@@ -466,7 +469,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/media/:id/delete", (c) => {
     const id = c.req.param("id");
-    const m = broker.images.get(me(), id);
+    const m = imageAt(id);
     // Only what the page said: if it came into use meanwhile, the refusal says so.
     if (formData(c).everywhere === "1" && broker.images.mayTrash(me(), id)) {
       const done = broker.images.swap(me(), id, null);

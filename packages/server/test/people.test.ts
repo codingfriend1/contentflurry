@@ -265,7 +265,7 @@ describe("people, by kind", () => {
 
   it("is in someone's own data, and moves with their address", async () => {
     await inShop("add");
-    const member = site.broker.members.add(owner(), sam);
+    const member = site.broker.members.create(owner(), sam);
     const data = site.broker.members.exportFor(owner(), member.id);
     expect(data.kinds).toMatchObject([{ kind: "shop:customers" }]);
     site.broker.users.moved(sam, "new@example.com");
@@ -286,7 +286,7 @@ describe("people, by kind", () => {
   });
 
   it("lets an approved plugin see, ban and remove members", async () => {
-    site.broker.members.add(owner(), sam);
+    site.broker.members.create(owner(), sam);
     expect(await atDesk("members")).toMatchObject([{ email: sam, kind: "members", banned: false }]);
     await expect(atDesk("banAll")).rejects.toThrow("say who with a `query`");
     await expect(atDesk("stopAll")).rejects.toThrow("say who with a `query`");
@@ -311,7 +311,7 @@ describe("people, by kind", () => {
     expect(await atDesk("subscribers")).toEqual([]);
     site.broker.subscribers.bringOver(owner(), { emails: [sam] });
     expect(await atDesk("subscribers")).toMatchObject([{ email: sam, kind: "subscribers" }]);
-    site.broker.members.add(owner(), sam);
+    site.broker.members.create(owner(), sam);
     expect(await atDesk("stop")).toBe(1);
     expect(await atDesk("subscribers")).toEqual([]);
   });

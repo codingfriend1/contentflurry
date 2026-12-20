@@ -1,6 +1,7 @@
 import {
   type ContentFlurryError,
   codeMinutes,
+  existing,
   helpWaitChoices,
   isContentFlurryError,
   type Member,
@@ -271,7 +272,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
   const from = (by: string) => (by.startsWith("plugin:") ? `, by the plugin ${by.slice(7)}` : "");
 
   const groupsCard = (c: Context, m: { id: string; email: string }): Html | "" => {
-    const all = broker.groups.list();
+    const all = broker.groups.find();
     const isIn = broker.groups.of(m.email);
     if (!all.length && !isIn.length) return "";
     const labelOf = (name: string) => all.find((g) => g.name === name)?.label ?? name;
@@ -298,8 +299,10 @@ export function memberRoutes(app: Hono, admin: Admin): void {
       }</section>`;
   };
 
+  const memberAt = (id: string) => existing(members.get(me(), id), "member", id);
+
   app.get("/admin/members/:id", (c) => {
-    const m = members.member(me(), c.req.param("id"));
+    const m = memberAt(c.req.param("id"));
     const at = `/admin/members/${m.id}`;
     const said = broker.comments.countBy(me(), m.id);
     const choice = (title: string, text: string, control: Html) =>
@@ -362,7 +365,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/members/:id/:action", async (c) => {
     const p = me();
     // Says so when there's nobody with this id.
-    const { id } = members.member(p, c.req.param("id"));
+    const { id } = memberAt(c.req.param("id"));
     const member = people.members.get(id);
     const done = (what: string) => c.redirect(`/admin/members/${id}?done=${what}`, 303);
     switch (c.req.param("action")) {

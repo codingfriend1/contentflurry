@@ -88,8 +88,11 @@ broker.roles.update(me, id, { name: "Assistant" });   // as it is now. What isn'
 broker.roles.remove(me, id);
 ```
 
-A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "books", "posts")`. Two kinds work alike everywhere:
+A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "books", "posts")`. A few things are the same everywhere:
 
+- **`get` gives null** for what isn't there, or what this person can't know about. When you can't go on without it, `existing(broker.images.get(me, id), "image", id)` gives the item or the right error.
+- **`list`** is one page for a screen of the admin, with how many there are in all. `find` is for code.
+- **A part of the site that can be off**, such as `members` or `comments`, has `settings` (null while it's off), `saveSettings` and `turnOff`.
 - **A setting there's one of**, such as `mail` or `cdn`, has `get` (null while it's off), `save` and `remove`.
 - **A queue**, such as `webhooks` or `pluginJobs`, has `take` for the next thing to do, and `sent` or `finish` to say how it went. Only the server uses these.
 
@@ -101,6 +104,8 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`sessions`](staff/sessions.ts), [`passkeys`](staff/passkeys.ts), [`emailSignIn`](staff/email-sign-in.ts) | How staff sign in |
 | [`agents`](staff/agents.ts), [`keys`](staff/keys.ts) | What Claude may do, and keys for outside tools |
 | [`savedViews`](staff/saved-views.ts) | Views of a list that staff keep |
+| [`members`](members.ts), [`groups`](groups.ts), [`subscribers`](subscribers.ts), [`users`](users.ts) | The site's audience: people who can sign in, who they are together, who gets new posts by email, and the kinds of person plugins add |
+| [`comments`](comments.ts), [`votes`](votes.ts), [`counts`](counts.ts), [`views`](views.ts), [`insights`](insights.ts) | What visitors write, choose and read |
 | [`images`](images/images.ts) | The image library: describing, sorting, replacing and deleting them |
 | [`backups`](backups/backups.ts), [`offsite`](offsite.ts), [`updates`](updates.ts) | Copies of the whole site, where they're also sent, and new versions of ContentFlurry |
 | [`mail`](mail.ts), [`ownerMail`](owner-mail.ts), [`pluginMail`](plugin-mail.ts) | The account email goes through, and what waits to be sent |

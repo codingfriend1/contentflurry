@@ -1,5 +1,6 @@
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { existing } from "../../errors/existing.ts";
 import { uuidv7 } from "../broker/helpers.ts";
 import type {
   ExtensionKind,
@@ -94,8 +95,7 @@ export class ExtensionVersions {
    * (invariant 9). Earlier versions stay, so this is also how to go back.
    */
   async use(p: Principal, kind: ExtensionKind, name: string, id: string | null): Promise<void> {
-    const version = id ? this.get(p, kind, id) : null;
-    if (id && !version) throw new ContentFlurryError("CF-DOC001", { what: `${kind} version`, id });
+    const version = id ? existing(this.get(p, kind, id), `${kind} version`, id) : null;
     this.checkMayUse(p, kind, version?.source);
     if (version && version.name !== name)
       throw new ContentFlurryError("CF-DOC001", {

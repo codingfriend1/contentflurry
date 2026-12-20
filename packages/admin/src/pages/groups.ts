@@ -92,7 +92,7 @@ export function groupRoutes(
     if (group) return onePage(c, group);
     if (c.req.query("new") !== undefined)
       return page(c, { title: "Groups", heading: "Make a group", back, body: form(c) });
-    const all = groups.list();
+    const all = groups.find();
     return page(c, {
       title: "Groups",
       lede: "Keep some pages for some members, such as supporters or the people on a course.",

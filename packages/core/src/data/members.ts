@@ -592,6 +592,7 @@ export class Members {
 
   // ---------- managing members ----------
 
+  /** A page of them for the admin, with how many there are. `people.members.find` is for code. */
   list(
     p: Principal,
     options: { q?: string; show?: "all" | "help" | "banned"; limit?: number; skip?: number } = {},
@@ -620,10 +621,11 @@ export class Members {
     return { members: rows.map(toMember), total: count?.n ?? 0 };
   }
 
-  member(p: Principal, id: string): Member & { keys: PasskeyInfo[]; devices: Device[] } {
+  /** A member, with how they sign in, or null. */
+  get(p: Principal, id: string): (Member & { keys: PasskeyInfo[]; devices: Device[] }) | null {
     this.manage(p, "see members", false, "see");
-    const member = this.byId(id);
-    return { ...member, keys: this.passkeys(member), devices: this.signIns.devices(id) };
+    const member = this.find(id);
+    return member && { ...member, keys: this.passkeys(member), devices: this.signIns.devices(id) };
   }
 
   /** How many wait for an answer, for the menu. Zero for anyone who can't see members. */
@@ -632,7 +634,7 @@ export class Members {
   }
 
   /** Let someone in by their address. They're told by email, and forgotten if they never sign in. */
-  add(p: Principal, address: string): Member {
+  create(p: Principal, address: string): Member {
     this.manage(p, "add a member", true, "create");
     this.mustBeOn();
     const email = this.address(address);

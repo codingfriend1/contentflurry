@@ -4,6 +4,7 @@ import {
   ContentFlurryError,
   Counter,
   type Doc,
+  existing,
   fromPlainFields,
   isContentFlurryError,
   type Media,
@@ -366,9 +367,9 @@ export function siteApi(options: {
     createdAt: m.createdAt,
   });
   const imageAt = (c: Context<Env>): Media => {
-    const m = broker.images.get(c.var.key, c.req.param("id") ?? "");
-    if (m.deletedAt) throw new ContentFlurryError("CF-DOC001", { what: "image", id: m.id });
-    return m;
+    const id = c.req.param("id") ?? "";
+    const m = broker.images.get(c.var.key, id);
+    return existing(m?.deletedAt ? null : m, "image", id);
   };
 
   api.get("/media", (c) => {

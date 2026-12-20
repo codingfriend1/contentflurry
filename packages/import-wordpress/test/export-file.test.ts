@@ -235,8 +235,8 @@ describe("a WordPress export file", () => {
     ]);
     const post = broker.bySlug(owner, "posts", "on-coins");
     const cover = broker.images.get(owner, String(post?.data.cover));
-    expect(cover.alt).toBe("A coin");
-    expect(JSON.stringify(post?.data.body)).toContain(cover.url);
+    expect(cover?.alt).toBe("A coin");
+    expect(JSON.stringify(post?.data.body)).toContain(cover?.url);
     expect(asked.filter((u) => u.endsWith(".png"))).toHaveLength(1);
     expect(broker.get(owner, String([post?.data.categories].flat()[0])).data.name).toBe(
       "Faith & life",

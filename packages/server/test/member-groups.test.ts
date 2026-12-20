@@ -285,7 +285,7 @@ describe("groups of members", () => {
     const _csrf = /name="_csrf" value="([^"]+)"/.exec(form)?.[1] ?? "";
     for (let n = 0; n < 2; n++)
       await staff.post("/admin/groups/save", { _csrf, label: "Our Friends", what: "", join: "" });
-    expect(site.broker.groups.list().map((g) => g.name)).toEqual(
+    expect(site.broker.groups.find().map((g) => g.name)).toEqual(
       expect.arrayContaining(["our-friends", "our-friends-2", "donations:supporters"]),
     );
     const to = "?name=our-friends";

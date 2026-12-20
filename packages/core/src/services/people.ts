@@ -3,6 +3,7 @@ import type { Broker } from "../data/broker.ts";
 import { pluginMailAtOnce } from "../data/mail.ts";
 import { type PeopleVerb, siteKinds, type User, type UserQuery } from "../data/users.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import { existing } from "../errors/existing.ts";
 import { type Ask, whole } from "./ask.ts";
 
 export interface PeopleServiceOptions {
@@ -81,7 +82,9 @@ export class PeopleService {
         if (kind === "members") {
           if (p.kind === "plugin")
             throw refused("members join by signing in, or the owner adds them");
-          return shown(users.find(p, kind, { query: { id: members.add(p, email).id } })[0] as User);
+          return shown(
+            users.find(p, kind, { query: { id: members.create(p, email).id } })[0] as User,
+          );
         }
         if (kind !== "subscribers") return shown(users.create(p, kind, email));
         users.may(p, "create", kind);
@@ -165,7 +168,7 @@ export class PeopleService {
         return found.length;
       }
       case "passkeys":
-        return members.member(p, one()).keys;
+        return existing(members.get(p, one()), "member", one()).keys;
       case "removePasskeys":
         return members.removePasskeys(
           p,

@@ -53,7 +53,7 @@ beforeEach(() => {
 it("puts what's kept about someone in their data, and takes it out when they're erased", () => {
   order("Ann@Example.com", "Mug");
   order("bob@example.com", "Cup");
-  const ann = broker.members.add(owner, "ann@example.com");
+  const ann = broker.members.create(owner, "ann@example.com");
   expect(broker.members.exportFor(owner, ann.id).kept).toEqual([
     expect.objectContaining({ type: "order", data: expect.objectContaining({ item: "Mug" }) }),
   ]);

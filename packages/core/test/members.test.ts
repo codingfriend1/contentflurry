@@ -251,7 +251,7 @@ describe("codes", () => {
     on({ join: "added" });
     const stranger = broker.members.askToSignIn("who@example.com", ip);
     expect(stranger.mail).toEqual({ to: "who@example.com", kind: "noAccount", data: {} });
-    const added = broker.members.add(owner, "Kim@example.com");
+    const added = broker.members.create(owner, "Kim@example.com");
     expect(added).toMatchObject({ email: "kim@example.com", joinedAt: null });
     expect(kinds()).toEqual(["kim@example.com added"]);
     expect(join1("kim@example.com").isNew).toBe(true);
@@ -265,7 +265,7 @@ describe("codes", () => {
   });
 
   it("forgets someone who was added and never came", () => {
-    broker.members.add(owner, "kim@example.com");
+    broker.members.create(owner, "kim@example.com");
     join1();
     days(29);
     broker.pruneSignIns();
@@ -374,7 +374,7 @@ describe("a member's own account", () => {
     notices();
     broker.members.deleteOwn(session);
     expect(broker.members.session(session)).toBeNull();
-    expect(() => broker.members.member(owner, member.id)).toThrow(code("CF-DOC001"));
+    expect(broker.members.get(owner, member.id)).toBeNull();
     expect(broker.members.passkeyForSignIn("k1")).toBeNull();
     // The address is kept only until they've been told.
     expect(kinds()).toEqual([`${sam} deleted`]);
@@ -435,7 +435,7 @@ describe("a lost passkey", () => {
     broker.members.startHelp(owner, id);
     expect(() => broker.members.acceptHelp(owner, id)).toThrow(/isn't over yet/);
     broker.members.cancelHelp(session);
-    expect(broker.members.member(owner, id).help).toBeNull();
+    expect(broker.members.get(owner, id)?.help).toBeNull();
     broker.members.startHelp(owner, id);
     broker.members.refuseHelp(owner, id);
     expect(kinds()).toEqual([
@@ -444,7 +444,7 @@ describe("a lost passkey", () => {
       `${sam} helpAsked`,
       `${sam} helpRefused`,
     ]);
-    expect(broker.members.member(owner, id).byEmail).toBe(false);
+    expect(broker.members.get(owner, id)?.byEmail).toBe(false);
   });
 
   it("isn't for an account that codes still open", () => {
@@ -461,7 +461,7 @@ describe("managing members", () => {
     const id = member.id;
     const unsure = { ...owner, confirmed: false };
     for (const act of [
-      (p: Principal) => m.add(p, "kim@example.com"),
+      (p: Principal) => m.create(p, "kim@example.com"),
       (p: Principal) => m.ban(p, id, true),
       (p: Principal) => m.remove(p, id),
       (p: Principal) => m.removePasskeys(p, id),
@@ -473,7 +473,7 @@ describe("managing members", () => {
     }
     for (const p of [claude, editor]) {
       expect(() => m.list(p)).toThrow(code("CF-AUTH001"));
-      expect(() => m.member(p, id)).toThrow(code("CF-AUTH001"));
+      expect(() => m.get(p, id)).toThrow(code("CF-AUTH001"));
       expect(() => m.signOutMember(p, id)).toThrow(code("CF-AUTH001"));
     }
   });
@@ -498,7 +498,7 @@ describe("managing members", () => {
     const { id, session } = passkeyOnly();
     broker.members.removePasskeys(owner, id);
     expect(broker.members.session(session)).toBeNull();
-    expect(broker.members.member(owner, id)).toMatchObject({ passkeys: 0, byEmail: false });
+    expect(broker.members.get(owner, id)).toMatchObject({ passkeys: 0, byEmail: false });
     broker.members.signOutMember(owner, id);
     broker.members.remove(owner, id);
     // Waiting notices go with the account; the last one says everything that still matters.
@@ -511,7 +511,7 @@ describe("managing members", () => {
     minutes(5);
     for (const n of [1, 2, 3]) {
       minutes(1);
-      broker.members.add(owner, `p${n}_%@example.com`);
+      broker.members.create(owner, `p${n}_%@example.com`);
     }
     broker.members.startHelp(owner, id);
     const emails = (o = {}) => broker.members.list(owner, o).members.map((m) => m.email);

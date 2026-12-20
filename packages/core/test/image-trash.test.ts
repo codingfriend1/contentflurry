@@ -244,6 +244,6 @@ describe("the trash, for images", () => {
     });
     broker.images.trash(owner, same.id);
     broker.images.purge(owner, [same.id]);
-    expect(() => broker.images.get(owner, same.id)).toThrow();
+    expect(broker.images.get(owner, same.id)).toBeNull();
   });
 });

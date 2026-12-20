@@ -867,7 +867,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         : html`<p class="notice">Members are turned off, so visitors can't open this page at all. ${manages() ? html`<a href="/admin/members">Turn members on</a>` : "Ask an admin to turn members on."}</p>`;
     const offered = audiences.filter((a) => a !== "members" || on || now === a);
     // Pages for members can be kept for a group, such as Supporters (D-212).
-    const groups = on ? broker.groups.list() : [];
+    const groups = on ? broker.groups.find() : [];
     const group = doc?.group ?? null;
     const groupLabel = groups.find((g) => g.name === group)?.label ?? group;
     const groupPick = (id: string) =>

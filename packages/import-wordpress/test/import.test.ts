@@ -345,14 +345,14 @@ describe("WordPress import", () => {
     const body = JSON.stringify(post?.data.body);
     expect(body).toContain('"href":"/about"');
     expect(body).toContain('"href":"/articles/on-peace#top"');
-    expect(body).toContain(`"src":"${cover.url}"`);
+    expect(body).toContain(`"src":"${cover?.url}"`);
     expect(body).toMatch(/"src":"\/media\/[0-9a-f-]{36}\/extra\.png"/);
 
     expect(broker.find(owner, "site", { limit: 1 })[0]?.data).toEqual({
       title: "Old & Gold",
       tagline: "A blog",
       timezone: "America/Chicago",
-      icon: cover.id,
+      icon: cover?.id,
     });
   });
 
@@ -380,7 +380,7 @@ describe("WordPress import", () => {
     });
     expect(broker.resolvePath(owner, "/wp-content/uploads/2024/01/coin-300x200.jpg")).toEqual({
       kind: "redirect",
-      to: cover.url,
+      to: cover?.url,
       status: 301,
     });
     expect(broker.resolvePath(owner, "/about").kind).toBe("document");
