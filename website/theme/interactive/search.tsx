@@ -28,12 +28,19 @@ export default function Search() {
   const found = useMemo(() => {
     const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [];
-    return all
-      .map(({ entry, title, rest }) => ({ entry, points: score(title, rest, words) }))
-      .filter(({ points }) => points > 0)
-      .sort((a, b) => b.points - a.points)
-      .slice(0, 8)
-      .map(({ entry }) => entry);
+    return (
+      all
+        .map(({ entry, title, rest }) => ({ entry, points: score(title, rest, words) }))
+        .filter(({ points }) => points > 0)
+        // The guides are for people with a site, so what's for developers comes first.
+        .map(({ entry, points }) => ({
+          entry,
+          points: entry[3].startsWith("/docs/") ? points + 4 : points,
+        }))
+        .sort((a, b) => b.points - a.points)
+        .slice(0, 8)
+        .map(({ entry }) => entry)
+    );
   }, [typed]);
 
   return (
