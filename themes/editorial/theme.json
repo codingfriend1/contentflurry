@@ -1,7 +1,11 @@
 {
   "id": "editorial",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "releases": [
+    {
+      "version": "2.7.0",
+      "changes": ["Code in a text has colors when you say its language, such as ```js."]
+    },
     {
       "version": "2.6.0",
       "changes": [

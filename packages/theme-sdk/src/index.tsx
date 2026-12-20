@@ -1,3 +1,4 @@
+import { codeParts } from "@contentflurry/schema/code";
 import type { Content, Item } from "@contentflurry/schema/content";
 import type { Insights } from "@contentflurry/schema/insights";
 import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/schema/video";
@@ -404,6 +405,38 @@ export function readingTime(value: unknown): number {
   return Math.max(1, Math.round(words / 230));
 }
 
+/**
+ * Code with a `<span class="code-keyword">` around each word that can have a color. `info` is what's
+ * written after the three backticks in Markdown: the language, then a name to show above the code, such
+ * as `tsx plugins/hello/plugin.tsx`.
+ */
+function Code({ text, info }: { text: string; info: string }): VNode {
+  const [, language = "", title = ""] = /^(\S*)\s*(.*)$/.exec(info) ?? [];
+  const code = (
+    <pre>
+      <code>
+        {codeParts(text, language.toLowerCase()).map(([kind, part], i) =>
+          kind === "text" ? (
+            part
+          ) : (
+            <span key={i} class={`code-${kind}`}>
+              {part}
+            </span>
+          ),
+        )}
+      </code>
+    </pre>
+  );
+  return title ? (
+    <figure class="code">
+      <figcaption>{title}</figcaption>
+      {code}
+    </figure>
+  ) : (
+    code
+  );
+}
+
 /** About how wide an image of each size is, so browsers fetch a copy that fits. */
 const imageSizes: Record<string, string> = { small: "16rem", medium: "24rem", large: "34rem" };
 
@@ -441,11 +474,7 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
     case "blockquote":
       return <blockquote key={key}>{kids}</blockquote>;
     case "codeBlock":
-      return (
-        <pre key={key}>
-          <code>{kids}</code>
-        </pre>
-      );
+      return <Code key={key} text={textOf(node)} info={String(a.language ?? "")} />;
     case "horizontalRule":
       return <hr key={key} />;
     case "hardBreak":

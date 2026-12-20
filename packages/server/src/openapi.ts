@@ -208,6 +208,11 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
       id: { type: "string" },
       type: { const: type },
       locale: { type: "string" },
+      url: {
+        type: ["string", "null"],
+        description:
+          "The address of its page, such as `/blog/soup`. Null until it's live, and in a kind without pages.",
+      },
       status: { type: "string" },
       audience: { type: "string" },
       author: {
@@ -241,7 +246,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
 
     add(path, "get", {
       operationId: `list_${type}`,
-      summary: `List content of the type ${type}, newest first`,
+      summary: `List ${type}, newest first`,
       tags,
       parameters: [
         drafts,
@@ -264,7 +269,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
     });
     add(`${path}/{id}`, "get", {
       operationId: `get_${type}`,
-      summary: `Read one of the type ${type}`,
+      summary: `Read one of ${type}`,
       tags,
       parameters: [idInPath, drafts, ...withLinks],
       responses: { "200": answer("The item.", item, etag), ...missing },
@@ -272,7 +277,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
     if (broker.mayCreate(key, type))
       add(path, "post", {
         operationId: `create_${type}`,
-        summary: `Make a draft of the type ${type}`,
+        summary: `Make a draft in ${type}`,
         ...(required.length
           ? { description: `To be published it needs ${required.join(", ")}.` }
           : {}),

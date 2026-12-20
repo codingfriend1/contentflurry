@@ -30,7 +30,7 @@ Laws differ by country, but tools that store nothing on a device and recognize n
 
 Some themes have a list of what's read most or liked most. Both orders are worked out every ten minutes. Until there's something to count, the newest comes first. Likes come from a plugin, such as [Reactions](/guides/plugins): hearts, likes, and 4 or 5 stars.
 
-To add such a list to a theme, see [Build a theme](/guides/build-a-theme#whats-read-and-liked-most).
+To add such a list to a theme, see [Build a theme](/docs/lists#show-the-numbers).
 
 ## Stop, or start over
 

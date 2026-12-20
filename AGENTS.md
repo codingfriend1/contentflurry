@@ -72,7 +72,7 @@ pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a Wo
 3. Write a failing test for that.
 4. Make the smallest change that passes it. Prefer boring code.
 5. Run `pnpm typecheck && pnpm lint && pnpm test`, and `pnpm test:e2e` if you changed the admin, the editor or a theme.
-6. Update the docs in the same change: the user guide in `website/content/guides`, the README beside the code, and the roadmap. Record a design decision in `docs/decisions.md`.
+6. Update the docs in the same change: the guides for people with a site in `website/content/guides`, the docs for developers in `website/content/docs` (every example there is run by `packages/cli/test/docs.test.ts`), the README beside the code, and the roadmap. Record a design decision in `docs/decisions.md`.
 7. Keep pull requests small (aim for under 400 changed lines, excluding generated files and fixtures), with a description of what, why, and how it was verified.
 
 ## Definition of done

@@ -5,6 +5,7 @@ export { SiteThemes } from "./extensions/themes.ts";
 export type { FolderChange } from "./folder-watch.ts";
 export { findPort, openInBrowser } from "./local.ts";
 export { fetchBackup, storageProblem, storedBackups } from "./offsite.ts";
+export { describeApi } from "./openapi.ts";
 export { desktopAgentId } from "./requests.ts";
 export { type S3Options, s3 } from "./s3.ts";
 export { themeDir } from "./shelf.ts";

@@ -12,7 +12,7 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 
 | Plugin | What it does |
 |---|---|
-| Insights | A page of charts in the admin: what's read, where readers came from, how far they got and on what. See [below](#see-whats-read) |
+| Insights | A page of charts in the admin: what's read, where readers came from, how far they got and on what. See [below](#see-what-s-read) |
 | Related posts | Shows a few posts about the same things under each post. See [below](#show-related-posts) |
 | Reactions | Visitors give a heart, a thumbs up or stars to what you write. See [below](#hearts-likes-and-stars) |
 | Contact form | Adds a form to your contact page. You get each message without showing your own address |
@@ -148,4 +148,4 @@ If Claude changed the plugin for you, those changes come along when they're in d
 
 ## Something else
 
-Ask Claude to write a plugin for you. It waits on the Plugins page until you approve it. Or [build one yourself](/guides/build-a-plugin).
+Ask Claude to write a plugin for you. It waits on the Plugins page until you approve it. Or [build one yourself](/docs/first-plugin).

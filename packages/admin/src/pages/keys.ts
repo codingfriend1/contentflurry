@@ -66,7 +66,7 @@ export function keyRoutes(app: Hono, admin: Admin): void {
       <section class="card"><h2>Using a key</h2>
         <p>The tool sends its key with every request. To check that one works:</p>
         <pre tabindex="0"><code>curl -H "Authorization: Bearer YOUR_KEY" ${originOf(c)}/api/v1/me</code></pre>
-        <p class="muted"><a href="https://contentflurry.com/guides/web-api">Read the guide to the web API</a></p></section>
+        <p class="muted"><a href="https://contentflurry.com/docs/web-api">Read the guide to the web API</a></p></section>
       <section class="card"><h2>Connecting an AI agent</h2>
         <p>Claude Code, Codex, VS Code and others can work on your site with a key of their own. Give them this address and the key. In Claude Code:</p>
         <pre tabindex="0"><code>claude mcp add --transport http my-site ${originOf(c)}/mcp --header "Authorization: Bearer YOUR_KEY"</code></pre>

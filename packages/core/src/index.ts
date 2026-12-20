@@ -148,7 +148,7 @@ export {
   readBackupName,
   recoverSite,
 } from "./data/backups/files.ts";
-export { autosaveMessage } from "./data/broker/documents.ts";
+export { autosaveMessage, buildPath } from "./data/broker/documents.ts";
 export { trashDays, uuidv7 } from "./data/broker/helpers.ts";
 export type {
   AccessCheck,

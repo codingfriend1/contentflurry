@@ -32,9 +32,14 @@ export function Shell({ title, children, path, locale }: DocumentProps) {
               <a href="/developers" aria-current={here("/developers")}>
                 Developers
               </a>
-              <a href="/#compare">Compare</a>
+              <a class="optional" href="/#compare">
+                Compare
+              </a>
               <a href="/guides" aria-current={here("/guides")}>
                 Guides
+              </a>
+              <a href="/docs" aria-current={here("/docs")}>
+                Docs
               </a>
               <a href={repo}>GitHub</a>
               <a class="optional cta" href="/guides/install">
@@ -51,7 +56,8 @@ export function Shell({ title, children, path, locale }: DocumentProps) {
             </p>
             <p>
               <a href={repo}>Source on GitHub</a> · <a href="/guides/install">Install</a> ·{" "}
-              <a href="/guides">Guides</a> · <a href="/feed.xml">Updates feed</a>
+              <a href="/guides">Guides</a> · <a href="/docs">Docs</a> ·{" "}
+              <a href="/feed.xml">Updates feed</a>
             </p>
             <p class="muted">This site is built with ContentFlurry and exported as plain files.</p>
           </div>

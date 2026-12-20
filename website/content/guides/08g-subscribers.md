@@ -70,7 +70,7 @@ In the editor, the **Publish** tab says what will happen to this one. You can le
 
 **Send me this one** sends it to your own address, which is the best way to see it in a real mail app. Some, like Gmail, don't show a logo in the SVG format, and show your site's name instead. Use a PNG if you can. Outlook's older Windows app doesn't show WebP pictures.
 
-For a design of your own, your theme can [draw the whole email](/guides/build-a-theme#the-email-to-subscribers). Claude can write that for you.
+For a design of your own, your theme can [draw the whole email](/docs/comments-search-email#the-email-to-subscribers). Claude can write that for you.
 
 ## How many you can send
 

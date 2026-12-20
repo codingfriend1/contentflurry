@@ -145,7 +145,11 @@ describe("reading", () => {
     const viewer = key({ roles: ["writer"] });
     const list = await (await call(viewer, "/content/posts")).json();
     expect(list.items).toHaveLength(1);
-    expect(list.items[0]).toMatchObject({ status: "published", fields: { title: "live" } });
+    expect(list.items[0]).toMatchObject({
+      url: "/blog/live",
+      status: "published",
+      fields: { title: "live" },
+    });
     expect(list.items[0].createdBy).toBeUndefined();
     // An author sees only drafts that are theirs, and this key made none.
     expect((await (await call(viewer, "/content/posts?drafts=true")).json()).items).toEqual([]);

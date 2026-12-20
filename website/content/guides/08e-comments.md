@@ -13,7 +13,7 @@ Readers can write under your posts and answer each other. Comments are off until
 3. Choose what waits for you: a reader's first comment, or every comment.
 4. Press **Turn on comments**.
 
-Both themes that come with ContentFlurry show comments. If yours doesn't, **Content → Comments** says so, and whoever made it can [add them with one line](/guides/build-a-theme#comments).
+Both themes that come with ContentFlurry show comments. If yours doesn't, **Content → Comments** says so, and whoever made it can [add them with one line](/docs/comments-search-email#comments).
 
 ## What a reader does
 

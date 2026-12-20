@@ -1,8 +1,28 @@
 // What a plugin's tests import: `import { assert, test, testPlugin } from "contentflurry/testing"`.
 import nodeAssert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test as nodeTest } from "node:test";
+import { configFileName, loadConfig } from "@contentflurry/core";
+import {
+  type TestPlugin,
+  type TestPluginOptions,
+  testPlugin as testAlone,
+} from "@contentflurry/plugins";
 
-export { type TestPlugin, type TestPluginOptions, testPlugin } from "@contentflurry/plugins";
+export type { TestPlugin, TestPluginOptions };
+
+/**
+ * Runs the plugin in `dir` on a small site in memory, with the kinds of content that the site you're in
+ * describes in its settings file. Nothing is saved or sent.
+ */
+export async function testPlugin(
+  dir: string,
+  options: TestPluginOptions = {},
+): Promise<TestPlugin> {
+  const site = process.cwd();
+  const own = existsSync(`${site}/${configFileName}`) ? (await loadConfig(site)).content : {};
+  return testAlone(dir, { ...options, types: { ...own, ...options.types } });
+}
 
 declare global {
   interface ImportMeta {
@@ -33,7 +53,7 @@ interface Assert {
   ): Promise<void>;
 }
 
-export const assert = nodeAssert as Assert;
+export const assert: Assert = nodeAssert as Assert;
 
 /** Describe what should happen, and check it. */
 export const test: (name: string, run: () => unknown) => void = (name, run) => {

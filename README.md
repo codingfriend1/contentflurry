@@ -9,7 +9,7 @@ An open-source publishing platform that keeps what made WordPress win (you own i
 - **AI agents as accountable users** that propose changes for human approval through MCP
 - **Runs on one small server** with SQLite; a CDN is optional
 
-**[Website and guides](https://contentflurry.com)** · **[npm](https://www.npmjs.com/package/contentflurry)**
+**[Website and guides](https://contentflurry.com)** · **[Docs for developers](https://contentflurry.com/docs)** · **[npm](https://www.npmjs.com/package/contentflurry)**
 
 ## Status
 
@@ -37,6 +37,58 @@ npx create-contentflurry my-site
 ```
 
 It installs ContentFlurry in a new folder, starts the site on your computer and opens its admin. See the [install guide](https://contentflurry.com/guides/install).
+
+## Build on it
+
+Say what your site holds, and you get an editor, pages and an API for it:
+
+```ts
+// contentflurry.config.ts
+recipes: {
+  url: "/recipes/:slug",
+  titleField: "title",
+  fields: {
+    title: f.text({ required: true }),
+    slug: f.slug({ from: "title", unique: true, required: true }),
+    minutes: f.int({ indexed: true }),
+    body: f.richText(),
+  },
+},
+```
+
+Find it the same way in themes and plugins:
+
+```ts
+const quick = await content.recipes.find({
+  query: { minutes: { $lte: 20 } },
+  sort: { minutes: 1 },
+  limit: 3,
+});
+```
+
+Add a feature with a plugin, in one file that runs in a sandbox:
+
+```tsx
+export default definePlugin({
+  name: "welcome",
+  version: "1.0.0",
+  description: "Welcomes people to each post.",
+  widgets: {
+    hello: {
+      areas: ["article.start"],
+      render: ({ doc }) => <p>Enjoy “{doc?.title}”!</p>,
+    },
+  },
+});
+```
+
+And reach it from anywhere:
+
+```bash
+curl -H "Authorization: Bearer YOUR_KEY" https://example.com/api/v1/content/recipes
+```
+
+**[Learn it in 20 minutes](https://contentflurry.com/docs/learn-in-20-minutes)** · [Building blocks](https://contentflurry.com/docs/building-blocks) · [Examples to copy](https://contentflurry.com/docs/class-sign-up) · [Reference](https://contentflurry.com/docs/plugin-api) · [OpenAPI](https://contentflurry.com/openapi.json)
 
 ## Try it in the Claude desktop app
 

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import {
   type Broker,
+  buildPath,
   ContentFlurryError,
   Counter,
   type Doc,
@@ -139,10 +140,16 @@ export function siteApi(options: {
       throw new ContentFlurryError("CF-API006", { reason: "it isn't an object" });
     return body;
   };
+  /** The address of its live page, as themes and plugins get it. */
+  const urlOf = (d: Doc) => {
+    const route = d.publishedVersionId && broker.types[d.type]?.route;
+    return route && d.slug ? buildPath(route, { slug: d.slug }) : null;
+  };
   const item = (d: Doc, drafts: boolean) => ({
     id: d.id,
     type: d.type,
     locale: d.locale,
+    url: urlOf(d),
     // Someone reading what's live isn't told that a draft is waiting.
     status: drafts ? d.status : "published",
     // Keys read a live page for members only when they may also see drafts.
