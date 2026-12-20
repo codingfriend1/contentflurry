@@ -152,7 +152,7 @@ describe("putting another image in one's place", () => {
 
   it("moves old addresses along", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
-    broker.setRedirect(owner, "/old.jpg", a.url);
+    broker.redirects.save(owner, "/old.jpg", a.url);
     broker.images.swap(owner, a.id, b.id);
     expect(broker.images.isPublic(b.id)).toBe(true);
     expect(broker.images.isPublic(a.id)).toBe(false);

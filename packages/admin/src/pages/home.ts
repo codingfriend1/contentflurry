@@ -57,9 +57,9 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       ],
       ["Waiting for review", String(broker.needsReview(p, 1).total)],
       ...((): [string, string][] => {
-        if (!broker.hasErrors(p)) return [];
+        if (!broker.errors.mayOpen(p)) return [];
         const since = new Date(now() - 86_400_000).toISOString();
-        const recent = (broker.errors(p) ?? []).filter((e) => e.last >= since).length;
+        const recent = (broker.errors.find(p) ?? []).filter((e) => e.last >= since).length;
         return [["Errors in the last 24 hours", recent ? String(recent) : "None"]];
       })(),
       ["Node.js", process.version],
@@ -122,7 +122,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
   let checked = { at: 0, broken: false };
   const logChanged = (p: Principal) => {
     if (checked.broken || now() - checked.at > 600_000)
-      checked = { at: now(), broken: Boolean(broker.checkActivity(p).broken) };
+      checked = { at: now(), broken: Boolean(broker.activity.check(p).broken) };
     return checked.broken;
   };
 

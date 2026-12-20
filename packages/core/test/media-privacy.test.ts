@@ -21,7 +21,7 @@ it("opens an image only once a live page shows it, and follows another program's
     first.createDraft(owner, "posts", { title: slug, slug, cover: id });
   first.publish(owner, post("a", live).id);
   const waiting = post("b", draft);
-  first.setRedirect(owner, "/old.jpg", first.images.get(owner, redirected).url);
+  first.redirects.save(owner, "/old.jpg", first.images.get(owner, redirected).url);
   expect([live, draft, unused, redirected].map((id) => first.images.isPublic(id))).toEqual([
     true,
     false,

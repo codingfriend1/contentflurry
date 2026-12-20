@@ -1,46 +1,26 @@
-import { isOwner, type Principal } from "../access/principal.ts";
+import type { Principal } from "../access/principal.ts";
 import { startingRoles } from "../access/starting-roles.ts";
 import { textOf } from "../content/search.ts";
-import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { ErrorEntry } from "../log/error-log.ts";
-import {
-  anonymize,
-  defaultRecordPlace,
-  keptAbout,
-  keptUntil,
-  overdueAbout,
-  personalFields,
-  type RecordPlace,
-  recordPlaces,
-  scrubFields,
-} from "./about-people.ts";
-import type { SealCheck } from "./activity-seal.ts";
+import { keptAbout } from "./about-people.ts";
+import { Activity, Errors } from "./activity.ts";
+import { Addresses } from "./addresses.ts";
 import { endedKeyDays } from "./api-keys.ts";
 import { KindLayer } from "./broker/kinds.ts";
 import type { BrokerOptions } from "./broker/store.ts";
-import type { ActivityEntry } from "./broker/types.ts";
 import { Cdn } from "./cdn.ts";
 import { type CommentHost, Comments } from "./comments.ts";
 import { Counts } from "./counts.ts";
 import { endKeys } from "./erase.ts";
-
-/** Who removes what's been kept long enough, in the activity log. */
-const keeping: Principal = {
-  id: "system:keeping",
-  kind: "system",
-  name: "Keeping",
-  permissions: [],
-};
-
 import { Groups } from "./groups.ts";
+import { Imports } from "./imports.ts";
 import { Insights } from "./insights.ts";
 import { type MemberHost, Members } from "./members.ts";
-import { moveRoutes } from "./move-routes.ts";
 import { PluginStorage } from "./plugin-storage.ts";
-import { prefixProblem } from "./prefix.ts";
+import { type AboutHost, anonymizeAbout, Records } from "./records.ts";
+import { Redirects } from "./redirects.ts";
 import { Remembered } from "./remembered.ts";
 import { Subscribers } from "./subscribers.ts";
-import { type User, Users } from "./users.ts";
+import { Users } from "./users.ts";
 import { Views } from "./views.ts";
 import { Votes } from "./votes.ts";
 
@@ -84,7 +64,8 @@ export class Broker extends KindLayer {
   /** Everyone who uses the public site, by kind, with the kinds plugins keep (D-220). */
   readonly users = new Users({
     ...this.lent(),
-    forgetAbout: (email, types) => void this.anonymizeAbout(email, types),
+    forgetAbout: (email, types) => void anonymizeAbout(this.aboutHost(), email, types),
+    emailEach: (p, people, message) => this.mailEach(p, people, message),
   });
 
   /** What members write under pages. */
@@ -100,6 +81,54 @@ export class Broker extends KindLayer {
     titleOf: (id) => this.liveTitle(id),
     pathOf: (id) => this.livePath(id),
     changed: (tags) => this.emitTags(tags),
+  });
+
+  /** Where each kind of page lives. */
+  readonly addresses = new Addresses({
+    ...this.lent(),
+    usualPrefixes: this.usualPrefixes,
+    chosenPrefixes: () => this.chosenPrefixes(),
+    forgetPrefixes: () => {
+      this.prefixes = null;
+    },
+    one: (type) => this.one(type),
+    changed: (tags) => this.emitTags(tags),
+  });
+
+  /** Old addresses, and where they lead now. */
+  readonly redirects = new Redirects({
+    ...this.lent(),
+    defaultLocale: this.defaultLocale,
+    changed: (tags) => this.emitTags(tags),
+  });
+
+  /** What came from another site. */
+  readonly imports = new Imports(this.lent());
+
+  /** Records about people, and how long the law says to keep them. */
+  readonly records = new Records({
+    ...this.aboutHost(),
+    one: (type) => this.one(type),
+    erase: (run) => this.erase(run),
+    forgotten: (email) => {
+      this.groups.forget(email);
+      this.users.forget(email);
+    },
+  });
+
+  /** What everyone did here, and who signed in. */
+  readonly activity = new Activity({
+    ...this.lent(),
+    record: (event) => this.recordSecurity(event),
+    seal: this.activitySeal,
+    keepActivityDays: this.keepActivityDays,
+  });
+
+  /** What went wrong on the server. */
+  readonly errors = new Errors({
+    ...this.lent(),
+    record: (event) => this.recordSecurity(event),
+    log: this.errorLog,
   });
 
   /** Letting Cloudflare keep copies of pages. */
@@ -191,6 +220,10 @@ export class Broker extends KindLayer {
     };
   }
 
+  private aboutHost(): AboutHost {
+    return { ...this.lent(), types: this.types, changed: (tags) => this.emitTags(tags) };
+  }
+
   private memberHost(): MemberHost {
     return {
       ...this.lent(),
@@ -201,143 +234,9 @@ export class Broker extends KindLayer {
       groups: () => this.groups,
       users: () => this.users,
       keptAbout: (email) => keptAbout(this.db, this.types, email),
-      forgetAbout: (email) => void this.anonymizeAbout(email),
+      forgetAbout: (email) => void anonymizeAbout(this.aboutHost(), email),
       changed: () => this.emitTags(["members"]),
     };
-  }
-
-  // ---------- addresses ----------
-
-  /** Where each kind of page lives, e.g. posts under `blog`. Pages themselves are always at the top. */
-  addresses(p: Principal): { type: string; prefix: string; chosen: boolean }[] {
-    this.allow(p, {
-      can: "see",
-      table: "settings",
-      to: "see where each kind of page lives",
-      person: true,
-    });
-    const chosen = this.chosenPrefixes();
-    return [...this.usualPrefixes].map(([type, usual]) => ({
-      type,
-      prefix: chosen.get(type) ?? usual,
-      chosen: chosen.has(type),
-    }));
-  }
-
-  /**
-   * Change where kinds of pages live, e.g. posts from `blog` to `articles`. Live pages move at once
-   * and their old addresses redirect. An empty prefix puts them at the top, like pages.
-   */
-  setAddresses(p: Principal, prefixes: Record<string, string>): { moved: number } {
-    this.allow(p, { can: "write", table: "settings", to: "change where pages live", person: true });
-    const changes: { type: string; prefix: string }[] = [];
-    for (const { type, prefix: now } of this.addresses(p)) {
-      if (prefixes[type] === undefined) continue;
-      const prefix = prefixes[type]
-        .trim()
-        .replace(/^\/+|\/+$/g, "")
-        .toLowerCase();
-      const reason = prefixProblem(prefix);
-      if (reason) throw new ContentFlurryError("CF-RED002", { prefix, reason });
-      if (prefix !== now) changes.push({ type, prefix });
-    }
-    const unknown = Object.keys(prefixes).find((type) => !this.usualPrefixes.has(type));
-    if (unknown)
-      throw new ContentFlurryError("CF-DOC005", {
-        type: unknown,
-        known: [...this.usualPrefixes.keys()].join(", "),
-      });
-    if (!changes.length) return { moved: 0 };
-    for (const { type } of changes)
-      this.allow(p, { can: "publish", table: type, to: `move every ${this.one(type)}` });
-
-    const moves: { id: string; locale: string; from: string; to: string }[] = [];
-    this.change(() => {
-      for (const { type, prefix } of changes) {
-        const live = this.db.ask<{ path: string; locale: string; id: string }>(
-          "SELECT r.path, r.locale, r.document_id AS id FROM routes r JOIN documents d ON d.id = r.document_id WHERE d.type = ?",
-          type,
-        );
-        // The last part stays as it is: it's the published slug, whatever a draft says.
-        for (const { id, locale, path } of live) {
-          const to = `/${[prefix, path.slice(path.lastIndexOf("/") + 1)].filter(Boolean).join("/")}`;
-          moves.push({ id, locale, from: path, to });
-        }
-        this.db.addresses.put({ type, prefix });
-      }
-      moveRoutes(this.db, moves);
-      for (const { type, prefix } of changes)
-        this.audit(
-          p,
-          "addresses.set",
-          `type:${type}`,
-          `Moved every ${this.one(type)} to /${prefix}${prefix ? "/" : ""}…`,
-        );
-    });
-    this.prefixes = null;
-    // Any page can link to one that moved.
-    this.emitTags([
-      "routes",
-      "search",
-      ...changes.map((c) => `type:${c.type}`),
-      ...moves.map((m) => `doc:${m.id}`),
-    ]);
-    return { moved: moves.length };
-  }
-
-  // ---------- redirects and imports ----------
-
-  /** Send visitors of `from` to `to`, e.g. an address from an old site. */
-  setRedirect(p: Principal, from: string, to: string, status: 301 | 302 = 301): void {
-    this.allow(p, { can: "create", table: "redirects", to: "add redirects" });
-    const bad = (reason: string) => new ContentFlurryError("CF-RED001", { from, to, reason });
-    const isPath = (path: string) => /^\/(?!\/)/.test(path) && !/[\s\\]/.test(path);
-    if (!isPath(from) || !isPath(to)) throw bad("both must be paths on this site");
-    if (from === to) throw bad("it would point to itself");
-    const locale = this.defaultLocale;
-    const onward = this.db.redirects.find({ fromPath: to, locale }).first();
-    if (onward) to = onward.toPath;
-    if (from === to) throw bad("it would point to itself");
-    this.change(() => {
-      // Keep redirects one hop long: anything that pointed at `from` now goes straight to `to`.
-      this.db.redirects.find({ toPath: from, locale }).set({ toPath: to });
-      this.db.redirects.put({ fromPath: from, locale, toPath: to, status });
-      this.audit(p, "redirect.set", from, `Redirected ${from} to ${to}`);
-    });
-    this.changes++;
-    for (const listener of this.listeners) listener(["routes"]);
-  }
-
-  /** All redirects, e.g. to find a page's old address. */
-  redirects(p: Principal): { from: string; to: string; status: number }[] {
-    this.allow(p, { can: "see", table: "redirects", to: "see redirects" });
-    const rows = this.db.redirects
-      .find({ locale: this.defaultLocale })
-      .oldest("fromPath")
-      .limit(10000)
-      .all();
-    return rows.map((r) => ({ from: r.fromPath, to: r.toPath, status: r.status }));
-  }
-
-  /** Sources content was imported from, e.g. `wordpress:example.com`. */
-  importSources(p: Principal): string[] {
-    this.allow(p, { can: "see", table: "settings", to: "see what was imported" });
-    const rows = this.db.ask<{
-      source: string;
-    }>("SELECT DISTINCT source FROM imports ORDER BY source");
-    return rows.map((r) => r.source);
-  }
-
-  /** What was already imported from `source`: external id → local id. Lets an import run again safely. */
-  imported(p: Principal, source: string): Map<string, string> {
-    this.allow(p, { can: "see", table: "settings", to: "see what was imported" });
-    const rows = this.db.imports.find({ source }).all();
-    return new Map(rows.map((r) => [r.externalId, r.localId]));
-  }
-
-  recordImport(p: Principal, source: string, externalId: string, localId: string): void {
-    this.allow(p, { can: "write", table: "settings", to: "import content" });
-    this.db.imports.put({ source, externalId, localId });
   }
 
   protected override mailNeededBy(): string | null {
@@ -353,129 +252,6 @@ export class Broker extends KindLayer {
 
   protected override hears(p: Principal, email: string): boolean {
     return this.users.hearsFrom(p.id, email);
-  }
-
-  /** Email members or people of a plugin's kind. `why` is in the plugin's words that the owner approved. */
-  emailUsers(
-    p: Principal,
-    kind: string,
-    users: readonly User[],
-    message: { subject: string; text: string; why: string },
-  ): number {
-    this.users.may(p, "email", kind);
-    const people = users.map(({ id, email }) => ({ email, person: `${kind}/${id}` }));
-    return this.mailEach(p, people, message);
-  }
-
-  // ---------- records about people (D-211, D-213) ----------
-
-  /** Where the business keeps its records, and how long the law there says to keep them. */
-  recordKeeping(): { place: RecordPlace; years: number } {
-    const row = this.db.recordSettings.get();
-    const place = (row?.place ?? defaultRecordPlace) as RecordPlace;
-    return {
-      place,
-      years: row?.years ?? (place === "other" ? 10 : recordPlaces[place].years),
-    };
-  }
-
-  /** Choose where, and for how many years records the law needs are kept after someone is erased. */
-  saveRecordKeeping(p: Principal, place: RecordPlace, years: number): void {
-    this.allow(p, { can: "write", table: "settings", to: "choose how long records are kept" });
-    if (place !== "other" && !Object.hasOwn(recordPlaces, place))
-      throw new ContentFlurryError("CF-MEM009", { reason: "choose a place from the list" });
-    if (!Number.isInteger(years) || years < 1 || years > 30)
-      throw new ContentFlurryError("CF-MEM009", {
-        reason: "use a whole number of years from 1 to 30",
-      });
-    this.change(() => {
-      this.db.recordSettings.save({ place, years });
-      this.audit(p, "settings.records", "records", `Records the law needs are kept ${years} years`);
-    });
-  }
-
-  /**
-   * Someone asked to be forgotten who may never have joined, such as a guest who bought something.
-   * Takes what's about them out of what plugins keep. Returns how many items it changed.
-   */
-  forgetSomeone(p: Principal, email: string): number {
-    this.allow(p, { can: "write", table: "settings", to: "erase what's kept about someone" });
-    const address = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))
-      throw new ContentFlurryError("CF-MEM009", { reason: "use an email address" });
-    let n = 0;
-    this.erase(() => {
-      n = this.anonymizeAbout(address);
-      this.db.pluginMail.find({ email: address }).remove();
-      this.groups.forget(address);
-      this.users.forget(address);
-      this.audit(
-        p,
-        "person.forget",
-        "records",
-        `Took someone's details out of ${n} ${n === 1 ? "item" : "items"}`,
-      );
-    });
-    return n;
-  }
-
-  /** Take what's about whoever has this address out of every item about them. */
-  private anonymizeAbout(email: string, only?: readonly string[]): number {
-    const items = keptAbout(this.db, this.types, email).filter(
-      ({ type }) => !only || only.includes(type),
-    );
-    for (const { id, type } of items) {
-      const def = this.types[type];
-      if (def) anonymize(this.db, def, id, this.now());
-      this.emitTags([`doc:${id}`, `type:${type}`]);
-    }
-    return items.length;
-  }
-
-  /**
-   * Take personal details out of items their type keeps them no longer, and release what the law no
-   * longer needs from items about people who were erased.
-   */
-  pruneKeptAbout(): number {
-    const due = overdueAbout(this.db, this.types, this.now());
-    const { years } = this.recordKeeping();
-    const now = this.now();
-    const released = this.db.heldForTax
-      .every()
-      .all()
-      .flatMap((h) => {
-        const row = this.db.documents.find({ id: h.documentId }).first();
-        if (!row) return [{ id: h.documentId, type: "" }];
-        return keptUntil(row.createdAt, years) <= now ? [{ id: row.id, type: row.type }] : [];
-      });
-    if (due.length || released.length)
-      this.erase(() => {
-        for (const { id, type } of due) {
-          const def = this.types[type];
-          if (def) anonymize(this.db, def, id, now);
-          this.audit(
-            keeping,
-            "content.expire",
-            id,
-            `Took the personal details out of a ${this.one(type)} kept as long as its kind says`,
-          );
-        }
-        for (const { id, type } of released) {
-          const personal = this.types[type]?.personal;
-          if (personal) scrubFields(this.db, id, personalFields(personal));
-          this.db.heldForTax.find({ documentId: id }).remove();
-          if (type)
-            this.audit(
-              keeping,
-              "content.expire",
-              id,
-              `Took out the details the law needed on a ${this.one(type)} for ${years} years`,
-            );
-        }
-      });
-    for (const { id, type } of [...due, ...released])
-      if (type) this.emitTags([`doc:${id}`, `type:${type}`]);
-    return due.length + released.length;
   }
 
   pruneSignIns(): number {
@@ -494,139 +270,5 @@ export class Broker extends KindLayer {
       ),
     );
     return sessions + invites + keys.length + this.members.prune() + this.comments.prune();
-  }
-
-  /** Remove activity older than the site keeps it. Returns how many entries went. */
-  pruneActivity(): number {
-    const cutoff = new Date(
-      Date.parse(this.now()) - this.keepActivityDays * 86_400_000,
-    ).toISOString();
-    return this.tx(() => this.activitySeal.prune(cutoff));
-  }
-
-  auditLog(p: Principal, limit = 100): ActivityEntry[] {
-    return this.activity(p, { limit }).entries;
-  }
-
-  /** Whether anything but the site changed the activity log. */
-  checkActivity(p: Principal): SealCheck {
-    this.allow(p, { can: "see", table: "activity", to: "read the audit log" });
-    return this.activitySeal.check();
-  }
-
-  /** The owner has seen that something in the log doesn't fit. From here on it's checked as it is now. */
-  acceptActivity(p: Principal): void {
-    this.requireOwner(p, "accept a changed activity log");
-    this.allow(p, { can: "see", table: "activity", to: "accept a changed log", confirm: true });
-    const { broken } = this.activitySeal.check();
-    if (!broken) return;
-    this.change(() => {
-      this.activitySeal.sealAgain();
-      const where = broken.at ? `, from ${broken.at.slice(0, 16).replace("T", " ")} UTC on` : "";
-      this.audit(p, "activity.accept", "activity", `Saw that this log had been changed${where}`);
-    });
-  }
-
-  /**
-   * Recent errors with their stack traces, newest first: for the owner only, not managers or agents,
-   * because a trace shows how the server is laid out. `null` when this site doesn't keep them.
-   */
-  errors(p: Principal): ErrorEntry[] | null {
-    this.requireOwner(p, "see errors");
-    return this.errorLog?.list() ?? null;
-  }
-
-  clearErrors(p: Principal): void {
-    this.requireOwner(p, "clear errors");
-    this.errorLog?.clear();
-    this.audit(p, "errors.clear", "errors", "Cleared the list of errors");
-  }
-
-  /** Whether `p` has an Errors page to open. */
-  hasErrors(p: Principal): boolean {
-    return Boolean(this.errorLog) && p.kind === "user" && isOwner(p);
-  }
-
-  private requireOwner(p: Principal, action: string): void {
-    if (p.kind === "user" && isOwner(p)) return;
-    this.recordSecurity({
-      action: "request.denied",
-      principalId: p.id,
-      target: "errors",
-      summary: `Not allowed to ${action}`,
-    });
-    throw new ContentFlurryError("CF-AUTH001", {
-      principal: p.name,
-      action,
-      permission: "the owner's account",
-    });
-  }
-
-  /**
-   * The activity log, newest first, filtered by person, kind and dates. "security" is sign-ins,
-   * sign-outs and refused requests; "changes" is everything people and agents did to the site.
-   */
-  activity(
-    p: Principal,
-    filter: {
-      principalId?: string;
-      kind?: "security" | "changes";
-      since?: string;
-      until?: string;
-      limit?: number;
-      offset?: number;
-    } = {},
-  ): { entries: ActivityEntry[]; total: number } {
-    this.allow(p, { can: "see", table: "activity", to: "read the audit log" });
-    const where: string[] = [];
-    const args: (string | number)[] = [];
-    if (filter.principalId) {
-      where.push("(principal_id = ? OR for_id = ? OR target = ?)");
-      args.push(filter.principalId, filter.principalId, filter.principalId);
-    }
-    const security =
-      "(action LIKE 'signin%' OR action = 'signout' OR action LIKE 'request.%' OR action = 'person.signOut')";
-    if (filter.kind === "security") where.push(security);
-    if (filter.kind === "changes") where.push(`NOT ${security}`);
-    if (filter.since) {
-      where.push("at >= ?");
-      args.push(filter.since);
-    }
-    if (filter.until) {
-      where.push("at < ?");
-      args.push(filter.until);
-    }
-    const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
-    const total =
-      this.db.ask<{ n: number }>(`SELECT count(*) AS n FROM audit_log ${clause}`, ...args)[0]?.n ??
-      0;
-    const rows = this.db.ask<{
-      at: string;
-      principalId: string;
-      forId: string | null;
-      action: string;
-      target: string;
-      summary: string;
-      ip: string | null;
-      seal: string;
-    }>(
-      `SELECT at, principal_id, for_id, action, target, summary, ip, seal FROM audit_log ${clause} ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`,
-      ...args,
-      Math.min(filter.limit ?? 100, 10_000),
-      filter.offset ?? 0,
-    );
-    return {
-      total,
-      entries: rows.map((r) => ({
-        at: r.at,
-        principalId: r.principalId,
-        ...(r.forId ? { forId: r.forId } : {}),
-        action: r.action,
-        target: r.target,
-        summary: r.summary,
-        ip: r.ip,
-        seal: r.seal,
-      })),
-    };
   }
 }

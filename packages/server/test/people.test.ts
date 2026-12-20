@@ -248,7 +248,7 @@ describe("people, by kind", () => {
     await inShop("add");
     await inShop("add", "kim@example.com");
     expect(site.broker.users.prune()).toBe(0);
-    site.broker.forgetSomeone(owner(), sam);
+    site.broker.records.forget(owner(), sam);
     expect(await inShop("count")).toBe(1);
     const inDays = (n: number) => new Date(Date.now() + n * 86_400_000);
     vi.useFakeTimers({ toFake: ["Date"], now: inDays(20) });

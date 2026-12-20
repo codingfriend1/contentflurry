@@ -69,31 +69,31 @@ it("puts what's kept about someone in their data, and takes it out when they're 
 
 it("keeps what the law needs until the record no longer has to be kept, as the owner sets it", () => {
   order("ann@example.com", "Mug", { company: "Quokka Ltd" });
-  expect(broker.forgetSomeone(owner, "ann@example.com")).toBe(1);
+  expect(broker.records.forget(owner, "ann@example.com")).toBe(1);
   expect(items()).toEqual([{ item: "Mug", company: "Quokka Ltd" }]);
-  expect(broker.recordKeeping()).toEqual({ place: "us", years: 7 });
+  expect(broker.records.get()).toEqual({ place: "us", years: 7 });
   // From 2026: kept to the end of 2033.
   clock = new Date("2033-12-31T00:00:00Z");
-  expect(broker.pruneKeptAbout()).toBe(0);
-  broker.saveRecordKeeping(owner, "de", 8);
+  expect(broker.records.prune()).toBe(0);
+  broker.records.save(owner, "de", 8);
   clock = new Date("2034-06-01T00:00:00Z");
-  expect(broker.pruneKeptAbout()).toBe(0);
+  expect(broker.records.prune()).toBe(0);
   // The law changed: five years is enough now.
-  broker.saveRecordKeeping(owner, "other", 5);
-  expect(broker.pruneKeptAbout()).toBe(1);
+  broker.records.save(owner, "other", 5);
+  expect(broker.records.prune()).toBe(1);
   expect(items()).toEqual([{ item: "Mug" }]);
   expect(stored()).not.toContain("Quokka");
-  expect(() => broker.saveRecordKeeping(owner, "other", 0)).toThrow(/1 to 30/);
+  expect(() => broker.records.save(owner, "other", 0)).toThrow(/1 to 30/);
 });
 
 it("takes the details out once an item hasn't changed for as long as its type keeps them", () => {
   order("ann@example.com", "Mug");
   clock = new Date("2026-01-20T00:00:00Z");
   order("bob@example.com", "Cup");
-  expect(broker.pruneKeptAbout()).toBe(0);
+  expect(broker.records.prune()).toBe(0);
   clock = new Date("2026-02-05T00:00:00Z");
-  expect(broker.pruneKeptAbout()).toBe(1);
-  expect(broker.pruneKeptAbout()).toBe(0);
+  expect(broker.records.prune()).toBe(1);
+  expect(broker.records.prune()).toBe(0);
   expect(items()).toEqual(
     expect.arrayContaining([
       { item: "Mug" },

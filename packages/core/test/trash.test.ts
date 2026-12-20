@@ -143,6 +143,9 @@ describe("the trash", () => {
     expect(broker.pruneTrash()).toBe(1);
     expect(broker.trashed(owner).map((t) => t.id)).toEqual([newer.id]);
     expect(broker.get(owner, kept.id, { drafts: true }).data.title).toBe("Kept");
-    expect(broker.auditLog(owner)[0]).toMatchObject({ action: "content.purge", target: old.id });
+    expect(broker.activity.find(owner).entries[0]).toMatchObject({
+      action: "content.purge",
+      target: old.id,
+    });
   });
 });

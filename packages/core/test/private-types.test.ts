@@ -44,7 +44,7 @@ describe("a plugin's types with pages", () => {
     const doc = broker.publish(owner, add(broker).id);
     expect(broker.find(agent, "note")).toHaveLength(1);
     expect(broker.resolvePath(owner, "/notes/one")).toMatchObject({ kind: "document" });
-    broker.setAddresses(owner, { note: "essays" });
+    broker.addresses.update(owner, { note: "essays" });
     expect(broker.resolvePath(owner, "/essays/one")).toMatchObject({ doc: { id: doc.id } });
     // Loading the plugin again, as at the next start, changes nothing.
     expect(broker.pluginKinds.set({ note: paged })).toEqual([]);

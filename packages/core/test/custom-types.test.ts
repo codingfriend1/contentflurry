@@ -89,7 +89,7 @@ describe("content types of your own", () => {
     const { broker } = site();
     broker.kinds.create(owner, "Book");
     broker.fields.create(owner, "books", f.text({ label: "Writer" }));
-    broker.setAddresses(owner, { books: "library" });
+    broker.addresses.update(owner, { books: "library" });
     const { id } = broker.createDraft(owner, "books", { title: "X", slug: "x" });
     expect(fix(() => broker.kinds.remove(owner, "books"))).toContain("1 book is still here");
     broker.trash(owner, id);

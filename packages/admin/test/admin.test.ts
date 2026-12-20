@@ -1473,8 +1473,8 @@ describe("admin", () => {
     expect(empty.text).toContain("Import a site first");
     const post = broker.createDraft(ownerPrincipal, "posts", { title: "Hi", slug: "hi" });
     broker.publish(ownerPrincipal, post.id);
-    broker.recordImport(ownerPrincipal, "wordpress:old.example", "post:1", post.id);
-    broker.setRedirect(ownerPrincipal, "/2020/hi/", "/blog/hi");
+    broker.imports.record(ownerPrincipal, "wordpress:old.example", "post:1", post.id);
+    broker.redirects.save(ownerPrincipal, "/2020/hi/", "/blog/hi");
     const page = await get("/admin/compare?path=%2Fblog%2Fhi");
     expect(page.text).toContain('src="https://old.example/2020/hi/"');
     expect(page.text).toContain('src="/blog/hi"');

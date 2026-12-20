@@ -22,7 +22,7 @@ beforeEach(() => {
   site.broker.principal(owner);
   for (const n of [1, 2, 3]) site.broker.sessions.failed(`Try ${n}`, "203.0.113.9");
 });
-const check = () => site.broker.checkActivity(owner);
+const check = () => site.broker.activity.check(owner);
 
 describe("the activity log's seals", () => {
   it("fit as long as only the site writes in it, also after a restart", () => {
@@ -61,7 +61,7 @@ describe("the activity log's seals", () => {
     site.broker.sessions.failed("Much later");
     const past = "2027-05-29T10:00:00.000Z";
     site.db.prepare("UPDATE audit_log SET at = ? WHERE summary = 'Later'").run(past);
-    site.broker.pruneActivity();
+    site.broker.activity.prune();
     expect(check().broken).not.toBeNull();
   });
 
@@ -85,13 +85,13 @@ describe("the activity log's seals", () => {
       device: "Safari on Mac",
     });
     now = "2027-05-30T11:00:00.000Z";
-    expect(site.broker.pruneActivity()).toBe(3);
+    expect(site.broker.activity.prune()).toBe(3);
     expect(check().broken).toBeNull();
     site.broker.staff.erase(owner, ada.id, { choice: "agreed" });
-    expect(JSON.stringify(site.broker.auditLog(owner))).not.toContain("Ada");
+    expect(JSON.stringify(site.broker.activity.find(owner).entries)).not.toContain("Ada");
     expect(check().broken).toBeNull();
     now = "2027-12-30T11:00:00.000Z";
-    site.broker.pruneActivity();
+    site.broker.activity.prune();
     expect(check()).toEqual({ entries: 0, broken: null });
     site.broker.sessions.failed("After that");
     expect(check()).toEqual({ entries: 1, broken: null });
@@ -107,10 +107,10 @@ describe("the activity log's seals", () => {
   it("are the owner's to accept, which leaves a line", () => {
     site.db.exec("DELETE FROM audit_log WHERE summary = 'Try 2'");
     const manager = { ...owner, id: "user:m", roles: ["manager"] };
-    expect(() => site.broker.acceptActivity(manager)).toThrow();
-    site.broker.acceptActivity(owner);
+    expect(() => site.broker.activity.accept(manager)).toThrow();
+    site.broker.activity.accept(owner);
     expect(check().broken).toBeNull();
-    expect(site.broker.auditLog(owner)[0]).toMatchObject({
+    expect(site.broker.activity.find(owner).entries[0]).toMatchObject({
       action: "activity.accept",
       summary: "Saw that this log had been changed, from 2027-03-01 10:00 UTC on",
     });

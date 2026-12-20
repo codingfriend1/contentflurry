@@ -59,7 +59,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
   ) => {
     const moved = c.req.query("moved");
     const rows: Html[] = [];
-    for (const { type, prefix } of broker.addresses(me())) {
+    for (const { type, prefix } of broker.addresses.find(me())) {
       const value = typeof sent[type] === "string" ? String(sent[type]) : prefix;
       const example =
         (await content.of(type).get({ query: {} }))?.slug ??
@@ -90,14 +90,14 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/addresses", (c) => {
     const body = formData(c);
     const wanted = Object.fromEntries(
-      broker
-        .addresses(me())
+      broker.addresses
+        .find(me())
         .flatMap(({ type }) =>
           typeof body[type] === "string" ? [[type, String(body[type])]] : [],
         ),
     );
     try {
-      const { moved } = broker.setAddresses(me(), wanted);
+      const { moved } = broker.addresses.update(me(), wanted);
       return c.redirect(`/admin/addresses?moved=${moved}`, 303);
     } catch (err) {
       if (isContentFlurryError(err, "CF-RED")) return addressesPage(c, body, err);

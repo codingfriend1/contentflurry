@@ -495,7 +495,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
   // so both frames load the same old path.
   app.get("/admin/compare", async (c) => {
     const p = me();
-    const source = broker.importSources(p).find((s) => s.startsWith("wordpress:"));
+    const source = broker.imports.sources(p).find((s) => s.startsWith("wordpress:"));
     if (!source) {
       return page(c, {
         title: "Compare",
@@ -506,7 +506,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
     }
     const oldBase = `https://${source.slice("wordpress:".length)}`;
     const oldPathOf = new Map<string, string>();
-    for (const r of broker.redirects(p)) if (!oldPathOf.has(r.to)) oldPathOf.set(r.to, r.from);
+    for (const r of broker.redirects.find(p)) if (!oldPathOf.has(r.to)) oldPathOf.set(r.to, r.from);
     const latest = await content.posts.get({ query: {}, sort: { publishedAt: -1 } });
     const category = await content.categories.get({ query: {} });
     const about =

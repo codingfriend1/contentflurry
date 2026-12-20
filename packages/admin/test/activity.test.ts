@@ -69,7 +69,7 @@ describe("activity", () => {
         "content-type": "application/x-www-form-urlencoded",
       },
     });
-    const entries = broker.activity(ownerPrincipal, { kind: "security" }).entries;
+    const entries = broker.activity.find(ownerPrincipal, { kind: "security" }).entries;
     expect(entries.map((e) => [e.action, e.ip])).toEqual([
       ["request.refused", "192.0.2.0"],
       ["signin.failed", "198.51.100.0"],
@@ -89,7 +89,7 @@ describe("activity", () => {
         "content-type": "application/x-www-form-urlencoded",
       },
     });
-    expect(broker.activity(ownerPrincipal, { kind: "security" }).entries[0]).toMatchObject({
+    expect(broker.activity.find(ownerPrincipal, { kind: "security" }).entries[0]).toMatchObject({
       action: "signout",
       principalId: ownerPrincipal.id,
       ip: "203.0.113.0",
@@ -108,9 +108,9 @@ describe("activity", () => {
       broker.publish(agent, broker.find(ownerPrincipal, "posts", { drafts: true })[0]?.id ?? ""),
     ).toThrow();
 
-    const claude = broker.activity(ownerPrincipal, { principalId: agent.id }).entries;
+    const claude = broker.activity.find(ownerPrincipal, { principalId: agent.id }).entries;
     expect(claude.map((e) => e.action)).toEqual(["request.denied", "content.create"]);
-    expect(broker.activity(ownerPrincipal, { since: "2027-01-01T00:00:00Z" }).total).toBe(0);
+    expect(broker.activity.find(ownerPrincipal, { since: "2027-01-01T00:00:00Z" }).total).toBe(0);
 
     const csv = await (await app.request("/admin/activity.csv", { headers: { cookie } })).text();
     expect(csv.split("\r\n")[0]).toBe(
@@ -126,8 +126,8 @@ describe("activity", () => {
     await signIn();
     clock += 31 * 86_400_000;
     broker.recordSecurity({ action: "signin.failed", summary: "Later" });
-    expect(broker.pruneActivity()).toBe(1);
-    expect(broker.activity(ownerPrincipal).entries.map((e) => e.summary)).toEqual(["Later"]);
+    expect(broker.activity.prune()).toBe(1);
+    expect(broker.activity.find(ownerPrincipal).entries.map((e) => e.summary)).toEqual(["Later"]);
   });
 
   it("says when something else changed the log, until the owner has looked into it", async () => {
@@ -150,6 +150,8 @@ describe("activity", () => {
   });
 
   it("only people who may read the log can see it", () => {
-    expect(() => broker.activity(agent)).toThrow(expect.objectContaining({ code: "CF-AUTH011" }));
+    expect(() => broker.activity.find(agent)).toThrow(
+      expect.objectContaining({ code: "CF-AUTH011" }),
+    );
   });
 });

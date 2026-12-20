@@ -1019,7 +1019,7 @@ export async function createSite(
     "Removing what's old",
     () => {
       const removed = {
-        activity: broker.pruneActivity(),
+        activity: broker.activity.prune(),
         "sign-ins and links": broker.pruneSignIns(),
         trash: broker.pruneTrash(),
         "messages and jobs": broker.tidyQueues(),
@@ -1028,7 +1028,7 @@ export async function createSite(
         "things kept for visitors": broker.remembered.prune(),
         "places in groups that ended": broker.groups.prune(),
         "people plugins kept": broker.users.prune(),
-        "items about people": broker.pruneKeptAbout(),
+        "items about people": broker.records.prune(),
         "subscribers who never confirmed": broker.subscribers.prune(),
       };
       for (const [what, count] of Object.entries(removed))

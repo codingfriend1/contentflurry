@@ -81,14 +81,14 @@ describe("media", () => {
 
 describe("redirects", () => {
   it("redirects old addresses in one hop", () => {
-    broker.setRedirect(owner, "/old/", "/older");
-    broker.setRedirect(owner, "/older", "/new");
+    broker.redirects.save(owner, "/old/", "/older");
+    broker.redirects.save(owner, "/older", "/new");
     expect(broker.resolvePath(owner, "/old/")).toEqual({
       kind: "redirect",
       to: "/new",
       status: 301,
     });
-    broker.setRedirect(owner, "/first", "/old/");
+    broker.redirects.save(owner, "/first", "/old/");
     expect(broker.resolvePath(owner, "/first")).toEqual({
       kind: "redirect",
       to: "/new",
@@ -97,34 +97,36 @@ describe("redirects", () => {
   });
 
   it("refuses redirects off the site or to themselves", () => {
-    expect(() => broker.setRedirect(owner, "/a", "//evil.example")).toThrow(/paths on this site/);
-    expect(() => broker.setRedirect(owner, "/a", "https://evil.example")).toThrow(
+    expect(() => broker.redirects.save(owner, "/a", "//evil.example")).toThrow(
       /paths on this site/,
     );
-    expect(() => broker.setRedirect(owner, "/a", "/a")).toThrow(/point to itself/);
-    broker.setRedirect(owner, "/b", "/c");
-    expect(() => broker.setRedirect(owner, "/c", "/b")).toThrow(/point to itself/);
+    expect(() => broker.redirects.save(owner, "/a", "https://evil.example")).toThrow(
+      /paths on this site/,
+    );
+    expect(() => broker.redirects.save(owner, "/a", "/a")).toThrow(/point to itself/);
+    broker.redirects.save(owner, "/b", "/c");
+    expect(() => broker.redirects.save(owner, "/c", "/b")).toThrow(/point to itself/);
   });
 
   it("is for who manages redirects, which editors do and agents don't", () => {
-    expect(() => broker.setRedirect(agent, "/a", "/b")).toThrow(limited);
-    broker.setRedirect(editor, "/a", "/b");
+    expect(() => broker.redirects.save(agent, "/a", "/b")).toThrow(limited);
+    broker.redirects.save(editor, "/a", "/b");
   });
 
   it("tells the page cache that routes changed", () => {
     const seen: string[][] = [];
     broker.onPublicChange((tags) => seen.push(tags));
-    broker.setRedirect(owner, "/a", "/b");
+    broker.redirects.save(owner, "/a", "/b");
     expect(seen).toEqual([["routes"]]);
   });
 });
 
 describe("import map", () => {
   it("remembers what came from where", () => {
-    broker.recordImport(owner, "wp:example.com", "post:1", "doc-1");
-    broker.recordImport(owner, "wp:example.com", "post:1", "doc-2");
-    expect(broker.imported(owner, "wp:example.com")).toEqual(new Map([["post:1", "doc-2"]]));
-    expect(broker.imported(owner, "wp:other.com").size).toBe(0);
+    broker.imports.record(owner, "wp:example.com", "post:1", "doc-1");
+    broker.imports.record(owner, "wp:example.com", "post:1", "doc-2");
+    expect(broker.imports.find(owner, "wp:example.com")).toEqual(new Map([["post:1", "doc-2"]]));
+    expect(broker.imports.find(owner, "wp:other.com").size).toBe(0);
   });
 
   it("doesn't say where an image is kept to someone who may only add them", () => {

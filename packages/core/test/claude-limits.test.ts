@@ -109,7 +109,7 @@ describe("Claude stays within what the person asking can do", () => {
     const secret = post(owner, "secret");
     post(claudeFor(sam), "made");
     expect(() => broker.get(claudeFor(sam), secret.id, { drafts: true })).toThrow();
-    const entries = broker.activity(owner, { principalId: sam.id }).entries;
+    const entries = broker.activity.find(owner, { principalId: sam.id }).entries;
     for (const action of ["content.create", "request.denied"])
       expect(entries.find((e) => e.action === action)).toMatchObject({
         principalId: claudeId,

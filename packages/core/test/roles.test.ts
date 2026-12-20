@@ -114,7 +114,7 @@ describe("custom roles", () => {
     expect(() =>
       broker.updateDraft(sam, mine.id, { title: "No" }, { baseVersionId: edited.versionId }),
     ).toThrow(denied);
-    const log = broker.auditLog(owner).filter((e) => e.action === "content.share");
+    const log = broker.activity.find(owner).entries.filter((e) => e.action === "content.share");
     expect(log.map((e) => e.summary)).toEqual([
       "Stopped sharing this post",
       "Shared this post with 1 person",
@@ -473,11 +473,11 @@ describe("checking access", () => {
 
   it("checks a role as someone who didn't make the item, and changes nothing", () => {
     const doc = broker.createDraft(owner, "posts", { title: "Theirs", slug: "theirs" });
-    const before = broker.activity(owner, { limit: 100 }).total;
+    const before = broker.activity.find(owner, { limit: 100 }).total;
     expect(answers({ role: "editor" }, doc.id).write).toBe("yes 1/1");
     expect(answers({ role: "writer" }, doc.id).write).toBe("no 0/1");
     expect(answers({ role: "reviewer" }, doc.id).write).toBe("no 0/0");
-    expect(broker.activity(owner, { limit: 100 }).total).toBe(before);
+    expect(broker.activity.find(owner, { limit: 100 }).total).toBe(before);
     expect(() => broker.checkAccess(owner, { role: "role:gone" }, doc.id)).toThrow(
       expect.objectContaining({ code: "CF-DOC001" }),
     );

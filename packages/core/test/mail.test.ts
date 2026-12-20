@@ -72,7 +72,7 @@ describe("the mail account", () => {
     on();
     expect(broker.mail.account(secret)).toMatchObject({ password: settings.password });
     expect(JSON.stringify(broker.mail.get(owner))).not.toContain("hunter2");
-    const log = JSON.stringify(broker.activity(owner, {}));
+    const log = JSON.stringify(broker.activity.find(owner, {}));
     expect(log).toContain("Set up email");
     expect(log).not.toContain("me@");
     const raw = ["site.db", "site.db-wal"].map((f) =>

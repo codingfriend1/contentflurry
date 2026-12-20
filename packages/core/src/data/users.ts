@@ -47,6 +47,12 @@ export interface UserQuery {
 interface UsersHost extends BrokerHost {
   /** Take what's about someone out of items of these types. */
   forgetAbout(email: string, types: readonly string[]): void;
+  /** Queue one email to each of them. Returns how many. */
+  emailEach(
+    p: Principal,
+    people: readonly { email: string; person: string }[],
+    message: { subject: string; text: string; why: string },
+  ): number;
 }
 
 /** What a plugin can be allowed to do with people it doesn't keep itself: `read:members`. */
@@ -72,6 +78,18 @@ export class Users {
 
   kind(name: string): UserKind | null {
     return this.kinds().find((k) => k.name === name) ?? null;
+  }
+
+  /** Email members or people of a plugin's kind. `why` is in the plugin's words that the owner approved. */
+  email(
+    p: Principal,
+    kind: string,
+    users: readonly User[],
+    message: { subject: string; text: string; why: string },
+  ): number {
+    this.may(p, "email", kind);
+    const people = users.map(({ id, email }) => ({ email, person: `${kind}/${id}` }));
+    return this.host.emailEach(p, people, message);
   }
 
   /** Keep someone, or keep them for longer when they're there already. */

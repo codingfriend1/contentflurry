@@ -5,11 +5,11 @@ import type { Ask } from "../../access/role.ts";
 import { slugify } from "../../content/slugify.ts";
 import { typeName } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { moveRoutes } from "../addresses.ts";
 import type { Backups } from "../backups/backups.ts";
 import { buildPath } from "../broker/documents.ts";
 import type { Data } from "../broker/types.ts";
 import { converted, followType } from "../fit-content.ts";
-import { moveRoutes } from "../move-routes.ts";
 import { addField, type Fields } from "./fields.ts";
 import type { Kinds } from "./kinds.ts";
 import {

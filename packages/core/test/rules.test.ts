@@ -75,7 +75,9 @@ describe("rules before publishing", () => {
     setRules("posts", ["filled:excerpt"]);
     broker.updateDraft(owner, id, { excerpt: "All about it" }, { baseVersionId: versionId });
     expect(broker.publish(owner, id).publishedVersionId).not.toBeNull();
-    expect(JSON.stringify(broker.activity(owner))).toContain("Deleted a rule for publishing every");
+    expect(JSON.stringify(broker.activity.find(owner))).toContain(
+      "Deleted a rule for publishing every",
+    );
   });
 
   it("only counts for the kind it's set for, and never for taking something down", () => {
@@ -143,7 +145,7 @@ describe("rules before publishing", () => {
     expect(broker.rules.unmet(owner, id)).toMatchObject([{ level: "warn", check: "summary" }]);
     expect(() => broker.publish(owner, id, { heed: true })).toThrow(/there's a warning. Write a/);
     broker.publish(owner, id);
-    expect(broker.activity(owner).entries[0]?.summary).toContain("Write a summary");
+    expect(broker.activity.find(owner).entries[0]?.summary).toContain("Write a summary");
   });
 
   it("say the same thing once, and the strict one counts", () => {

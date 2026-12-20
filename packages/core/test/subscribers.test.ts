@@ -321,7 +321,7 @@ describe("a new page", () => {
       "an imported one",
       () => {
         const doc = broker.createDraft(owner, "posts", { title: "Moved", slug: "moved" });
-        broker.recordImport(owner, "old.example", "post:1", doc.id);
+        broker.imports.record(owner, "old.example", "post:1", doc.id);
         broker.publish(owner, doc.id);
         return doc.id;
       },

@@ -54,13 +54,13 @@ Every save is a version. An item points to the one that's live and the one that'
 Every method that changes something has the same shape:
 
 ```ts
-setAddresses(p: Principal, prefixes: Record<string, string>) {
-  this.allow(p, { can: "write", table: "settings", to: "change where pages live" });
-  this.change(() => {
-    this.db.addresses.put({ … });
-    this.audit(p, "addresses.set", "type:posts", "Moved every post to /articles/…");
+update(p: Principal, prefixes: Record<string, string>) {
+  this.host.allow(p, { can: "write", table: "settings", to: "change where pages live" });
+  this.host.change(() => {
+    this.host.db.addresses.put({ … });
+    this.host.audit(p, "addresses.set", "type:posts", "Moved every post to /articles/…");
   });
-  this.emitTags(["routes"]);
+  this.host.changed(["routes"]);
 }
 ```
 
@@ -70,7 +70,7 @@ setAddresses(p: Principal, prefixes: Record<string, string>) {
 | `change` | Saves all of it or nothing, and refuses a change without a line in the activity log |
 | `audit` | That line |
 | `tx` | The same as `change` for what isn't worth a line |
-| `emitTags` | Says what changed, once it's saved, so [pages](../../../render/README.md#the-cache) are drawn again |
+| `changed` | Says what changed, once it's saved, so [pages](../../../render/README.md#the-cache) are drawn again |
 
 Each line has a seal that only fits if nothing else changed the log. [`activity-seal.ts`](activity-seal.ts) makes and checks them. To change lines yourself, such as to take out a name, do it inside `rewrite`.
 
@@ -112,6 +112,9 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`moving`](kinds/moving.ts), [`linkedChoices`](kinds/linked-choices.ts) | Moving what's in one kind to another, and giving the choices of a field a kind of their own |
 | [`pluginKinds`](kinds/plugin-kinds.ts) | Kinds of content plugins bring |
 | [`rules`](rules/rules.ts), [`publishing`](rules/publishing.ts) | What has to be right before something goes live, and what plugins say about it |
+| [`addresses`](addresses.ts), [`redirects`](redirects.ts), [`imports`](imports.ts) | Where each kind of page lives, where old addresses lead, and what came from another site |
+| [`records`](records.ts) | Records about people, such as orders, and how long the law says to keep them |
+| [`activity`, `errors`](activity.ts) | What everyone did here, and what went wrong on the server |
 | [`cdn`](cdn.ts) | Letting Cloudflare keep copies of pages |
 | [`members`](members.ts), [`users`](users.ts), [`groups`](groups.ts) | People who use the public site, and the groups they're in |
 | [`subscribers`](subscribers.ts) | Who gets an email about something new |

@@ -197,7 +197,7 @@ describe("contacting outside services", () => {
       },
     ]);
     expect(JSON.stringify(host.services(owner, "mail"))).not.toContain("k-123");
-    expect(JSON.stringify(broker.activity(owner))).not.toContain("k-123");
+    expect(JSON.stringify(broker.activity.find(owner))).not.toContain("k-123");
     expect(broker.pluginCalls.find(owner, "mail")).toMatchObject([
       { host: "api.mailer.com", method: "POST", status: 201, problem: null },
     ]);

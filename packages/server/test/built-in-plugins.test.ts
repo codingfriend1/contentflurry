@@ -407,7 +407,7 @@ describe("the related posts plugin", () => {
     expect(await shown()).toEqual(["Soup"]);
     broker.publish(owner, draft.id);
     expect(await shown()).toEqual(["Better soup"]);
-    broker.setAddresses(owner, { posts: "stories" });
+    broker.addresses.update(owner, { posts: "stories" });
     expect(await s.publicPage("/stories/planting")).toContain('href="/stories/soup"');
     broker.setAudience(owner, soup.id, "members");
     expect(list(await s.publicPage("/stories/planting"))).toEqual([]);
@@ -857,7 +857,9 @@ describe("the contact form", () => {
     const reply = await s.send("/_p/contact/send", { email: "ann@example.com", message: "Hi" });
     expect(await reply.text()).toContain("See you in spring!");
     // The log says which settings changed, never what they hold.
-    const logged = s.broker.activity(s.owner).entries.find((a) => a.action === "plugin.settings");
+    const logged = s.broker.activity
+      .find(s.owner)
+      .entries.find((a) => a.action === "plugin.settings");
     expect(logged?.summary).toContain("heading, askName, button");
     expect(logged?.summary).not.toContain("Garden");
 

@@ -67,7 +67,7 @@ describe("checks before publishing", () => {
 
   it("follows an address that moved, and knows /blog only once posts are listed there", () => {
     const { broker, publish, check } = site();
-    broker.setRedirect(owner, "/old/", "/about");
+    broker.redirects.save(owner, "/old/", "/about");
     expect(check("[x](/old)")).toEqual([]);
     expect(check("[x](/blog)")).toHaveLength(1);
     const home = publish("pages", { title: "Home", slug: "home" });

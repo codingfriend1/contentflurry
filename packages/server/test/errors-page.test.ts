@@ -27,7 +27,7 @@ async function site(options: SiteOptions = {}) {
 
 /** Fail the next request with this message, and give back the reference it was answered with. */
 async function failOnce(s: Awaited<ReturnType<typeof site>>, message: string) {
-  const spy = vi.spyOn(s.broker, "activity").mockImplementation(() => {
+  const spy = vi.spyOn(s.broker.activity, "find").mockImplementation(() => {
     throw new Error(message);
   });
   const { text } = await s.get("/admin/activity?person=someone%40example.com");
@@ -57,7 +57,7 @@ describe("the Errors page", () => {
     expect((await s.get("/admin/errors?q=nothing-like-it")).text).toContain("Nothing matches.");
     expect((await s.get("/admin/area/health")).text).toContain("Errors in the last 24 hours");
 
-    s.broker.clearErrors(ownerPrincipal);
+    s.broker.errors.clear(ownerPrincipal);
     expect((await s.get("/admin/errors")).text).toContain("No errors.");
     s.close();
   });
@@ -98,9 +98,9 @@ describe("the Errors page", () => {
       },
     ];
     for (const p of others) {
-      expect(() => s.broker.errors(p), p.id).toThrow(/Not allowed|not allowed|can't/i);
-      expect(() => s.broker.clearErrors(p), p.id).toThrow();
-      expect(s.broker.hasErrors(p)).toBe(false);
+      expect(() => s.broker.errors.find(p), p.id).toThrow(/Not allowed|not allowed|can't/i);
+      expect(() => s.broker.errors.clear(p), p.id).toThrow();
+      expect(s.broker.errors.mayOpen(p)).toBe(false);
     }
     expect((await s.app.request("/admin/errors")).status).not.toBe(200);
     s.close();

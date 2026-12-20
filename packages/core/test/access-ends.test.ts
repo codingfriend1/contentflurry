@@ -149,7 +149,7 @@ describe("the access review", () => {
     const { principal: sam } = join_("Sam", ["editor"]);
     const { principal: kit } = join_("Kit", ["writer"]);
     time += 91 * day;
-    broker.pruneActivity();
+    broker.activity.prune();
     broker.pruneSignIns();
     post(kit, "a");
     const { principal: lee } = join_("Lee", ["reviewer"]);

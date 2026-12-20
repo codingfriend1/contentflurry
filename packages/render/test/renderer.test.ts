@@ -433,7 +433,7 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
     expect((await renderer.render("/blog/b")).status).toBe(200);
     expect(drawn).toEqual(["/blog/b"]);
     // A redirect can change what any address shows.
-    broker.setRedirect(owner, "/blog/a", "/blog/b");
+    broker.redirects.save(owner, "/blog/a", "/blog/b");
     await renderer.render("/blog/a");
     expect(drawn).toContain("/blog/a");
   });

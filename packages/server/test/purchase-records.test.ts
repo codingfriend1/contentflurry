@@ -71,7 +71,7 @@ it("lets the owner choose how long records are kept, and take a guest's details 
     years: "7",
     years_was: "7",
   });
-  expect(site.broker.recordKeeping()).toEqual({ place: "de", years: 8 });
+  expect(site.broker.records.get()).toEqual({ place: "de", years: 8 });
   // The owner's own years win.
   await send("/admin/privacy/records", {
     _csrf,
@@ -80,7 +80,7 @@ it("lets the owner choose how long records are kept, and take a guest's details 
     years: "6",
     years_was: "8",
   });
-  expect(site.broker.recordKeeping()).toEqual({ place: "de", years: 6 });
+  expect(site.broker.records.get()).toEqual({ place: "de", years: 6 });
   const done = await send("/admin/privacy/forget", { _csrf, email: "Ann@Example.com" });
   expect(done.headers.get("location")).toContain("done=forgot&n=1");
   const [kept] = site.broker.find(owner(), "shop_order", { drafts: true });

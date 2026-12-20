@@ -322,7 +322,7 @@ export function adminAreas(admin: Session) {
           href: "/admin/activity",
           blurb: "Everything people, Claude and plugins changed.",
         },
-        ...(broker.hasErrors(me())
+        ...(broker.errors.mayOpen(me())
           ? [
               {
                 label: "Errors",

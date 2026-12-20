@@ -39,7 +39,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
     const was = Number(form.years_was);
     const years = preset && form.place_was !== place && typed === was ? preset.years : typed;
     try {
-      broker.saveRecordKeeping(me(), place, years);
+      broker.records.save(me(), place, years);
     } catch (err) {
       if (!isContentFlurryError(err, "CF-MEM009")) throw err;
       return c.redirect("/admin/privacy?done=records-wrong", 303);
@@ -50,7 +50,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/privacy/forget", (c) => {
     if (!keepsRecords()) return c.notFound();
     try {
-      const n = broker.forgetSomeone(me(), String(formData(c).email ?? "").slice(0, 254));
+      const n = broker.records.forget(me(), String(formData(c).email ?? "").slice(0, 254));
       return c.redirect(`/admin/privacy?done=forgot&n=${n}#records`, 303);
     } catch (err) {
       if (!isContentFlurryError(err, "CF-MEM009")) throw err;
@@ -60,7 +60,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
 
   const recordsCard = (c: Parameters<typeof hidden>[0]) => {
     if (!keepsRecords()) return "";
-    const { place, years } = broker.recordKeeping();
+    const { place, years } = broker.records.get();
     const preset = place === "other" ? null : recordPlaces[place];
     const done = c.req.query("done");
     const said =

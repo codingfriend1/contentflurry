@@ -316,7 +316,7 @@ describe("email in the admin", () => {
     ).toBe(400);
     expect(s.sent).toHaveLength(before);
 
-    expect(JSON.stringify(s.broker.activity(ownerPrincipal, {}))).not.toContain("sam@there");
+    expect(JSON.stringify(s.broker.activity.find(ownerPrincipal, {}))).not.toContain("sam@there");
     expect(s.logs.join()).not.toContain("sam@there");
     const data = ["site.db", "site.db-wal"].map((f) => {
       try {
