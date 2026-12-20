@@ -583,7 +583,7 @@ webhooks: {
 },
 ```
 
-A kind is a list of addresses, and nothing more. `create` someone again each time you have to do with them, since they're forgotten `days` after the last time, or after two years if you don't say. Keep what they bought in [a type about people](#keep-things-about-people-such-as-orders).
+A kind is a list of addresses, and nothing more. `create` someone again each time you have to do with them, since they're forgotten `days` after the last time, or after two years if you don't say. The owner sees them under **Audience**, on a page with your `label`, and can erase anyone there. Keep what they bought in [a type about people](#keep-things-about-people-such-as-orders).
 
 Find people as you find content, then do something for one of them or for all you found:
 

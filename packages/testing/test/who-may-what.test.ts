@@ -48,6 +48,8 @@ beforeAll(async () => {
   ids.media = broker.listMedia(owner).items[0]?.id as string;
   ids.member = broker.members.list(owner).members[0]?.id as string;
   ids.comment = broker.comments.list(owner, { show: "waiting" }).comments[0]?.id as string;
+  keepsCustomers(base);
+  ids.customer = broker.users.create(owner, "shop:customers", "sam@example.com").id;
   ids.trashed = broker.trashed(owner)[0]?.id as string;
   ids.person = person("Someone", "writer").principal.id;
   ids.key = broker.apiKeys(owner)[0]?.id as string;
@@ -119,12 +121,20 @@ beforeAll(async () => {
   await site.app.request("/admin/claude", { headers: { cookie: cookies.owner } });
   // Sizes are made when a site starts, and every copy would make them again.
   await fillMediaSizes(broker);
-  now = await testSite({ from: base.dir });
+  now = keepsCustomers(await testSite({ from: base.dir }));
 });
 afterAll(() => {
   now?.close();
   base?.close();
 });
+
+/** As if a plugin called shop kept a list of customers. */
+function keepsCustomers(on: TestSite): TestSite {
+  on.site.broker.users.kinds = () => [
+    { name: "shop:customers", label: "Customers", one: "Customer", days: 30, about: [] },
+  ];
+  return on;
+}
 
 /** A real item for each blank in an address, so nothing is refused only because it isn't there. */
 function address({ path }: Route): string {
@@ -173,6 +183,7 @@ type Fields = Record<string, string | string[] | File>;
 
 /** Pages that need more than an id in their address. */
 const pages: Record<string, () => string> = {
+  "/admin/people/:kind": () => "/admin/people/shop:customers",
   "/admin/places/:plugin/:id": () => "/admin/places/digest/latest",
   "/admin/staff/:id/erase": () => `/admin/staff/${ids.former}/erase`,
   "/admin/roles/permission": () =>
@@ -234,6 +245,10 @@ function fillForms(): void {
       },
     },
     "/admin/teams/delete": { to: `/admin/teams/delete?name=${ids.team?.slice("team:".length)}` },
+    "/admin/people/:kind/erase": {
+      to: "/admin/people/shop:customers/erase",
+      fields: { id: ids.customer as string },
+    },
     "/admin/groups/save": { fields: { label: "Friends" } },
     "/admin/groups/delete": { to: "/admin/groups/delete?name=old" },
     "/admin/groups/:what{join|leave}": {
@@ -361,7 +376,7 @@ async function ask(who: Role | "visitor", route: Route): Promise<string> {
   if (changes() === before) return "nothing";
   // After a change, the next one starts from the same site again.
   now.close();
-  now = await testSite({ from: base.dir });
+  now = keepsCustomers(await testSite({ from: base.dir }));
   return "yes";
 }
 

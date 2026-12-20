@@ -47,6 +47,8 @@ export interface SignInHelp {
 
 type Members = People["members"];
 export interface AdminPeople {
+  /** A kind that a plugin keeps, by its full name: `people.of("shop:customers")`. */
+  of(kind: string): People[string];
   staff: People["staff"];
   subscribers: People["subscribers"];
   members: Omit<Members, "get"> & {
@@ -79,7 +81,10 @@ export function adminPeopleFor(call: PeopleCall): AdminPeople {
     },
   };
   return new Proxy(people, {
-    get: (all, name) => (name === "members" ? members : Reflect.get(all, name)),
+    get: (all, name) => {
+      if (name === "of") return (kind: string) => all[kind];
+      return name === "members" ? members : Reflect.get(all, name);
+    },
   }) as unknown as AdminPeople;
 }
 

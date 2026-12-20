@@ -291,7 +291,7 @@ export const errorCodes = {
   },
   "CF-MEM006": {
     message: "This site doesn't have member accounts.",
-    fix: "Someone who manages the site can turn them on under Members.",
+    fix: "Someone who manages the site can turn them on under Audience.",
   },
   "CF-MEM007": {
     message: "You're not signed in.",

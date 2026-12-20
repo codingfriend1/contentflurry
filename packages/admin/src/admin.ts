@@ -19,6 +19,7 @@ import { keyRoutes } from "./pages/keys.ts";
 import { mediaRoutes } from "./pages/media.ts";
 import { memberRoutes } from "./pages/members.ts";
 import { peopleRoutes } from "./pages/people.ts";
+import { peopleKindRoutes } from "./pages/people-kinds.ts";
 import { placeRoutes } from "./pages/places.ts";
 import { pluginRoutes } from "./pages/plugins.ts";
 import { privacyRoutes } from "./pages/privacy.ts";
@@ -83,6 +84,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // People sign in to the public site with a code by email, so without email there are no members.
   if (options.sendMail) {
     memberRoutes(pages, admin);
+    peopleKindRoutes(pages, admin);
     groupRoutes(pages, admin);
     commentRoutes(pages, admin);
     subscriberRoutes(pages, admin);

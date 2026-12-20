@@ -10,7 +10,7 @@ Your site keeps one personal detail about a member, their email address. It neve
 
 ## Turn it on
 
-Members can sign in by email, so [set up email](/guides/email) first. Then open **Members** and choose:
+Members can sign in by email, so [set up email](/guides/email) first. Then open **Audience → Members** and choose:
 
 - **Who can join.** Anyone with an email address, or only people you add. If it's only people you add, they get an email telling them how to sign in, and their address is deleted after 30 days if they never do.
 - **How long to wait** before you can help someone who lost their passkey. Three days is a good start. [Why there's a wait](#when-a-member-loses-their-passkey).
@@ -26,11 +26,11 @@ Once the page is live, the same place has a button that opens it to everyone, or
 
 ### Keep a page for a group, such as Supporters
 
-A group is some of your members: supporters, people on a course, a book club. Make one under **Members → Groups**, and put people in it by their email address, until a date or without an end. A plugin can have groups too, such as one for whoever gives each month, and puts people in and takes them out by itself.
+A group is some of your members: supporters, people on a course, a book club. Make one under **Audience → Groups**, and put people in it by their email address, until a date or without an end. A plugin can have groups too, such as one for whoever gives each month, and puts people in and takes them out by itself.
 
 Once there's a group, **Who can open it** also asks **Which members**: choose **Supporters only**, and only members in that group open the page. Other members are told who the page is for, with a link to the place to join if the group has one.
 
-Each member's page under **Members** lists their groups, until when, and which plugin put them there. You can take them out or put them in another. Someone who hasn't joined your site yet is in the group once they do. When you delete a member, they leave their groups too. You can delete a group you made once no page is kept for it.
+Each member's page under **Audience → Members** lists their groups, until when, and which plugin put them there. You can take them out or put them in another. Someone who hasn't joined your site yet is in the group once they do. When you delete a member, they leave their groups too. You can delete a group you made once no page is kept for it.
 
 Groups are for members. Staff are in [teams](/guides/people-and-sign-in) instead.
 
@@ -72,7 +72,7 @@ Anything sensitive asks them to confirm it's them first, with a passkey or a new
 A member who turned off signing in by email is safer: someone who gets into their mailbox can't get into their account. But if they lose their passkeys, they need you.
 
 1. They sign in by email as usual. The page looks the same, but the email has no code. It has a button, **I lost my passkey**. They can also reply to the email.
-2. The button starts the wait. They get an email about it, and so do you if you chose **Someone gets access** under **Settings → Email**. If they replied instead, open their page under **Members** and choose **Start the wait**.
+2. The button starts the wait. They get an email about it, and so do you if you chose **Someone gets access** under **Settings → Email**. If they replied instead, open their page under **Audience → Members** and choose **Start the wait**.
 3. Write to them and check that it's really them. Ask something only they would know.
 4. When the wait is over, choose **Let them sign in by email**, or **Refuse**.
 
@@ -80,7 +80,7 @@ The wait is there because the request may come from someone who got into their m
 
 ## Look after members
 
-Choose someone under **Members** to:
+Choose someone under **Audience → Members** to:
 
 - remove a passkey, such as one on a stolen phone
 - sign them out everywhere
@@ -107,4 +107,4 @@ Backups hold members too. Restoring one keeps pages closed if only members can o
 
 ## Turn it off
 
-**Members → Settings → Turn members off** signs everyone out. Their accounts are kept until you delete them or turn members on again. Pages for members stay closed: visitors see the same "not found" page as for an address that doesn't exist.
+**Audience → Members → Settings → Turn members off** signs everyone out. Their accounts are kept until you delete them or turn members on again. Pages for members stay closed: visitors see the same "not found" page as for an address that doesn't exist.

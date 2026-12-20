@@ -167,7 +167,7 @@ const builtInPlugins = [
     pkg: "@contentflurry/plugin-mailchimp",
     label: "Mailchimp",
     blurb:
-      "For a list you keep in Mailchimp: a signup form, and an email there for each new post. You need an account. Without one, use Subscribers under Members instead.",
+      "For a list you keep in Mailchimp: a signup form, and an email there for each new post. You need an account. Without one, use Subscribers under Audience instead.",
   },
 ];
 
