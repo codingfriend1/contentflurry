@@ -178,7 +178,7 @@ export function answerRequests(site: OpenSite): Hono {
       flush: () => void mail.flush(),
     });
   const gate = keyGate(broker, publicUrl);
-  app.route("/api/v1", siteApi({ broker, gate, publicUrl }));
+  app.route("/api/v1", siteApi({ broker, gate, publicUrl, team: (c) => who.team(c) }));
   if (site.agents)
     app.route(
       "/mcp",

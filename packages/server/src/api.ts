@@ -78,14 +78,34 @@ export function keyGate(broker: Broker, publicUrl: string | undefined): KeyGate 
  * cookies are ignored, so another website can't use someone's sign-in, and no other origin is let
  * in, because a key doesn't belong in a web page. Every answer comes from the broker, which checks
  * the key as it checks Claude.
+ *
+ * Only the description at /openapi.json also opens for someone signed in to the admin, so they can look
+ * at it in their browser. It holds no content, changes nothing, and no other website can read it.
  */
 export function siteApi(options: {
   broker: Broker;
   gate: KeyGate;
   publicUrl?: string | undefined;
+  /** Who's signed in to the admin. */
+  team?: (c: Context) => Principal | null;
 }): Hono<Env> {
-  const { broker, gate, publicUrl } = options;
+  const { broker, gate, publicUrl, team } = options;
   const api = new Hono<Env>();
+
+  // Content with more than one item: the design stays out, and what a plugin keeps unless a role names it.
+  const types = (key: Principal) =>
+    broker.roles
+      .types()
+      .filter((t) => broker.types[t]?.kind === "collection" && broker.may(key, "read", t));
+  const description = (c: Context, who: Principal) =>
+    c.json(describeApi(broker, who, types(who), new URL(publicUrl ?? c.req.url).origin));
+
+  api.get("/openapi.json", (c, next) => {
+    const me = c.req.header("authorization") ? null : team?.(c);
+    if (!me) return next();
+    c.header("Cache-Control", "no-store");
+    return description(c, me);
+  });
   api.use(gate);
   const limited = (maxSize: number) =>
     bodyLimit({ maxSize, onError: (c) => sendProblem(c, problemFor(413)) });
@@ -95,11 +115,6 @@ export function siteApi(options: {
     (c.req.method === "POST" && c.req.path.endsWith("/media") ? picture : small)(c, next),
   );
 
-  // Content with more than one item: the design stays out, and what a plugin keeps unless a role names it.
-  const types = (key: Principal) =>
-    broker.roles
-      .types()
-      .filter((t) => broker.types[t]?.kind === "collection" && broker.may(key, "read", t));
   const typeOf = (c: Context<Env>): string => {
     const type = c.req.param("type") ?? "";
     if (!types(c.var.key).includes(type))
@@ -269,11 +284,7 @@ export function siteApi(options: {
     });
   });
 
-  api.get("/openapi.json", (c) => {
-    const { key } = c.var;
-    const { origin } = new URL(publicUrl ?? c.req.url);
-    return c.json(describeApi(broker, key, types(key), origin));
-  });
+  api.get("/openapi.json", (c) => description(c, c.var.key));
 
   api.get("/content/:type", (c) => {
     const type = typeOf(c);

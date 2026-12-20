@@ -487,6 +487,22 @@ describe("the description of the API", () => {
     expect((await call(null, "/openapi.json")).status).toBe(401);
   });
 
+  it("opens for someone signed in to the admin, and nothing else does", async () => {
+    const Cookie = `cf_session=${site.broker.sessions.start(owner.id)}`;
+    const res = await call(null, "/openapi.json", { headers: { Cookie } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+    expect((await res.json()).paths).toHaveProperty("/content/posts");
+    for (const path of ["/me", "/types", "/content/posts", "/media", "/search?q=a"])
+      expect((await call(null, path, { headers: { Cookie } })).status, path).toBe(401);
+    expect((await call(null, "/openapi.json", { headers: { Cookie }, body: {} })).status).toBe(401);
+    // A key that's sent is the one that counts, and a made-up sign-in is none.
+    expect((await call("wrong", "/openapi.json", { headers: { Cookie } })).status).toBe(401);
+    const madeUp = { headers: { Cookie: "cf_session=made-up" } };
+    expect((await call(null, "/openapi.json", madeUp)).status).toBe(401);
+  });
+
   it("gives the site's public address", async () => {
     await open({ CONTENTFLURRY_PUBLIC_URL: "https://example.com" });
     const res = await call(key(), "/openapi.json", { origin: "https://example.com" });
