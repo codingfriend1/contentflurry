@@ -1801,3 +1801,65 @@ describe("what a plugin may do", () => {
     await shot(page, "plugin-role-phone");
   });
 });
+
+describe("where plugins show", () => {
+  it("is changed by dragging them between places and into an order", async () => {
+    await fill(s);
+    const { pluginVersions, plugins, broker } = s.site;
+    await pluginVersions.add(s.owner, "related-posts", []);
+    const { permissions } = plugins.status("related-posts").plugin.info;
+    broker.plugins.approve(s.owner, "related-posts", permissions);
+    const page = await (await s.signedIn({ viewport: { width: 1280, height: 1100 } })).newPage();
+    await page.goto("/admin/places");
+    const place = (name: string) =>
+      page.locator(".place").filter({ has: page.getByRole("heading", { name, exact: true }) });
+    const item = (label: string) => page.locator("li[data-widget]").filter({ hasText: label });
+    const middle = async (of: ReturnType<typeof item>) => {
+      const box = await of.boundingBox();
+      if (!box) throw new Error("not on the page");
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2, top: box.y };
+    };
+    /** Picks it up by its dots and holds it at this height. */
+    const hold = async (label: string, y: number) => {
+      const from = await middle(item(label).locator(".drag-handle"));
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x, y, { steps: 8 });
+    };
+    const namesIn = (name: string) => place(name).locator("li strong").allTextContents();
+    const end = "End of every article";
+    expect(await namesIn(end)).toEqual(["Related posts"]);
+
+    await hold("digest", (await middle(item("Related posts"))).top + 5);
+    await shot(page, "places-drag");
+    await page.mouse.up();
+    await page.getByText(`digest is now in “${end}”`).waitFor();
+    expect(await namesIn(end)).toEqual(["digest", "Related posts"]);
+    const saved = () => plugins.widgets.find().map((x) => [x.plugin, x.area]);
+    expect(saved().filter(([, area]) => area === "article.end")).toEqual([
+      ["digest", "article.end"],
+      ["related-posts", "article.end"],
+    ]);
+
+    // The contact form doesn't fit in an article, so it stays where it was.
+    const before = saved();
+    await hold("Contact form", (await middle(item("Related posts"))).y);
+    await page.mouse.up();
+    expect(saved()).toEqual(before);
+
+    // It can be picked up again without opening the page anew. Escape puts it back.
+    await hold("digest", (await middle(place("Not showing"))).y);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    expect(await namesIn(end)).toEqual(["digest", "Related posts"]);
+    await hold("digest", (await middle(place("Not showing"))).y);
+    await page.mouse.up();
+    await page.getByText("digest is off your pages").waitFor();
+    expect(await namesIn("Not showing")).toEqual(["digest"]);
+    expect(saved()).toContainEqual(["digest", null]);
+
+    await page.setViewportSize({ width: 375, height: 900 });
+    await item("Related posts").scrollIntoViewIfNeeded();
+    await shot(page, "places-phone");
+  });
+});

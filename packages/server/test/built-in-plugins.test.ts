@@ -442,8 +442,14 @@ describe("where plugins show", () => {
     await addOurs(s);
     for (const name of ["contact", "related-posts"])
       await s.press(`/admin/plugins/add/${name}`, `/admin/plugins/add/${name}`);
-    const move = (plugin: string, id: string, go: string, area = "") =>
-      s.press("/admin/places", "/admin/places", { plugin, id, go, area });
+    const move = (plugin: string, id: string, go: string, area = "", before?: string) =>
+      s.press("/admin/places", "/admin/places", {
+        plugin,
+        id,
+        go,
+        area,
+        ...(before === undefined ? {} : { before }),
+      });
     /** The order things come in on a page. */
     const order = async (path = "/blog/planting") =>
       [
@@ -472,6 +478,15 @@ describe("where plugins show", () => {
     expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
     await s.move("newsletter", "form", "move", "top");
     expect(await s.order("/")).toEqual(["header", "newsletter", "footer"]);
+    // Dropped in front of another one, after it, and where it already was.
+    const related = s.plugins.widgets.find().find((x) => x.plugin === "related-posts");
+    const inFront = `related-posts/${related?.id}`;
+    await s.move("newsletter", "form", "move", "article.end", inFront);
+    expect(await s.order()).toEqual(["header", "words", "newsletter", "related", "footer"]);
+    await s.move("newsletter", "form", "move", "article.end", inFront);
+    expect(await s.order()).toEqual(["header", "words", "newsletter", "related", "footer"]);
+    await s.move("newsletter", "form", "move", "article.end", "");
+    expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
 
     await s.move("newsletter", "form", "move", "");
     expect(await s.order()).toEqual(["header", "words", "related", "footer"]);

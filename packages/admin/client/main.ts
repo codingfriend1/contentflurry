@@ -1,7 +1,7 @@
 // The admin's small page script, loaded on every signed-in page. Every page works without it
 // (forms, links and checkboxes do the job); this adds the speed: instant search and filters,
 // save confirmations, styled confirm dialogs, a command palette, keyboard shortcuts and smooth
-// drag and drop for menus.
+// drag and drop for menus and plugins.
 import { setupAccess } from "./access.ts";
 import { guessZone, setupBusy } from "./busy.ts";
 import { setupChooser } from "./chooser.ts";
@@ -14,6 +14,7 @@ import { setupLibrary } from "./library.ts";
 import { setupMenus } from "./menu.ts";
 import { setupPalette } from "./palette.ts";
 import { setupPickers } from "./picker.ts";
+import { setupPlaces } from "./places.ts";
 import { setupSelect } from "./select.ts";
 import { setupShortcuts } from "./shortcuts.ts";
 import { setupSlug } from "./slug.ts";
@@ -26,6 +27,7 @@ const ready = () => {
   setupPalette();
   setupShortcuts();
   setupMenus(document);
+  setupPlaces();
   setupDesign();
   guessZone();
   setupPickers();

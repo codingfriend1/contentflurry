@@ -1,7 +1,17 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "releases": [
+    {
+      "version": "0.20.0",
+      "changes": [
+        "A new post, page or anything else with an address gets its slug from the title while you type. Change it any time before you publish.",
+        "Publish is always in view at the top while you write, next to the address your page will have.",
+        "Drag plugins between places, and into the order you want, under Design, Plugin places. Let go, and it's live.",
+        "The Plugins page says exactly what each plugin reads, down to the fields, and only in which cases. Open Let it do less to keep a plugin within a role.",
+        "For developers: plugins no longer list their permissions. ContentFlurry works them out from the code. Take permissions out of your plugin, or write what the code can't show the way a role does. The old form, such as content:read:posts, is refused."
+      ]
+    },
     {
       "version": "0.19.0",
       "changes": [

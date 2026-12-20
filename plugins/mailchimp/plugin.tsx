@@ -40,7 +40,7 @@ const audience = (ctx: PluginContext<{ audience: string }>) => {
 
 export default definePlugin({
   name: "mailchimp",
-  version: "1.0.1",
+  version: "1.0.2",
   description:
     "Adds a signup form for your Mailchimp audience, and makes an email in Mailchimp for each new post.",
   services: {
