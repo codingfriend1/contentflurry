@@ -29,7 +29,7 @@ const claude: Principal = {
 };
 
 /** Without the ready-made ones. */
-const own = (broker: Broker) => broker.rules(owner).filter((r) => !r.ready);
+const own = (broker: Broker) => broker.rules.find(owner).filter((r) => !r.ready);
 
 function site(rules: Record<string, string[]> = {}) {
   let now = new Date("2026-12-15T12:00:00Z");
@@ -41,19 +41,20 @@ function site(rules: Record<string, string[]> = {}) {
   });
   // `pictures` is the ready-made check, `filled:cover` a rule that the field can't be empty.
   const setRules = (type: string, wanted: string[], level: RuleLevel = "stop") => {
-    for (const r of broker.rules(owner))
-      if (r.type === type && r.ready) broker.setRules(owner, { [r.id]: "off" });
-      else if (r.type === type) broker.removeRule(owner, r.id);
+    for (const r of broker.rules.find(owner))
+      if (r.type === type && r.ready) broker.rules.set(owner, { [r.id]: "off" });
+      else if (r.type === type) broker.rules.remove(owner, r.id);
     for (const name of wanted) {
       const field = name.split("filled:")[1];
-      if (field) broker.saveRule(owner, { type, when: [], must: [{ field, op: "filled" }] }, level);
-      else broker.setRules(owner, { [`ready:${type}:${name}`]: level });
+      if (field)
+        broker.rules.save(owner, { type, when: [], must: [{ field, op: "filled" }] }, level);
+      else broker.rules.set(owner, { [`ready:${type}:${name}`]: level });
     }
   };
   for (const [type, wanted] of Object.entries(rules)) setRules(type, wanted);
   const draft = (data: Record<string, unknown>, type = "posts") =>
     broker.createDraft(owner, type, { title: "Garlic", slug: "garlic", ...data });
-  const fixes = (id: string) => broker.unmetRules(owner, id).map((u) => u.fix);
+  const fixes = (id: string) => broker.rules.unmet(owner, id).map((u) => u.fix);
   return { broker, draft, fixes, setRules, at: (d: string) => (now = new Date(d)) };
 }
 
@@ -119,27 +120,27 @@ describe("rules before publishing", () => {
     broker.schedulePublish(owner, id, new Date("2026-12-15T13:00:00Z"));
     at("2026-12-15T13:01:00Z");
     expect(broker.publishDue()).toMatchObject([{ published: false }]);
-    expect(broker.scheduleTroubles(owner)[0]?.why).toContain("Write a summary");
+    expect(broker.publishing.troubles(owner)[0]?.why).toContain("Write a summary");
   });
 
   it("are chosen only by people who manage the site, and only where they make sense", () => {
     const { broker } = site();
     for (const p of [editor, claude])
-      expect(() => broker.setRules(p, { "ready:posts:links": "stop" })).toThrow(
+      expect(() => broker.rules.set(p, { "ready:posts:links": "stop" })).toThrow(
         /not allowed to choose what has to be right|role doesn't open/,
       );
-    const ready = broker.rules(owner).map((r) => r.id);
+    const ready = broker.rules.find(owner).map((r) => r.id);
     expect(ready).toContain("ready:posts:pictures");
     expect(ready.filter((id) => id.includes(":site:"))).toEqual([]);
-    expect(() => broker.setRules(owner, { "ready:site:links": "stop" })).toThrow(/rule/);
-    expect(() => broker.removeRule(owner, "ready:posts:links")).toThrow(/turned off/);
+    expect(() => broker.rules.set(owner, { "ready:site:links": "stop" })).toThrow(/rule/);
+    expect(() => broker.rules.remove(owner, "ready:posts:links")).toThrow(/turned off/);
   });
 
   it("only warn when they're set to, and publishing anyway is noted", () => {
     const { broker, draft, setRules } = site();
     setRules("posts", ["summary"], "warn");
     const { id } = draft({});
-    expect(broker.unmetRules(owner, id)).toMatchObject([{ level: "warn", check: "summary" }]);
+    expect(broker.rules.unmet(owner, id)).toMatchObject([{ level: "warn", check: "summary" }]);
     expect(() => broker.publish(owner, id, { heed: true })).toThrow(/there's a warning. Write a/);
     broker.publish(owner, id);
     expect(broker.activity(owner).entries[0]?.summary).toContain("Write a summary");
@@ -148,10 +149,10 @@ describe("rules before publishing", () => {
   it("say the same thing once, and the strict one counts", () => {
     const { broker, draft } = site();
     const rule: Rule = { type: "posts", when: [], must: [{ check: "summary" }] };
-    broker.setRules(owner, { "ready:posts:summary": "warn" });
-    broker.saveRule(owner, rule);
-    expect(broker.unmetRules(owner, draft({}).id)).toMatchObject([{ level: "stop" }]);
-    expect(broker.rulesInWords("posts")).toEqual([
+    broker.rules.set(owner, { "ready:posts:summary": "warn" });
+    broker.rules.save(owner, rule);
+    expect(broker.rules.unmet(owner, draft({}).id)).toMatchObject([{ level: "stop" }]);
+    expect(broker.rules.inWords("posts")).toEqual([
       "There must be a summary. (Only a warning.)",
       "There must be a summary.",
     ]);
@@ -160,7 +161,7 @@ describe("rules before publishing", () => {
   it("can ask for a ready-made check only when something else is so", () => {
     const { broker, draft, fixes } = site();
     const must: Rule["must"] = [{ check: "summary" }, { check: "pictures" }];
-    broker.saveRule(owner, {
+    broker.rules.save(owner, {
       type: "posts",
       when: [{ field: "title", op: "is", value: "Garlic" }],
       must,
@@ -168,7 +169,7 @@ describe("rules before publishing", () => {
     expect(fixes(draft({}).id)).toEqual(["Write a summary of one or two sentences."]);
     expect(fixes(draft({ title: "Onions", slug: "o" }).id)).toEqual([]);
     expect(() =>
-      broker.saveRule(owner, { type: "tags", when: [], must: [{ check: "title" }] }),
+      broker.rules.save(owner, { type: "tags", when: [], must: [{ check: "title" }] }),
     ).toThrow(/nothing to check for title/);
   });
 });
@@ -199,7 +200,7 @@ describe("rules the owner puts together", () => {
 
   it("work with the site's own types, and say what to put right", () => {
     const broker = shop();
-    const id = broker.saveRule(owner, rule);
+    const id = broker.rules.save(owner, rule);
     const add = (data: Record<string, unknown>) =>
       broker.createDraft(owner, "product", { title: "Seeds", slug: "seeds", ...data }).id;
     const bad = add({ kind: "book", price: 60, title: "A long title" });
@@ -211,15 +212,15 @@ describe("rules the owner puts together", () => {
     broker.publish(owner, add({ kind: "pen", slug: "pen" }));
     const good = { kind: "book", price: 5, body: markdownToDoc("Hi"), slug: "good" };
     broker.publish(owner, add(good));
-    broker.setRules(owner, { [id]: "off" });
+    broker.rules.set(owner, { [id]: "off" });
     broker.publish(owner, bad);
-    broker.removeRule(owner, id);
+    broker.rules.remove(owner, id);
     expect(own(broker)).toEqual([]);
   });
 
   it("count for nothing once their field is gone, instead of stopping everything", () => {
     const db = openDatabase(":memory:");
-    shop({ product }, db).saveRule(owner, { ...rule, when: [] });
+    shop({ product }, db).rules.save(owner, { ...rule, when: [] });
     const { price: _, ...fields } = product.fields;
     const broker = shop({ product: { ...product, fields } }, db);
     expect(own(broker)[0]?.broken).toBe("product has no field called price");
@@ -229,17 +230,17 @@ describe("rules the owner puts together", () => {
   it("never name something that isn't live", () => {
     const { broker, draft } = site();
     const secret = broker.createDraft(owner, "categories", { name: "Secret", slug: "secret" });
-    broker.saveRule(owner, {
+    broker.rules.save(owner, {
       type: "posts",
       when: [],
       must: [{ field: "categories", op: "oneOf", value: [secret.id] }],
     });
     const { id } = draft({});
-    expect(broker.unmetRules(owner, id)[0]?.fix).toBe(
+    expect(broker.rules.unmet(owner, id)[0]?.fix).toBe(
       "“Categories” must be something that isn't live.",
     );
     broker.publish(owner, secret.id);
-    expect(broker.unmetRules(owner, id)[0]?.fix).toBe("“Categories” must be Secret.");
+    expect(broker.rules.unmet(owner, id)[0]?.fix).toBe("“Categories” must be Secret.");
   });
 
   it.each([
@@ -251,15 +252,15 @@ describe("rules the owner puts together", () => {
     ["half a letter", { must: [{ field: "title", op: "shorter", value: 1.5 }] }, /whole number/],
     ["a type that isn't content", { type: "site" }, /no content called site/],
   ])("can't have %s", (_, change, why) => {
-    expect(() => shop().saveRule(owner, { ...rule, ...change } as Rule)).toThrow(why);
+    expect(() => shop().rules.save(owner, { ...rule, ...change } as Rule)).toThrow(why);
   });
 
   it("are only for people who manage the site", () => {
     for (const p of [editor, claude]) {
-      expect(() => shop().saveRule(p, rule)).toThrow(
+      expect(() => shop().rules.save(p, rule)).toThrow(
         /not allowed to choose what has to be right|role doesn't open/,
       );
-      expect(() => shop().rules(p)).toThrow(
+      expect(() => shop().rules.find(p)).toThrow(
         /not allowed to choose what has to be right|role doesn't open/,
       );
     }
@@ -268,26 +269,26 @@ describe("rules the owner puts together", () => {
   it("can be suggested by Claude, and count for nothing until they're turned on", () => {
     const broker = shop();
     const blank: Rule = { ...rule, when: [], must: [{ field: "price", op: "more" } as never] };
-    const first = broker.suggestRule(claude, blank);
+    const first = broker.rules.suggest(claude, blank);
     expect(first).toMatchObject({ says: "“Price” must be more than …", level: "waiting" });
-    expect(broker.suggestRule(claude, blank).id).toBe(first.id);
+    expect(broker.rules.suggest(claude, blank).id).toBe(first.id);
     broker.publish(owner, broker.createDraft(owner, "product", { title: "A", slug: "a" }).id);
 
     expect(own(broker)).toMatchObject([{ level: "waiting", from: "agent" }]);
-    expect(() => broker.setRules(owner, { [first.id]: "stop" })).toThrow(/“Price” needs a value/);
+    expect(() => broker.rules.set(owner, { [first.id]: "stop" })).toThrow(/“Price” needs a value/);
     const full: Rule = { ...blank, must: [{ field: "price", op: "more", value: 2 }] };
-    expect(broker.saveRule(owner, full, "stop", first.id)).toBe(first.id);
+    expect(broker.rules.save(owner, full, "stop", first.id)).toBe(first.id);
     expect(own(broker)).toMatchObject([{ level: "stop", from: "agent" }]);
-    expect(broker.suggestRule(claude, full).level).toBe("stop");
-    broker.setRules(owner, { [first.id]: "off" });
-    expect(broker.suggestRule(claude, full).level).toBe("off");
+    expect(broker.rules.suggest(claude, full).level).toBe("stop");
+    broker.rules.set(owner, { [first.id]: "off" });
+    expect(broker.rules.suggest(claude, full).level).toBe("off");
 
     const paused: Principal = { ...claude, paused: true };
-    expect(() => broker.suggestRule(paused, blank)).toThrow();
-    expect(() => broker.suggestRule(claude, { ...blank, type: "site" })).toThrow(/no content/);
+    expect(() => broker.rules.suggest(paused, blank)).toThrow();
+    expect(() => broker.rules.suggest(claude, { ...blank, type: "site" })).toThrow(/no content/);
     for (let n = 0; n < 20; n++)
-      broker.suggestRule(claude, { ...full, must: [{ field: "price", op: "less", value: n }] });
-    expect(() => broker.suggestRule(claude, blank)).toThrow(/too many/);
+      broker.rules.suggest(claude, { ...full, must: [{ field: "price", op: "less", value: n }] });
+    expect(() => broker.rules.suggest(claude, blank)).toThrow(/too many/);
   });
 });
 
@@ -318,12 +319,12 @@ describe("richer rules", () => {
       types: { event, tags, person },
       confirmChanges: false,
     });
-    broker.saveRule(owner, { type: "event", when: [], must: must as Rule["must"], ...rest });
+    broker.rules.save(owner, { type: "event", when: [], must: must as Rule["must"], ...rest });
     let n = 0;
     const fixes = (data: Record<string, unknown>) => {
       const slug = `e${n++}`;
       const { id } = broker.createDraft(owner, "event", { title: "Fair", slug, ...data });
-      return broker.unmetRules(owner, id).map((u) => u.fix);
+      return broker.rules.unmet(owner, id).map((u) => u.fix);
     };
     return { broker, fixes };
   };

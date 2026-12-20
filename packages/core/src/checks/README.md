@@ -3,7 +3,7 @@
 What has to be right before something is published. A rule is data:
 
 ```ts
-broker.saveRule(me, {
+broker.rules.save(me, {
   type: "posts",
   when: [{ field: "categories", op: "oneOf", value: [news.id] }],
   must: [{ field: "cover", op: "filled" }],
@@ -24,7 +24,7 @@ People read it as a sentence, made by `ruleSentence` from the same data: "When â
 Each rule has a level. `warn` says what's wrong, and a person can publish anyway. `stop` holds it back for everyone, the owner included, until it's right or the rule is changed.
 
 ```ts
-broker.setRules(me, { [id]: "warn" });
+broker.rules.set(me, { [id]: "warn" });
 ```
 
 ## Comparing fields

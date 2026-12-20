@@ -212,7 +212,7 @@ export function adminFrame(admin: Session & Areas) {
         ${err.final ? "" : html`<form method="post" action="/admin/publish/${err.id}" class="inline">${hidden(c)}<button name="anyway" value="1">Publish anyway</button></form>`}</div>
         ${
           err.final
-            ? broker.maySetRules(me())
+            ? broker.rules.mayChange(me())
               ? html`<p class="muted">Is a rule too strict? <a href="/admin/rules">Change what's asked for</a></p>`
               : html`<p class="muted">Is a rule too strict? Someone who manages the site can change it.</p>`
             : ""

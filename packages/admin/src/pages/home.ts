@@ -169,12 +169,12 @@ export function homeRoutes(app: Hono, admin: Admin): void {
             html`<li><div><strong>${s.plugin.info.name} is waiting for your approval.</strong> <span class="muted">It does nothing until you approve what it asks for.</span></div><a class="button" href="/admin/plugins">Review</a></li>`,
           );
       }
-      for (const x of broker.scheduleTroubles(p))
+      for (const x of broker.publishing.troubles(p))
         todo.push(
           html`<li><div><strong>“${x.title}” ${x.live ? "went live on schedule with a warning" : "didn't go live on schedule"}.</strong> <span class="muted">${x.why}</span></div><a class="button" href="/admin/edit/${x.id}">Open it</a></li>`,
         );
-      const ideas = broker.maySetRules(p)
-        ? broker.rules(p).filter((r) => r.level === "waiting").length
+      const ideas = broker.rules.mayChange(p)
+        ? broker.rules.find(p).filter((r) => r.level === "waiting").length
         : 0;
       if (ideas)
         todo.push(

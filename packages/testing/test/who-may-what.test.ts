@@ -93,7 +93,7 @@ beforeAll(async () => {
     ],
   }).id;
   ids.role = broker.roles.create(owner, { name: "Helper", permissions: [] }).id;
-  ids.rule = broker.saveRule(owner, {
+  ids.rule = broker.rules.save(owner, {
     type: "posts",
     when: [],
     must: [{ field: "title", op: "shorter", value: 60 }],

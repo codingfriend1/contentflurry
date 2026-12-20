@@ -268,7 +268,7 @@ export function adminAreas(admin: Session) {
               },
             ]
           : []),
-        ...(broker.maySetRules(me())
+        ...(broker.rules.mayChange(me())
           ? [
               {
                 label: "Before publishing",

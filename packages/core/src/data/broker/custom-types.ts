@@ -5,7 +5,7 @@ import { type Called, severalOf, wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { oneLine } from "../mail.ts";
 import { prefixProblem } from "../prefix.ts";
-import { Rules } from "./rules.ts";
+import { RuleLayer } from "./rules.ts";
 
 const mostTypes = 30;
 
@@ -28,7 +28,7 @@ const refuse = (reason: string): never => {
 };
 
 /** Kinds of content a site makes for itself, such as books (D-165). Each is a type like any other. */
-export abstract class CustomTypes extends Rules {
+export abstract class CustomTypes extends RuleLayer {
   /** What each kind a site can add fields to comes with. */
   protected readonly comesWith = new Map<string, TypeDef["fields"]>(
     usual.map((type) => [type, this.types[type]?.fields ?? {}]),

@@ -321,7 +321,7 @@ describe("checking before something is published", () => {
     expect(broker.get(owner, doc.id, { drafts: true }).publishedVersionId).toBeNull();
     // Not a fault of the server, to a tool that uses the API.
     expect(toProblem(new PublishStopped(doc.id, "bad", [])).status).toBe(409);
-    expect(broker.publishWarnings(owner, doc.id)).toMatchObject([
+    expect(broker.publishing.warnings(owner, doc.id)).toMatchObject([
       { plugin: "rule", reasons: ["Call it Good."] },
     ]);
     const claude: Principal = {
@@ -395,9 +395,9 @@ describe("checking before something is published", () => {
     later(61);
     expect(broker.publishDue()).toMatchObject([{ published: true }]);
     const why = expect.stringContaining("Call it Good");
-    expect(broker.scheduleTroubles(owner)).toMatchObject([{ id: doc.id, live: true, why }]);
+    expect(broker.publishing.troubles(owner)).toMatchObject([{ id: doc.id, live: true, why }]);
     later(8 * 24 * 60);
-    expect(broker.scheduleTroubles(owner)).toEqual([]);
+    expect(broker.publishing.troubles(owner)).toEqual([]);
   });
 
   it("waits for approval, never covers settings, and can be tested", async () => {
@@ -432,7 +432,7 @@ describe("suggesting rules for publishing", () => {
        }`,
     );
     const { broker, post } = await site(plugin);
-    const rules = () => broker.rules(owner).filter((r) => !r.ready);
+    const rules = () => broker.rules.find(owner).filter((r) => !r.ready);
     expect(rules()).toMatchObject([
       { id: "plugin:helper:titled", level: "waiting", from: "helper", broken: null },
       { id: "plugin:helper:topic", level: "waiting", broken: "“Categories” needs a value" },
@@ -440,7 +440,7 @@ describe("suggesting rules for publishing", () => {
     const long = post("long-title");
     broker.publish(owner, long.id);
 
-    broker.setRules(owner, { "plugin:helper:titled": "stop", "plugin:helper:topic": "off" });
+    broker.rules.set(owner, { "plugin:helper:titled": "stop", "plugin:helper:topic": "off" });
     expect(rules()).toMatchObject([
       { level: "stop", from: "helper" },
       { level: "off", from: "helper" },

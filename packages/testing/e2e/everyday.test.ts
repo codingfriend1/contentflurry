@@ -766,7 +766,7 @@ describe("rules before publishing", () => {
     await page.getByRole("button", { name: "Save and publish now" }).click();
     await page.getByRole("button", { name: "Publish anyway" }).click();
     await page.waitForURL(/done=published/);
-    broker.setRules(s.owner, { "ready:pages:summary": "off" });
+    broker.rules.set(s.owner, { "ready:pages:summary": "off" });
   });
 });
 
@@ -901,8 +901,8 @@ describe("a richer rule", () => {
     expect(await page.getByLabel("Excerpt: value").first().inputValue()).toBe("2");
     expect(await page.getByLabel("One of these is enough").isChecked()).toBe(true);
     const { broker } = s.site;
-    for (const r of broker.rules(s.owner))
-      if (!r.ready && r.level === "stop") broker.removeRule(s.owner, r.id);
+    for (const r of broker.rules.find(s.owner))
+      if (!r.ready && r.level === "stop") broker.rules.remove(s.owner, r.id);
   });
 });
 
@@ -922,8 +922,8 @@ describe("rules a plugin suggests", () => {
     await page.getByRole("button", { name: /^No thanks: Posts: “Categories”/ }).click();
     await page.getByText("It doesn't count: “Categories” needs a value.").waitFor();
     const { broker } = s.site;
-    for (const r of broker.rules(s.owner))
-      if (r.level === "stop") broker.setRules(s.owner, { [r.id]: "off" });
+    for (const r of broker.rules.find(s.owner))
+      if (r.level === "stop") broker.rules.set(s.owner, { [r.id]: "off" });
   });
 });
 

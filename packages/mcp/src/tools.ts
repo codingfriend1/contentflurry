@@ -201,8 +201,8 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
   const worthFixing = (d: Doc) => {
     const found = checkContent(broker, agent(), d, ctx.siteUrl).map(advice);
     // Kept apart from our own advice: these are a plugin's words.
-    const warnings = d.draftVersionId ? broker.publishWarnings(agent(), d.id) : [];
-    const unmet = d.draftVersionId ? broker.unmetRules(agent(), d.id) : [];
+    const warnings = d.draftVersionId ? broker.publishing.warnings(agent(), d.id) : [];
+    const unmet = d.draftVersionId ? broker.rules.unmet(agent(), d.id) : [];
     const asked = (level: Unmet["level"]) =>
       unmet.filter((u) => u.level === level).map((u) => u.fix);
     const must = asked("stop");
@@ -306,7 +306,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       // What the owner decided has to be right before something of this type is published.
       beforePublishing: Object.fromEntries(
         broker.roles.types().flatMap((name) => {
-          const rules = broker.may(agent(), "read", name) ? broker.rulesInWords(name) : [];
+          const rules = broker.may(agent(), "read", name) ? broker.rules.inWords(name) : [];
           return rules.length ? [[name, rules]] : [];
         }),
       ),
@@ -746,7 +746,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       any: z.boolean().optional(),
     },
     (rule) => {
-      const { id, says, level } = broker.suggestRule(agent(), rule as Rule);
+      const { id, says, level } = broker.rules.suggest(agent(), rule as Rule);
       return {
         id,
         says,

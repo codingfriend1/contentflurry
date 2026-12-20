@@ -274,10 +274,10 @@ export abstract class Documents extends CustomFields {
         : null;
     if (dated) data[dateField] = dated;
     const path = def.route ? buildPath(def.route, data) : null;
-    const said = this.askPlugins(row, data, path);
+    const said = this.publishing.ask(row, data, path);
     const verdicts = said.filter((s) => s.reasons.length);
     const title = oneLine(String(data[this.titleOf(row.type)] ?? ""), 80) || "Untitled";
-    const unmet = this.unmetIn(row.type, data);
+    const unmet = this.rules.unmetIn(row.type, data);
     const warned = allSaid(unmet, verdicts);
     if (unmet.some((u) => u.level === "stop") || (warned && options.heed))
       throw new PublishStopped(id, title, unmet, verdicts);
@@ -288,7 +288,7 @@ export abstract class Documents extends CustomFields {
           .set({ data: { ...this.versionData(draft), [dateField]: dated } });
       for (const { plugin, failed } of said)
         if (failed)
-          this.checkFailed(
+          this.publishing.failed(
             plugin,
             `Its check of “${title}” didn't work, so that was published without it: ${failed}`,
           );
@@ -318,7 +318,7 @@ export abstract class Documents extends CustomFields {
         id,
         `Published ${this.one(row.type)}${path ? ` at ${path}` : ""}${warned ? `. ${warned}` : ""}`,
       );
-      if (warned && p.id === scheduler.id) this.warnedOnSchedule(id, title, warned);
+      if (warned && p.id === scheduler.id) this.publishing.warnedOnSchedule(id, title, warned);
       this.notifyContent(
         row.publishedVersionId ? "content.updated" : "content.published",
         row,
