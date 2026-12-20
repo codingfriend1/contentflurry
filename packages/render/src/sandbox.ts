@@ -1,5 +1,6 @@
 import { MessageChannel, type MessagePort, Worker } from "node:worker_threads";
 import { isContentFlurryError } from "@contentflurry/core";
+import { withHint } from "./hints.ts";
 import type { SandboxKind } from "./resolve-module.ts";
 import { Line } from "./sandbox-line.ts";
 import { vendorModules } from "./vendor.ts";
@@ -234,8 +235,9 @@ function* steps(options: SandboxRun, meanwhile = false): Generator<Promise<void>
       } else {
         usable = !said.broken;
         if (said.kind === "done") return said.result;
-        const err = new SandboxError(said.why, said.message);
-        if (said.where) err.stack = `${err.name}: ${said.message}\n${said.where}`;
+        const message = said.why === "error" ? withHint(said.message, options.kind) : said.message;
+        const err = new SandboxError(said.why, message);
+        if (said.where) err.stack = `${err.name}: ${message}\n${said.where}`;
         if (hostError !== undefined) err.cause = hostError;
         throw err;
       }

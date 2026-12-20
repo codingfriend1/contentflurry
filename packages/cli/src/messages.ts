@@ -103,8 +103,11 @@ Guide: https://contentflurry.com/docs/first-theme`,
   pluginVersion:
     "{name} changed, but your site uses a version chosen in the admin. Open Plugins and go back to the original to use the folder.",
   pluginKept: "Until then, your site keeps using it as it was.",
-  pluginLoads: "{name} {version} loads. It asks to: {asks}",
-  pluginAsksNothing: "nothing beyond its own data",
+  pluginLoads: "{name} {version} loads. {asks}",
+  pluginAsks: "Owners see a {risk} risk, for what it asks to do:",
+  pluginAsksNothing: "It asks for nothing beyond its own data.",
+  pluginTypeSlip:
+    "It names the content type `{type}`, which ContentFlurry doesn't have. Did you mean `{near}`?",
   pluginNoTests: "  It has no test. Put one in {folder}/plugin.test.ts",
   pluginVersionsDiffer:
     "{folder}/package.json says version {published}, but the plugin says {version}. Give both the same version, or sites can't add it from npm.",

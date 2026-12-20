@@ -9,6 +9,7 @@ import { setupConfirm } from "./confirm.ts";
 import { setupDesign } from "./design.ts";
 import { setupFocus } from "./focus.ts";
 import { setupInstant } from "./instant.ts";
+import { setupLeave } from "./leave.ts";
 import { setupLengths } from "./lengths.ts";
 import { setupLibrary } from "./library.ts";
 import { setupMenus } from "./menu.ts";
@@ -39,6 +40,7 @@ const ready = () => {
   setupSelect();
   setupAccess();
   setupLengths();
+  setupLeave();
   setupSlug();
   setupFocus(document);
   setupLibrary();

@@ -3,6 +3,7 @@ import type { Query } from "@contentflurry/schema/content";
 import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { didYouMean } from "../../errors/did-you-mean.ts";
 import { testsOf } from "../../query/asked.ts";
 import { isTest, type Plain, signs } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
@@ -757,8 +758,14 @@ export abstract class Reading extends People {
   }
 
   private indexedColumn(def: TypeDef, type: string, field: string): string {
-    const f = def.fields[field];
-    if (!f || !(f.indexed || f.unique)) throw new ContentFlurryError("CF-QRY001", { field, type });
+    const f = Object.hasOwn(def.fields, field) ? def.fields[field] : undefined;
+    if (!f)
+      throw new ContentFlurryError("CF-QRY007", {
+        field,
+        type,
+        near: didYouMean(field, Object.keys(def.fields)),
+      });
+    if (!(f.indexed || f.unique)) throw new ContentFlurryError("CF-QRY001", { field, type });
     // Field names are checked against the schema above, so interpolating them is safe.
     return field === "slug" ? "d.slug" : `json_extract(v.data, '$.${field}')`;
   }

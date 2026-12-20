@@ -42,6 +42,7 @@ import {
   kindOf,
   permissionsOf,
 } from "./permissions.ts";
+import { type PluginAsk, riskOf } from "./risk.ts";
 import { type OutsideRequest, type RequestBudget, Services } from "./services.ts";
 import { explain } from "./where.ts";
 
@@ -50,8 +51,8 @@ export interface PluginStatus {
   state: PluginState;
   /** Permissions the plugin asks for that the owner hasn't approved (yet). */
   unapproved: string[];
-  /** Plain-language list of what the plugin asks for. */
-  asks: string[];
+  /** What the plugin asks for, in plain words and with how risky it is. */
+  asks: PluginAsk[];
 }
 
 /** Email the plugins sent the owner. Kept in memory until the site has mail settings. */
@@ -202,12 +203,20 @@ export class PluginHost {
       plugin,
       state,
       unapproved: plugin.info.permissions.filter((p) => !this.allows(state, p)),
-      asks: plugin.info.permissions.map((p) => this.describe(p)),
+      asks: this.asksOf(plugin.info.permissions),
     };
   }
 
-  /** What the owner reads about something a plugin asks for, with what other plugins here say they send. */
-  describe(permission: string): string {
+  /** What the owner reads about each permission, with what other plugins here say they send. */
+  asksOf(permissions: readonly string[]): PluginAsk[] {
+    return permissions.map((permission) => ({
+      permission,
+      words: this.describe(permission),
+      ...riskOf(permission, this.kinds),
+    }));
+  }
+
+  private describe(permission: string): string {
     return describePermission(
       permission,
       (plugin, event) => {

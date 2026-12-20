@@ -1052,6 +1052,33 @@ label.spaced { display:block; margin-top:.9rem; }
 .collected dd { margin:0 0 .5rem; white-space:pre-wrap; max-width:44rem; }
 .collected-foot { padding:.9rem 1.1rem; }
 .plugin-versions { margin-bottom:1rem; }
+.risk { display:inline-flex; align-items:center; gap:.4rem; font-size:.8rem; font-weight:650; white-space:nowrap; color:var(--muted); }
+.risk.medium { color:var(--warn); }
+.risk.high { color:var(--danger); }
+.risk-bars { display:inline-flex; align-items:flex-end; gap:2px; }
+.risk-bars i { width:4px; height:6px; border-radius:1px; background:currentColor; }
+.risk-bars i + i { height:9px; }
+.risk-bars i + i + i { height:12px; }
+.risk.low i + i, .risk.medium i + i + i { opacity:.25; }
+.risk-summary { display:flex; flex-wrap:wrap; align-items:baseline; gap:.35rem 1rem; margin:1rem 0; padding:.85rem 1rem; border-radius:8px; background:var(--soft); }
+.risk-summary.medium { background:var(--warn-soft); }
+.risk-summary.high { background:var(--danger-soft); }
+.risk-summary .risk { font-size:.95rem; }
+.risk-summary p { flex:1 1 18rem; margin:0; }
+.asks { list-style:none; margin:.5rem 0 1rem; padding:0; }
+.asks li { display:grid; grid-template-columns:7.5rem minmax(0, 1fr); gap:.2rem 1rem; align-items:baseline; padding:.6rem 0; border-top:1px solid var(--line); }
+.asks li:first-child { border-top:0; }
+.asks summary { display:inline-block; padding:.15rem 0; cursor:pointer; color:var(--accent); font-size:.88rem; }
+.ask-why { margin:.2rem 0 0; color:var(--muted); font-size:.92rem; }
+@media (max-width: 40rem) { .asks li { grid-template-columns:minmax(0, 1fr); } }
+.hook-form:has(input[name="when"][value="soon"]:checked) .only-daily { display:none; }
+.attention-head { margin:1.25rem 0 0; font-size:.85rem; color:var(--muted); }
+.card > h2 + .attention-head { margin-top:0; }
+.plugin-asks { margin:1rem 0; }
+.plugin-asks > summary { padding:.3rem 0; cursor:pointer; }
+.plugin-asks > summary .risk { margin-left:.5rem; }
+.attention form.inline button + button { margin-left:.5rem; }
+@media (max-width: 40rem) { .attention li:has(button + button) { flex-wrap:wrap; } .attention li:has(button + button) > div { flex-basis:100%; } }
 .plugin-versions > summary { padding:.3rem 0; cursor:pointer; }
 .plugin-role { margin:0 0 .75rem; } .plugin-role > form { margin:.75rem 0 1rem; }
 .plugin-ready { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem 1rem; margin:1rem 0; padding:.85rem 1rem; border:1px solid var(--line); border-radius:8px; background:var(--soft); }

@@ -98,6 +98,11 @@ describe("contentflurry plugin test", () => {
     const failing = await run("plugin", "test", "notes", dir);
     expect(failing.code).toBe(1);
     expect(failing.output).toContain("keeps a note and says thank you");
+    writeFileSync(
+      file,
+      good.replace("actions: {", 'events: { "post.published": () => {} }, actions: {'),
+    );
+    expect((await run("plugin", "test", "notes", dir)).output).toContain("Did you mean `posts`?");
     writeFileSync(file, good.replace("send: async", 'send: "sned", sent: async'));
     const broken = await run("plugin", "test", "notes", dir);
     expect(broken.code).toBe(1);

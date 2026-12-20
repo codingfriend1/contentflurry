@@ -4,7 +4,7 @@ import type { Broker } from "../data/broker.ts";
 import type { AskedComments, CommentItem } from "../data/comments.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { isTest } from "../query/compare.ts";
-import { type Ask, isRecord } from "./ask.ts";
+import { type Ask, isRecord, strangeOption } from "./ask.ts";
 import type { ContentServiceOptions } from "./content.ts";
 
 /** The most that a verb after `find` changes in one go. */
@@ -57,6 +57,8 @@ export class CommentContent {
 
   call(verb: string, ask: Ask): unknown {
     const options = isRecord(ask.options) ? ask.options : {};
+    const strange = strangeOption(options, fieldsOfOne);
+    if (strange) throw wrong(verb, strange);
     if (ask.every) {
       const all = Number.POSITIVE_INFINITY;
       if (verb === "count") return this.find(options, all).length;

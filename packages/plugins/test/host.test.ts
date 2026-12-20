@@ -84,7 +84,9 @@ describe("plugin loading", () => {
 
   it("refuses permissions it can't offer yet and types outside its namespace", async () => {
     const net = manifest("return 1;").replace(asksPosts, '"net:evil.example"');
-    await expect(loadPlugin(pluginDir(net))).rejects.toThrow(/expected object/);
+    await expect(loadPlugin(pluginDir(net))).rejects.toThrow(
+      /permissions\.0: it has to be an object/,
+    );
     // Comments are for people to look after.
     const moderate = manifest("return 1;").replace(
       asksPosts,
@@ -398,7 +400,7 @@ describe("a plugin that only needs some of a kind", () => {
   it("says so in words, and is given no more than that", async () => {
     const { broker, h, ids, ask } = await newsOnly();
     const { asks, plugin } = h.status("probe");
-    expect(asks.slice(1)).toEqual([
+    expect(asks.slice(1).map((a) => a.words)).toEqual([
       "Read the title and categories of your posts (published), only where categories has “news”",
     ]);
     broker.plugins.approve(owner, "probe", plugin.info.permissions);

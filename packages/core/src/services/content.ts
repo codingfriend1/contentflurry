@@ -6,7 +6,8 @@ import type { Data, Doc, FindOptions, State } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
 import { buildPath } from "../data/paths.ts";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
-import { type Ask, isRecord } from "./ask.ts";
+import { nearest } from "../errors/did-you-mean.ts";
+import { type Ask, isRecord, strangeOption } from "./ask.ts";
 import { CommentContent, mostAtOnce, mostComments, namesIn } from "./comments.ts";
 import { InsightsService } from "./insights.ts";
 
@@ -69,13 +70,15 @@ export class ContentService {
       throw new ContentFlurryError("CF-QRY006", { type, verb, reason });
     };
     if (type === "comments") return this.comments.call(verb, ask);
-    if (!Object.hasOwn(this.broker.types, type))
-      throw new ContentFlurryError("CF-DOC005", {
-        type,
-        known: Object.keys(this.broker.types).join(", "),
-      });
+    if (!Object.hasOwn(this.broker.types, type)) return this.noType(type);
     const options = ask.options === undefined ? {} : ask.options;
     if (!isRecord(options)) return wrong("its options aren't an object");
+    const strange = strangeOption(
+      options,
+      Object.keys(this.broker.types[type]?.fields ?? {}),
+      this.options.admin,
+    );
+    if (strange) return wrong(strange);
     const data = () => (isRecord(ask.data) ? ask.data : wrong("there are no fields to save"));
     if (ask.every) {
       if (verb === "insights") {
@@ -138,6 +141,13 @@ export class ContentService {
       default:
         return wrong("there is no such verb");
     }
+  }
+
+  private noType(type: string): never {
+    const known = Object.keys(this.broker.types);
+    const near = nearest(type, known);
+    if (near) throw new ContentFlurryError("CF-DOC016", { type, near });
+    throw new ContentFlurryError("CF-DOC005", { type, known: known.join(", ") });
   }
 
   /** The id of the one that's meant, which has to be of this type. */

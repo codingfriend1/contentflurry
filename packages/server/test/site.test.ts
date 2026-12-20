@@ -213,9 +213,28 @@ export default definePlugin({
     expect(pageHtml).toContain("Read your posts (published)");
     expect(pageHtml).toContain("broken");
     const csrf = /name="_csrf" value="([^"]+)"/.exec(pageHtml)?.[1] ?? "";
-    const approve = await app.request("/admin/plugins/good", {
+    // Only what was on the page is approved.
+    const unseen = await app.request("/admin/plugins/good", {
       method: "POST",
       body: new URLSearchParams({ _csrf: csrf, action: "approve" }),
+      headers: {
+        cookie,
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://localhost",
+        host: "localhost",
+      },
+    });
+    expect(unseen.status).toBe(302);
+    expect(plugins.status("good").unapproved).toEqual(
+      plugins.status("good").plugin.info.permissions,
+    );
+    const approve = await app.request("/admin/plugins/good", {
+      method: "POST",
+      body: new URLSearchParams([
+        ["_csrf", csrf],
+        ["action", "approve"],
+        ...plugins.status("good").plugin.info.permissions.map((p) => ["permission", p]),
+      ]),
       headers: {
         cookie,
         "content-type": "application/x-www-form-urlencoded",

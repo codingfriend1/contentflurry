@@ -1,8 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { ContentFlurryError, isContentFlurryError, loadConfig } from "@contentflurry/core";
-import { describePermission, loadPlugin } from "@contentflurry/plugins";
+import { ContentFlurryError, isContentFlurryError, loadConfig, nearest } from "@contentflurry/core";
+import {
+  describePermission,
+  loadPlugin,
+  riskOf,
+  riskOfAll,
+  typesNamed,
+  worstFirst,
+} from "@contentflurry/plugins";
+import { builtInTypes } from "@contentflurry/schema";
 import { t } from "./messages.ts";
 import { configName, editorSettings } from "./site-files.ts";
 
@@ -182,10 +190,22 @@ export async function testPlugins(siteDir: string, name: string, out: Out): Prom
       const other = names.get(info.name);
       if (other) throw new ContentFlurryError("CF-PLG015", { dir: entry, name: info.name, other });
       names.set(info.name, entry);
-      const asks = info.permissions.map((p) => describePermission(p)).join("; ");
+      const asks = worstFirst(info.permissions.map((p) => ({ p, ...riskOf(p) })));
       out(
-        `[${t("checkPassed")}] ${t("pluginLoads", { name: info.name, version: info.version, asks: asks || t("pluginAsksNothing") })}`,
+        `[${t("checkPassed")}] ${t("pluginLoads", {
+          name: info.name,
+          version: info.version,
+          asks: asks.length
+            ? `${t("pluginAsks", { risk: riskOfAll(asks) })}${asks.map(({ p, risk }) => `\n    ${risk.padEnd(6)}  ${describePermission(p)}`).join("")}`
+            : t("pluginAsksNothing"),
+        })}`,
       );
+      // Owners can make kinds of their own, so only a name that looks like a slip is pointed out.
+      const known = [...Object.keys(builtInTypes), ...Object.keys(info.types)];
+      for (const type of typesNamed(info.permissions)) {
+        const near = known.includes(type) ? undefined : nearest(type, known);
+        if (near) out(`[${t("checkWarned")}] ${t("pluginTypeSlip", { type, near })}`);
+      }
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
       out(`[${t("checkFailed")}] ${err.code}: ${err.message}\n    ${t("fixLabel")}: ${err.fix}`);

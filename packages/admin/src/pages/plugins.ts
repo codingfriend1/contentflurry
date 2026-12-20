@@ -1,9 +1,10 @@
 import { isContentFlurryError, keepCallDays, typeNames as plural } from "@contentflurry/core";
-import type { PluginHost } from "@contentflurry/plugins";
+import { type PluginAsk, type PluginHost, riskOfAll } from "@contentflurry/plugins";
 import type { Context, Hono } from "hono";
 import { html, raw } from "hono/html";
 import { localTime, when } from "../dates.ts";
 import { npmCard, npmLink, npmLookup, updateParts, whoMadeIt } from "../extensions.ts";
+import { askFirst, askList, riskLevel, riskSummary } from "../plugin-risk.ts";
 import { andList } from "../role-words.ts";
 import { formData } from "../session.ts";
 import { sentOptions } from "../site-words.ts";
@@ -12,6 +13,17 @@ import type { Admin } from "../tools.ts";
 const shown = (c: Context) => [formData(c).permission ?? []].flat().map(String);
 const permissionFields = (list: readonly string[]) =>
   list.map((x) => html`<input type="hidden" name="permission" value="${x}" />`);
+
+/** What a plugin may do, before it's added. */
+const mayDo = (asks: readonly PluginAsk[], keeps: string[]) =>
+  html`${riskSummary(asks)}${askList(asks)}
+    <p class="muted">Like any plugin, it can also show things where your theme has a place for them, and take in forms that visitors send.${keeps.length ? ` It keeps its own list of ${andList(keeps)}, which you find under Plugins. Claude can't see it unless you allow that.` : ""} It can't do anything else: it runs in a sandbox, with no access to your files, passwords or other sites.</p>`;
+
+/** A high risk is asked about once more, with what it is. */
+const asking = (label: string, asks: readonly PluginAsk[]) => {
+  const ask = askFirst(label, asks);
+  return ask ? html`data-confirm="${ask}" data-confirm-action="Yes, allow it" data-danger` : "";
+};
 
 /** Plugins: adding, approving, setting up, updating and removing them. */
 export function pluginRoutes(app: Hono, admin: Admin): void {
@@ -155,43 +167,58 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
           const source = shelf?.npmSource(name);
           const stuck = broker.pluginJobs.problems(me()).find((x) => x.plugin === name);
           const nextRuns = broker.pluginJobs.nextRuns(me(), name);
+          const waits = state.status === "pending" || unapproved.length > 0;
           const status =
-            state.status === "disabled"
-              ? "Off"
-              : state.status === "pending" || unapproved.length
-                ? "Waiting for your approval"
-                : "On";
+            state.status === "disabled" ? "Off" : waits ? "Waiting for your approval" : "On";
+          const all = [
+            ...asks,
+            ...adopted
+              .filter(({ type }) => Object.hasOwn(plugin.info.types, type))
+              .map(
+                ({ type, items }): PluginAsk => ({
+                  permission: "",
+                  words: `See and change your ${plural(type).toLowerCase()}, also drafts. You made that content type here, and this plugin describes it now.${items ? ` ${items === 1 ? "The one" : `All ${items}`} you have ${items === 1 ? "is" : "are"} still there.` : ""}`,
+                  risk: "medium",
+                  why: "Bad code could change what you wrote there. You can go back to an earlier version of each.",
+                }),
+              ),
+          ];
+          const fresh = state.status === "pending" ? [] : unapproved;
           return html`<section class="card" id="plugin-${name}">
-            <h2>${label} <span class="muted">${version}</span> <span class="badge">${status}</span></h2>
+            <h2>${label} <span class="muted">${version}</span> <span class="badge ${status === "On" ? "published" : waits ? "waiting" : ""}">${status}</span></h2>
             <p>${description}</p>
             ${source ? html`<p class="muted">From npm: ${npmLink(source.package)}</p>` : ""}
-            ${status === "On" && !(done === "added" && c.req.query("plugin") === name) ? html`${pluginPlace(name)}${whereItShows(name)}` : ""}
-            ${
-              ready
-                ? html`<div class="plugin-ready"><div class="grow"><strong>${ready.to ? `Version ${ready.to}` : "A new version"} is ready.</strong> ${ready.releases[0]?.changes[0] ?? ""}</div><a class="button primary" href="/admin/plugins/update/${name}">See the update</a></div>`
-                : ""
-            }
-            <p><strong>It asks to:</strong></p>
-            <ul>${asks.length ? asks.map((a, i) => html`<li>${a}${unapproved.includes(permissions[i] ?? "") && state.status !== "pending" ? html` <em>(new)</em>` : ""}</li>`) : html`<li>Nothing beyond its own data</li>`}${adopted.filter(({ type }) => Object.hasOwn(plugin.info.types, type)).map(({ type, items }) => html`<li>See and change your ${plural(type).toLowerCase()}, also drafts. You made that content type here, and this plugin describes it now. ${items ? `${items === 1 ? "The one" : `All ${items}`} you have ${items === 1 ? "is" : "are"} still there.` : ""}</li>`)}</ul>
-            ${status === "On" ? withinRole(c, name, label, permissions, state.role) : ""}
+            ${live && live.createdBy !== me().id && live.createdBy.startsWith("agent:") ? html`<p class="muted">Running a version Claude wrote.</p>` : ""}
             ${status === "On" && missingServices(name).length ? html`<div class="plugin-ready"><div class="grow"><strong>It needs ${missingServices(name)[0]}.</strong> Until you add it, part of it doesn't work.</div><a class="button primary" href="/admin/plugins/${name}/settings#services">Add it</a></div>` : ""}
-            ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
-            ${nextRuns.length ? html`<p class="muted">Runs next: ${nextRuns.map((r) => localTime(r.at)).join(", ")}</p>` : ""}
             ${
               stuck
                 ? html`<div class="plugin-ready"><div class="grow"><strong>It couldn't finish ${stuck.count === 1 ? "something" : `${stuck.count} things`}.</strong> ${stuck.problem}</div>
                   <form method="post" action="/admin/plugins/${name}/problems" class="inline actions">${hidden(c)}${status === "On" ? html`<button name="action" value="again" aria-label="Try again for ${label}">Try again</button>` : ""}<button name="action" value="dismiss" class="quiet" aria-label="Dismiss ${label}'s problem">Dismiss</button></form></div>`
                 : ""
             }
-            ${live && live.createdBy !== me().id && live.createdBy.startsWith("agent:") ? html`<p class="muted">Running a version Claude wrote.</p>` : ""}
+            ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
+            ${
+              ready
+                ? html`<div class="plugin-ready"><div class="grow"><strong>${ready.to ? `Version ${ready.to}` : "A new version"} is ready.</strong> ${ready.releases[0]?.changes[0] ?? ""}</div><a class="button primary" href="/admin/plugins/update/${name}">See the update</a></div>`
+                : ""
+            }
+            ${status === "On" && !(done === "added" && c.req.query("plugin") === name) ? html`${pluginPlace(name)}${whereItShows(name)}` : ""}
+            ${waits && state.status !== "disabled" ? html`<p><strong>${fresh.length ? `It's stopped until you allow what's new.` : "It does nothing until you approve it."}</strong></p>${riskSummary(all)}` : ""}
+            ${
+              all.length
+                ? html`<details class="plugin-asks" ${waits ? raw("open") : ""}><summary><span>What it may do</span> ${riskLevel(riskOfAll(all))}</summary>${askList(all, fresh)}</details>`
+                : html`<p class="plugin-asks">It uses nothing but its own data. ${riskLevel("low")}</p>`
+            }
+            ${status === "On" ? withinRole(c, name, label, permissions, state.role) : ""}
+            ${nextRuns.length ? html`<p class="muted">Runs next: ${nextRuns.map((r) => localTime(r.at)).join(", ")}</p>` : ""}
             ${versionList(c, name, mine, Boolean(plugin.version) && folder)}
             <div class="actions">
-              <form method="post" action="/admin/plugins/${name}" class="inline">
-                ${hidden(c)}
+              <form method="post" action="/admin/plugins/${name}" class="inline" ${status === "On" ? "" : asking(label, asks)}>
+                ${hidden(c)}${status === "On" ? "" : permissionFields(permissions)}
                 ${
                   state.status === "active" && !unapproved.length
                     ? html`<button name="action" value="off" aria-label="Turn off ${label}">Turn off</button>`
-                    : html`<button class="primary" name="action" value="approve" aria-label="Approve and turn on ${label}">Approve and turn on</button>`
+                    : html`<button class="primary" name="action" value="approve" aria-label="${waits ? "Approve and turn on" : "Turn on"} ${label}">${waits ? "Approve and turn on" : "Turn on"}</button>`
                 }
               </form>
               ${hasSettings(name) || hasServices(name) || Object.keys(votesOf(name)).length ? html`<a class="button" href="/admin/plugins/${name}/settings" aria-label="${label} settings">Settings</a>` : ""}
@@ -228,14 +255,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       body: html`${offer.problem ? html`<section class="card error" role="alert"><h2>It can't be added to your site</h2><p>It can't be added because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
         ${whoMadeIt("plugin", offer)}
         <section class="card"><h2>What it may do</h2>
-          <ul>${offer.asks.map((a) => html`<li>${a}</li>`)}
-            ${keeps.length ? html`<li>Keep its own list of ${andList(keeps)} on your site. You find it under Plugins. Claude can't see it unless you allow that.</li>` : ""}
-            <li>Show things on your pages, where your theme has a place for them, and receive forms that visitors send</li></ul>
-          <p class="muted">It can't do anything else. It runs in a sandbox, with no access to your files, passwords or other sites.</p>
+          ${mayDo(offer.asks, keeps)}
           ${
             offer.problem
               ? html`<div class="actions"><a class="button" href="/admin/plugins">Back to Plugins</a></div>`
-              : html`<form method="post" action="/admin/plugins/npm/add">${hidden(c)}${permissionFields(offer.permissions)}<input type="hidden" name="package" value="${offer.package}" /><input type="hidden" name="version" value="${offer.version}" />
+              : html`<form method="post" action="/admin/plugins/npm/add" ${asking(offer.name, offer.asks)}>${hidden(c)}${permissionFields(offer.permissions)}<input type="hidden" name="package" value="${offer.package}" /><input type="hidden" name="version" value="${offer.version}" />
             <div class="actions"><button class="primary">Add and turn on</button><a class="button" href="/admin/plugins">Cancel</a></div></form>`
           }
         </section>`,
@@ -275,9 +299,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       back: ["Plugins", "/admin/plugins"],
       lede: offer.blurb,
       body: html`<section class="card"><h2>What it may do</h2>
-          <ul>${offer.asks.map((a) => html`<li>${a}</li>`)}
-            ${keeps.length ? html`<li>Keep its own list of ${andList(keeps)} on your site. You find it under Plugins. Claude can't see it unless you allow that.</li>` : ""}</ul>
-          <p class="muted">It can't do anything else. It runs in a sandbox, with no access to your files, passwords or other sites.</p>
+          ${mayDo(offer.asks, keeps)}
           ${broker.mail.get(me()) || !offer.permissions.includes("people:email:owner") || !options.sendMail ? "" : html`<p class="warning">Your site can't send email yet, so you'll find new messages under Plugins only. <a href="/admin/email">Set up email</a></p>`}
           ${pluginPlace(offer.id)}
           <form method="post" action="/admin/plugins/add/${offer.id}">${hidden(c)}${permissionFields(offer.permissions)}
@@ -311,7 +333,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       lede: `${versions}What it collected stays, and you can go back at any time.`,
       body: html`${news}
         <section class="card ${asks.length ? "must-choose" : ""}"><h2>What it may do</h2>
-          ${asks.length ? html`<p>The new version also asks to:</p><ul>${asks.map((a) => html`<li><strong>${a.asks}</strong></li>`)}</ul><p class="muted">Updating allows this too.</p>` : html`<p>The same as now. It asks for nothing new.</p>`}
+          ${asks.length ? html`<p><strong>The new version also asks to:</strong></p>${askList(asks)}<p class="muted">Updating allows this too.</p>` : html`<p>The same as now. It asks for nothing new.</p>`}
         </section>
         ${claudes}
         <div class="actions">${button(asks.length ? "Allow and update" : "Update")}<a class="button" href="/admin/plugins">Not now</a></div>`,
@@ -571,11 +593,17 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     if (action === "within")
       broker.plugins.stayWithin(me(), name, String(formData(c).role ?? "") || null);
     else if (action === "approve") {
-      broker.plugins.approve(me(), status.plugin.info.name, status.plugin.info.permissions);
+      // Only what was on the page: a new version may have asked for more since.
+      const seen = shown(c);
+      broker.plugins.approve(
+        me(),
+        name,
+        status.plugin.info.permissions.filter((p) => seen.includes(p)),
+      );
       // What people chose before, such as hearts from an old site, shows at once.
       broker.insights.rank();
     } else if (action === "off") {
-      broker.plugins.turnOff(me(), status.plugin.info.name);
+      broker.plugins.turnOff(me(), name);
       broker.insights.rank();
     }
     return c.redirect("/admin/plugins");

@@ -14,7 +14,13 @@ export {
   pluginTypes,
   readPluginSources,
 } from "./load.ts";
-export { contentAsk, describePermission, type PluginPermission } from "./permissions.ts";
+export {
+  contentAsk,
+  describePermission,
+  type PluginPermission,
+  typesNamed,
+} from "./permissions.ts";
+export { type PluginAsk, type Risk, riskOf, riskOfAll, worstFirst } from "./risk.ts";
 export type { OutsideRequest, PluginService, ServiceStatus } from "./services.ts";
 export type { TestPlugin, TestPluginOptions, TestView } from "./testing.ts";
 export { testPlugin } from "./testing.ts";

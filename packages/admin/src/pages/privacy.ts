@@ -173,15 +173,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
     return page(c, {
       title: "Privacy",
       lede: "Everything this site keeps about people, why, and for how long.",
-      body: html`<section class="card">
-          <h2>People who sign in</h2>
-          <ul class="list">${Object.values(personalData).map(
-            (d) =>
-              html`<li><div><strong>${d.what}</strong><div>${d.why}</div><div class="muted">Kept: ${kept(d.kept)}</div></div></li>`,
-          )}</ul>
-          <p class="muted">There are no passwords. ${broker.may(me(), "write", "settings") ? html`Download or erase someone's data in <a href="/admin/staff">Staff</a>.` : html`Download your own data on <a href="/admin/account">your account page</a>.`}</p>
-        </section>
-        ${recordsCard(c)}
+      body: html`${recordsCard(c)}
         <section class="card">
           <h2>Visitors</h2>
           <p>ContentFlurry sets no cookies for visitors until they sign in or press something a plugin counts, such as a heart. ${broker.views.since() ? html`It counts <a href="/admin/readers">how often pages are read</a> without knowing who, stores nothing on their device for that,` : "It has no tracking,"} and loads nothing from other companies by itself. Plugins, and videos or other embeds you add to a page, can change that.</p>
@@ -192,6 +184,15 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
                 ${button(c, "/admin/privacy/notice", "Start a privacy notice")}`
               : ""
           }
+        </section>
+        <section class="card">
+          <h2>Everything about people who sign in or write to you</h2>
+                    <details class="plugin-asks"><summary>See all ${Object.keys(personalData).length} things, why they're kept and for how long</summary>
+          <ul class="list">${Object.values(personalData).map(
+            (d) =>
+              html`<li><div><strong>${d.what}</strong><div>${d.why}</div><div class="muted">Kept: ${kept(d.kept)}</div></div></li>`,
+          )}</ul></details>
+          <p class="muted">There are no passwords. ${broker.may(me(), "write", "settings") ? html`Download or erase someone's data in <a href="/admin/staff">Staff</a>.` : html`Download your own data on <a href="/admin/account">your account page</a>.`}</p>
         </section>
         <section class="card">
           <h2>Cookies in the admin</h2>

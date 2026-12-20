@@ -11,6 +11,8 @@ if (status && form) {
   const versionField = form.querySelector<HTMLInputElement>('input[name="_version"]');
   let timer: ReturnType<typeof setTimeout> | undefined;
   let dirty = false;
+  /** The last save was refused, so what was typed is only here. */
+  let unsaved = false;
   let saving: Promise<void> | null = null;
   let savedAt = 0;
   let stopped = false;
@@ -20,7 +22,7 @@ if (status && form) {
     status.title = "";
   };
   const ago = () => {
-    if (!savedAt || stopped) return;
+    if (!savedAt || stopped || dirty || unsaved) return;
     const s = Math.round((Date.now() - savedAt) / 1000);
     show(s < 5 ? "Saved" : s < 60 ? `Saved ${s}s ago` : `Saved ${Math.round(s / 60)} min ago`);
   };
@@ -57,7 +59,10 @@ if (status && form) {
     data.delete("_then");
     try {
       const res = await fetch(url, { method: "POST", body: data, credentials: "same-origin" });
-      const body = (await res.json()) as {
+      // Whoever isn't signed in is sent to the sign-in page, which isn't an answer to this.
+      // Someone who signed in again in another tab is refused too, since this page belongs to the old sign-in.
+      const signedOut = res.redirected || res.status === 401 || res.status === 403;
+      const body = (signedOut ? {} : await res.json()) as {
         id?: string;
         versionId?: string;
         edit?: string;
@@ -76,8 +81,16 @@ if (status && form) {
         return;
       }
       if (!res.ok || !body.versionId) {
-        // Usually a required field that's still empty; the next change tries again.
-        show("Not saved yet: fill in the required fields");
+        // The next change tries again. Until one works, leaving the page asks first.
+        unsaved = true;
+        status.classList.add("error");
+        show(
+          signedOut
+            ? "Not saved: you're signed out. Copy your changes, then reload to sign in."
+            : res.status === 422
+              ? "Not saved yet: fill in the required fields"
+              : "Not saved: something went wrong. Your next change tries again.",
+        );
         status.title = body.detail ?? "";
         return;
       }
@@ -99,6 +112,8 @@ if (status && form) {
       if (body.checks) showChecks(body.checks);
       form.dispatchEvent(new CustomEvent("cf:slug", { detail: body.slug ?? "" }));
       savedAt = Date.now();
+      unsaved = false;
+      status.classList.remove("error");
       ago();
     } catch {
       dirty = true;
@@ -154,12 +169,13 @@ if (status && form) {
       return;
     }
     dirty = false;
+    unsaved = false;
     if (!saving) return;
     event.preventDefault();
     void saving.then(() => form.requestSubmit(submitter as HTMLElement | null));
   });
 
   window.addEventListener("beforeunload", (event) => {
-    if (dirty && !stopped) event.preventDefault();
+    if (dirty || unsaved) event.preventDefault();
   });
 }

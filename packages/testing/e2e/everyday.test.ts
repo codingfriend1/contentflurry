@@ -182,6 +182,37 @@ describe("writing", () => {
     await expect.poll(() => address.inputValue()).toBe("my-own-words");
   });
 
+  it("asks before what isn't saved is lost, and says why it wasn't", async () => {
+    const page = await (await s.signedIn()).newPage();
+    let asked = 0;
+    page.on("dialog", (dialog) => {
+      asked++;
+      void dialog.accept();
+    });
+    await page.goto("/admin/addresses");
+    await page.goto("/admin/new/posts");
+    expect(asked).toBe(0);
+    const cookies = await page.context().cookies();
+    await page.context().clearCookies();
+    await page.getByLabel("Title", { exact: true }).fill("Not lost");
+    await page.locator("[data-autosave]").getByText("you're signed out").waitFor();
+    await page.goto("/admin/addresses");
+    expect(asked).toBe(1);
+    await page.context().addCookies(cookies);
+    await page.goto("/admin/addresses");
+    const posts = page.getByLabel("Posts", { exact: true });
+    await posts.focus();
+    await page.keyboard.type("x");
+    await page.goto("/admin");
+    expect(asked).toBe(2);
+    // Saving is what they meant to do.
+    await page.goto("/admin/addresses");
+    await posts.focus();
+    await page.getByRole("button", { name: "Save addresses" }).click();
+    await page.waitForLoadState();
+    expect(asked).toBe(2);
+  });
+
   it("keeps a draft private, publishes it, and keeps later changes back until they're published", async () => {
     const page = await (await s.signedIn()).newPage();
     await page.goto("/admin/new/posts");
@@ -736,6 +767,7 @@ describe("a plugin that contacts other services", () => {
     await page.getByText("digest needs a key for api.sender.example.").waitFor();
     await page.goto("/admin/plugins");
     const card = page.locator("#plugin-digest");
+    await card.getByText("What it may do").click();
     await card.getByText(/^Contact api\.sender\.example\./).waitFor();
     await card.scrollIntoViewIfNeeded();
     await shot(page, "plugin-services-ask");

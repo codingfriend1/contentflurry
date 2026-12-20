@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
-import { ContentFlurryError, pluralOf } from "@contentflurry/core";
+import { ContentFlurryError, plainIssue, pluralOf } from "@contentflurry/core";
 import {
   compileModule,
   type InteractiveParts,
@@ -146,10 +146,8 @@ export async function loadPluginFiles(
   }
   const parsed = manifestSchema.safeParse(raw);
   if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    // For a name that can't be used, what's wrong with it is one level down.
-    const why = (issue?.code === "invalid_key" && issue.issues[0]?.message) || issue?.message;
-    fail(dir, `${issue?.path.join(".") || "manifest"}: ${why ?? "is not valid"}`);
+    const [issue] = parsed.error.issues;
+    fail(dir, issue ? plainIssue(manifestSchema, issue) : "its definition isn't valid");
   }
   const badEvent = Object.keys(parsed.data.events).map(eventProblem).find(Boolean);
   if (badEvent) fail(dir, `events: ${badEvent}`);

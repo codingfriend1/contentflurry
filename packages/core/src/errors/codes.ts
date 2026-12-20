@@ -243,6 +243,10 @@ export const errorCodes = {
     message: "This content type can't be changed: {reason}.",
     fix: "Change that and try again. Nothing on your site changed.",
   },
+  "CF-DOC016": {
+    message: "There is no content type called `{type}`. Did you mean `{near}`?",
+    fix: "Correct the name. `contentflurry types` lets your editor check names while you type.",
+  },
   "CF-QRY001": {
     message: "The field `{field}` on {type} can't be filtered or sorted because it isn't indexed.",
     fix: "Add `indexed: true` to the field in contentflurry.config.ts.",
@@ -268,6 +272,10 @@ export const errorCodes = {
   "CF-QRY006": {
     message: "Something asked of `content.{type}.{verb}` isn't right: {reason}.",
     fix: "“Work with content” in the plugin guide shows how to ask.",
+  },
+  "CF-QRY007": {
+    message: "There's no field called `{field}` on {type}. {near}",
+    fix: "Correct the name. `contentflurry types` lets your editor check names while you type.",
   },
   "CF-MEM001": {
     message: "That code isn't right.",

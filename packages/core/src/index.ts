@@ -321,6 +321,7 @@ export {
 export type { ErrorCode } from "./errors/codes.ts";
 export { errorCodes } from "./errors/codes.ts";
 export { ContentFlurryError, isContentFlurryError } from "./errors/content-flurry-error.ts";
+export { didYouMean, nearest, plainIssue } from "./errors/did-you-mean.ts";
 export { existing } from "./errors/existing.ts";
 export {
   newReference,

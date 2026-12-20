@@ -90,7 +90,10 @@ export const setupConfirm = () => {
         danger = pick.value === "trash";
       }
       const yes = await ask(message, action, danger);
-      if (!yes) return;
+      if (!yes) {
+        document.dispatchEvent(new CustomEvent("cf:kept"));
+        return;
+      }
       // Already asked here, so the server's own confirmation page isn't needed too.
       if (pick && "bulk" in source.dataset) {
         const answered = Object.assign(document.createElement("input"), {
