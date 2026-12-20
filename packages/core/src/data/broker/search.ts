@@ -68,19 +68,27 @@ export abstract class Search extends Reading {
     for (const page of pages) update.run(this.namesLinked(page.id), page.row);
   }
 
-  /** The names of what a live page links to, such as its categories. Only ones with a public page of their own. */
+  /**
+   * The names of what a live page links to, such as its categories. Only ones with a public page
+   * of their own, and never through a sensitive field, which would tell what's chosen in it.
+   */
   private namesLinked(id: string): string {
-    const linked = this.db.ask<{ id: string; type: string }>(
-      `SELECT DISTINCT t.id, t.type FROM documents d
+    const linked = this.db.ask<{ id: string; type: string; from: string; field: string }>(
+      `SELECT t.id, t.type, d.type AS "from", r.field_path AS field FROM documents d
          JOIN refs r ON r.from_version_id = d.published_version_id
          JOIN documents t ON t.id = r.to_id
          WHERE d.id = ? AND t.deleted_at IS NULL AND t.published_version_id IS NOT NULL
            AND (t.audience = 'everyone' OR d.audience IN (t.audience, 'team'))`,
       id,
     );
-    return linked
-      .filter((t) => this.types[t.type]?.route && !this.collectedTypes.has(t.type))
-      .map((t) => textOf(this.load(t.id, "published").data[this.titleOf(t.type)]))
+    const shown = linked.filter(
+      (t) =>
+        this.types[t.type]?.route &&
+        !this.collectedTypes.has(t.type) &&
+        !this.sensitiveIn(t.from).includes(t.field),
+    );
+    return [...new Map(shown.map((t) => [t.id, t.type]))]
+      .map(([to, type]) => textOf(this.load(to, "published").data[this.titleOf(type)]))
       .join("\n");
   }
 
