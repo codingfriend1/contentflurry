@@ -1,7 +1,6 @@
 import type { FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { type Ask, all } from "../../access/role.ts";
-import { slugify } from "../../content/slugify.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { Data, Doc } from "../broker/types.ts";
 import { PublishStopped } from "../plugin-jobs.ts";
@@ -85,10 +84,7 @@ export class LinkedChoices {
     for (const [choice, title] of Object.entries(field.choices).reverse()) {
       let id = there.get(title.toLowerCase());
       if (!id) {
-        id = this.host.createDraft(p, to, {
-          title,
-          slug: this.openSlug(to, slugify(title) || to),
-        }).id;
+        id = this.host.createDraft(p, to, { title }).id;
         made.push(id);
         try {
           this.host.publish(p, id);
@@ -170,15 +166,5 @@ export class LinkedChoices {
           ),
       );
     return rule ? "a rule under Before publishing" : null;
-  }
-
-  private openSlug(type: string, wanted: string): string {
-    const taken = (slug: string) =>
-      this.host.db.documents
-        .find({ type, locale: this.host.defaultLocale, slug, deletedAt: { $exists: false } })
-        .any();
-    let slug = wanted;
-    for (let n = 2; taken(slug); n++) slug = `${wanted}-${n}`;
-    return slug;
   }
 }

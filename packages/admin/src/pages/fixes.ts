@@ -17,7 +17,7 @@ export function fixRoutes(app: Hono, admin: Admin): void {
   const { broker, workTypes, me, options, pluginLabel, page } = admin;
   const { titleOf } = typeWords(broker);
 
-  // The same checks as the Publish tab, over everything that's live.
+  // The same checks as the Status tab, over everything that's live.
   app.get("/admin/fixes", async (c) => {
     const found: { doc: Doc; title: string; checks: ContentCheck[] }[] = [];
     let looked = 0;
@@ -71,7 +71,7 @@ export function fixRoutes(app: Hono, admin: Admin): void {
                   <a class="button small" href="/admin/edit/${doc.id}" aria-label="Fix ${title}">Fix</a></li>`,
               )}</ul>
               ${loadMore(`/admin/fixes?show=${show + step}#f${show + 1}`, step, found.length - show)}
-              <p class="muted">In the editor, the Publish tab shows each one with how to fix it.</p>`
+              <p class="muted">In the editor, the Status tab shows each one with how to fix it.</p>`
           : html`<section class="card"><p class="checks-fine">${icon("Check")} ${looked ? `Nothing to fix on ${looked === 1 ? "your live page" : `your ${looked} live pages`}.` : "Nothing is live yet. Once you publish something, it's checked here."}</p></section>`
       }
         ${looked >= most ? html`<p class="notice">Only the first ${most} pages were checked.</p>` : ""}`,

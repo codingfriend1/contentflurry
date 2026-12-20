@@ -320,7 +320,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     name: string,
     field: FieldDef,
     value: unknown,
-    { visual = false, focus = false, setting = false } = {},
+    { visual = false, focus = false, setting = false, following = "" } = {},
   ): Html {
     const id = `f-${name}`;
     const req = field.required ? "required" : "";
@@ -416,6 +416,10 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
         if (field.currency)
           return html`<div class="field">${lbl}<span class="money"><span class="muted" aria-hidden="true">${field.currency}</span><input id="${id}" name="${name}" inputmode="decimal" autocomplete="off" value="${typeof value === "number" ? moneyText(value, field.currency) : ""}" placeholder="0.00" aria-describedby="${id}-currency" ${req} /></span><small class="visually-hidden" id="${id}-currency">In ${field.currency}</small>${help}</div>`;
         return html`<div class="field">${lbl}<input type="number" id="${id}" name="${name}" value="${value ?? ""}" ${field.min === undefined ? "" : html`min="${field.min}"`} ${field.max === undefined ? "" : html`max="${field.max}"`} step="${field.step ?? (field.int ? 1 : "any")}" ${req} />${help}</div>`;
+      case "slug":
+        // Until it's live or someone chooses another, the script keeps it like the title. Saved
+        // empty, the site makes one from that.
+        return html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" autocomplete="off" spellcheck="false" autocapitalize="none" ${following ? html`data-follows="f-${following}" placeholder="made-from-the-${label(following).toLowerCase()}"` : req} />${help}</div>`;
       case "media":
         if (!field.many) return mediaInput(id, name, field, value, help);
         return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="4" class="mono">${value === undefined || value === null ? "" : JSON.stringify(value, null, 2)}</textarea>${help}</div>`;

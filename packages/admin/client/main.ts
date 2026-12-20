@@ -16,6 +16,7 @@ import { setupPalette } from "./palette.ts";
 import { setupPickers } from "./picker.ts";
 import { setupSelect } from "./select.ts";
 import { setupShortcuts } from "./shortcuts.ts";
+import { setupSlug } from "./slug.ts";
 import { showDone } from "./toast.ts";
 
 document.documentElement.classList.add("js");
@@ -36,6 +37,7 @@ const ready = () => {
   setupSelect();
   setupAccess();
   setupLengths();
+  setupSlug();
   setupFocus(document);
   setupLibrary();
   setupChooser();

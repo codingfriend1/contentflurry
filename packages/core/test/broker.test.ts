@@ -119,7 +119,7 @@ describe("document lifecycle", () => {
     expect(() => broker.createDraft(owner, "posts", { nope: 1 })).toThrow(
       expect.objectContaining({ code: "CF-DOC002" }),
     );
-    const d = broker.createDraft(owner, "posts", { title: "No slug yet" });
+    const d = broker.createDraft(owner, "posts", { slug: "no-title-yet" });
     expect(() => broker.publish(owner, d.id)).toThrow(
       expect.objectContaining({ code: "CF-DOC002" }),
     );
@@ -477,4 +477,29 @@ it("says so when a slug is taken, and lets an item keep its own", () => {
   expect(broker.updateDraft(owner, stew.id, { title: "Stew!" }, at).slug).toBe("stew");
   broker.trash(owner, soup.id);
   expect(broker.createDraft(owner, "posts", { title: "New", slug: "soup" }).slug).toBe("soup");
+});
+
+it("makes a slug from the title when there's none, and numbers it when it's taken", () => {
+  const slugs = ["Soup of the day", "Soup of the day!", "漢字", "漢字"].map(
+    (title) => broker.createDraft(owner, "posts", { title }).slug,
+  );
+  expect(slugs).toEqual(["soup-of-the-day", "soup-of-the-day-2", "post", "post-2"]);
+  // Nothing of it yet, so it waits. Emptied, it's made again. Its own isn't in its way.
+  const doc = broker.createDraft(owner, "posts", { slug: "" });
+  expect(doc.slug).toBeNull();
+  const named = broker.updateDraft(
+    owner,
+    doc.id,
+    { title: "Stew" },
+    { baseVersionId: doc.versionId },
+  );
+  expect(named.slug).toBe("stew");
+  const again = { slug: null, title: "Stew again" };
+  const then = broker.updateDraft(owner, doc.id, again, { baseVersionId: named.versionId });
+  expect(then.slug).toBe("stew-again");
+  const same = broker.updateDraft(owner, doc.id, { slug: "" }, { baseVersionId: then.versionId });
+  expect(same.slug).toBe("stew-again");
+  // Not where a page of another kind is.
+  broker.publish(owner, broker.createDraft(owner, "pages", { title: "About", slug: "about" }).id);
+  expect(broker.createDraft(owner, "pages", { title: "About" }).slug).toBe("about-2");
 });

@@ -110,7 +110,7 @@ describe("writing", () => {
     await shot(page, "type-made");
     await page.getByRole("link", { name: "Write the first recipe" }).click();
     await page.getByLabel("Title", { exact: true }).fill("Plum cake");
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByRole("button", { name: /^(Save and )?publish/i }).click();
     await expect.poll(async () => (await visit("/recipes/plum-cake")).status).toBe(200);
     expect((await visit("/recipes")).text).toContain("Plum cake");
@@ -137,6 +137,51 @@ describe("writing", () => {
     expect(new URL(page.url()).pathname).toBe("/blog/plum-cake");
   });
 
+  it("makes an address from the title, until someone types another or it's live", async () => {
+    const page = await (await s.signedIn()).newPage();
+    const address = page.getByLabel("Address");
+    const title = page.getByLabel("Title", { exact: true });
+    const write = async (text: string) => {
+      await page.goto("/admin/new/posts");
+      await title.fill(text);
+    };
+    await write("Compost, in spring");
+    expect(await address.inputValue()).toBe("compost-in-spring");
+    await page.getByRole("button", { name: "Publish", exact: true }).press("Enter");
+    await page.getByText("/blog/compost-in-spring").waitFor();
+    await shot(page, "publish");
+    await page.getByRole("button", { name: "Publish now" }).click();
+    await expect.poll(async () => (await visit("/blog/compost-in-spring")).status).toBe(200);
+    // Links to it keep working when it gets another title.
+    await title.fill("Compost all year");
+    expect(await address.inputValue()).toBe("compost-in-spring");
+    await page.getByRole("button", { name: "Update", exact: true }).click();
+    await expect
+      .poll(async () => (await visit("/blog/compost-in-spring")).text)
+      .toContain("Compost all year");
+
+    // The same title again gets a number, and what someone typed is theirs.
+    await write("Compost in spring");
+    await page
+      .locator("[data-autosave]")
+      .getByText(/^Saved/)
+      .waitFor();
+    expect(await address.inputValue()).toBe("compost-in-spring-2");
+    await title.fill("Compost in fall");
+    expect(await address.inputValue()).toBe("compost-in-fall");
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await page.getByRole("button", { name: "Change" }).click();
+    await page.locator("#f-slug:focus").waitFor();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("My own words");
+    await title.fill("Compost in winter");
+    expect(await address.inputValue()).toBe("my-own-words");
+    await shot(page, "write-address");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await page.waitForURL(/done=|edit/);
+    await expect.poll(() => address.inputValue()).toBe("my-own-words");
+  });
+
   it("keeps a draft private, publishes it, and keeps later changes back until they're published", async () => {
     const page = await (await s.signedIn()).newPage();
     await page.goto("/admin/new/posts");
@@ -151,7 +196,7 @@ describe("writing", () => {
     await page.waitForURL(/\/admin\/edit\//);
     expect((await visit("/blog/first-frost")).status).toBe(404);
 
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByRole("button", { name: /^(Save and )?publish/i }).click();
     await expect.poll(async () => (await visit("/blog/first-frost")).status).toBe(200);
     expect((await visit("/blog/first-frost")).text).toContain("<strong>white</strong>");
@@ -164,8 +209,8 @@ describe("writing", () => {
     await page.getByRole("link", { name: "Preview" }).click();
     await page.waitForURL(/preview/);
     await page.goBack();
-    await section(page, "Publish");
-    await page.getByRole("button", { name: "Save and update the live page" }).click();
+    await section(page, "Status");
+    await page.getByRole("button", { name: "Update the live page" }).click();
     await expect
       .poll(async () => (await visit("/blog/first-frost")).text)
       .toContain("Second frost");
@@ -211,8 +256,8 @@ describe("writing", () => {
     await shot(page, "video-block");
     expect(refused).toEqual([]);
 
-    await section(page, "Publish");
-    await page.getByRole("button", { name: "Save and publish now" }).click();
+    await section(page, "Status");
+    await page.getByRole("button", { name: "Publish now" }).click();
     await expect.poll(async () => (await visit("/blog/two-films")).status).toBe(200);
     const { text } = await visit("/blog/two-films");
     expect(text.match(/ data-play="[^"]+"/g)).toEqual([
@@ -293,7 +338,7 @@ describe("writing", () => {
     await shot(page, "blocks-editor");
     await bar("Row of features").getByRole("button", { name: "Remove this one" }).click();
 
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByRole("button", { name: "Publish now" }).click();
     await page.getByText("Open day").first().waitFor();
     const { text } = await visit("/blog/open-day");
@@ -320,7 +365,7 @@ describe("writing", () => {
     await keys.type("Feed it");
     await bar.getByText("From your theme. Preview shows how it looks.").waitFor();
     await shot(page, "theme-block-editor");
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByRole("button", { name: "Publish now" }).click();
     await page.getByText("Soil").first().waitFor();
     expect((await visit("/blog/soil")).text).toContain(
@@ -363,7 +408,7 @@ describe("writing", () => {
     await page.locator(".cf-plugin").click();
     await page.getByRole("group", { name: /^Contact/ }).waitFor();
     await shot(page, "plugin-in-text");
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByRole("button", { name: "Publish now" }).click();
     await expect
       .poll(async () => (await visit("/blog/letters")).text)
@@ -640,7 +685,7 @@ describe("pictures", () => {
     });
     await image.waitFor();
 
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByRole("button", { name: "Publish now" }).click();
     await page.getByText("Over the hill").first().waitFor();
     const { text } = await visit("/blog/over-the-hill");
@@ -721,9 +766,9 @@ describe("a plugin that warns before publishing", () => {
     const { id } = broker.createDraft(s.owner, "posts", { title: "Unready", slug: "unready" });
     await page.goto(`/admin/edit/${id}`);
     expect(await page.getByText("Give it a better title.").count()).toBe(1);
-    await section(page, "Publish");
+    await section(page, "Status");
     await shot(page, "plugin-check");
-    await page.getByRole("button", { name: "Save and publish now" }).click();
+    await page.getByRole("button", { name: "Publish now" }).click();
     await page.getByRole("heading", { name: "“Unready” isn't published yet" }).waitFor();
     await shot(page, "plugin-stop");
     await page.getByRole("button", { name: "Publish anyway" }).click();
@@ -749,10 +794,10 @@ describe("rules before publishing", () => {
     const { broker } = s.site;
     const { id } = broker.createDraft(s.owner, "pages", { title: "Bare", slug: "bare" });
     await page.goto(`/admin/edit/${id}`);
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByText("Fix before publishing").waitFor();
     await shot(page, "rules-draft");
-    await page.getByRole("button", { name: "Save and publish now" }).click();
+    await page.getByRole("button", { name: "Publish now" }).click();
     await page.getByRole("heading", { name: "“Bare” isn't published yet" }).waitFor();
     await shot(page, "rules-stop");
     expect(await page.getByRole("button", { name: "Publish anyway" }).count()).toBe(0);
@@ -761,9 +806,9 @@ describe("rules before publishing", () => {
     await page.getByRole("button", { name: "Save rules" }).click();
     await page.getByText("Saved. This counts").waitFor();
     await page.goto(`/admin/edit/${id}`);
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByText("Look at this first").waitFor();
-    await page.getByRole("button", { name: "Save and publish now" }).click();
+    await page.getByRole("button", { name: "Publish now" }).click();
     await page.getByRole("button", { name: "Publish anyway" }).click();
     await page.waitForURL(/done=published/);
     broker.rules.set(s.owner, { "ready:pages:summary": "off" });
@@ -1082,7 +1127,7 @@ describe("checks before publishing", () => {
     });
     const page = await (await s.signedIn()).newPage();
     await page.goto(`/admin/edit/${doc.id}`);
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByText("“see this” links to /nothing-here").waitFor();
     await page.getByText("The heading “Planting” skips a level").waitFor();
     if (process.env.CF_SHOTS) {
@@ -1100,10 +1145,10 @@ describe("checks before publishing", () => {
       .locator("[data-autosave]")
       .getByText(/^Saved/)
       .waitFor();
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByText("The heading “Planting day” skips a level").waitFor();
     expect(await page.getByText("This picture has no description").count()).toBe(0);
-    await page.getByRole("button", { name: "Save and publish now" }).click();
+    await page.getByRole("button", { name: "Publish now" }).click();
     await page.getByText("Live. Everything saved is on the site.").waitFor({ state: "attached" });
     expect((await visit("/blog/garlic")).text).toContain('alt="Garlic in rows"');
 
@@ -1300,7 +1345,7 @@ describe("on a phone", () => {
     await page.getByLabel("Title", { exact: true }).fill("From the bus");
     await page.getByRole("button", { name: "Save draft" }).tap();
     await page.waitForURL(/\/admin\/edit\//);
-    await section(page, "Publish");
+    await section(page, "Status");
     await page.getByRole("button", { name: /^(Save and )?publish/i }).tap();
     await expect.poll(async () => (await visit("/blog/from-the-bus")).status).toBe(200);
   });

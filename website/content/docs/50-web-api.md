@@ -66,7 +66,7 @@ A new item is a draft. Formatted text is Markdown:
 curl https://example.com/api/v1/content/posts \
   -H "Authorization: Bearer YOUR_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"fields": {"title": "Hello", "slug": "hello", "body": "Some **bold** text"}}'
+  -d '{"fields": {"title": "Hello", "body": "Some **bold** text"}}'
 ```
 
 To change or publish one, say which version you saw last. If someone changed it since, you get a 412 and nothing is overwritten:

@@ -1,10 +1,12 @@
-import { routeParams, startingData, type TypeDef } from "@contentflurry/schema";
+import { startingData, type TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { htmlBlocksIn } from "../../content/html-blocks.ts";
+import { slugify } from "../../content/slugify.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { purgeDocuments } from "../erase.ts";
 import { isGroupName } from "../groups.ts";
 import { oneLine } from "../mail.ts";
+import { buildPath, freeSlug } from "../paths.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
 import { stoppedPerson } from "../staff/checks.ts";
 import { announce } from "../subscribers.ts";
@@ -19,13 +21,8 @@ function slugOf(def: TypeDef, data: Data): string | null {
   return def.fields.slug && typeof data.slug === "string" ? data.slug : null;
 }
 
-export function buildPath(pattern: string, data: Data): string {
-  let path = pattern;
-  for (const param of routeParams(pattern)) {
-    path = path.replace(`:${param}`, encodeURIComponent(String(data[param] ?? "")));
-  }
-  return path;
-}
+/** An empty slug is none, so the item gets one from its title. */
+const emptySlugOut = ({ slug, ...rest }: Data): Data => (slug ? { ...rest, slug } : rest);
 
 /** Writing content: drafts, versions, publishing now or later, who can open it, and the trash. */
 export abstract class Documents extends RuleLayer {
@@ -44,13 +41,14 @@ export abstract class Documents extends RuleLayer {
     const can = this.makes(type);
     if (!this.may(p, can, type))
       this.allow(p, { can, table: type, to: `create ${this.one(type)} drafts` });
-    const clean = this.validate(type, { ...startingData(def), ...data }, "draft");
-    this.checkCreate(p, type, clean);
-    this.checkHtml(p, {}, clean);
+    const given = this.validate(type, emptySlugOut({ ...startingData(def), ...data }), "draft");
+    this.checkCreate(p, type, given);
+    this.checkHtml(p, {}, given);
     const now = this.now();
     const id = uuidv7();
     const versionId = uuidv7();
     const locale = options.locale ?? this.defaultLocale;
+    const clean = this.withSlug(type, locale, given);
     const origin = originOf(p);
     if (options.by && options.by !== origin.createdBy) {
       this.allow(p, { can: "write", table: "people", to: "make something for someone else" });
@@ -88,6 +86,18 @@ export abstract class Documents extends RuleLayer {
       }
     });
     return this.view(p, this.load(id, "head"));
+  }
+
+  /** Without a slug, it gets one from its title that nothing else has. */
+  private withSlug(type: string, locale: string, data: Data, id?: string): Data {
+    const { route, one, fields } = this.typeDef(type);
+    const field = fields.slug;
+    if (field?.kind !== "slug" || data.slug) return data;
+    const title = String(data[field.from ?? this.titleOf(type)] ?? "").trim();
+    if (!title) return data;
+    // Letters that don't go in a slug, such as Japanese ones, leave nothing of the title.
+    const wanted = slugify(title) || slugify(one ?? type) || "item";
+    return { ...data, slug: freeSlug(this.db, { type, locale, route, id }, wanted) };
   }
 
   /** Its slug, when no other item of its type has it. */
@@ -152,12 +162,13 @@ export abstract class Documents extends RuleLayer {
         ? !Object.hasOwn(fields, k)
         : removed?.has(k),
     );
-    const clean = {
-      ...this.validate(row.type, { ...current, ...patch }, "draft"),
+    const given = {
+      ...this.validate(row.type, emptySlugOut({ ...current, ...patch }), "draft"),
       ...Object.fromEntries(left),
     };
-    this.checkEdit(p, row, current, clean, Object.keys(patch));
-    this.checkHtml(p, current, clean);
+    this.checkEdit(p, row, current, given, Object.keys(patch));
+    this.checkHtml(p, current, given);
+    const clean = this.withSlug(row.type, row.locale, given, id);
     const now = this.now();
     // Edited back to exactly what's live: drop the draft, so the page shows as published again.
     // (The earlier draft stays in the version history.)
@@ -695,10 +706,7 @@ export abstract class Documents extends RuleLayer {
       throw new ContentFlurryError("CF-DOC011", { type: row.type });
     const head = (row.draftVersionId ?? row.publishedVersionId) as string;
     const { type, locale } = row;
-    const taken = (slug: string) =>
-      this.db.documents.find({ type, locale, slug, deletedAt: { $exists: false } }).any();
-    let slug = row.slug;
-    for (let n = 2; slug && taken(slug); n++) slug = `${row.slug}-${n}`;
+    const slug = row.slug && freeSlug(this.db, { type, locale, route: def.route, id }, row.slug);
     const moved = slug !== row.slug;
     const now = this.now();
     this.change(() => {

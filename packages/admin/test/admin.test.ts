@@ -1840,7 +1840,7 @@ describe("sharing", () => {
       expect((await see("/admin/content/posts")).text).toContain("Joint");
       const page = await see(`/admin/edit/${doc.id}`);
       expect(page.status).toBe(200);
-      expect(page.text.includes("Save and publish now"), role).toBe(role === publisher);
+      expect(page.text.includes("Publish now"), role).toBe(role === publisher);
       expect(page.text, role).not.toContain("/admin/trash/");
     }
   });

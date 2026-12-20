@@ -148,7 +148,7 @@ export {
   readBackupName,
   recoverSite,
 } from "./data/backups/files.ts";
-export { autosaveMessage, buildPath } from "./data/broker/documents.ts";
+export { autosaveMessage } from "./data/broker/documents.ts";
 export { trashDays, uuidv7 } from "./data/broker/helpers.ts";
 export type {
   AccessCheck,
@@ -244,6 +244,7 @@ export {
   type OffsiteFile,
   type OffsiteSettings,
 } from "./data/offsite.ts";
+export { buildPath } from "./data/paths.ts";
 export { personalData } from "./data/personal-data.ts";
 export {
   jobRetries,

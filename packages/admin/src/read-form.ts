@@ -103,21 +103,11 @@ export function readFields(def: TypeDef, body: Record<string, string | string[] 
         data[name] = str === "" && !field.required ? null : (str ?? null);
     }
   }
-  // An address typed as words ("My first post") is tidied up instead of refused.
+  // An address typed as words ("My first post") is tidied up instead of refused. Left empty, the site
+  // makes one from the title.
   for (const [name, field] of Object.entries(def.fields))
     if (field.kind === "slug" && typeof data[name] === "string")
-      data[name] = slugify(data[name]) || data[name];
-  // An empty address is made from the field it follows (usually the title), as people expect.
-  for (const [name, field] of Object.entries(def.fields)) {
-    if (
-      field.kind !== "slug" ||
-      !field.from ||
-      (typeof data[name] === "string" && data[name] !== "")
-    )
-      continue;
-    const made = slugify(String(data[field.from] ?? ""));
-    if (made) data[name] = made;
-  }
+      data[name] = slugify(data[name]) || data[name] || null;
   return data;
 }
 
