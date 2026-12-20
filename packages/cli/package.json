@@ -1,7 +1,17 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "releases": [
+    {
+      "version": "0.22.0",
+      "changes": [
+        "Choose how long details about people are kept, such as a buyer's name or address on an order. Site health → Privacy lists each one under How long each detail is kept, and what you choose wins over the plugin.",
+        "When someone asks to be erased and a detail has to stay a while longer, the site remembers the request and erases it by itself when its days are over.",
+        "Before you approve a plugin, you read which details it keeps even when someone asks, and for how long.",
+        "For developers: each field about a person says when it's erased, with eraseOnRequest, requiredPreservationDays and autoEraseAfterDays. This replaces a type's personal block, which no longer loads, so change your plugins before you update. See https://contentflurry.com/docs/fields#erase-what-says-who-someone-is.",
+        "For developers: requiredPreservationDays can point at settings.site.taxRecordPreservationDays, which follows the years the owner chose for tax records."
+      ]
+    },
     {
       "version": "0.21.0",
       "changes": [
