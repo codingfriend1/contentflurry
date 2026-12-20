@@ -54,7 +54,7 @@ If your plugin is useful without it, say `optional: true`. `services.connected("
 
 ## Hear from a service
 
-Payment and booking services tell you when something happens. List each message in `webhooks`:
+Payment and booking services tell you when something happens, with a message to an address on your site: [a webhook](/docs/how-it-fits-together#what-a-webhook-is). Only your plugin gets it. List each one in `webhooks`:
 
 ```ts
 services: {

@@ -759,6 +759,16 @@ img {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* Plain text without colors is a drawing, which wrapping would break. */
+  .prose pre:not(:has(span)) {
+    white-space: pre;
+    overflow-wrap: normal;
+    line-height: 1.3;
+  }
+  .prose pre:not(:has(span)) code {
+    overflow-wrap: normal;
+    font-size: 0.64rem;
+  }
   .prose code {
     overflow-wrap: anywhere;
   }
