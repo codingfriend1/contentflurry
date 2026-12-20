@@ -137,6 +137,8 @@ export interface Found<K extends Kind = AnyKind, W = unknown> extends PromiseLik
 }
 
 type Which<K extends Kind> = string | { query: Query & Named<K, Query[string]> };
+/** What one that may not be there yet has, such as `{ query: { slug: "soup" } }`. Only plain values. */
+type Has<K extends Kind> = { query: Record<string, Plain> & Named<K, Plain> };
 
 /** One kind of content. A verb on it acts on one item, by its id or the first that matches a query. */
 export interface ContentOf<K extends Kind = AnyKind> {
@@ -149,6 +151,21 @@ export interface ContentOf<K extends Kind = AnyKind> {
   create(data: Partial<K["fields"]>, options?: { locale?: string }): Promise<Item<K>>;
   /** Change some of its fields. What's live stays as it is until you publish. */
   update(which: Which<K>, data: Partial<K["fields"]>): Promise<Item<K>>;
+  /**
+   * Change the one that has this, or make a draft with it and `data` when there's none:
+   * `upsert({ query: { slug: "soup" } }, { title: "Soup" })`.
+   */
+  upsert(
+    which: Has<K>,
+    data: Partial<K["fields"]>,
+    options?: { locale?: string },
+  ): Promise<Item<K>>;
+  /** The one that has this, as it is, or a new draft with it and `data` when there's none. */
+  getOrCreate(
+    which: Has<K>,
+    data?: Partial<K["fields"]>,
+    options?: { locale?: string },
+  ): Promise<Item<K>>;
   publish(which: Which<K>): Promise<Item<K>>;
   /** Move it to the trash, where the owner can bring it back for 30 days. */
   remove(which: Which<K>): Promise<Item<K>>;
@@ -290,6 +307,9 @@ export function contentFor(call: ContentCall): Content {
     },
     create: async (data, options) => item(call(type, "create", { data, options })),
     update: async (which, data) => item(call(type, "update", { which, data })),
+    upsert: async (which, data, options) => item(call(type, "upsert", { which, data, options })),
+    getOrCreate: async (which, data = {}, options) =>
+      item(call(type, "getOrCreate", { which, data, options })),
     publish: async (which) => item(call(type, "publish", { which })),
     remove: async (which) => item(call(type, "remove", { which })),
     related: async (id, to, options) => item(call(type, "related", { id, to, options })),
