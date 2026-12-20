@@ -20,7 +20,7 @@ services: {
 },
 ```
 
-Then use `services.fetch("google", …)` as with [any service](/docs/services).
+Then use `services.google.get(…)` as with [any service](/docs/services).
 
 - **Your plugin never sees** the file, the private key or the token.
 - **`host` has to end in `.googleapis.com`**, so a token never goes to anyone else.

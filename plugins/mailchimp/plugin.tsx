@@ -40,7 +40,7 @@ const audience = (ctx: PluginContext<{ audience: string }>) => {
 
 export default definePlugin({
   name: "mailchimp",
-  version: "1.0.2",
+  version: "1.0.3",
   description:
     "Adds a signup form for your Mailchimp audience, and makes an email in Mailchimp for each new post.",
   services: {
@@ -151,8 +151,7 @@ export default definePlugin({
           message: "That doesn't look like an email address. Please check it and try again.",
         };
       // "pending" has Mailchimp ask them to confirm, so nobody can sign up someone else.
-      const answer = await ctx.services.fetch("mailchimp", `${audience(ctx)}/members`, {
-        method: "POST",
+      const answer = await ctx.services.mailchimp.post(`${audience(ctx)}/members`, {
         body: { email_address: email, status: "pending" },
       });
       // It won't take this address: it's on the list, has unsubscribed, or doesn't exist.
@@ -179,15 +178,14 @@ export default definePlugin({
       let campaign = String(known?.campaign ?? "");
       if (!campaign) {
         const sender = check(
-          await ctx.services.fetch("mailchimp", `${audience(ctx)}?fields=campaign_defaults`),
+          await ctx.services.mailchimp.get(`${audience(ctx)}?fields=campaign_defaults`),
           "a question about your audience",
         ).json().campaign_defaults;
         if (!sender?.from_email)
           throw new Error(
             "Your audience in Mailchimp has no sender yet. Fill in the default From name and address there, under Audience settings.",
           );
-        const made = await ctx.services.fetch("mailchimp", "/3.0/campaigns", {
-          method: "POST",
+        const made = await ctx.services.mailchimp.post("/3.0/campaigns", {
           body: {
             type: "regular",
             recipients: { list_id: ctx.options.audience.trim() },
@@ -206,19 +204,18 @@ export default definePlugin({
 
       const at = `/3.0/campaigns/${encodeURIComponent(campaign)}`;
       // Only one that hasn't gone out can still change.
-      const now = await ctx.services.fetch("mailchimp", `${at}?fields=status`);
+      const now = await ctx.services.mailchimp.get(`${at}?fields=status`);
       // The owner deleted it there, so they don't want it.
       if (now.status === 404) return;
       if (check(now, "a question about an email").json().status !== "save") return;
       check(
-        await ctx.services.fetch("mailchimp", `${at}/content`, {
-          method: "PUT",
+        await ctx.services.mailchimp.put(`${at}/content`, {
           body: { html: letter(title, post.excerpt, link) },
         }),
         "the words of an email",
       );
       if (ctx.options.posts !== "send") return;
-      const sent = await ctx.services.fetch("mailchimp", `${at}/actions/send`, { method: "POST" });
+      const sent = await ctx.services.mailchimp.post(`${at}/actions/send`);
       if (sent.status === 400)
         throw new Error("Mailchimp won't send the email yet. Open it there to see what's missing.");
       check(sent, "sending an email");

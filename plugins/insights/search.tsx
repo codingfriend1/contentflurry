@@ -13,7 +13,7 @@ import type { ComponentChildren } from "preact";
 // day is copied once and never again. Its days are by the clock in California.
 
 export const searchType = "insights_search_day";
-export type Ctx = PluginContext<Record<string, SettingValue>, typeof searchType>;
+export type Ctx = PluginContext<Record<string, SettingValue>, typeof searchType, "google">;
 /** How far back the first runs go. Google keeps 16 months; the site keeps 400 days of its own. */
 const back = 400;
 /** Nobody found the site on a day Google leaves out, or it isn't done with it. After this many days, it is. */
@@ -61,7 +61,7 @@ async function ask(
   body: Record<string, unknown>,
 ): Promise<{ keys: string[]; clicks: number; impressions: number; position: number }[]> {
   const path = `/webmasters/v3/sites/${encodeURIComponent(property)}/searchAnalytics/query`;
-  const answer = await ctx.services.fetch("google", path, { method: "POST", body });
+  const answer = await ctx.services.google.post(path, { body });
   if (!answer.ok) {
     const why = answer.json()?.error?.message;
     throw new Error(`Search Console answered ${answer.status}${why ? `: ${why}` : "."}`);
@@ -114,7 +114,7 @@ const store = async (ctx: Ctx, property: string, day: Day) => {
 /** Copy days that aren't stored yet, the newest first and some at a time. */
 export async function copySearch(ctx: Ctx): Promise<void> {
   const property = propertyOf(ctx);
-  if (!property || !ctx.services.connected("google")) return;
+  if (!property || !ctx.services.google.connected) return;
   const last = shift(ctx.today, -2);
   const first = shift(last, 1 - back);
   const known = new Set(
@@ -225,7 +225,7 @@ const Settings = () => <a href="/admin/plugins/insights/settings">Open the setti
 
 /** The Google part of the page, for these days. */
 export async function SearchSection({ ctx, days: all }: { ctx: Ctx; days: string[] }) {
-  if (!ctx.services.connected("google"))
+  if (!ctx.services.google.connected)
     return (
       <Say>
         Connect Google Search Console under this plugin's settings to see how often your pages show

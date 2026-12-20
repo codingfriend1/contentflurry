@@ -165,8 +165,8 @@ Whoever is using the site right now.
 
 | Call | What it does |
 |---|---|
-| `services.fetch(service, path, { method, headers, body, form })` | Asks a service. Answers with `status`, `ok`, `headers`, `text()`, `json()` |
-| `services.connected(service)` | Whether the owner filled in what it needs |
+| `services.mailer.post(path, { body, form, headers })` | Asks the service you named `mailer`. Also `get`, `put`, `patch` and `delete`. Answers with `status`, `ok`, `headers`, `text()`, `json()` |
+| `services.mailer.connected` | Whether the owner filled in what it needs |
 | `email({ to, subject, text })` | Emails someone who gave you their address |
 | `events.send(name, data)` | Tells other plugins something in your `sends` |
 
@@ -183,7 +183,7 @@ Whoever is using the site right now.
 |---|---|---|---|---|---|
 | Read content | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Change content | | ✓ | ✓ | | |
-| `services.fetch`, emails | | ✓ | ✓ | | |
+| Calling a service, emails | | ✓ | ✓ | | |
 | `user.vote`, `user.set` | | ✓ | | | |
 | People and groups | | ✓ | ✓ | read | ✓ |
 

@@ -43,7 +43,11 @@ export interface MediaData {
  * What every handler gets, in one object: take what you need, such as `({ doc, content, options })`.
  * Every call is checked against the permissions the owner approved, and throws when something's wrong.
  */
-export interface PluginContext<S = Record<string, SettingValue>, T extends string = never> {
+export interface PluginContext<
+  S = Record<string, SettingValue>,
+  T extends string = never,
+  V extends string = string,
+> {
   /**
    * What it's about: the item whose page a widget or a form is on, what an event happened to, or what's
    * about to be published. Null when it's about nothing in particular, such as in a schedule.
@@ -66,7 +70,7 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
      * the last answer's `etag` header, and an unchanged picture answers 304 with no image.
      */
     create(
-      image: FetchOptions & { from: string; path: string; filename?: string; alt?: string },
+      image: ServiceOptions & { from: V; path: string; filename?: string; alt?: string },
     ): Promise<SavedImage>;
   };
   /** What the owner chose in the plugin's settings, or your defaults. */
@@ -202,16 +206,12 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
     /** Keep it, or forget it with null. Not while a page or a check waits. */
     set(key: string, value: unknown): void;
   };
-  services: {
-    /**
-     * Contact an outside service from your `services`, such as `await services.fetch("mailer",
-     * "/v1/people", { method: "POST", body: { email } })`. The owner's key is added for you. It works in
-     * actions, webhooks, events and schedules, never while a page is drawn. It throws when there's no answer.
-     */
-    fetch(service: string, path: string, options?: FetchOptions): Promise<ServiceAnswer>;
-    /** Whether the owner has filled in what a service needs. For one that's `optional`. Not in a widget. */
-    connected(service: string): boolean;
-  };
+  /**
+   * The outside services in your `services`, each by its name: `await services.mailer.post("/v1/people",
+   * { body: { email } })`. The owner's key is added for you. It works in actions, webhooks, events and
+   * schedules, never while a page is drawn. It throws when there's no answer.
+   */
+  services: { readonly [name in V]: ServiceCalls };
   /**
    * Email someone who gave you their address, or that a service sent you, such as a receipt. Say why
    * in your `emails`, which the owner approves, and the email says so at the end. Plain text. Returns
@@ -251,7 +251,7 @@ export interface PluginRequest {
   json(): any;
   /**
    * Whether the site checked the service's signature. When it's false, anyone could have sent it, so
-   * ask the service with `services.fetch` whether it's so before you rely on it.
+   * ask the service itself whether it's so before you rely on it.
    */
   signed: boolean;
 }
@@ -269,14 +269,27 @@ export interface PluginEvent {
   data: Record<string, any>;
 }
 
-export interface FetchOptions {
-  /** Default `GET`. */
-  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+/** What to send a service along with the path. */
+export interface ServiceOptions {
   headers?: Record<string, string>;
+}
+
+export interface ServiceMessage extends ServiceOptions {
   /** Text, or anything else to send as JSON. */
   body?: unknown;
   /** Send these as form fields instead, as some services want. */
   form?: Record<string, string | number | boolean>;
+}
+
+/** What you can ask a service. Each takes a path that starts with `/`. */
+export interface ServiceCalls {
+  get(path: string, options?: ServiceOptions): Promise<ServiceAnswer>;
+  post(path: string, message?: ServiceMessage): Promise<ServiceAnswer>;
+  put(path: string, message?: ServiceMessage): Promise<ServiceAnswer>;
+  patch(path: string, message?: ServiceMessage): Promise<ServiceAnswer>;
+  delete(path: string, message?: ServiceMessage): Promise<ServiceAnswer>;
+  /** Whether the owner has filled in what it needs. For one that's `optional`. Not in a widget. */
+  readonly connected: boolean;
 }
 
 export interface ServiceAnswer {
@@ -352,14 +365,22 @@ export interface Service {
   };
 }
 
-export type Handler<S = Record<string, SettingValue>, T extends string = never, R = unknown> = (
-  ctx: PluginContext<S, T>,
-) => R | Promise<R>;
+export type Handler<
+  S = Record<string, SettingValue>,
+  T extends string = never,
+  R = unknown,
+  V extends string = string,
+> = (ctx: PluginContext<S, T, V>) => R | Promise<R>;
 
 export type SettingValue = string | number | boolean | string[];
 
 /** Something a plugin shows on pages. The owner chooses where, and can move or hide it. */
-export interface Widget<S = Record<string, SettingValue>, T extends string = never, O = unknown> {
+export interface Widget<
+  S = Record<string, SettingValue>,
+  T extends string = never,
+  O = unknown,
+  V extends string = string,
+> {
   /** What the owner calls it, for a plugin with more than one, e.g. `Signup form`. */
   label?: string;
   /**
@@ -391,16 +412,20 @@ export interface Widget<S = Record<string, SettingValue>, T extends string = nev
   options?: O & Settings;
   /** What it shows, as JSX, or nothing. The site turns it into safe HTML. */
   render(
-    ctx: PluginContext<S, T> & { widget: Readonly<SettingValues<O>> },
+    ctx: PluginContext<S, T, V> & { widget: Readonly<SettingValues<O>> },
   ): ComponentChildren | Promise<ComponentChildren>;
 }
 
 /** Where an outside service tells the plugin something, such as that a payment went through. */
-export interface Webhook<S = Record<string, SettingValue>, T extends string = never> {
+export interface Webhook<
+  S = Record<string, SettingValue>,
+  T extends string = never,
+  V extends string = string,
+> {
   /** Which of your `services` sends it. With `signs`, only what it signed arrives. */
-  from: string;
+  from: NoInfer<V>;
   /** Reads the message with `req`. */
-  run: Handler<S, T, WebhookResponse>;
+  run: Handler<S, T, WebhookResponse, V>;
 }
 
 /** What the owner can change, each with a `label`: `f.text`, `number`, `int`, `boolean`, `choice` or `media`. */
@@ -408,7 +433,12 @@ type Settings = Record<string, Field<SettingValue>>;
 export type SettingValues<S> = { [K in keyof S]: Holds<S[K]> };
 
 /** A handler in the definition below. */
-type Does<S extends Settings, T extends string, R = unknown> = Handler<SettingValues<S>, T, R>;
+type Does<S extends Settings, T extends string, V extends string, R = unknown> = Handler<
+  SettingValues<S>,
+  T,
+  R,
+  V
+>;
 
 /** What a plugin may do, as a role says it, such as `{ can: ["see"], tables: ["posts"] }`. */
 export interface PluginPermission {
@@ -434,6 +464,7 @@ export interface PluginDefinition<
   S extends Settings = Settings,
   T extends string = string,
   W = Record<string, unknown>,
+  V extends string = string,
 > {
   /** Lowercase letters, digits and dashes, e.g. `contact`. */
   name: string;
@@ -455,45 +486,45 @@ export interface PluginDefinition<
   /** What the owner can change in the admin. Handlers read it as `options`. */
   settings?: S;
   /** What it shows on pages, e.g. `{ signup: { areas: ["footer", "*"], render: ({ options }) => <form>…</form> } }`. */
-  widgets?: { [K in keyof W]: Widget<SettingValues<S>, T, W[K]> };
+  widgets?: { [K in keyof W]: Widget<SettingValues<S>, T, W[K], V> };
   /**
    * What its forms do, e.g. `{ send: async ({ req, content }) => … }`. A form sends to one with
    * `<form action={actions.send} method="post">`, and the action reads it with `req.form()`.
    */
-  actions?: Record<string, Does<S, T, ActionResponse>>;
+  actions?: Record<string, Does<S, T, V, ActionResponse>>;
   /**
    * Words in the text of a page that open a note, such as what a term means. `find` gets the page's
    * `texts` and returns `FoundNotes`. `prepare` gets what `find` said was `missing`, ten at a time, and
    * can contact a service. Store what you find, and the page is drawn again with it. Your plugin needs
    * to be allowed to read that content.
    */
-  notes?: { find: Does<S, T>; prepare?: Does<S, T> };
+  notes?: { find: Does<S, T, V>; prepare?: Does<S, T, V> };
   /**
    * Where services send messages, served at `POST /_hook/<plugin>/<name>`, such as
    * `{ paid: { from: "stripe", run: async ({ req }) => … } }`. The owner pastes that address into the
    * service. It may send the same message twice, so note what you've handled, such as by its id.
    */
-  webhooks?: Record<string, Webhook<SettingValues<S>, T>>;
+  webhooks?: Record<string, Webhook<SettingValues<S>, T, V>>;
   /**
    * Pages it adds to the admin, such as `{ stats: { title: "Stats", render: async ({ content }) => … } }`,
    * up to 5. Each is at `/admin/plugins/<plugin>/pages/<name>`, for people whose role lets them see
    * plugins. Links that start with `?` go to the same page, where `req.query` reads them. `Chart` and
    * `Layout` draw in the admin's own look.
    */
-  admin?: Record<string, AdminPage<SettingValues<S>, T>>;
+  admin?: Record<string, AdminPage<SettingValues<S>, T, V>>;
   /**
    * What the plugin checks before something is published, e.g. `{ "publish:posts": ({ doc }) => … }`,
    * or `publish:*` for all of it. `doc` is as it would be, and `published` when an earlier version is
    * live. Return what's wrong, as text or a list, or nothing when it's fine. It's a warning: only the
    * site's own rules stop publishing. A check can read, but not change or send.
    */
-  before?: Partial<Record<`publish:${string}`, Does<S, T>>>;
+  before?: Partial<Record<`publish:${string}`, Does<S, T, V>>>;
   /**
    * What the plugin reacts to, e.g. `{ "posts.published": async ({ doc }) => … }`. Use `*.published`
    * for every kind of content. `doc` is what it happened to, and `event` says what did. Another plugin's
    * have its name in front, such as `shop:order-paid`. The owner approves each one.
    */
-  events?: Partial<Record<EventName, Does<S, T>>>;
+  events?: Partial<Record<EventName, Does<S, T, V>>>;
   /**
    * What the plugin tells other plugins with `events.send`. They hear it as `<your plugin>:<event>`.
    * The owner reads `when` and the words for each piece of data, and approves them.
@@ -534,10 +565,10 @@ export interface PluginDefinition<
    * who isn't in it yet is sent. The owner approves each.
    */
   groups?: Record<string, { label: string; what: string; join?: string }>;
-  /** Outside services → what `services.fetch` can reach, e.g. `{ mailer: { host: "api.example.com", why: "…", key: {} } }`. */
-  services?: Record<string, Service>;
+  /** Outside services → what each is, e.g. `{ mailer: { host: "api.example.com", why: "…", key: {} } }`. Handlers call it with `services.mailer`. */
+  services?: Record<V, Service>;
   /** What runs by itself, e.g. `{ digest: { every: "day", at: "08:00", run: async ({ content }) => … } }`. */
-  schedules?: Record<string, Schedule & { run: Does<S, T> }>;
+  schedules?: Record<string, Schedule & { run: Does<S, T, V> }>;
   /**
    * Rules for publishing your plugin would like, e.g. `{ rating: { type: "review", must: [{ field:
    * "rating", op: "between", value: [1, 5] }] } }`. The owner can change each one, and turns it on.
@@ -596,12 +627,16 @@ export type Schedule =
     };
 
 /** A page a plugin adds to the admin. */
-export interface AdminPage<S = Record<string, SettingValue>, T extends string = never> {
+export interface AdminPage<
+  S = Record<string, SettingValue>,
+  T extends string = never,
+  V extends string = string,
+> {
   /** Its heading and its name in the menu, such as `Stats`. */
   title: string;
   /** A sentence under the heading. */
   lede?: string;
-  render: Handler<S, T, ComponentChildren>;
+  render: Handler<S, T, ComponentChildren, V>;
 }
 
 /** Words in the text that open a note. */
@@ -831,7 +866,8 @@ export function definePlugin<
   S extends Settings = Record<never, never>,
   T extends string = never,
   W = Record<never, never>,
->(definition: PluginDefinition<S, T, W>): PluginDefinition<S, T, W> {
+  V extends string = never,
+>(definition: PluginDefinition<S, T, W, V>): PluginDefinition<S, T, W, V> {
   return definition;
 }
 

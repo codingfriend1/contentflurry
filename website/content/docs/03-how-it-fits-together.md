@@ -49,10 +49,7 @@ Most features are one side telling another that something happened. Find yours b
 Your plugin asks another company something, and waits for the answer. “Make a payment page for $24” is a call.
 
 ```ts
-const answer = await services.fetch("stripe", "/v1/checkout/sessions", {
-  method: "POST",
-  form,
-});
+const answer = await services.stripe.post("/v1/checkout/sessions", { form });
 ```
 
 Your plugin says what to ask. The core adds the owner's secret key and sends it, so your plugin never sees the key.
@@ -90,7 +87,7 @@ Visitor     Your plugin     The core      Stripe
 ```
 
 1. The visitor presses **Buy**. That runs your plugin's **action**.
-2. The action calls Stripe with `services.fetch`. The core adds the key.
+2. The action calls Stripe with `services.stripe.post`. The core adds the key.
 3. Stripe answers with the address of a payment page.
 4. Your plugin sends the visitor there.
 5. They pay on Stripe's page. Your site never sees the card.

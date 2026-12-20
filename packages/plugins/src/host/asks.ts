@@ -29,7 +29,7 @@ export const saidAs = (fn: string): string =>
     stored: "storage.get",
     store: "storage.set",
     adjust: "changing counts",
-    connected: "services.connected",
+    connected: "asking whether a service is connected",
     send: "events.send",
   })[fn] ?? fn;
 
@@ -151,8 +151,8 @@ export class Asks {
       return this.host.broker.counts.change(by.p, Array.isArray(changes) ? changes : []);
     },
     connected: (by, args) => {
-      notInWidget(by, saidAs("connected"), "the owner connects something");
       const service = String(given(args).service);
+      notInWidget(by, `services.${service}.connected`, "the owner connects something");
       const { name, services } = by.info;
       const declared = own(services, service);
       return this.host.outside?.connected(name, service, declared) ?? false;

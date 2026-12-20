@@ -384,7 +384,7 @@ export const manifestSchema = z.strictObject({
       }),
     )
     .default({}),
-  /** Name → an outside service it contacts with `services.fetch`. */
+  /** Name → an outside service it contacts, such as with `services.mailer.post`. */
   services: servicesSchema,
   /** Name → when to run which handler. */
   schedules: z

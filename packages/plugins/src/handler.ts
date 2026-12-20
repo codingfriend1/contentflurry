@@ -133,12 +133,21 @@ const value = await run(Object.freeze({
     get: (key) => call("stored", { key }),
     set: (key, value) => call("store", { key, value }),
   }),
-  services: Object.freeze({
-    connected: (service) => call("connected", { service }),
-    fetch: async (service, path, options) => {
-      const { body, ...answer } = await later("fetch", "services.fetch", { service, path, options });
-      return { ...answer, text: () => body, json: () => JSON.parse(body) };
-    },
+  services: new Proxy({}, {
+    get: (_, service) =>
+      Object.freeze({
+        get connected() { return call("connected", { service }); },
+        ...Object.fromEntries(
+          ["get", "post", "put", "patch", "delete"].map((method) => [
+            method,
+            async (path, options) => {
+              const asked = { service, path, options: { ...options, method } };
+              const { body, ...answer } = await later("fetch", "services." + String(service), asked);
+              return { ...answer, text: () => body, json: () => JSON.parse(body) };
+            },
+          ]),
+        ),
+      }),
   }),
   email: async (message) => call("email", message),
   money: (amount, currency) => call("money", { amount, currency }),

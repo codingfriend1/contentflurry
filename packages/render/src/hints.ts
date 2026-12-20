@@ -3,7 +3,7 @@ import type { SandboxKind } from "./resolve-module.ts";
 /** What a plugin uses in place of what it would have in Node.js or a browser. */
 const inPlugins: Record<string, string> = {
   fetch:
-    "A plugin contacts others with `services.fetch`, after naming them under `services` in its definition",
+    'A plugin contacts others with `services`, such as `services.mailer.get("/v1/people")`, after naming them under `services` in its definition',
   process: "What the owner fills in goes under `settings`, and a key goes under `services`",
   setTimeout: "To do something later, use `schedules`",
   setInterval: "To do something again and again, use `schedules`",

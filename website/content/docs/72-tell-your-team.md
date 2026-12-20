@@ -28,8 +28,7 @@ export default definePlugin({
 
   events: {
     "posts.published": async ({ doc, siteUrl, services }) => {
-      const answer = await services.fetch("discord", "/api/v10/channels/CHANNEL_ID/messages", {
-        method: "POST",
+      const answer = await services.discord.post("/api/v10/channels/CHANNEL_ID/messages", {
         body: { content: `New post: ${doc?.title} ${siteUrl}${doc?.url}` },
       });
       // Throwing means the site tries again later.

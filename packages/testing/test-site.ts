@@ -122,7 +122,7 @@ export default definePlugin({
     sender: { host: "api.sender.example", why: "send the summary to your team", key: { url: "https://sender.example/keys" } },
     chat: { why: "tell your team's chat", help: "It's in your chat's settings, under Apps." },
   },
-  schedules: { morning: { every: "day", at: "08:00", run: async ({ services }) => { await services.fetch("sender", "/v1/send", { method: "POST", body: {} }); } } },
+  schedules: { morning: { every: "day", at: "08:00", run: async ({ services }) => { await services.sender.post("/v1/send", { body: {} }); } } },
 });
 `,
     },
