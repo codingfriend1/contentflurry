@@ -773,8 +773,8 @@ const eraseRules = table({
     type: text().key(),
     field: text().key(),
     autoEraseAfterDays: number(),
-    /** A number of days, 0 for none, or `asTaxLawRequires`. */
-    preserveDays: text(),
+    /** A number of days, 0 for none, or `settings.site.taxRecordPreservationDays`. */
+    requiredPreservationDays: text(),
   },
 });
 

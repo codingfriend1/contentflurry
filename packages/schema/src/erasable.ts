@@ -1,4 +1,4 @@
-import type { FieldDef } from "./f.ts";
+import { type FieldDef, settings, type TaxRecordDays } from "./f.ts";
 import type { TypeDef } from "./types.ts";
 
 /** A field that's erased when the person it's about asks, and how long it's kept (D-211, D-213). */
@@ -7,7 +7,7 @@ export interface ErasableField {
   /** The most: it's erased this many days after the item last changed. */
   autoEraseAfterDays: number;
   /** The least, even when they ask: days after the item last changed, or as long as tax law says. */
-  preserveDays: number | "asTaxLawRequires";
+  requiredPreservationDays: number | TaxRecordDays;
 }
 
 type Fields = Readonly<Record<string, FieldDef>>;
@@ -26,7 +26,7 @@ export function erasableFields({ fields }: Pick<TypeDef, "fields">): {
           {
             name,
             autoEraseAfterDays: f.autoEraseAfterDays ?? mostDays,
-            preserveDays: f.eraseOnRequest.preserveDays,
+            requiredPreservationDays: f.requiredPreservationDays ?? 0,
           },
         ]
       : [],
@@ -44,17 +44,22 @@ const someDays = (value: unknown) =>
 export function erasableProblem(fields: Fields): { field: string; message: string } | null {
   const marked: [string, FieldDef][] = [];
   for (const [field, def] of Object.entries(fields)) {
-    const { eraseOnRequest, autoEraseAfterDays: most } = def;
-    if (eraseOnRequest === undefined && most === undefined) continue;
-    const { preserveDays: least, ...others } = Object(eraseOnRequest) as Record<string, unknown>;
-    if (least !== 0 && least !== "asTaxLawRequires" && !someDays(least))
+    const { eraseOnRequest, requiredPreservationDays: least, autoEraseAfterDays: most } = def;
+    if (!eraseOnRequest && least === undefined && most === undefined) continue;
+    if (eraseOnRequest !== true)
       return {
         field,
-        message: `say how long it stays when the person asks to be erased, such as \`eraseOnRequest: { preserveDays: 0 }\` for not at all. It's up to ${mostDays} days, or "asTaxLawRequires"`,
+        message: "add `eraseOnRequest: true`, which the other options about erasing need",
       };
-    const [strange] = Object.keys(others);
-    if (strange)
-      return { field, message: `\`eraseOnRequest\` has no \`${strange}\`, only \`preserveDays\`` };
+    if (
+      least !== undefined &&
+      least !== settings.site.taxRecordPreservationDays &&
+      !(least === 0 || someDays(least))
+    )
+      return {
+        field,
+        message: `\`requiredPreservationDays\` is up to ${mostDays} days, or \`settings.site.taxRecordPreservationDays\`. Leave it out to erase the field as soon as they ask`,
+      };
     if (!someDays(most))
       return {
         field,
@@ -63,7 +68,7 @@ export function erasableProblem(fields: Fields): { field: string; message: strin
     if (typeof least === "number" && least > Number(most))
       return {
         field,
-        message: `it can't be preserved for ${least} days and erased after ${most}. Make \`autoEraseAfterDays\` at least as long as \`preserveDays\``,
+        message: `it can't be preserved for ${least} days and erased after ${most}. Make \`autoEraseAfterDays\` at least as long as \`requiredPreservationDays\``,
       };
     marked.push([field, def]);
   }
@@ -74,7 +79,7 @@ export function erasableProblem(fields: Fields): { field: string; message: strin
     return {
       field: first[0],
       message:
-        "the site finds what's about someone by their address, so the type needs that too: `email: f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 365 })`",
+        "the site finds what's about someone by their address, so the type needs that too: `email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 365 })`",
     };
   if (second)
     return {

@@ -74,7 +74,7 @@ describe("loadConfig", () => {
 
   it("refuses personal fields it couldn't find again, and the block they were in before", () => {
     const orders = (more: object) => () => parseConfig({ content: { orders: more as never } });
-    const erase = { eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 30 };
+    const erase = { eraseOnRequest: true, autoEraseAfterDays: 30 };
     expect(orders({ fields: { name: { kind: "text", ...erase } } })).toThrow(/by their address/);
     expect(orders({ fields: {}, personal: { emailField: "email" } })).toThrow(/mark each field/);
   });

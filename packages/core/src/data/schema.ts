@@ -367,7 +367,7 @@ CREATE TABLE erase_rules (
   type TEXT NOT NULL,
   field TEXT NOT NULL,
   auto_erase_after_days INTEGER NOT NULL,
-  preserve_days TEXT NOT NULL,
+  required_preservation_days TEXT NOT NULL,
   PRIMARY KEY (type, field)
 );
 `,

@@ -2,6 +2,7 @@ import {
   type ErasableField,
   erasableFields,
   erasableProblem,
+  settings,
   type TypeDef,
 } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
@@ -101,11 +102,12 @@ export class Records {
     const wrong = erasableProblem({
       ...def.fields,
       ...Object.fromEntries(
-        chosen.map(({ name, autoEraseAfterDays, preserveDays }) => [
+        chosen.map(({ name, autoEraseAfterDays, requiredPreservationDays }) => [
           name,
           {
             ...(def.fields[name] ?? { kind: "text" }),
-            eraseOnRequest: { preserveDays },
+            eraseOnRequest: true,
+            requiredPreservationDays: requiredPreservationDays,
             autoEraseAfterDays,
           } as TypeDef["fields"][string],
         ]),
@@ -119,15 +121,18 @@ export class Records {
     this.host.change(() => {
       const { eraseRules } = this.host.db;
       eraseRules.find({ type }).remove();
-      for (const { name, autoEraseAfterDays, preserveDays } of chosen) {
+      for (const { name, autoEraseAfterDays, requiredPreservationDays } of chosen) {
         const start = starts.find((s) => s.name === name);
         // What's the same follows the plugin, also when an update changes it.
-        if (start?.autoEraseAfterDays !== autoEraseAfterDays || start.preserveDays !== preserveDays)
+        if (
+          start?.autoEraseAfterDays !== autoEraseAfterDays ||
+          start.requiredPreservationDays !== requiredPreservationDays
+        )
           eraseRules.add({
             type,
             field: name,
             autoEraseAfterDays,
-            preserveDays: String(preserveDays),
+            requiredPreservationDays: String(requiredPreservationDays),
           });
       }
       this.host.audit(
@@ -135,7 +140,7 @@ export class Records {
         "settings.records",
         `type:${type}`,
         fields
-          ? `Chose how long details in every ${this.host.one(type)} are kept: ${chosen.map((f) => `${f.name} ${f.autoEraseAfterDays} days${f.preserveDays === 0 ? "" : `, at least ${f.preserveDays === "asTaxLawRequires" ? "as long as tax law requires" : f.preserveDays}`}`).join("; ")}`
+          ? `Chose how long details in every ${this.host.one(type)} are kept: ${chosen.map((f) => `${f.name} ${f.autoEraseAfterDays} days${f.requiredPreservationDays === 0 ? "" : `, at least ${f.requiredPreservationDays === settings.site.taxRecordPreservationDays ? "as long as tax law requires" : f.requiredPreservationDays}`}`).join("; ")}`
           : `Went back to how long its plugin keeps details in every ${this.host.one(type)}`,
       );
     });

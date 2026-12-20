@@ -1,5 +1,5 @@
 export { type ErasableField, erasableFields, erasableProblem } from "./erasable.ts";
-export { type Field, type FieldDef, f, type Holds } from "./f.ts";
+export { type Field, type FieldDef, f, type Holds, settings, type TaxRecordDays } from "./f.ts";
 export { fieldToZod, plainFieldSchema } from "./fields.ts";
 export {
   currencyProblem,
