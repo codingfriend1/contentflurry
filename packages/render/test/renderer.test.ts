@@ -105,7 +105,7 @@ describe("Renderer with the starter theme", () => {
     expect(list.html).toContain('<a href="/books/emma">Emma</a>');
     expect(list.html).toContain("<title>Books · ");
     expect(list.tags).toContain("type:books");
-    expect(renderer.sitemapEntries().map((e) => e.url)).toContain("/books");
+    expect(renderer.feeds.sitemap().map((e) => e.url)).toContain("/books");
     // A page of the owner's own goes first.
     publish("pages", { title: "Our library", slug: "books" });
     expect((await renderer.render("/books")).html).toContain("<h1>Our library</h1>");
@@ -195,8 +195,8 @@ describe("Renderer with the starter theme", () => {
     expect((await fresh.render("/blog/plans", undefined, true)).html).toBe(member.html);
     expect((await renderer.render("/", undefined, true)).html).toContain("Plans");
     expect((await renderer.render("/")).html).not.toContain("Plans");
-    expect(renderer.sitemapEntries().map((e) => e.url)).not.toContain("/blog/plans");
-    expect(renderer.feedItems()).toEqual([]);
+    expect(renderer.feeds.sitemap().map((e) => e.url)).not.toContain("/blog/plans");
+    expect(renderer.feeds.latest()).toEqual([]);
   });
 
   it("tells a theme when what a post says last changed", async () => {
@@ -349,7 +349,7 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
     expect((await r.render("/blog/pic")).html).toContain(
       `<img data-cf-x="70" data-cf-y="20" class="cover" src="${m.url}"`,
     );
-    expect(r.css).toContain('[data-cf-x="70"]) { --cf-x: 70%; }');
+    expect(r.theme.css).toContain('[data-cf-x="70"]) { --cf-x: 70%; }');
   });
 
   it("keeps what a theme put inside a slot, unless a plugin takes its place", async () => {
@@ -577,7 +577,7 @@ export default function Savings({ rate }) {
     expect((await r.render("/nope")).html).not.toContain("<script");
 
     const name = /interactive\/(savings-[0-9a-f]{16}\.html)/.exec(frame)?.[1] ?? "";
-    const file = r.interactiveFile(name);
+    const file = r.theme.interactiveFile(name);
     const policy = file?.headers["Content-Security-Policy"];
     expect(policy).toMatch(
       /^sandbox allow-scripts allow-top-navigation-by-user-activation; default-src 'none'/,
@@ -596,7 +596,7 @@ export default function Savings({ rate }) {
     const before = await at();
     r.useTheme(compileTheme({ ...sources(), "styles.css": "button{color:blue}" }));
     expect(await at()).not.toBe(before);
-    expect(r.interactiveFile(before)).toBeDefined();
+    expect(r.theme.interactiveFile(before)).toBeDefined();
   });
 
   it("say what's wrong when one is missing or imports what it can't", async () => {
@@ -647,17 +647,17 @@ export default defineTheme({
   it("say how long their page may be kept elsewhere", async () => {
     const r = draw(sources());
     const ask = async () => {
-      const changes = r.changes;
-      return r.mayKeep(await r.render("/"), changes, 3600);
+      const changes = r.kept.changes;
+      return r.kept.mayKeep(await r.render("/"), changes, 3600);
     };
     expect(await ask()).toBe(10);
     now = 7;
     expect(await ask()).toBe(3);
     // Not at all when something changed while it was drawn, or it would be kept as it was before.
-    const changes = r.changes;
+    const changes = r.kept.changes;
     const drawing = r.render("/");
     publish("posts", { title: "New", slug: "new" });
-    expect(r.mayKeep(await drawing, changes, 3600)).toBe(0);
+    expect(r.kept.mayKeep(await drawing, changes, 3600)).toBe(0);
     expect(await ask()).toBe(10);
   });
 

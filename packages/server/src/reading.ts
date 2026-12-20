@@ -70,7 +70,7 @@ export function readingCounts(
     views.add({
       id,
       path,
-      documentId: renderer.pageAt(path, member)?.id ?? null,
+      documentId: renderer.pages.at(path, member)?.id ?? null,
       seconds,
       depth,
       ...came,

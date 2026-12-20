@@ -119,7 +119,7 @@ describe("site server", () => {
       createLogger({ sink: () => {} }),
     );
     const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
-    expect(Object.keys(renderer.options)).toEqual([
+    expect(Object.keys(renderer.theme.options)).toEqual([
       "background",
       "text",
       "accent",
@@ -133,7 +133,7 @@ describe("site server", () => {
     expect(await (await app.request("/")).text()).not.toContain("opt-no-dates");
     const draft = broker.createDraft(owner, "design", {
       themeSettings: {
-        [renderer.themeId]: {
+        [renderer.theme.id]: {
           accent: "#8a3b12",
           showDates: false,
           showSummaries: "nonsense",
@@ -160,7 +160,7 @@ describe("site server", () => {
     const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     expect(await (await app.request("/_theme/tokens.css")).text()).toBe("");
     const draft = broker.createDraft(owner, "design", {
-      themeSettings: { [renderer.themeId]: { accent: "#123456" } },
+      themeSettings: { [renderer.theme.id]: { accent: "#123456" } },
     });
     expect(await (await app.request("/_theme/tokens.css")).text()).toBe("");
     broker.publish(owner, draft.id);

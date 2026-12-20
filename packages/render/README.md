@@ -11,6 +11,25 @@ page.html;
 page.tags;   // everything it read
 ```
 
+What else it knows about a site's pages is grouped by subject:
+
+| | |
+| --- | --- |
+| [`theme`](src/live-theme.ts) | The live theme: its styles, fonts, settings and what it offers the owner |
+| [`pages`](src/site-pages.ts) | What's at an address, where an item is, and the lists of a kind of content |
+| [`site`](src/site-about.ts) | Its title, logo and icon |
+| [`feeds`](src/feeds.ts) | The sitemap, feeds and `llms.txt` |
+| [`emails`](src/emails.ts) | Emails about new pages |
+| [`kept`](src/kept-pages.ts) | Pages in memory, and when they go |
+
+Drawing one page goes through these files:
+
+1. [`renderer.ts`](src/renderer.ts) says which page, for whom, and adds our scripts at the end.
+2. [`drawing.ts`](src/drawing.ts) finds what's at the address and runs the theme with it.
+3. [`page-reads.ts`](src/page-reads.ts) answers what the theme asks for, and notes a tag for each.
+4. [`places.ts`](src/places.ts) puts in what plugins show.
+5. [`page-meta.ts`](src/page-meta.ts) writes what search engines and sharing use.
+
 ## The sandbox
 
 Themes and plugins are code we didn't write, so neither runs in the site's own JavaScript. [`sandbox.ts`](src/sandbox.ts) runs them in QuickJS, a small JavaScript engine compiled to WebAssembly.
@@ -47,7 +66,7 @@ Pages are kept in memory until something they read changes.
 
 1. While a page is drawn, every read adds a tag: `doc:<id>` for an item, `type:posts` for a list, `media:<id>` for an image. Every page has `routes`, which changes when addresses move for a whole type or with a redirect. A page that wasn't found at its own address also has `paths`, which changes when any address comes or goes (D-194).
 2. A change in the broker emits tags.
-3. `purge` drops every page with one of them.
+3. `kept.purge` drops every page with one of them.
 
 Pages that are kept and pages drawn fresh have to be identical, and a test makes many random changes to check it. Three details keep that true:
 
@@ -63,7 +82,7 @@ Members share a second copy of each page. Search, previews and team-only pages a
 
 | | |
 | --- | --- |
-| [Places for plugins](src/renderer.ts) | A theme's `<Slot>` and `::plugin name` in a text are filled after the theme is done |
+| [Places for plugins](src/places.ts) | A theme's `<Slot>` and `::plugin name` in a text are filled after the theme is done |
 | [Fresh parts](src/fresh.ts) | Drawn again every 1 second to 1 day while the page around them stays |
 | [Interactive parts](src/interactive.ts) | Run in the visitor's browser, in a frame that can't reach the site |
 | [Notes](src/notes.ts) | Marks the words in a text that open a note a plugin wrote |

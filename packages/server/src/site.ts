@@ -247,7 +247,7 @@ export async function createSite(
       })
     : undefined;
   const siteUrl = () => (publicUrl ?? `http://localhost:${env.port}`).replace(/\/+$/, "");
-  const siteName = () => renderer.siteInfo().title || new URL(siteUrl()).host;
+  const siteName = () => renderer.site.words().title || new URL(siteUrl()).host;
   const letterTo = (notice: MemberMail) => {
     const settings = broker.members.settings();
     return memberLetter(notice, {

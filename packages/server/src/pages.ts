@@ -51,7 +51,7 @@ export function sitePages(app: Hono, { broker, renderer, who, answers }: Answeri
     const wpSearch = url.pathname === "/" ? url.searchParams.get("s") : null;
     if (wpSearch !== null) return c.redirect(`/search?q=${encodeURIComponent(wpSearch)}`, 301);
     let forMember = who.groups(c);
-    const changes = renderer.changes;
+    const changes = renderer.kept.changes;
     const address = url.pathname + url.search;
     let result = await renderer.render(address, undefined, forMember);
     if (result.status === 404) {
@@ -82,7 +82,7 @@ export function sitePages(app: Hono, { broker, renderer, who, answers }: Answeri
         const kept = broker.groupAt(url.pathname);
         const group = kept ? broker.groups.get(kept) : null;
         return plainPage(c, {
-          siteName: renderer.siteInfo().title,
+          siteName: renderer.site.words().title,
           title: group ? `For ${group.label}` : "For members",
           css: "/account/style.css",
           status: 403,
@@ -110,7 +110,7 @@ export function sitePages(app: Hono, { broker, renderer, who, answers }: Answeri
         ? {}
         : answers.keptByCdn(
             result.tags,
-            renderer.mayKeep(result, changes, cdnSeconds),
+            renderer.kept.mayKeep(result, changes, cdnSeconds),
             // Anything on the site can matter to a part that's drawn again.
             Boolean(result.fresh),
           );

@@ -70,7 +70,7 @@ describe("public-site basics", () => {
     expect(page).not.toContain("__CF_ORIGIN__");
     const home = await (await app.request("http://localhost/")).text();
     expect(home).toContain('<meta property="og:type" content="website">');
-    expect(renderer.feedItems().map((i) => i.title)).toEqual(["Grace <today>"]);
+    expect(renderer.feeds.latest().map((i) => i.title)).toEqual(["Grace <today>"]);
   });
 
   it("tells search engines the trail to a page, its dates and where to search", async () => {
