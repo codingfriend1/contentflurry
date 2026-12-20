@@ -1,7 +1,17 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "releases": [
+    {
+      "version": "0.16.0",
+      "changes": [
+        "Mark a field as sensitive, such as a phone number, and only staff whose role opens it see it. Visitors, themes, search and feeds never get it, and a plugin, a key or Claude only when you allow that field by name.",
+        "Members is now part of Audience in the menu: members, subscribers, groups, and a page for each kind of person a plugin keeps, where you can find and erase someone.",
+        "Search no longer finds a page by the name of something it links to through a sensitive field.",
+        "A plugin's check before publishing gets only the fields the plugin may read. Until now it got all of them.",
+        "Themes and plugins made for 0.15 work as they are."
+      ]
+    },
     {
       "version": "0.15.1",
       "changes": [
