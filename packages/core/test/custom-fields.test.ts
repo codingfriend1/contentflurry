@@ -200,6 +200,24 @@ describe("choices that become content of their own", () => {
     expect(() => broker.trash(owner, String(crime?.id))).toThrow();
   });
 
+  it("keeps a sensitive field sensitive, also from search", () => {
+    const { broker, name, id } = start();
+    broker.fields.update(owner, "posts", name, { sensitive: true });
+    broker.linkedChoices.create(owner, "posts", name, { add: "Genre" });
+    expect(broker.types.posts?.fields.genre).toMatchObject({ to: "genres", sensitive: true });
+    expect(broker.get(visitor, id).data).not.toHaveProperty("genre");
+    const found = () => broker.search(visitor, "crime").map((hit) => hit.doc.type);
+    expect(found()).toEqual(["genres"]);
+    // Nor when the genre gets another name.
+    const crime = broker.bySlug(owner, "genres", "crime");
+    const draft = { baseVersionId: String(crime?.versionId) };
+    broker.updateDraft(owner, String(crime?.id), { title: "Crimes" }, draft);
+    broker.publish(owner, String(crime?.id));
+    expect(broker.search(visitor, "crimes").map((hit) => hit.doc.type)).toEqual(["genres"]);
+    broker.fields.update(owner, "posts", name, { sensitive: false });
+    expect(broker.search(visitor, "crimes").map((hit) => hit.doc.type)).toContain("posts");
+  });
+
   it("uses what's there already, and takes one when only one can be chosen", () => {
     const { broker, name, id } = start(false);
     broker.kinds.create(owner, "Shelf");

@@ -105,6 +105,7 @@ export class LinkedChoices {
       ...(field.many ? { many: true } : {}),
       label: field.label,
       ...(field.help ? { help: field.help } : {}),
+      ...(field.sensitive ? { sensitive: true } : {}),
     };
     this.host.change(() => {
       this.host.db.customFields.find({ type, name }).set({ field: link });
