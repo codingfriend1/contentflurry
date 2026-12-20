@@ -98,13 +98,13 @@ export abstract class SiteExtensions {
 
   /** Ask npm for the newest version of a package, by whatever was typed, and keep the answer. */
   async look(p: Principal, typed: string): Promise<PackageVersion> {
-    this.broker.mayLookOnNpm(p, this.kind);
+    this.broker.npm.checkMayLook(p, this.kind);
     return this.fetch(packageFrom(typed, this.kind));
   }
 
   /** Ask npm for a newer version of one in use. */
   async checkNpm(p: Principal, name: string): Promise<void> {
-    this.broker.mayLookOnNpm(p, this.kind);
+    this.broker.npm.checkMayLook(p, this.kind);
     const source = this.npmSource(name);
     if (source) await this.fetch(source.package);
   }
@@ -112,7 +112,7 @@ export abstract class SiteExtensions {
   /** The same for all of them, for the daily look the owner turned on (D-098). */
   async checkAllNpm(): Promise<void> {
     if (!this.npm) return;
-    for (const { source } of this.broker.activeVersions(this.kind)) {
+    for (const { source } of this.broker.extensions.allActive(this.kind)) {
       if (!source) continue;
       try {
         await this.fetch(source.package);
@@ -127,7 +127,7 @@ export abstract class SiteExtensions {
 
   /** The npm package the one in use came from. */
   npmSource(name: string): PackageVersion | null {
-    return this.broker.activeVersion(this.kind, name)?.source ?? null;
+    return this.broker.extensions.active(this.kind, name)?.source ?? null;
   }
 
   private async fetch(name: string): Promise<PackageVersion> {
@@ -135,7 +135,7 @@ export abstract class SiteExtensions {
     const found = await fetchPackage(this.kind, name, this.npm, this.npmKeys);
     if (this.size(found.files)) throw this.cant(name, `it's too large for a ${this.kind}`);
     await this.checkPackage(found);
-    this.broker.keepPackage(this.kind, found);
+    this.broker.npm.keep(this.kind, found);
     return { package: found.package, version: found.version };
   }
 
@@ -150,8 +150,8 @@ export abstract class SiteExtensions {
   }
 
   private findUpdate(p: Principal, name: string): FoundUpdate | null {
-    this.broker.extensionVersions(p, this.kind);
-    const active = this.broker.activeVersion(this.kind, name);
+    this.broker.extensions.find(p, this.kind);
+    const active = this.broker.extensions.active(this.kind, name);
     // Without a version the site uses the folder itself. Without a base, it was written here.
     if (!active?.base) return null;
     const { base, files } = active;
@@ -190,7 +190,7 @@ export abstract class SiteExtensions {
   /** Use the newer version. The one in use until now is kept, so this can be undone. */
   async applyUpdate(p: Principal, name: string, choice: UpdateChoice = {}): Promise<void> {
     const { plain = false, version } = choice;
-    this.broker.mayChange(p, this.kind);
+    this.broker.extensions.checkMayUse(p, this.kind);
     const { update, files } = this.updated(p, name, plain);
     // npm may have had a newer one since the page was opened.
     if (version !== undefined && version !== (update.to ?? "")) throw this.changed(update.label);
@@ -207,10 +207,10 @@ export abstract class SiteExtensions {
 
   /** Store a version and use it at once. Nothing is stored when `p` may not, or it can't be used. */
   protected async use(p: Principal, made: NewVersion): Promise<void> {
-    this.broker.mayChange(p, this.kind, made.source);
+    this.broker.extensions.checkMayUse(p, this.kind, made.source);
     await this.check(made);
-    const { id } = this.broker.proposeVersion(p, this.kind, made);
-    await this.broker.useVersion(p, this.kind, made.name, id);
+    const { id } = this.broker.extensions.create(p, this.kind, made);
+    await this.broker.extensions.use(p, this.kind, made.name, id);
   }
 
   // ---------- changes made here ----------
@@ -249,7 +249,7 @@ export abstract class SiteExtensions {
         detail: large,
         ...this.limits,
       });
-    const active = this.broker.activeVersion(this.kind, name);
+    const active = this.broker.extensions.active(this.kind, name);
     const made: NewVersion = next
       ? {
           name,
@@ -267,7 +267,7 @@ export abstract class SiteExtensions {
           source: active?.source,
         };
     const permissions = await this.check(made);
-    return { id: this.broker.proposeVersion(p, this.kind, made).id, permissions };
+    return { id: this.broker.extensions.create(p, this.kind, made).id, permissions };
   }
 
   /** How much there is when that's more than allowed, or null. */

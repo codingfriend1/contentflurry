@@ -199,7 +199,7 @@ export async function testPlugin(
       },
     },
   });
-  broker.approvePlugin(owner, name, options.approved ?? permissions);
+  broker.plugins.approve(owner, name, options.approved ?? permissions);
   for (const [service, about] of Object.entries(plugin.info.services)) {
     if (options.connected && !options.connected.includes(service)) continue;
     host.saveService(owner, name, service, {
@@ -218,7 +218,7 @@ export async function testPlugin(
       return await run();
     } catch (cause) {
       // What the site keeps about it says where in the plugin it happened.
-      throw new Error(broker.pluginState(name).lastError ?? String(cause), { cause });
+      throw new Error(broker.plugins.state(name).lastError ?? String(cause), { cause });
     }
   };
   const call = (handler: string, given: Given = {}) =>

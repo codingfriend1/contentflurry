@@ -181,7 +181,7 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
     await s.site.pluginVersions.add(s.owner, "related-posts", ["content:read:posts"]);
     await s.site.pluginVersions.add(s.owner, "reactions", []);
     const reactions = s.site.plugins.status("reactions").plugin.info.permissions;
-    s.site.broker.approvePlugin(s.owner, "reactions", reactions);
+    s.site.broker.plugins.approve(s.owner, "reactions", reactions);
     const garlic = s.site.broker.bySlug(s.owner, "posts", "planting-garlic");
     for (const [title, slug] of [
       ["Saving seeds", "saving-seeds"],

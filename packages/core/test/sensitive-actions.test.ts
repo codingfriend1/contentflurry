@@ -42,7 +42,7 @@ describe("actions that ask for a passkey", () => {
     expect(() => broker.publish(stale, b.id)).toThrow(asks);
     expect(() => broker.unpublish(stale, a.id)).toThrow(asks);
     expect(() => broker.schedulePublish(stale, b.id, new Date(time + 60_000))).toThrow(asks);
-    await expect(broker.useVersion(stale, "theme", siteTheme, null)).rejects.toThrow(asks);
+    await expect(broker.extensions.use(stale, "theme", siteTheme, null)).rejects.toThrow(asks);
     // Everything else goes on as before, and so do these once confirmed.
     broker.publish(stale, post.id);
     broker.updateDraft(stale, b.id, { title: "B" }, { baseVersionId: b.versionId });

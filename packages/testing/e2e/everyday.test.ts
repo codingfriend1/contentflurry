@@ -369,7 +369,7 @@ describe("writing", () => {
       .poll(async () => (await visit("/blog/letters")).text)
       .toMatch(/Want more\?<\/p><div class="cf-piece">.*<\/section><\/div><p>The end\./s);
 
-    site.broker.disablePlugin(owner, "contact");
+    site.broker.plugins.turnOff(owner, "contact");
     expect((await visit("/blog/letters")).text).not.toContain("cf-piece");
     const post = site.broker.bySlug(owner, "posts", "letters");
     await page.goto(`/admin/edit/${post?.id}`);
@@ -1455,7 +1455,7 @@ describe("a theme's interactive parts", () => {
     try {
       const { broker, themes } = b.site;
       const sources = themes.sources();
-      broker.keepPackage("theme", {
+      broker.npm.keep("theme", {
         package: npmTheme,
         version: "1.0.0",
         files: {
@@ -1540,7 +1540,7 @@ describe("a plugin's interactive parts", () => {
     // A browser of its own, because this one complains about everything that's refused.
     const b = await browserSite();
     const { broker, plugins } = b.site;
-    const made = broker.proposeVersion(b.owner, "plugin", {
+    const made = broker.extensions.create(b.owner, "plugin", {
       name: "quiz",
       note: "Added",
       files: {
@@ -1578,10 +1578,10 @@ export default function Ask({ question }) {
         "interactive/words.ts": `export const right: string = "That's right";`,
       },
     });
-    await broker.useVersion(b.owner, "plugin", "quiz", made.id);
+    await broker.extensions.use(b.owner, "plugin", "quiz", made.id);
     const asks = plugins.status("quiz").plugin.info.permissions;
     expect(asks).toEqual(["browser:parts"]);
-    broker.approvePlugin(b.owner, "quiz", asks);
+    broker.plugins.approve(b.owner, "quiz", asks);
     try {
       const data = { title: "Cups", slug: "cups", body: markdownToDoc("Warm them.") };
       broker.publish(b.owner, broker.createDraft(b.owner, "posts", data).id);
@@ -1615,15 +1615,15 @@ describe("widgets that answer", () => {
     const { broker, plugins, pluginVersions } = s.site;
     const all = (name: string) => plugins.status(name).plugin.info.permissions;
     await pluginVersions.add(s.owner, "reactions", []);
-    broker.approvePlugin(s.owner, "reactions", all("reactions"));
+    broker.plugins.approve(s.owner, "reactions", all("reactions"));
     const helpful = new URL("../fixtures/helpful/plugin.tsx", import.meta.url);
-    const made = broker.proposeVersion(s.owner, "plugin", {
+    const made = broker.extensions.create(s.owner, "plugin", {
       name: "helpful",
       note: "Added",
       files: { "plugin.tsx": readFileSync(helpful, "utf8") },
     });
-    await broker.useVersion(s.owner, "plugin", "helpful", made.id);
-    broker.approvePlugin(s.owner, "helpful", all("helpful"));
+    await broker.extensions.use(s.owner, "plugin", "helpful", made.id);
+    broker.plugins.approve(s.owner, "helpful", all("helpful"));
     for (const [title, text] of [
       ["Tea", "Warm the pot first."],
       ["Best", "::plugin reactions/best"],
@@ -1687,7 +1687,7 @@ describe("widgets that answer", () => {
         s.owner,
         broker.createDraft(s.owner, "posts", { title, slug: title.toLowerCase() }).id,
       );
-    const made = broker.proposeVersion(s.owner, "plugin", {
+    const made = broker.extensions.create(s.owner, "plugin", {
       name: "latest",
       note: "Added",
       files: {
@@ -1697,8 +1697,8 @@ describe("widgets that answer", () => {
         ),
       },
     });
-    await broker.useVersion(s.owner, "plugin", "latest", made.id);
-    broker.approvePlugin(
+    await broker.extensions.use(s.owner, "plugin", "latest", made.id);
+    broker.plugins.approve(
       s.owner,
       "latest",
       s.site.plugins.status("latest").plugin.info.permissions,

@@ -43,7 +43,7 @@ beforeEach(async () => {
     createLogger({ sink: () => {} }),
     { noBackups: true },
   );
-  site.broker.approvePlugin(owner(), "shop", site.plugins.status("shop").plugin.info.permissions);
+  site.broker.plugins.approve(owner(), "shop", site.plugins.status("shop").plugin.info.permissions);
   const link = new URL(createLoginLink(site.secret, "http://localhost"));
   cookie = "";
   await send(link.pathname + link.search);

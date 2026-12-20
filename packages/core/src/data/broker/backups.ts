@@ -1,10 +1,11 @@
 import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { Backups } from "../backups/backups.ts";
+import { siteTheme } from "../extensions/versions.ts";
 import { type Misfit, misfits, outdated, renameInRules, renames } from "../fit-content.ts";
 import { Offsite } from "../offsite.ts";
 import { Updates } from "../updates.ts";
-import { Extensions, siteTheme } from "./extensions.ts";
+import { Extensions } from "./extensions.ts";
 
 /** Brings saved content along when a content type changes. */
 const fitJob: Principal = {
@@ -122,7 +123,7 @@ export abstract class BackupLayer extends Extensions {
 
   /** Put another database in this one's place, and bring the rest of the site in line with it. */
   private async replaceDatabase(swap: () => void, log: () => void): Promise<void> {
-    const before = this.activeVersions("plugin");
+    const before = this.extensions.allActive("plugin");
     swap();
     // What was in the trash back then gets its full time again, instead of going within the hour.
     this.db.documents.find({ deletedAt: { $exists: true } }).set({ deletedAt: this.now() });
@@ -135,9 +136,11 @@ export abstract class BackupLayer extends Extensions {
     this.db.exec("DELETE FROM search");
     this.indexAll();
     log();
-    await this.versionChanged("theme", siteTheme);
-    for (const name of new Set([...before, ...this.activeVersions("plugin")].map((v) => v.name)))
-      await this.versionChanged("plugin", name);
+    await this.extensions.changed("theme", siteTheme);
+    for (const name of new Set(
+      [...before, ...this.extensions.allActive("plugin")].map((v) => v.name),
+    ))
+      await this.extensions.changed("plugin", name);
     this.emitTags(["*"]);
   }
 }

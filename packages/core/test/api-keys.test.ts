@@ -101,7 +101,7 @@ describe("a key for an outside tool", () => {
     expect(() => broker.keys.find(key)).toThrow(refused);
     expect(() => make(key, ["reviewer"])).toThrow(refused);
     expect(() =>
-      broker.proposeVersion(key, "theme", { name: siteTheme, files: {}, note: "" }),
+      broker.extensions.create(key, "theme", { name: siteTheme, files: {}, note: "" }),
     ).toThrow(refused);
     expect(broker.agents.mayOpenAdmin(key)).toBe(false);
     expect(broker.sessions.who(make(owner, ["reviewer"]))).toBeNull();

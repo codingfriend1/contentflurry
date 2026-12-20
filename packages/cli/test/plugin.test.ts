@@ -122,7 +122,7 @@ describe("contentflurry dev", () => {
       },
     );
     try {
-      site.broker.approvePlugin(site.broker.principal(owner), "notes", []);
+      site.broker.plugins.approve(site.broker.principal(owner), "notes", []);
       const home = async () => (await site.app.request("/")).text();
       expect(await home()).toContain("Leave a note");
       const file = join(dir, "plugins/notes/plugin.tsx");

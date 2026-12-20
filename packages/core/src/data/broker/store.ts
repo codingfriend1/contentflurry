@@ -15,14 +15,7 @@ import { shortIp } from "../../security/short-ip.ts";
 import { ActivitySeal } from "../activity-seal.ts";
 import type { Database } from "../database.ts";
 import { sameData, uuidv7 } from "./helpers.ts";
-import type {
-  ActivityEntry,
-  Data,
-  DocRow,
-  ExtensionKind,
-  FieldAccess,
-  VersionListener,
-} from "./types.ts";
+import type { ActivityEntry, Data, DocRow, FieldAccess } from "./types.ts";
 
 /** What comes before the slug in a pattern like `/blog/:slug`, or null when it's another shape. */
 function prefixOf(route: string | undefined): string | null {
@@ -72,10 +65,6 @@ export abstract class Store {
   protected readonly collectedTypes: Set<string>;
   /** The types plugins own, as they describe them. */
   protected readonly pluginDefs = new Map<string, TypeDef>();
-  protected readonly versionListeners: Record<ExtensionKind, Set<VersionListener>> = {
-    theme: new Set(),
-    plugin: new Set(),
-  };
   readonly defaultLocale: string;
   protected readonly db: Database;
   protected readonly mediaDir: string | undefined;

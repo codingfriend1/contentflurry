@@ -61,7 +61,7 @@ beforeEach(async () => {
     createLogger({ sink: () => {} }),
     { requestOutside: async () => ({ status: 200, headers: {}, body: "{}" }) },
   );
-  site.broker.approvePlugin(owner(), "pay", site.plugins.status("pay").plugin.info.permissions);
+  site.broker.plugins.approve(owner(), "pay", site.plugins.status("pay").plugin.info.permissions);
 });
 afterEach(() => site.close());
 

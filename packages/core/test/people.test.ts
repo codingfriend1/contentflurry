@@ -73,7 +73,7 @@ describe("people", () => {
     expect(() => broker.agents.update(editor, "agent:claude", { roles: ["editor"] })).toThrow(
       /not allowed/,
     );
-    expect(() => broker.approvePlugin(editor, "newsletter", [])).toThrow(/not allowed/);
+    expect(() => broker.plugins.approve(editor, "newsletter", [])).toThrow(/not allowed/);
     expect(() => broker.staff.update(editor, editor.id, { roles: ["manager"] })).toThrow(
       /not allowed/,
     );

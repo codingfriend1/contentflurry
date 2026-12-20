@@ -44,7 +44,7 @@ async function site(...plugins: Awaited<ReturnType<typeof load>>[]) {
   broker.setPluginTypes(pluginTypes(plugins));
   broker.principal(owner);
   const host = new PluginHost({ broker, plugins, clock, limits: { timeoutMs: 1000 } });
-  for (const { info } of plugins) broker.approvePlugin(owner, info.name, info.permissions);
+  for (const { info } of plugins) broker.plugins.approve(owner, info.name, info.permissions);
   const work = async () => {
     broker.pluginJobs.runSchedules(
       host.active().flatMap(({ info }) =>
@@ -115,15 +115,15 @@ describe("reacting to what happens", () => {
     expect(notes()).toEqual(["posts.published /blog/one"]);
 
     broker.publish(owner, post("two").id);
-    broker.disablePlugin(owner, "notes");
+    broker.plugins.turnOff(owner, "notes");
     broker.publish(owner, post("three").id);
-    broker.approvePlugin(owner, "notes", ["content:read:posts", "event:content.published:posts"]);
+    broker.plugins.approve(owner, "notes", ["content:read:posts", "event:content.published:posts"]);
     expect(await work()).toBe(0);
   });
 
   it("isn't told before the owner approves it", async () => {
     const { broker, work, post } = await site(await noteTaker("posts.published"));
-    broker.approvePlugin(owner, "notes", ["content:read:posts"]);
+    broker.plugins.approve(owner, "notes", ["content:read:posts"]);
     broker.publish(owner, post("one").id);
     expect(await work()).toBe(0);
   });
@@ -173,12 +173,12 @@ describe("reacting to what happens", () => {
     expect(broker.pluginJobs.problems(owner)).toMatchObject([
       { plugin: "bad", count: 1, problem: expect.stringContaining("no luck") },
     ]);
-    expect(broker.pluginState("bad")).toMatchObject({ status: "active", failures: 0 });
+    expect(broker.plugins.state("bad")).toMatchObject({ status: "active", failures: 0 });
     broker.pluginJobs.retry(owner, "bad");
     expect(await work()).toBe(1);
     later(31);
     await work();
-    broker.disablePlugin(owner, "bad");
+    broker.plugins.turnOff(owner, "bad");
     broker.pluginJobs.dismiss(owner, "bad");
     expect(broker.pluginJobs.problems(owner)).toEqual([]);
   });
@@ -254,7 +254,7 @@ describe("telling other plugins", () => {
     expect(host.isActive("shop")).toBe(true);
     host.replace(await shop());
     expect(host.isActive("shop")).toBe(false);
-    broker.approvePlugin(owner, "shop", host.status("shop").plugin.info.permissions);
+    broker.plugins.approve(owner, "shop", host.status("shop").plugin.info.permissions);
     expect(host.isActive("shop")).toBe(true);
   });
 
@@ -346,7 +346,7 @@ describe("checking before something is published", () => {
     const good = broker.createDraft(owner, "posts", { title: "Good", slug: "good" });
     const page = broker.createDraft(owner, "pages", { title: "bad", slug: "pages" });
     for (const { id } of [good, page]) broker.publish(owner, id, { heed: true });
-    broker.disablePlugin(owner, "rule");
+    broker.plugins.turnOff(owner, "rule");
     broker.publish(owner, doc.id, { heed: true });
   });
 
@@ -370,7 +370,7 @@ describe("checking before something is published", () => {
     const [problem] = broker.pluginJobs.problems(owner);
     expect(problem?.problem).toMatch(why);
     expect(problem?.problem).toContain("“one”");
-    expect(broker.pluginState("rule").status).toBe("active");
+    expect(broker.plugins.state("rule").status).toBe("active");
     broker.pluginJobs.retry(owner, "rule");
     expect(await work()).toBe(0);
     expect(broker.pluginJobs.problems(owner)).toEqual([]);
@@ -405,7 +405,7 @@ describe("checking before something is published", () => {
     broker.publish(owner, broker.createDraft(owner, "site", { title: "S" }).id);
     const doc = post("one");
     expect(() => broker.publish(owner, doc.id, { heed: true })).toThrow(stopped);
-    broker.approvePlugin(owner, "rule", ["content:read:posts"]);
+    broker.plugins.approve(owner, "rule", ["content:read:posts"]);
     broker.publish(owner, doc.id, { heed: true });
     await expect(load("probe", `before: { "save:post": () => {} }`)).rejects.toThrow(
       /use "publish:posts"/,
@@ -445,7 +445,7 @@ describe("suggesting rules for publishing", () => {
       { level: "stop", from: "helper" },
       { level: "off", from: "helper" },
     ]);
-    broker.disablePlugin(owner, "helper");
+    broker.plugins.turnOff(owner, "helper");
     expect(rules()).toHaveLength(2);
     expect(() => broker.publish(owner, post("another").id)).toThrow(/shorter than 5 letters/);
   });
@@ -494,9 +494,9 @@ describe("running on a schedule", () => {
   it("doesn't catch up on what a plugin missed while it was off", async () => {
     const { broker, work, later } = await site(await daily());
     await work();
-    broker.disablePlugin(owner, "daily");
+    broker.plugins.turnOff(owner, "daily");
     later(3 * 24 * 60);
-    broker.approvePlugin(owner, "daily", ["schedule:day"]);
+    broker.plugins.approve(owner, "daily", ["schedule:day"]);
     expect(await work()).toBe(0);
     later(24 * 60);
     expect(await work()).toBe(1);

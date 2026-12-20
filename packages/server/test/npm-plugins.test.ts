@@ -142,7 +142,7 @@ describe("plugins from npm", () => {
     const page = (await res.text()).replaceAll("&#39;", "'");
     expect(page).toMatch(says);
     expect(page).toContain(`value="${pkg}"`);
-    expect(s.broker.npmPackage("plugin", pkg)).toBeNull();
+    expect(s.broker.npm.get("plugin", pkg)).toBeNull();
   });
 
   it("says when there's no such package, or the name can't be one", async () => {
@@ -195,7 +195,9 @@ describe("plugins from npm", () => {
       name: "Claude",
       roles: ["claude"],
     } as const;
-    expect(() => s.broker.mayLookOnNpm(claude, "plugin")).toThrow(/not allowed|role doesn't open/);
+    expect(() => s.broker.npm.checkMayLook(claude, "plugin")).toThrow(
+      /not allowed|role doesn't open/,
+    );
     expect(await s.look("/admin/plugins")).toContain("Add a plugin from npm");
     const demo = await open({});
     expect(await demo.look("/admin/plugins")).not.toContain("Add a plugin from npm");

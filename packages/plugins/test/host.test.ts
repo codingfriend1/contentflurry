@@ -41,7 +41,7 @@ async function host(body: string, extra = "") {
   const plugin = await loadPlugin(pluginDir(manifest(body, extra)));
   const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
   const h = new PluginHost({ broker, plugins: [plugin], limits: { timeoutMs: 300 } });
-  broker.approvePlugin(owner, "probe", ["content:read:posts"]);
+  broker.plugins.approve(owner, "probe", ["content:read:posts"]);
   return { broker, h };
 }
 
@@ -99,9 +99,9 @@ describe("plugin sandbox", () => {
     const plugin = await loadPlugin(pluginDir(manifest("return 1;")));
     const h = new PluginHost({ broker, plugins: [plugin] });
     await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/waiting for your approval/);
-    broker.approvePlugin(owner, "probe", []);
+    broker.plugins.approve(owner, "probe", []);
     await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/waiting for your approval/);
-    broker.approvePlugin(owner, "probe", ["content:read:posts"]);
+    broker.plugins.approve(owner, "probe", ["content:read:posts"]);
     expect(await h.call("probe", "actions/run", {})).toBe(1);
   });
 
@@ -193,7 +193,7 @@ describe("plugin sandbox", () => {
       collectedTypes: ["probe_note", "other_note"],
     });
     const h = new PluginHost({ broker, plugins });
-    broker.approvePlugin(owner, "probe", [all]);
+    broker.plugins.approve(owner, "probe", [all]);
     for (const type of ["posts", "probe_note", "other_note"])
       broker.createDraft(owner, type, type === "posts" ? { title: "A" } : { text: "A" });
     expect(await h.call("probe", "actions/run", asked("posts"))).toEqual(["posts"]);
@@ -212,7 +212,7 @@ describe("plugin sandbox", () => {
       ),
     );
     const h = new PluginHost({ broker, plugins: [plugin] });
-    broker.approvePlugin(owner, "probe", ["people:email:owner"]);
+    broker.plugins.approve(owner, "probe", ["people:email:owner"]);
     await h.call("probe", "actions/run", {});
     expect(h.outbox[0]).toMatchObject({ plugin: "probe", subject: "New signup" });
   });
@@ -222,7 +222,7 @@ describe("plugin sandbox", () => {
     for (let i = 0; i < maxFailures; i++) {
       await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/took too long/);
     }
-    expect(broker.pluginState("probe")).toMatchObject({ status: "disabled" });
+    expect(broker.plugins.state("probe")).toMatchObject({ status: "disabled" });
     await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/failed 3 times/);
     expect(broker.auditLog(owner).some((e) => e.action === "plugin.disable")).toBe(true);
   });
@@ -269,7 +269,7 @@ describe("plugin folders", () => {
     writeFileSync(join(dir, "lib/helper.ts"), 'export const helper = (): string => "from helper";');
     const plugin = await loadPlugin(dir);
     const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
-    broker.approvePlugin(owner, "probe", ["content:read:posts"]);
+    broker.plugins.approve(owner, "probe", ["content:read:posts"]);
     expect(
       await new PluginHost({ broker, plugins: [plugin] }).call("probe", "actions/run", {}),
     ).toBe("from helper");
@@ -306,7 +306,7 @@ export default definePlugin({
       slots: (...args) => plugins.renderSlot(...args),
       pieces: (...args) => plugins.renderInText(...args),
     });
-    broker.approvePlugin(owner, "hours", []);
+    broker.plugins.approve(owner, "hours", []);
     const home = async () => (await renderer.render("/")).html;
     expect(await home()).toContain("<p>It is 00:00</p>");
     now = new Date("2026-12-14T00:00:29Z");
@@ -323,7 +323,7 @@ export default definePlugin({
     expect((await visit()).match(/It is 00:30/g)).toHaveLength(1);
     now = new Date("2026-12-14T00:01:00Z");
     expect((await visit()).match(/It is 01:00/g)).toHaveLength(1);
-    broker.disablePlugin(owner, "hours");
+    broker.plugins.turnOff(owner, "hours");
     expect(await home()).not.toContain("It is");
     expect(await visit()).not.toContain("It is");
   });

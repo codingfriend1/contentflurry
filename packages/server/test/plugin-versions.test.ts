@@ -40,7 +40,7 @@ describe("plugin versions", () => {
   it("an agent changes a plugin; the owner switches, it survives a restart, and switching back works", async () => {
     const dir = siteDir();
     const site = await start(dir);
-    site.broker.approvePlugin(
+    site.broker.plugins.approve(
       owner,
       "newsletter",
       site.plugins.status("newsletter").plugin.info.permissions,
@@ -56,16 +56,16 @@ describe("plugin versions", () => {
     );
     // Proposed is not live, and an agent can't switch.
     expect(await (await site.app.request("/")).text()).toContain("Get new articles by email");
-    await expect(site.broker.useVersion(agent, "plugin", "newsletter", id)).rejects.toThrow(
+    await expect(site.broker.extensions.use(agent, "plugin", "newsletter", id)).rejects.toThrow(
       /not allowed|role doesn't open/,
     );
 
-    await site.broker.useVersion(owner, "plugin", "newsletter", id);
+    await site.broker.extensions.use(owner, "plugin", "newsletter", id);
     expect(await (await site.app.request("/")).text()).toContain("Join the list");
 
     const again = await start(dir);
     expect(await (await again.app.request("/")).text()).toContain("Join the list");
-    await again.broker.useVersion(owner, "plugin", "newsletter", null);
+    await again.broker.extensions.use(owner, "plugin", "newsletter", null);
     expect(await (await again.app.request("/")).text()).toContain("Get new articles by email");
   });
 
@@ -94,9 +94,9 @@ describe("plugin versions", () => {
     ).text();
     expect(code).toContain("Hello from a plugin Claude wrote");
     expect(code).toContain("&quot;@contentflurry/plugin-sdk&quot;");
-    await site.broker.useVersion(owner, "plugin", "hello", id);
+    await site.broker.extensions.use(owner, "plugin", "hello", id);
     expect(await (await site.app.request("/")).text()).not.toContain("Hello from a plugin");
-    site.broker.approvePlugin(owner, "hello", []);
+    site.broker.plugins.approve(owner, "hello", []);
     expect(await (await site.app.request("/")).text()).toContain(
       "Hello from a plugin Claude wrote",
     );
@@ -114,6 +114,6 @@ describe("plugin versions", () => {
     await expect(p.propose(agent, "hello", { "../x.ts": "x" }, "Escape")).rejects.toThrow(
       /can't be part of a plugin/,
     );
-    expect(site.broker.extensionVersions(owner, "plugin")).toEqual([]);
+    expect(site.broker.extensions.find(owner, "plugin")).toEqual([]);
   });
 });

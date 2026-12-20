@@ -90,18 +90,18 @@ export class SitePlugins extends SiteExtensions {
     this.host = options.host;
     this.folders = new Map(options.folders.map((p) => [p.info.name, p]));
     this.shelf = options.shelf ?? [];
-    this.broker.onVersionChange("plugin", (name, version) =>
+    this.broker.extensions.onChange("plugin", (name, version) =>
       this.switchTo(name, version?.files ?? null, version?.id),
     );
   }
 
   /** Load the versions the owner chose earlier, over the folders. Call once at start. */
   async start(): Promise<void> {
-    for (const version of this.broker.activeVersions("plugin")) {
+    for (const version of this.broker.extensions.allActive("plugin")) {
       await this.switchTo(version.name, version.files, version.id);
     }
     // What a removed plugin stored is still there: the owner can read it, and AI agents can't.
-    for (const { name, files } of this.broker.removedPlugins()) {
+    for (const { name, files } of this.broker.extensions.removedPlugins()) {
       if (this.folders.has(name)) continue;
       try {
         const types = pluginTypes([await this.load(name, files)]);
@@ -123,7 +123,7 @@ export class SitePlugins extends SiteExtensions {
 
   /** Built-in plugins the site doesn't have yet. */
   async offers(p: Principal): Promise<PluginOffer[]> {
-    this.broker.extensionVersions(p, "plugin");
+    this.broker.extensions.find(p, "plugin");
     return Promise.all(
       this.shelf
         .filter((e) => !this.host.has(e.id))
@@ -174,7 +174,7 @@ export class SitePlugins extends SiteExtensions {
   /** Allow what it asks for, as far as the person was shown it. */
   private approve(p: Principal, name: string, shown: readonly string[]): void {
     const asks = this.host.status(name).plugin.info.permissions;
-    this.broker.approvePlugin(
+    this.broker.plugins.approve(
       p,
       name,
       asks.filter((x) => shown.includes(x)),
@@ -196,7 +196,7 @@ export class SitePlugins extends SiteExtensions {
     let own: string[] = [];
     if (this.host.has(name)) own = Object.keys(this.host.status(name).plugin.info.types);
     else {
-      const before = this.broker.removedPlugins().find((v) => v.name === name);
+      const before = this.broker.extensions.removedPlugins().find((v) => v.name === name);
       if (before && before.source?.package !== source?.package)
         return `your site had another plugin called “${name}”, and what that one kept isn't for this one`;
       if (before) {
@@ -233,8 +233,8 @@ export class SitePlugins extends SiteExtensions {
 
   /** A plugin someone looked up, with what it may do here. Null when nobody did, or a while ago. */
   async npmOffer(p: Principal, name: string): Promise<NpmOffer | null> {
-    this.broker.mayLookOnNpm(p, "plugin");
-    const found = this.offersNpm ? this.broker.npmPackage("plugin", name) : null;
+    this.broker.npm.checkMayLook(p, "plugin");
+    const found = this.offersNpm ? this.broker.npm.get("plugin", name) : null;
     if (!found) return null;
     const { info } = await this.checkPackage(found);
     const source = { package: found.package, version: found.version };
@@ -262,7 +262,7 @@ export class SitePlugins extends SiteExtensions {
     shown: readonly string[],
   ): Promise<string> {
     const offer = await this.npmOffer(p, name);
-    const found = this.broker.npmPackage("plugin", name);
+    const found = this.broker.npm.get("plugin", name);
     if (!offer || !found || found.version !== version) throw this.changed(name);
     if (offer.problem)
       throw new ContentFlurryError("CF-PLG006", { name: offer.name, reason: offer.problem });
@@ -280,12 +280,12 @@ export class SitePlugins extends SiteExtensions {
   /** Take a plugin off the site. Its data and versions stay. */
   async remove(p: Principal, name: string): Promise<void> {
     if (this.folders.has(name)) throw new ContentFlurryError("CF-PLG009", { name });
-    await this.broker.removePlugin(p, name);
+    await this.broker.plugins.remove(p, name);
   }
 
   protected newest({ name, source }: ExtensionVersion & { base: ExtensionBase }): Newest | null {
     if (source) {
-      const found = this.broker.npmPackage("plugin", source.package);
+      const found = this.broker.npm.get("plugin", source.package);
       return (
         found && {
           label: name,
@@ -339,7 +339,7 @@ export class SitePlugins extends SiteExtensions {
     plain: boolean,
   ): Promise<{ permission: string; asks: string }[]> {
     const loaded = await loadPluginFiles(this.updated(p, name, plain).files, name);
-    const { approved } = this.broker.pluginState(name);
+    const { approved } = this.broker.plugins.state(name);
     return loaded.info.permissions
       .filter((x) => !approved.includes(x))
       .map((permission) => ({ permission, asks: this.host.describe(permission) }));
@@ -350,7 +350,7 @@ export class SitePlugins extends SiteExtensions {
    * approval. A plugin that's off stays off.
    */
   override async applyUpdate(p: Principal, name: string, choice: UpdateChoice = {}): Promise<void> {
-    const { status, approved } = this.broker.pluginState(name);
+    const { status, approved } = this.broker.plugins.state(name);
     await super.applyUpdate(p, name, choice);
     const added = choice.permissions?.filter((x) => !approved.includes(x)) ?? [];
     if (status === "active" && added.length) this.approve(p, name, [...approved, ...added]);
@@ -396,7 +396,7 @@ export class SitePlugins extends SiteExtensions {
   }
 
   private hasVersion(name: string): boolean {
-    return this.broker.activeVersions("plugin").some((v) => v.name === name);
+    return this.broker.extensions.allActive("plugin").some((v) => v.name === name);
   }
 
   hasFolder(name: string): boolean {

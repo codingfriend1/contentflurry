@@ -96,29 +96,29 @@ const older = () => {
 };
 async function withOlder(s: Awaited<ReturnType<typeof open>>, change = (t: string) => t) {
   const files = older();
-  const { id } = s.broker.proposeVersion(s.owner, "plugin", {
+  const { id } = s.broker.extensions.create(s.owner, "plugin", {
     name: "contact",
     files: { "plugin.tsx": change(files["plugin.tsx"]) },
     note: "Added Contact form",
     base: { name: "contact", files },
   });
-  await s.broker.useVersion(s.owner, "plugin", "contact", id);
-  s.broker.approvePlugin(s.owner, "contact", []);
+  await s.broker.extensions.use(s.owner, "plugin", "contact", id);
+  s.broker.plugins.approve(s.owner, "contact", []);
   return id;
 }
 
 /** One made for tests: `newsletter` shows on every page, and `latest` has options where it shows. */
 async function addOurs(s: Awaited<ReturnType<typeof open>>, name = "newsletter") {
-  const { id } = s.broker.proposeVersion(s.owner, "plugin", {
+  const { id } = s.broker.extensions.create(s.owner, "plugin", {
     name,
     files: readPluginSources(
       fileURLToPath(new URL(`../../testing/plugins/${name}`, import.meta.url)),
     ),
     note: "Add",
   });
-  await s.broker.useVersion(s.owner, "plugin", name, id);
+  await s.broker.extensions.use(s.owner, "plugin", name, id);
   const { permissions } = s.plugins.status(name).plugin.info;
-  s.broker.approvePlugin(s.owner, name, permissions);
+  s.broker.plugins.approve(s.owner, name, permissions);
 }
 
 /** A page for the contact form to show on. */
@@ -157,7 +157,7 @@ describe("plugins that come with ContentFlurry", () => {
         },
       });
     for (let i = 0; i < 5; i++) expect((await send("boom", i)).status).toBe(500);
-    expect(s.broker.pluginState("contact").status).toBe("active");
+    expect(s.broker.plugins.state("contact").status).toBe("active");
     for (let i = 5; i < 10; i++) expect((await send("no", i)).status).toBe(200);
     expect((await send("no", 10)).status).toBe(429);
   });
@@ -166,13 +166,13 @@ describe("plugins that come with ContentFlurry", () => {
     const s = await open(newDir());
     for (const name of ["contact"]) {
       const { info } = await loadPlugin(folder(name));
-      const { id } = s.broker.proposeVersion(s.owner, "plugin", {
+      const { id } = s.broker.extensions.create(s.owner, "plugin", {
         name,
         files: readPluginSources(folder(name)),
         note: "Add",
       });
-      await s.broker.useVersion(s.owner, "plugin", name, id);
-      s.broker.approvePlugin(s.owner, name, info.permissions);
+      await s.broker.extensions.use(s.owner, "plugin", name, id);
+      s.broker.plugins.approve(s.owner, name, info.permissions);
     }
     const said = async (action: string, fields: Record<string, string>) => {
       const res = await s.send(action, fields);
@@ -241,7 +241,7 @@ describe("plugins that come with ContentFlurry", () => {
       s.pluginVersions.add({ ...s.owner, confirmed: false }, "contact", ["people:email:owner"]),
     ).rejects.toMatchObject({ code: "CF-AUTH008" });
     expect(s.plugins.has("contact")).toBe(false);
-    expect(s.broker.extensionVersions(s.owner, "plugin")).toHaveLength(0);
+    expect(s.broker.extensions.find(s.owner, "plugin")).toHaveLength(0);
     await expect(s.pluginVersions.add(s.owner, "nope", [])).rejects.toMatchObject({
       code: "CF-EXT005",
     });
@@ -265,11 +265,11 @@ describe("plugins that come with ContentFlurry", () => {
 
     await s.press("/admin/plugins/update/contact", "/admin/plugins/update/contact");
     expect(await s.publicPage("/contact")).toContain("Send a message");
-    expect(s.broker.pluginState("contact").approved).toEqual(asks);
+    expect(s.broker.plugins.state("contact").approved).toEqual(asks);
     expect(s.pluginVersions.update(s.owner, "contact")).toBeNull();
 
-    const old = s.broker
-      .extensionVersions(s.owner, "plugin")
+    const old = s.broker.extensions
+      .find(s.owner, "plugin")
       .find((v) => v.status === "active")?.replaces;
     await s.press("/admin/plugins", "/admin/plugins/contact/use", { version: old ?? "" });
     expect(await s.publicPage("/contact")).toContain("Old heading");
@@ -308,10 +308,10 @@ describe("plugins that come with ContentFlurry", () => {
   it("stay off when they're updated while off", async () => {
     const s = await open(newDir());
     await withOlder(s);
-    s.broker.disablePlugin(s.owner, "contact");
+    s.broker.plugins.turnOff(s.owner, "contact");
     await s.pluginVersions.applyUpdate(s.owner, "contact", { permissions: asks });
     expect(s.plugins.isActive("contact")).toBe(false);
-    expect(s.broker.pluginState("contact").status).toBe("disabled");
+    expect(s.broker.plugins.state("contact").status).toBe("disabled");
   });
 
   it("keep Claude's changes when they're somewhere else, and say so when they aren't", async () => {
@@ -362,7 +362,7 @@ describe("plugins that come with ContentFlurry", () => {
       { "plugin.tsx": text.replace("Send a message", "Write to us") },
       "Friendlier",
     );
-    expect(s.broker.extensionVersion(s.owner, "plugin", id).base?.name).toBe("contact");
+    expect(s.broker.extensions.get(s.owner, "plugin", id)?.base?.name).toBe("contact");
   });
 });
 
@@ -499,7 +499,7 @@ describe("where plugins show", () => {
       { "layouts/index.tsx": layout.replaceAll('<Slot name="article.end" />', "<i />") },
       "No place at the end",
     );
-    await s.broker.useVersion(s.owner, "theme", siteTheme, id);
+    await s.broker.extensions.use(s.owner, "theme", siteTheme, id);
     expect(await s.order()).toEqual(["header", "words", "footer"]);
     for (const page of ["/admin", "/admin/theme"])
       expect(await s.look(page)).toMatch(/newsletter.*showing/i);
@@ -507,7 +507,7 @@ describe("where plugins show", () => {
     expect(places).toContain("Your theme has no “End of every article”");
     expect(places.split("<h2>Not showing</h2>")[1]).toMatch(/newsletter/i);
 
-    await s.broker.useVersion(s.owner, "theme", siteTheme, null);
+    await s.broker.extensions.use(s.owner, "theme", siteTheme, null);
     expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
     expect(await s.look("/admin/theme")).not.toContain("aren't showing");
   });
@@ -572,7 +572,7 @@ describe("where plugins show", () => {
     expect(count(await s.publicPage("/contact"), "contact")).toBe(1);
 
     // Turned off, it leaves nothing behind, whoever edits the page is told, and it comes back.
-    broker.disablePlugin(owner, "contact", null);
+    broker.plugins.turnOff(owner, "contact", null);
     expect(await s.publicPage("/contact")).not.toMatch(/cf-contact|cf-piece/);
     const edit = await s.look(`/admin/edit/${contact.id}`);
     expect(edit).toMatch(/Contact form isn(?:'|&#39;)t on/);

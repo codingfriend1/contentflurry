@@ -117,7 +117,7 @@ beforeEach(async () => {
     },
   );
   for (const name of ["shop", "desk"])
-    site.broker.approvePlugin(owner(), name, site.plugins.status(name).plugin.info.permissions);
+    site.broker.plugins.approve(owner(), name, site.plugins.status(name).plugin.info.permissions);
   site.broker.mail.save(owner(), site.secret, {
     host: "smtp.example.com",
     port: 465,
@@ -198,7 +198,7 @@ it("gives each kind of person a page under Audience, where the owner can erase t
   expect(JSON.stringify(orders)).not.toContain(sam);
 
   // While the plugin is off, its page stays for whoever is on it, and goes with the last of them.
-  site.broker.disablePlugin(owner(), "shop");
+  site.broker.plugins.turnOff(owner(), "shop");
   expect(await open("/admin/members")).toContain(at);
   const left = site.broker.users.find(owner(), "shop:customers");
   site.broker.users.remove(owner(), "shop:customers", left);

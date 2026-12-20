@@ -215,7 +215,7 @@ export class Services {
       return [
         `The ${declared.signs?.label.toLowerCase() ?? "secret"} for ${name} has spaces or characters it can't have. Copy it again.`,
       ];
-    this.broker.savePluginService(p, this.secret, plugin, service, {
+    this.broker.pluginServices.save(p, this.secret, plugin, service, {
       host,
       ...(key && declared.key ? { key } : {}),
       ...(signing && declared.signs ? { signing } : {}),
@@ -240,7 +240,7 @@ export class Services {
     const service = String(a.service);
     const declared = Object.hasOwn(services, service) ? services[service] : undefined;
     if (!declared) return stop(`services.fetch: "${service}" isn't in the plugin's \`services\`.`);
-    const saved = this.broker.pluginServiceAccount(this.secret, plugin, service);
+    const saved = this.broker.pluginServices.account(this.secret, plugin, service);
     const host = declared.host ?? saved?.host;
     const where = `Open Plugins, then Settings for ${plugin}.`;
     if (!host) return stop(`The owner hasn't filled in the address of ${service} yet. ${where}`);
@@ -268,7 +268,7 @@ export class Services {
       budget.failed = true;
       return stop("The plugin has too many requests going at once. Try again in a moment.");
     }
-    const id = this.broker.startPluginCall({ plugin, service, host, method: message.method });
+    const id = this.broker.pluginCalls.start({ plugin, service, host, method: message.method });
     if (!id) {
       budget.failed = true;
       return stop("The plugin has reached its limit of requests for this hour.");
@@ -289,7 +289,7 @@ export class Services {
     budget.waited += took;
     // The database may be closed by now.
     if (signal.aborted) return stop("The site is stopping.");
-    this.broker.finishPluginCall(id, {
+    this.broker.pluginCalls.finish(id, {
       took,
       ...("problem" in result ? { problem: result.problem } : { status: result.status }),
     });
@@ -313,7 +313,7 @@ export class Services {
   /** Whether the owner has filled in what this service needs. */
   connected(plugin: string, service: string, declared: PluginService | undefined): boolean {
     if (!declared) return false;
-    const saved = this.broker.pluginServiceAccount(this.secret, plugin, service);
+    const saved = this.broker.pluginServices.account(this.secret, plugin, service);
     const host = declared.host ?? saved?.host;
     return Boolean(host && (!declared.key || (saved?.host === host && saved.key)));
   }
@@ -332,7 +332,7 @@ export class Services {
   ): boolean | null {
     const signs = declared.signs;
     if (!signs) return null;
-    const saved = this.broker.pluginServiceAccount(this.secret, plugin, service);
+    const saved = this.broker.pluginServices.account(this.secret, plugin, service);
     const secret = saved?.signing;
     if (!secret || (declared.host ?? saved.host) !== saved.host) return false;
     const mac = (text: string, encoding: "hex" | "base64") =>
@@ -383,7 +383,12 @@ export class Services {
     if (left <= 0) return stop("The plugin waited too long for other services.");
     if (++budget.requests > maxRequests)
       return stop(`One call can make ${maxRequests} requests at most.`);
-    const call = this.broker.startPluginCall({ plugin, service, host: tokenHost, method: "POST" });
+    const call = this.broker.pluginCalls.start({
+      plugin,
+      service,
+      host: tokenHost,
+      method: "POST",
+    });
     if (!call) {
       budget.failed = true;
       return stop("The plugin has reached its limit of requests for this hour.");
@@ -408,7 +413,7 @@ export class Services {
     const took = Math.round(performance.now() - started);
     budget.waited += took;
     if (signal.aborted) return stop("The site is stopping.");
-    this.broker.finishPluginCall(call, {
+    this.broker.pluginCalls.finish(call, {
       took,
       ...("problem" in answer ? { problem: answer.problem } : { status: answer.status }),
     });

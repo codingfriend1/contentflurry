@@ -313,7 +313,7 @@ export async function createSite(
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
   // Only a plugin added in the admin has a base; a new version of a folder's plugin doesn't.
   const added = () =>
-    broker.activeVersions("plugin").flatMap((v) => {
+    broker.extensions.allActive("plugin").flatMap((v) => {
       const from = v.source
         ? `${v.source.package} from npm`
         : "a plugin that comes with ContentFlurry";
@@ -1023,7 +1023,7 @@ export async function createSite(
         "sign-ins and links": broker.pruneSignIns(),
         trash: broker.pruneTrash(),
         "messages and jobs": broker.tidyQueues(),
-        "plugins' requests": broker.prunePluginCalls(),
+        "plugins' requests": broker.pluginCalls.prune(),
         views: broker.views.prune(),
         "things kept for visitors": broker.remembered.prune(),
         "places in groups that ended": broker.groups.prune(),
