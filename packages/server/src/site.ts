@@ -433,7 +433,7 @@ export async function createSite(
   // A draft's images aren't public yet, so each one's address gets an hour's pass of its own.
   const withMediaPasses = (html: string) =>
     html.replace(/\/media\/([0-9a-f-]{36})\/[\w.%-]+/g, (url, media: string) =>
-      broker.mediaIsPublic(media)
+      broker.images.isPublic(media)
         ? url
         : `${url}?pass=${signedToken(secret, "media", media, Date.now() + 3_600_000)}`,
     );
@@ -808,9 +808,9 @@ export async function createSite(
   });
   app.get("/media/:id/:name", async (c) => {
     const id = c.req.param("id");
-    const open = broker.mediaIsPublic(id);
+    const open = broker.images.isPublic(id);
     const groups = open ? false : isMember(c);
-    if (!open && !(groups && broker.mediaIsForMembers(id, groups))) {
+    if (!open && !(groups && broker.images.isForMembers(id, groups))) {
       const person = broker.sessions.who(getCookie(c, sessionCookie) ?? "");
       const allowed =
         (person && broker.may(person, "see", "images")) ||
@@ -823,14 +823,14 @@ export async function createSite(
     }
     let file: { path: string; mime: string; filename: string };
     try {
-      file = broker.mediaFile(mediaPrincipal, c.req.param("id"));
+      file = broker.images.file(mediaPrincipal, c.req.param("id"));
     } catch {
       return c.notFound();
     }
     const name = c.req.param("name");
     const sized = /^w(\d{2,4})\.webp$/.exec(name);
     const sizedPath = sized
-      ? broker.mediaSizeFile(mediaPrincipal, c.req.param("id"), Number(sized[1]))
+      ? broker.images.sizeFile(mediaPrincipal, c.req.param("id"), Number(sized[1]))
       : null;
     if (file.filename !== name && !sizedPath) return c.notFound();
     return c.body(await readFile(sizedPath ?? file.path), 200, {

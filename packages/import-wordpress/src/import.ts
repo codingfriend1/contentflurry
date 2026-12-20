@@ -453,12 +453,12 @@ export async function importWordPress(
     const known = key ? done.get(key) : undefined;
     if (known) {
       report.counts.images.alreadyImported++;
-      return broker.media(p, known);
+      return broker.images.get(p, known);
     }
     try {
       const res = await get(url, { maxBytes: maxMediaBytes });
       if (res.status !== 200) throw new Error(`status ${res.status}`);
-      const m = broker.addMedia(p, {
+      const m = broker.images.create(p, {
         bytes: res.bytes,
         filename: decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "image"),
         ...(input.alt ? { alt: input.alt } : {}),
@@ -869,7 +869,7 @@ export async function importWordPress(
   for (const item of images) {
     const id = mediaById.get(item.id);
     if (!id) continue;
-    const to = broker.media(p, id).url;
+    const to = broker.images.get(p, id).url;
     for (const u of [
       item.source_url,
       ...Object.values(item.media_details?.sizes ?? {}).map((s) => s.source_url),

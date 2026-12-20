@@ -179,7 +179,7 @@ describe("admin", () => {
     expect(list).toContain("No description");
 
     await post(`/admin/media/${id}`, { alt: "Children by a lake", caption: "Spring trip" });
-    expect(broker.media(ownerPrincipal, id)).toMatchObject({
+    expect(broker.images.get(ownerPrincipal, id)).toMatchObject({
       alt: "Children by a lake",
       caption: "Spring trip",
     });

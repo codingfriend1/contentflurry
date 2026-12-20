@@ -163,7 +163,7 @@ describe("public-site basics", () => {
     const signIn = async () => (await app.request("http://localhost/admin")).text();
     expect(await signIn()).toContain('<p class="sign-in-site">Fixture &amp; Co</p>');
     const info = broker.find(owner, "site", { limit: 1 })[0] as { id: string; versionId: string };
-    const logo = broker.addMedia(owner, {
+    const logo = broker.images.create(owner, {
       filename: "logo.png",
       bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]),
     });
@@ -217,7 +217,7 @@ describe("public-site basics", () => {
     expect(await text("/")).not.toContain("noindex");
 
     const info = broker.find(owner, "site", { limit: 1 })[0] as { id: string; versionId: string };
-    const picture = broker.addMedia(owner, {
+    const picture = broker.images.create(owner, {
       filename: "icon.png",
       bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]),
     });

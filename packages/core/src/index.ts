@@ -152,7 +152,6 @@ export type { CustomField } from "./data/broker/custom-fields.ts";
 export { autosaveMessage } from "./data/broker/documents.ts";
 export { siteTheme } from "./data/broker/extensions.ts";
 export { trashDays, uuidv7 } from "./data/broker/helpers.ts";
-export { maxMediaBytes, sniffImage } from "./data/broker/image-changes.ts";
 export type { FieldToPlace, Place, TypeContents } from "./data/broker/moving-types.ts";
 export type {
   AccessCheck,
@@ -207,6 +206,7 @@ export {
 } from "./data/comments.ts";
 export { openDatabase } from "./data/database.ts";
 export { type Group, Groups, type GroupWords, type InGroup, isGroupName } from "./data/groups.ts";
+export { maxMediaBytes, sniffImage } from "./data/images/images.ts";
 export { type Counted, Insights, type Totals } from "./data/insights.ts";
 export {
   isMailAddress,

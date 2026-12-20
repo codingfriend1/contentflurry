@@ -336,7 +336,7 @@ describe("WordPress import", () => {
       excerpt: "About grace",
       publishedAt: "2024-03-04T05:06:07.000Z",
     });
-    const cover = broker.media(owner, String(post?.data.cover));
+    const cover = broker.images.get(owner, String(post?.data.cover));
     expect(cover).toMatchObject({ alt: "A coin", width: 900, height: 600, mime: "image/jpeg" });
     expect(post?.data.categories).toEqual([broker.bySlug(owner, "categories", "faith")?.id]);
     expect(post?.data.tags).toEqual([broker.bySlug(owner, "tags", "hope")?.id]);
@@ -359,7 +359,7 @@ describe("WordPress import", () => {
   it("keeps old addresses working", async () => {
     const { fetcher } = fakeWordPress();
     await importWordPress(broker, owner, site, { fetcher, publish: true });
-    const cover = broker.media(
+    const cover = broker.images.get(
       owner,
       String(broker.bySlug(owner, "posts", "on-grace")?.data.cover),
     );

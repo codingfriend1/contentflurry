@@ -102,7 +102,7 @@ const start = async (permissions: string[]) => {
   s.broker.addField(owner(), "posts", { ...f.media({ label: "Scan" }), sensitive: true });
   s.broker.addField(owner(), "posts", f.reference("posts", { label: "Friend" }));
   s.broker.approvePlugin(owner(), "spy", s.plugins.status("spy").plugin.info.permissions);
-  const scan = s.broker.addMedia(owner(), { filename: "scan.png", bytes: png, alt: "" });
+  const scan = s.broker.images.create(owner(), { filename: "scan.png", bytes: png, alt: "" });
   const ann = s.broker.createDraft(owner(), "posts", {
     title: "Ann",
     slug: "ann",
@@ -170,11 +170,11 @@ describe("a sensitive field, to the public", () => {
   });
 
   it("doesn't open an image because it's in one", async () => {
-    expect(s.broker.mediaIsPublic(made.scan)).toBe(false);
+    expect(s.broker.images.isPublic(made.scan)).toBe(false);
     s.broker.changeField(owner(), "posts", "scan", { sensitive: false });
-    expect(s.broker.mediaIsPublic(made.scan)).toBe(true);
+    expect(s.broker.images.isPublic(made.scan)).toBe(true);
     s.broker.changeField(owner(), "posts", "scan", { sensitive: true });
-    expect(s.broker.mediaIsPublic(made.scan)).toBe(false);
+    expect(s.broker.images.isPublic(made.scan)).toBe(false);
   });
 
   it("takes words out of search and pages once a field becomes sensitive", async () => {

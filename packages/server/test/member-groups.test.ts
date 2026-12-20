@@ -219,7 +219,7 @@ describe("groups of members", () => {
   });
 
   it("keeps its images for members in the group", async () => {
-    const image = site.broker.addMedia(owner(), {
+    const image = site.broker.images.create(owner(), {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
       filename: "a.jpg",
     });

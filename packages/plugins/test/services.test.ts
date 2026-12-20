@@ -116,7 +116,10 @@ describe("contacting outside services", () => {
       { id: string },
     ];
     expect([status, ok, etag]).toEqual([200, true, "e1"]);
-    expect(broker.media(owner, image.id)).toMatchObject({ filename: "hq.png", alt: "A video" });
+    expect(broker.images.get(owner, image.id)).toMatchObject({
+      filename: "hq.png",
+      alt: "A video",
+    });
     // The same picture again is the same image, and an unchanged one isn't sent at all.
     expect(((await host.call("mail", "actions/keep", {})) as unknown[])[3]).toEqual(image);
     expect(await host.call("mail", "actions/keep", { req: { query: { tag: "e1" } } })).toEqual([

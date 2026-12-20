@@ -47,11 +47,9 @@ import { Votes } from "./votes.ts";
  * checks permissions here, never in callers (invariant 2).
  *
  * It's one class, written in layers: each file in `broker/` covers one area and builds on the ones
- * before it, from the database up (`store`, `access`, `notices`, `people`, `images`,
- * `reading`, `search`, `rules`, `custom-types`, `custom-fields`, `documents`, `image-changes`, `leaving`, `extensions`, `backups`,
- * `services`). A layer can only use what's under it, so there are no circles to follow. What isn't
- * content is grouped by subject, such as `roles` and `comments`: classes that stand on their own and
- * get only what they need from here (D-229).
+ * before it, in the order the README lists. A layer can only use what's under it, so there are no
+ * circles to follow. What isn't content is grouped by subject, such as `roles` and `images`: classes
+ * that stand on their own and get only what they need from here (D-229).
  */
 export class Broker extends Services {
   constructor(options: BrokerOptions) {
@@ -305,7 +303,7 @@ export class Broker extends Services {
       this.db.redirects.put({ fromPath: from, locale, toPath: to, status });
       this.audit(p, "redirect.set", from, `Redirected ${from} to ${to}`);
     });
-    this.liveMedia = null;
+    this.changes++;
     for (const listener of this.listeners) listener(["routes"]);
   }
 

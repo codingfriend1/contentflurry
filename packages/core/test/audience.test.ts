@@ -233,12 +233,12 @@ describe("a page only members can open", () => {
   });
 
   it("keeps its images to members, unless an open page shows them too", () => {
-    const cover = broker.addMedia(owner, {
+    const cover = broker.images.create(owner, {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
       filename: "a.jpg",
     }).id;
     const id = live("pages", { cover }, true);
-    const seen = () => [broker.mediaIsPublic(cover), broker.mediaIsForMembers(cover)];
+    const seen = () => [broker.images.isPublic(cover), broker.images.isForMembers(cover)];
     expect(seen()).toEqual([false, true]);
     const other = live("other", { cover });
     expect(seen()).toEqual([true, true]);
@@ -326,12 +326,15 @@ describe("a page only the team can open", () => {
     expect(finds(member, "zebra")).toEqual([]);
     expect(finds(owner, "zebra")).toEqual(expect.arrayContaining(["ours"]));
     expect(finds(owner, "zebra")).not.toContain("club");
-    const cover = broker.addMedia(owner, {
+    const cover = broker.images.create(owner, {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
       filename: "a.jpg",
     }).id;
     forTeam("pictured", { cover });
-    expect([broker.mediaIsPublic(cover), broker.mediaIsForMembers(cover)]).toEqual([false, false]);
+    expect([broker.images.isPublic(cover), broker.images.isForMembers(cover)]).toEqual([
+      false,
+      false,
+    ]);
   });
 
   it("is never opened to more people by restoring a backup", async () => {

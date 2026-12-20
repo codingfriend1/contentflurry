@@ -204,11 +204,11 @@ describe("permissions of their own", () => {
     const [ann, ben] = [person("Ann", add), person("Ben", add, own)];
     // The same file twice is one image, so they differ.
     const image = (p: Principal, filename: string) =>
-      broker.addMedia(p, { filename, bytes: Buffer.concat([png, Buffer.from(filename)]) });
+      broker.images.create(p, { filename, bytes: Buffer.concat([png, Buffer.from(filename)]) });
     const [a, b] = [image(ann, "a.png"), image(ben, "b.png")];
-    expect(() => broker.trashMedia(ann, a.id)).toThrow(refused);
-    expect(() => broker.trashMedia(ben, a.id)).toThrow(refused);
-    broker.trashMedia(ben, b.id);
+    expect(() => broker.images.trash(ann, a.id)).toThrow(refused);
+    expect(() => broker.images.trash(ben, a.id)).toThrow(refused);
+    broker.images.trash(ben, b.id);
   });
 
   it("a kind of content can't have a field that a permission uses as a word", () => {

@@ -305,7 +305,7 @@ export default definePlugin({
     );
     const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     broker.principal(owner);
-    const m = broker.addMedia(owner, {
+    const m = broker.images.create(owner, {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 9, 9]),
       filename: "secret.jpg",
     });
@@ -332,7 +332,7 @@ export default definePlugin({
     ).text();
     const pass = /\/media\/[^"\s]+\?pass=[^"\s]+/.exec(html)?.[0] ?? "";
     expect((await visit(pass)).status).toBe(200);
-    const other = broker.addMedia(owner, {
+    const other = broker.images.create(owner, {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 8, 8]),
       filename: "other.jpg",
     });
@@ -350,9 +350,9 @@ export default definePlugin({
     const ann = broker.invites.accept(
       broker.invites.create(owner, { name: "Ann", roles: ["writer"] }),
     ).principal;
-    expect(() => broker.updateMedia(ann, m.id, { open: true })).toThrow();
+    expect(() => broker.images.update(ann, m.id, { open: true })).toThrow();
     expect((await visit(m.url)).status).toBe(404);
-    broker.updateMedia(owner, m.id, { open: true });
+    broker.images.update(owner, m.id, { open: true });
     expect((await visit(m.url)).status).toBe(200);
   });
 
@@ -361,8 +361,8 @@ export default definePlugin({
     const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));
     const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
-    const m = broker.addMedia(owner, { bytes, filename: "coin.jpg" });
-    broker.updateMedia(owner, m.id, { open: true });
+    const m = broker.images.create(owner, { bytes, filename: "coin.jpg" });
+    broker.images.update(owner, m.id, { open: true });
     const res = await app.request(m.url);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/jpeg");
@@ -372,7 +372,7 @@ export default definePlugin({
     expect((await app.request("/media/not-an-id/coin.jpg")).status).toBe(404);
 
     // Smaller copies are served beside the original, and rich text images list them in srcset.
-    broker.setMediaSizes(imageWorker, m.id, {
+    broker.images.setSizes(imageWorker, m.id, {
       width: 1200,
       height: 600,
       sizes: [{ width: 480, bytes: Uint8Array.from([0x52, 0x49, 0x46, 0x46, 1]) }],

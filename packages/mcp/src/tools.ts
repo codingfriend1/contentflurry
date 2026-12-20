@@ -492,14 +492,20 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     },
     ({ query, withoutDescription, folder, tag, limit = 20, after }) => {
       // One more than asked for, to know whether there's another step.
-      const { items, total } = broker.listMedia(agent(), {
+      const ask = {
+        query: {
+          missingAlt: withoutDescription ?? false,
+          ...(folder === undefined ? {} : { folder }),
+          ...(tag ? { tag } : {}),
+        },
         search: query ?? "",
-        missingAlt: withoutDescription ?? false,
-        ...(folder === undefined ? {} : { folder }),
-        ...(tag ? { tag } : {}),
+      };
+      const items = broker.images.find(agent(), {
+        ...ask,
         limit: limit + 1,
         ...(after ? { after } : {}),
       });
+      const total = broker.images.count(agent(), ask);
       const shown = items.slice(0, limit);
       return untrusted(
         JSON.stringify(
@@ -521,11 +527,11 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     "Look at an image. Do this before you describe one.",
     { id: z.string() },
     async ({ id }) => {
-      const m = broker.media(agent(), id);
+      const m = broker.images.get(agent(), id);
       // The smallest copy that still shows what's in it.
       const width = m.widths.find((w) => w >= 700) ?? m.widths.at(-1);
-      const small = width ? broker.mediaSizeFile(agent(), id, width) : null;
-      const file = broker.mediaFile(agent(), id);
+      const small = width ? broker.images.sizeFile(agent(), id, width) : null;
+      const file = broker.images.file(agent(), id);
       if (!small && (m.size > mostToShow || m.mime === "image/avif"))
         return "This image has no smaller copy to look at. Ask the person what it shows.";
       return new Picture(
@@ -555,7 +561,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       untrusted(
         JSON.stringify(
           picture(
-            broker.updateMedia(agent(), id, {
+            broker.images.update(agent(), id, {
               ...(description === undefined ? {} : { alt: description }),
               ...(caption === undefined ? {} : { caption }),
               ...(focus ? { focus } : {}),
@@ -573,8 +579,8 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       "Nothing changes on the site. Answers with the folders there are now.",
     { ids: z.array(z.string()).min(1).max(200), folder: z.string().max(60) },
     ({ ids, folder }) => {
-      broker.moveMedia(agent(), ids, folder);
-      return untrusted(JSON.stringify({ folders: broker.mediaFolders(agent()) }, null, 2));
+      broker.images.move(agent(), ids, folder);
+      return untrusted(JSON.stringify({ folders: broker.images.folders(agent()) }, null, 2));
     },
   );
 
@@ -588,8 +594,8 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       remove: z.array(z.string().max(60)).max(30).optional(),
     },
     ({ ids, add = [], remove = [] }) => {
-      broker.tagMedia(agent(), ids, { add, remove });
-      return untrusted(JSON.stringify({ tags: broker.mediaTags(agent()) }, null, 2));
+      broker.images.tag(agent(), ids, { add, remove });
+      return untrusted(JSON.stringify({ tags: broker.images.tags(agent()) }, null, 2));
     },
   );
 
@@ -600,7 +606,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       "Add an image file from this computer to the site, when the person asks for that one. Give its full path. It stays private until a live page shows it. JPEG, PNG, GIF, WebP or AVIF, up to 25 MB.",
       { path: z.string().min(1).max(1000), description: z.string().max(500).optional() },
       async ({ path, description }) => {
-        const added = broker.addMedia(agent(), {
+        const added = broker.images.create(agent(), {
           ...(await read(path)),
           ...(description ? { alt: description } : {}),
         });

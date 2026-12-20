@@ -441,7 +441,7 @@ describe("pictures", () => {
     await page.getByRole("button", { name: "Dismiss notes.png" }).click();
 
     // Two at once into a folder, then out of the library. The one on a page stays.
-    const used = s.site.broker.listMedia(s.owner, { search: "rainy-forest" }).items[0];
+    const used = s.site.broker.images.find(s.owner, { search: "rainy-forest" })[0];
     s.site.broker.createDraft(s.owner, "posts", { title: "Rows", slug: "rows", cover: used?.id });
     const other = await (await s.signedIn()).newPage();
     await other.goto("/admin/media");
@@ -490,9 +490,9 @@ describe("pictures", () => {
     await page.keyboard.press("Tab");
     await details.getByRole("button", { name: "Save and next" }).click();
     await expect.poll(() => details.getByRole("heading").first().textContent()).not.toBe(first);
-    expect(
-      s.site.broker.listMedia(s.owner, { search: "Hills in the morning" }).items[0],
-    ).toMatchObject({ filename: first, focus: { x: 90, y: 20 } });
+    expect(s.site.broker.images.find(s.owner, { search: "Hills in the morning" })[0]).toMatchObject(
+      { filename: first, focus: { x: 90, y: 20 } },
+    );
 
     // Moving on while a save is still on its way waits for it, and doesn't ask.
     await page.route("**/admin/media/*", async (route) => {
@@ -509,7 +509,7 @@ describe("pictures", () => {
     expect(await page.getByRole("dialog").count()).toBe(0);
 
     // Text copied from Word brings a picture of itself along. It's the text that's pasted.
-    const before = s.site.broker.listMedia(s.owner).total;
+    const before = s.site.broker.images.count(s.owner);
     const took = await details.getByLabel("Description").evaluate((box) => {
       const data = new DataTransfer();
       data.setData("text/plain", "Some words");
@@ -523,7 +523,7 @@ describe("pictures", () => {
       return paste.defaultPrevented;
     });
     expect(took).toBe(false);
-    expect(s.site.broker.listMedia(s.owner).total).toBe(before);
+    expect(s.site.broker.images.count(s.owner)).toBe(before);
 
     // Changes can be thrown away, but only by saying so.
     await details.getByLabel("Description").fill("Never mind");
@@ -533,7 +533,7 @@ describe("pictures", () => {
     await details.getByRole("button", { name: "Close details" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Don't save" }).click();
     await details.waitFor({ state: "hidden" });
-    expect(s.site.broker.listMedia(s.owner, { search: "Never mind" }).total).toBe(0);
+    expect(s.site.broker.images.count(s.owner, { search: "Never mind" })).toBe(0);
     await page.locator("a.tile").first().click();
 
     // Words you haven't saved are never dropped without asking.
@@ -541,7 +541,7 @@ describe("pictures", () => {
     await details.getByRole("button", { name: "Close details" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
     await details.waitFor({ state: "hidden" });
-    expect(s.site.broker.listMedia(s.owner, { search: "Half a thought" }).total).toBe(1);
+    expect(s.site.broker.images.count(s.owner, { search: "Half a thought" })).toBe(1);
 
     // With the keyboard: open one, arrow to the next, and Escape back to the wall.
     await page.locator("a.tile").first().focus();
@@ -932,7 +932,7 @@ describe("replacing and deleting a picture", () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();
     const { broker } = s.site;
-    const [first] = broker.listMedia(s.owner).items;
+    const [first] = broker.images.find(s.owner);
     const open = async (id = "") => {
       await page.goto("/admin/media");
       await page.locator(`a.tile[href="/admin/media/${id}"]`).click();
@@ -948,7 +948,7 @@ describe("replacing and deleting a picture", () => {
     await shot(page, "image-change");
     await page.getByRole("button", { name: "Replace everywhere" }).click();
     await page.getByText("Replaced everywhere").waitFor();
-    const second = broker.listMedia(s.owner).items[0];
+    const second = broker.images.find(s.owner)[0];
     expect(second?.filename).toBe("winter-hills.webp");
     const live = await visit("/blog/planting-garlic");
     expect(live.text).toContain(second?.id);
@@ -970,7 +970,7 @@ describe("replacing and deleting a picture", () => {
     await shot(page, "image-trash");
     await page.getByRole("button", { name: "Restore winter-hills.webp" }).click();
     await page.getByRole("heading", { name: "winter-hills.webp" }).waitFor();
-    expect(broker.listMedia(s.owner).total).toBe(1);
+    expect(broker.images.count(s.owner)).toBe(1);
   });
 });
 
@@ -1058,7 +1058,7 @@ describe("saved views", () => {
 describe("checks before publishing", () => {
   it("finds problems while you write, and a picture is described right there", async () => {
     await fill(s);
-    const image = s.site.broker.listMedia(s.owner, { limit: 1 }).items[0];
+    const image = s.site.broker.images.find(s.owner, { limit: 1 })[0];
     const doc = s.site.broker.createDraft(s.owner, "posts", {
       title: "Garlic",
       slug: "garlic",

@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 let n = 0;
 const image = (filename: string, by = owner, alt = "") =>
-  broker.addMedia(by, {
+  broker.images.create(by, {
     bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ++n & 255, n >> 8]),
     filename,
     alt,
@@ -77,7 +77,7 @@ describe("putting another image in one's place", () => {
       cover: a.id,
     });
 
-    expect(broker.swapMedia(owner, a.id, b.id)).toEqual({ changed: 2, live: 1, left: [] });
+    expect(broker.images.swap(owner, a.id, b.id)).toEqual({ changed: 2, live: 1, left: [] });
     const shown = broker.get(owner, live.id);
     expect(shown.data).toMatchObject({ title: "Live", excerpt: "Short", cover: b.id });
     expect(JSON.stringify(shown.data.body)).toContain(b.url);
@@ -88,15 +88,15 @@ describe("putting another image in one's place", () => {
     expect(waiting.data).toMatchObject({ title: "Halfway", cover: b.id });
     expect(waiting.data.excerpt ?? null).toBeNull();
     expect(broker.get(owner, draft.id, { drafts: true }).publishedVersionId).toBeNull();
-    expect(broker.mediaIsPublic(b.id)).toBe(true);
-    expect(broker.mediaIsPublic(a.id)).toBe(false);
+    expect(broker.images.isPublic(b.id)).toBe(true);
+    expect(broker.images.isPublic(a.id)).toBe(false);
   });
 
   it("keeps a scheduled page scheduled, with the new image", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
     const doc = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon", cover: a.id });
     broker.schedulePublish(owner, doc.id, new Date("2026-12-20T10:00:00Z"));
-    broker.swapMedia(owner, a.id, b.id);
+    broker.images.swap(owner, a.id, b.id);
     later(6);
     broker.publishDue();
     expect(broker.get(owner, doc.id).data.cover).toBe(b.id);
@@ -111,14 +111,14 @@ describe("putting another image in one's place", () => {
     });
     broker.publish(owner, theirs.id);
     const own = broker.createDraft(author, "posts", { title: "Sam's", slug: "y", cover: mine.id });
-    const result = broker.swapMedia(author, mine.id, next.id);
+    const result = broker.images.swap(author, mine.id, next.id);
     expect(result).toMatchObject({ changed: 1, live: 0 });
     expect(result.left).toHaveLength(1);
     expect(JSON.stringify(result.left)).not.toContain("Not Sam's");
     expect(broker.get(owner, theirs.id).data.cover).toBe(mine.id);
     expect(broker.get(author, own.id, { drafts: true }).data.cover).toBe(next.id);
-    expect(broker.mediaUsage(author, next.id)).toMatchObject([{ title: "Sam's", opens: true }]);
-    const [hidden] = broker.mediaUsage(author, mine.id);
+    expect(broker.images.uses(author, next.id)).toMatchObject([{ title: "Sam's", opens: true }]);
+    const [hidden] = broker.images.uses(author, mine.id);
     expect(hidden).toMatchObject({ live: true, opens: false });
     expect(hidden?.title).not.toContain("Not Sam's");
   });
@@ -127,12 +127,12 @@ describe("putting another image in one's place", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
     const doc = broker.createDraft(owner, "posts", { title: "Live", slug: "live", cover: a.id });
     broker.publish(owner, doc.id);
-    expect(() => broker.swapMedia(agent, a.id, b.id)).toThrow(/not allowed/);
-    expect(() => broker.trashMedia(agent, b.id)).toThrow(/can't delete/);
-    expect(() => broker.swapMedia(owner, a.id, a.id)).toThrow(/can't take this one's place/);
+    expect(() => broker.images.swap(agent, a.id, b.id)).toThrow(/not allowed/);
+    expect(() => broker.images.trash(agent, b.id)).toThrow(/can't delete/);
+    expect(() => broker.images.swap(owner, a.id, a.id)).toThrow(/can't take this one's place/);
     broker.setSensitiveActions(owner, ["publish posts"]);
     const draft = broker.createDraft(owner, "posts", { title: "D", slug: "d", cover: a.id });
-    expect(() => broker.swapMedia({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
+    expect(() => broker.images.swap({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
     expect(broker.get(owner, doc.id).data.cover).toBe(a.id);
@@ -144,7 +144,7 @@ describe("putting another image in one's place", () => {
     const doc = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon", cover: a.id });
     broker.schedulePublish(owner, doc.id, new Date("2026-12-20T10:00:00Z"));
     broker.setSensitiveActions(owner, ["publish posts"]);
-    expect(() => broker.swapMedia({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
+    expect(() => broker.images.swap({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
     expect(broker.get(owner, doc.id, { drafts: true }).data.cover).toBe(a.id);
@@ -153,9 +153,9 @@ describe("putting another image in one's place", () => {
   it("moves old addresses along", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
     broker.setRedirect(owner, "/old.jpg", a.url);
-    broker.swapMedia(owner, a.id, b.id);
-    expect(broker.mediaIsPublic(b.id)).toBe(true);
-    expect(broker.mediaIsPublic(a.id)).toBe(false);
+    broker.images.swap(owner, a.id, b.id);
+    expect(broker.images.isPublic(b.id)).toBe(true);
+    expect(broker.images.isPublic(a.id)).toBe(false);
   });
 });
 
@@ -179,7 +179,7 @@ describe("taking an image out of every page", () => {
       body: body(a, [link, quote]),
     });
     broker.publish(owner, doc.id);
-    expect(broker.swapMedia(owner, a.id, null)).toEqual({ changed: 1, live: 1, left: [] });
+    expect(broker.images.swap(owner, a.id, null)).toEqual({ changed: 1, live: 1, left: [] });
     const { data } = broker.get(owner, doc.id);
     expect(data.cover ?? null).toBeNull();
     expect(JSON.stringify(data)).not.toContain(a.id);
@@ -201,49 +201,49 @@ describe("taking an image out of every page", () => {
 describe("the trash, for images", () => {
   it("takes only what nothing uses, stops its address, and brings it back", () => {
     const a = image("a.jpg");
-    broker.updateMedia(owner, a.id, { open: true });
+    broker.images.update(owner, a.id, { open: true });
     const doc = broker.createDraft(owner, "posts", { title: "P", slug: "p", cover: a.id });
-    expect(() => broker.trashMedia(owner, a.id)).toThrow(/still used in 1 place/);
-    broker.swapMedia(owner, a.id, null);
-    expect(broker.mediaIsPublic(a.id)).toBe(true);
-    broker.trashMedia(owner, a.id);
-    expect(broker.mediaIsPublic(a.id)).toBe(false);
-    expect(broker.listMedia(owner).total).toBe(0);
-    expect(broker.trashedMedia(owner).map((m) => m.id)).toEqual([a.id]);
-    broker.untrashMedia(owner, a.id);
-    expect(broker.listMedia(owner).total).toBe(1);
+    expect(() => broker.images.trash(owner, a.id)).toThrow(/still used in 1 place/);
+    broker.images.swap(owner, a.id, null);
+    expect(broker.images.isPublic(a.id)).toBe(true);
+    broker.images.trash(owner, a.id);
+    expect(broker.images.isPublic(a.id)).toBe(false);
+    expect(broker.images.count(owner)).toBe(0);
+    expect(broker.images.trashed(owner).map((m) => m.id)).toEqual([a.id]);
+    broker.images.untrash(owner, a.id);
+    expect(broker.images.count(owner)).toBe(1);
     expect(broker.get(owner, doc.id, { drafts: true }).data.cover ?? null).toBeNull();
   });
 
   it("deletes it after 30 days, unless a page shows it again", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
     const doc = broker.createDraft(owner, "posts", { title: "P", slug: "p", cover: b.id });
-    broker.swapMedia(owner, b.id, null);
-    broker.trashMedia(owner, a.id);
-    broker.trashMedia(owner, b.id);
+    broker.images.swap(owner, b.id, null);
+    broker.images.trash(owner, a.id);
+    broker.images.trash(owner, b.id);
     const [first] = broker.history(owner, doc.id).filter((v) => v.id === doc.versionId);
     broker.restoreVersion(owner, doc.id, first?.id ?? "");
     later(trashDays + 1);
     expect(broker.pruneTrash()).toBe(1);
     expect(existsSync(join(dir, "media", a.id))).toBe(false);
     expect(existsSync(join(dir, "media", b.id))).toBe(true);
-    expect(broker.listMedia(owner).items.map((m) => m.id)).toEqual([b.id]);
+    expect(broker.images.find(owner).map((m) => m.id)).toEqual([b.id]);
   });
 
   it("lets an author delete their own and nobody else's, and adding it again brings it back", () => {
     const [own, other] = [image("own.jpg", author), image("other.jpg")];
-    broker.trashMedia(author, own.id);
-    expect(() => broker.trashMedia(author, other.id)).toThrow(/not allowed/);
-    expect(broker.trashedMedia(author).map((m) => m.id)).toEqual([own.id]);
+    broker.images.trash(author, own.id);
+    expect(() => broker.images.trash(author, other.id)).toThrow(/not allowed/);
+    expect(broker.images.trashed(author).map((m) => m.id)).toEqual([own.id]);
     const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 200, 200]);
-    const same = broker.addMedia(owner, { bytes, filename: "s.jpg" });
-    broker.trashMedia(owner, same.id);
-    expect(broker.addMedia(owner, { bytes, filename: "s.jpg" })).toMatchObject({
+    const same = broker.images.create(owner, { bytes, filename: "s.jpg" });
+    broker.images.trash(owner, same.id);
+    expect(broker.images.create(owner, { bytes, filename: "s.jpg" })).toMatchObject({
       id: same.id,
       deletedAt: null,
     });
-    broker.trashMedia(owner, same.id);
-    broker.purgeMedia(owner, [same.id]);
-    expect(() => broker.media(owner, same.id)).toThrow();
+    broker.images.trash(owner, same.id);
+    broker.images.purge(owner, [same.id]);
+    expect(() => broker.images.get(owner, same.id)).toThrow();
   });
 });

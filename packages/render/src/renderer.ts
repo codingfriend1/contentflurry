@@ -1203,7 +1203,7 @@ export class Renderer {
         case "media": {
           tags.add(`media:${a.id}`);
           try {
-            const m = this.broker.media(viewer, String(a.id));
+            const m = this.broker.images.get(viewer, String(a.id));
             return {
               id: m.id,
               url: m.url,
@@ -1312,7 +1312,7 @@ export class Renderer {
         // Also for a picture in old HTML, which nothing asked the broker for.
         tags.add(`media:${id}`);
         try {
-          const { focus } = this.broker.media(viewer, id);
+          const { focus } = this.broker.images.get(viewer, id);
           return focus.x === 50 && focus.y === 50 ? null : focus;
         } catch {
           return null;
@@ -1402,7 +1402,7 @@ export class Renderer {
       if (typeof id !== "string") return null;
       tags.add(`media:${id}`);
       try {
-        const m = this.broker.media(renderPrincipal, id);
+        const m = this.broker.images.get(renderPrincipal, id);
         return { url: m.url, alt: m.alt, width: m.width, height: m.height };
       } catch {
         return null;
@@ -1493,7 +1493,7 @@ export class Renderer {
     if (node.type === "image" && typeof attrs?.mediaId === "string") {
       tags.add(`media:${attrs.mediaId}`);
       try {
-        const m = this.broker.media(renderPrincipal, attrs.mediaId);
+        const m = this.broker.images.get(renderPrincipal, attrs.mediaId);
         return {
           ...node,
           attrs: {
@@ -1758,7 +1758,7 @@ export class Renderer {
   private picture(id: unknown): { url: string; alt: string } | null {
     if (typeof id !== "string") return null;
     try {
-      const m = this.broker.media(renderPrincipal, id);
+      const m = this.broker.images.get(renderPrincipal, id);
       const width = m.widths.find((w) => w >= 900);
       return { url: width ? `/media/${m.id}/${sizedName(width)}` : m.url, alt: m.alt };
     } catch {

@@ -371,9 +371,9 @@ describe("a new kind of content", () => {
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
       "base64",
     );
-    const image = broker.addMedia(owner, { filename: "dot.png", bytes: png });
+    const image = broker.images.create(owner, { filename: "dot.png", bytes: png });
     broker.createDraft(owner, "book", { title: `Secret ${image.id}` });
-    const used = broker.mediaUsage(person("editor", "Ed"), image.id);
+    const used = broker.images.uses(person("editor", "Ed"), image.id);
     expect(used).toHaveLength(1);
     expect(used[0]?.title).toBe("A book you can't open");
   });
