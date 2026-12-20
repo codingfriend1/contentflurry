@@ -250,7 +250,12 @@ export function contentFor(call: ContentCall): Content {
             : { which, options: { ...which, ...options } },
         ),
       ),
-    find: (options = {}) => {
+    find: (options = {}, ...more: unknown[]) => {
+      // As in MongoDB. Leaving it out would ask for everything.
+      if (more.length)
+        throw new Error(
+          `content.${type}.find takes one object, such as { query: { … }, sort: { … }, limit: 3 }`,
+        );
       // biome-ignore lint/suspicious/noExplicitAny: each verb below says what it gives
       const all = (verb: string, data?: unknown): any =>
         call(type, verb, { every: true, options, data });

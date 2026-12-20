@@ -74,7 +74,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       ${hidden(c)}
       ${welcome ? html`<input type="hidden" name="welcome" value="1" />` : ""}
       ${first}
-      <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site. Leave it out to check everything as drafts first</label>
+      <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site. Untick this to check everything as drafts first</label>
       <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments: the name each person gave, what they wrote and when</label>
       ${more}`;
 

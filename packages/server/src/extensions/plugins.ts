@@ -16,6 +16,7 @@ import {
   isPluginSource,
   type LoadedPlugin,
   loadPluginFiles,
+  type PluginAsk,
   type PluginHost,
   pluginStart,
   pluginTypes,
@@ -45,8 +46,8 @@ interface ShelfEntry {
 interface PluginOffer extends Omit<ShelfEntry, "folder"> {
   version: string;
   permissions: string[];
-  /** The same in plain words. */
-  asks: string[];
+  /** The same in plain words, and how risky each is. */
+  asks: PluginAsk[];
   /** Content types it keeps its data in. */
   types: string[];
 }
@@ -56,7 +57,7 @@ export interface NpmOffer extends Omit<NpmPackage, "files" | "fonts"> {
   name: string;
   description: string;
   permissions: string[];
-  asks: string[];
+  asks: PluginAsk[];
   types: string[];
   /** Why it can't be added to this site, if it can't. */
   problem: string | null;
@@ -134,10 +135,14 @@ export class SitePlugins extends SiteExtensions {
             version: info.version,
             permissions: info.permissions,
             asks: [
-              ...info.permissions.map((x) => this.host.describe(x)),
+              ...this.host.asksOf(info.permissions),
               ...this.takesOver(info.types).map(
-                (type) =>
-                  `See and change every ${type.replaceAll("_", " ")} you have, also drafts. You made that content type here, and the plugin takes it over with everything in it`,
+                (type): PluginAsk => ({
+                  permission: "",
+                  words: `See and change every ${type.replaceAll("_", " ")} you have, also drafts. You made that content type here, and the plugin takes it over with everything in it`,
+                  risk: "medium",
+                  why: "Bad code could change what you wrote there. You can go back to an earlier version of each.",
+                }),
               ),
             ],
             types: ownLists(info.types),
@@ -247,7 +252,7 @@ export class SitePlugins extends SiteExtensions {
       name: info.name,
       description: info.description,
       permissions: info.permissions,
-      asks: info.permissions.map((x) => this.host.describe(x)),
+      asks: this.host.asksOf(info.permissions),
       types: ownLists(info.types),
       problem: this.host.has(info.name)
         ? `your site already has a plugin called “${info.name}”`
@@ -336,16 +341,10 @@ export class SitePlugins extends SiteExtensions {
   }
 
   /** Permissions an update asks for that the owner hasn't approved, with each in plain words. */
-  async newPermissions(
-    p: Principal,
-    name: string,
-    plain: boolean,
-  ): Promise<{ permission: string; asks: string }[]> {
+  async newPermissions(p: Principal, name: string, plain: boolean): Promise<PluginAsk[]> {
     const loaded = await loadPluginFiles(this.updated(p, name, plain).files, name);
     const state = this.broker.plugins.state(name);
-    return loaded.info.permissions
-      .filter((x) => !this.host.allows(state, x))
-      .map((permission) => ({ permission, asks: this.host.describe(permission) }));
+    return this.host.asksOf(loaded.info.permissions.filter((x) => !this.host.allows(state, x)));
   }
 
   /**

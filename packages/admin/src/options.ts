@@ -14,7 +14,7 @@ import type {
   ThemePlace,
   ThemeRecommendations,
 } from "@contentflurry/core";
-import type { PluginHost } from "@contentflurry/plugins";
+import type { PluginAsk, PluginHost } from "@contentflurry/plugins";
 import type { ApiDescription } from "./api-words.ts";
 
 /** A built-in plugin, as the admin shows it. */
@@ -36,7 +36,7 @@ export interface NpmOffer {
   name: string;
   description: string;
   permissions: string[];
-  asks: string[];
+  asks: PluginAsk[];
   types: string[];
   problem: string | null;
   about: NpmAbout;
@@ -74,15 +74,11 @@ export interface PluginShelf extends Extensions {
   offers(
     p: Principal,
   ): Promise<
-    (ShelfPlugin & { version: string; permissions: string[]; asks: string[]; types: string[] })[]
+    (ShelfPlugin & { version: string; permissions: string[]; asks: PluginAsk[]; types: string[] })[]
   >;
   add(p: Principal, name: string, permissions: readonly string[]): Promise<void>;
   remove(p: Principal, name: string): Promise<void>;
-  newPermissions(
-    p: Principal,
-    name: string,
-    plain: boolean,
-  ): Promise<{ permission: string; asks: string }[]>;
+  newPermissions(p: Principal, name: string, plain: boolean): Promise<PluginAsk[]>;
 }
 
 export interface AdminOptions {

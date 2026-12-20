@@ -269,7 +269,12 @@ describe("a sensitive field, to a plugin", () => {
 
   it("says in words what the owner approves", async () => {
     await start([readPhone, writePhone]);
-    expect(s.plugins.status("spy").asks.slice(0, 2)).toEqual([
+    expect(
+      s.plugins
+        .status("spy")
+        .asks.slice(0, 2)
+        .map((a) => a.words),
+    ).toEqual([
       "Read the phone of your posts (published). “phone” is sensitive",
       "Change the phone of your posts, as a draft. “phone” is sensitive",
     ]);

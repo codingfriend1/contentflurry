@@ -276,6 +276,27 @@ function contentWordsOf(p: Permission, known?: Kinds): string {
   return live ? `Read ${of} (published)${ends}` : `Read ${of}, also in unpublished drafts${ends}`;
 }
 
+/** The kinds of content it names, in what it asks to do or to hear about. */
+export const typesNamed = (asks: readonly string[]): string[] => [
+  ...new Set(
+    asks.flatMap((ask) => {
+      const [what, event = "", type = ""] = ask.split(":");
+      const names =
+        permissionIn(ask)?.tables ??
+        (what === "event" && event.startsWith("content.") ? [type] : []);
+      return names.map((name) => name.split(".")[0] ?? "");
+    }),
+  ),
+];
+
+/** A name this site doesn't know, such as `post` for `posts`, finds nothing and is often a mistake. */
+function notHere(table = "", known?: Kinds): string {
+  const [type = ""] = table.split(".");
+  if (!known || type === all || type === "*" || type === "comments" || known.fields(type))
+    return "";
+  return `. Your site has no content called “${type}”, so this does nothing`;
+}
+
 function conditionWords(name: string, wanted: unknown): string {
   const said = (v: unknown): string =>
     isChosen(v)
@@ -543,7 +564,7 @@ export function describePermission(
   known?: Kinds,
 ): string {
   const content = permissionIn(p);
-  if (content) return contentWordsOf(content, known);
+  if (content) return contentWordsOf(content, known) + notHere(content.tables[0], known);
   if (p === docAsk) return "Read the pages it works on (published)";
   if (p.startsWith("send:")) {
     const [when, ...data] = JSON.parse(p.slice(p.indexOf(":", 5) + 1)) as [string, ...string[]];
@@ -635,7 +656,7 @@ export function describePermission(
     const event = pluginEvents[action as keyof typeof pluginEvents];
     if (!event) return p;
     return event.typed
-      ? `Do something when ${target === "*" ? "any of your pages, posts or other content" : things(target)} ${event.words}`
+      ? `Do something when ${target === "*" ? "any of your pages, posts or other content" : things(target)} ${event.words}${notHere(target, known)}`
       : `Do something ${event.words.charAt(0).toLowerCase()}${event.words.slice(1)}`;
   }
   if (p === "media:read") return "See your images";

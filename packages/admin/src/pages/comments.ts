@@ -74,7 +74,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
               <section class="card"><h2>Where readers can comment</h2>
                 <fieldset class="checks"><legend class="visually-hidden">Where readers can comment</legend>
                   ${types.map((t) => html`<label class="check"><input type="checkbox" name="type" value="${t}" ${ticked.includes(t) ? "checked" : ""} /> <span>${plural(t)}</span></label>`)}</fieldset>
-                <p class="muted">You can stop new comments on a single page under its <strong>Publish</strong> tab.</p></section>
+                <p class="muted">You can stop new comments on a single page under its <strong>Status</strong> tab.</p></section>
               <section class="card"><h2>What waits for you</h2>
                 <fieldset class="checks described"><legend class="visually-hidden">What waits for you</legend>
                   <label class="check"><input type="radio" name="approve" value="first" ${s?.approve === "every" ? "" : "checked"} /> <span><strong>A reader's first comment</strong> <span class="muted">And any with a web address in it, since that's what most spam has.</span></span></label>

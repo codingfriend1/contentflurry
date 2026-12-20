@@ -17,7 +17,7 @@ const latest = await content.posts.find({
 
 The plugin then gets that and nothing more. If a new version needs more, it waits until the owner approves it.
 
-See what yours asks for at any time:
+See what yours asks for at any time, and [how risky](/guides/plugins#how-risky-a-plugin-is) owners see it is:
 
 ```bash
 npx contentflurry plugin test guestbook
@@ -25,7 +25,7 @@ npx contentflurry plugin test guestbook
 
 ## Ask for less
 
-Owners trust a short list. These make yours shorter:
+Owners trust a short list with a low risk. The whole plugin gets the level of its riskiest line, so one `publish()` you could do without makes it high. These make yours shorter:
 
 - **Name the `fields` you use**, or the plugin asks to read all of them.
 - **Put what's always the same in `query`**, such as a category or `featured: true`. A constant works too, and so does [a setting](#let-the-owner-choose). What a visitor sends doesn't, since it limits nothing.

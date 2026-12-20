@@ -97,7 +97,11 @@ describe("what a plugin may ask for", () => {
     ["a handler by name", `events: { "media.added": "nope" }`, /has to be a function/],
     ["its own data", `events: { "probe_note.published": () => {} }`, /own data/],
     ["a bad time", `schedules: { a: { every: "day", at: "8am", run: () => {} } }`, /24-hour time/],
-    ["asking by hand", `permissions: ["event:media.added"]`, /expected object/],
+    [
+      "asking by hand",
+      `permissions: ["event:media.added"]`,
+      /permissions\.0: it has to be an object/,
+    ],
   ])("refuses %s", async (_, body, reason) => {
     await expect(load("probe", body)).rejects.toThrow(reason);
   });
@@ -220,10 +224,10 @@ describe("telling other plugins", () => {
       await receipts(),
       await receipts("stock"),
     );
-    expect(host.status("shop").asks).toEqual([
+    expect(host.status("shop").asks.map((a) => a.words)).toEqual([
       "Tell your other plugins when an order is paid, with the buyer's email and what they paid",
     ]);
-    expect(host.status("receipts").asks).toEqual([
+    expect(host.status("receipts").asks.map((a) => a.words)).toEqual([
       "Hear from the shop plugin when an order is paid, with the buyer's email and what they paid",
     ]);
     await host.call("shop", "actions/pay", {});
@@ -231,7 +235,7 @@ describe("telling other plugins", () => {
     expect(notes("receipts")).toEqual(["shop:order-paid a@b.example 25"]);
     expect(notes("stock")).toHaveLength(1);
     host.remove("shop");
-    expect(host.status("receipts").asks[0]).toMatch(/isn't on your site/);
+    expect(host.status("receipts").asks[0]?.words).toMatch(/isn't on your site/);
   });
 
   it("works when nobody listens, and refuses what wasn't declared", async () => {
@@ -314,7 +318,12 @@ describe("checking before something is published", () => {
 
   it("warns a person first, and never stops anyone", async () => {
     const { broker, host, post } = await site(await rule(cover));
-    expect(host.status("rule").asks.join()).toMatch(/Check your posts before publishing, and warn/);
+    expect(
+      host
+        .status("rule")
+        .asks.map((a) => a.words)
+        .join(),
+    ).toMatch(/Check your posts before publishing, and warn/);
     const doc = post("bad");
     expect(() => broker.publish(owner, doc.id, { heed: true })).toThrow(
       /“bad” isn't published yet, because there's a warning. The rule plugin says: Call it Good/,

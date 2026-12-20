@@ -27,7 +27,7 @@ What ContentFlurry does since **0.20.0**, and what comes next.
 - Menus, and places for plugins you choose
 
 **Plugins**
-- A sandbox the site can always stop, and permissions worked out from the code, that you approve in plain words
+- A sandbox the site can always stop, and permissions worked out from the code, that you approve in plain words, each with how risky it is and why
 - Their own content, pages, forms, settings, events, schedules and outside services, including Google with a service account
 - Pages of their own in the admin, with charts the admin draws, and how often pages are read to chart
 - Interactive parts, such as a calculator, in a locked frame

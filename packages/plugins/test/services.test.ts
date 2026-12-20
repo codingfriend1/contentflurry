@@ -258,7 +258,7 @@ describe("contacting outside services", () => {
       account: true,
       saved: false,
     });
-    expect(host.status("mail").asks.at(-1)).toContain(
+    expect(host.status("mail").asks.at(-1)?.words).toContain(
       "It signs in to Google with a service account you add, and asks Google for this access: see your Search Console data.",
     );
     expect(host.services.save(owner, "mail", "mailer", { key: "not json" })[0]).toMatch(

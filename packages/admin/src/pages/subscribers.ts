@@ -101,7 +101,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
             <section class="card"><h2>What they hear about</h2>
               <fieldset class="checks"><legend class="visually-hidden">What they hear about</legend>
                 ${types.map((t) => html`<label class="check"><input type="checkbox" name="type" value="${t}" ${s.types.includes(t) ? "checked" : ""} /> <span>New ${plural(t).toLowerCase()}</span></label>`)}</fieldset>
-              <p class="muted">Only what everyone can open, once, when it first goes live. Changes to something that's live, what you import, and anything dated more than a day ago send nothing. You can leave a single page out under its <strong>Publish</strong> tab.</p></section>
+              <p class="muted">Only what everyone can open, once, when it first goes live. Changes to something that's live, what you import, and anything dated more than a day ago send nothing. You can leave a single page out under its <strong>Status</strong> tab.</p></section>
             <section class="card"><h2>The form</h2>
               <label>Where it shows <select name="place">${places.map((p) => html`<option value="${p.id}" ${p.id === at ? "selected" : ""}>${p.label}</option>`)}<option value="" ${at ? "" : "selected"}>Nowhere, I'll link to it</option></select></label>
               <p class="muted">It also has a page of its own at <code>/subscribe</code>, for a menu or a button.</p>
@@ -111,7 +111,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
               <fieldset class="checks"><legend class="visually-hidden">When they go out</legend>
                 <label class="check"><input type="radio" name="when" value="soon" ${s.sendAt ? "" : "checked"} /> <span><strong>${mailingWaitMinutes} minutes after each one</strong></span></label>
                 <label class="check"><input type="radio" name="when" value="daily" ${s.sendAt ? "checked" : ""} /> <span><strong>Once a day</strong>, on days with something new, in one email</span></label></fieldset>
-              <label>Time of day, for once a day <input name="sendAt" type="time" value="${s.sendAt || morning}" /></label>
+              <label class="only-daily">Time of day <input name="sendAt" type="time" value="${s.sendAt || morning}" /></label>
               <p class="muted">By the clock in ${clockZone().replaceAll("_", " ")}, which you can change in <a href="/admin/singleton/site">your site's settings</a>. What you publish less than ${mailingWaitMinutes} minutes before waits for the next day, so there's always time to stop it.</p></section>
             <section class="card"><h2>How many</h2>
               <label>The most in 24 hours <input name="perDay" type="number" required min="${perDayLimits.least}" max="${perDayLimits.most}" value="${s.perDay}" /></label>

@@ -48,6 +48,24 @@ beforeEach(async () => {
 });
 
 describe("content", () => {
+  it("refuses an option that isn't one, so a slip never means everything", async () => {
+    // biome-ignore lint/suspicious/noExplicitAny: what someone writes without types
+    const posts = content().posts as any;
+    const find = (...options: unknown[]) => posts.find(...options);
+    await expect(find({ slug: "soup" }).remove()).rejects.toThrow(/goes in `query`.*slug/);
+    await expect(find({ titel: "Soup" }).update({ title: "x" })).rejects.toThrow(/query: { title/);
+    await expect(find({ where: { slug: "soup" } })).rejects.toThrow(/goes in `query`/);
+    await expect(find({ limt: 3 })).rejects.toThrow(/Did you mean `limit`/);
+    expect(() => find({}, { limit: 3 })).toThrow(/takes one object/);
+    await expect(find({ query: { titel: "Soup" } })).rejects.toThrow(/Did you mean `title`/);
+    await expect(content().post?.find()).rejects.toThrow(/Did you mean `posts`/);
+    // biome-ignore lint/suspicious/noExplicitAny: as above
+    await expect(content().comments.find({ stauts: "x" } as any)).rejects.toThrow(
+      /isn't an option/,
+    );
+    expect(await find({ drafts: true }).count()).toBe(4);
+  });
+
   it("finds, sorts, skips and limits", async () => {
     const { posts } = content(visitor);
     const sort = { publishedAt: -1 } as const;

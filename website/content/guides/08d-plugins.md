@@ -24,6 +24,20 @@ The contact form shows on the page with the address `/contact` or `/contact-us`.
 
 You choose where each plugin shows under [**Design → Plugin places**](/guides/design-and-menus#plugin-places). The built-in themes have four places. A theme made for your site needs its own: `<Slot name="footer" />` is where the two forms start, and `<Slot name="article.end" />` is where related posts starts. You can ask Claude to add them.
 
+## How risky a plugin is
+
+Beside each thing a plugin asks for is a level, with the riskiest first. Press **Why** to read what could go wrong.
+
+| Level | What it means | Such as |
+|---|---|---|
+| Low risk | It only works with what's public, or its own data | Reading live posts, counting hearts |
+| Medium risk | The harm is limited, or can be undone | Writing drafts, sending what's typed in its form to another company |
+| High risk | It can't be undone, is about private things, or changes your live site without asking you | Reading every member's address, publishing, deleting |
+
+The plugin as a whole gets the level of the riskiest thing it asks for. Before you turn on one with a high risk, ContentFlurry asks whether you trust who made it.
+
+The level says what a plugin *could* do if its code were bad. It doesn't say that the code is bad, and a low level is no promise that a plugin is good.
+
 ## Add one from npm
 
 npm is a public library of code where anyone can publish a plugin.

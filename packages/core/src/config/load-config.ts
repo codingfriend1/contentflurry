@@ -3,6 +3,7 @@ import { registerHooks } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import { plainIssue } from "../errors/did-you-mean.ts";
 import { type ContentFlurryConfig, configSchema } from "./config-schema.ts";
 
 export const configFileName = "contentflurry.config.ts";
@@ -51,14 +52,7 @@ export async function loadConfig(siteDir: string): Promise<ContentFlurryConfig> 
 export function parseConfig(raw: unknown): ContentFlurryConfig {
   const result = configSchema.safeParse(withoutOldTypes(raw));
   if (result.success) return result.data;
-  const issues = result.error.issues
-    // For a name that can't be used, what's wrong with it is one level down.
-    .map((i) => ({
-      path: i.path,
-      why: (i.code === "invalid_key" && i.issues[0]?.message) || i.message,
-    }))
-    .map(({ path, why }) => `${path.length ? path.join(".") : "(root)"}: ${why}`)
-    .join("; ");
+  const issues = result.error.issues.map((i) => plainIssue(configSchema, i)).join("; ");
   throw new ContentFlurryError("CF-CFG003", { issues });
 }
 

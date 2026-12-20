@@ -35,6 +35,8 @@ const posts = await content.posts.find({ sort: { publishedAt: -1 }, limit: 10 })
 | `content.posts.find(options).publish()` | How many were published |
 | `content.posts.find(options).remove()` | How many went to the trash |
 
+A field or option that doesn't exist is an error, so a slip such as `{ titel: "Soup" }` never finds everything. The error says which name is nearest.
+
 ## Options
 
 | Option | What it does |
