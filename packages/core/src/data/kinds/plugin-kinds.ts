@@ -119,7 +119,13 @@ export class PluginKinds {
         db.prepare(`UPDATE OR REPLACE ${table} SET type = ? WHERE type = ?`).run(type, old);
       renameType(db, old, type);
       // What the owner allowed it stays allowed, under the new name.
-      const now = (text: string) => text.replaceAll(named(old), type);
+      const now = (text: string) => {
+        if (!text.startsWith("allow:")) return text.replaceAll(named(old), type);
+        // A field can have the same name, such as the one that pairs a post with a video, and it stays.
+        const ask = JSON.parse(text.slice("allow:".length)) as { tables: string[] };
+        const tables = ask.tables.map((table) => table.replace(named(old), type));
+        return `allow:${JSON.stringify({ ...ask, tables })}`;
+      };
       for (const { name, approved } of db.plugins.all())
         db.plugins.find({ name }).set({ approved: approved.map(now) });
       this.host.audit(
