@@ -291,7 +291,7 @@ describe("a sensitive field, to Claude and to keys", () => {
     const paths = [`/content/posts/${ann}`, "/content/posts", "/content/posts?drafts=true"];
     for (const path of [...paths, "/types", "/openapi.json", `/search?q=${phone}`])
       expect(await call(path), path).not.toMatch(/555-0199|"phone"/);
-    expect(await call("/content/posts?filter[phone]=555-0199")).toContain('"items":[]');
+    expect(await call("/content/posts?query[phone]=555-0199")).toContain('"items":[]');
     const claude = () =>
       s.broker.principal({
         id: "agent:claude",
@@ -304,7 +304,7 @@ describe("a sensitive field, to Claude and to keys", () => {
     expect(() => change(claude(), ann, { phone: "1" })).toThrow(/doesn't open/);
     const phones: Permission = { ...every, can: ["see"], fields: ["phone"] };
     roles.update(owner(), helper, { permissions: [every, phones] });
-    for (const path of [...paths, "/content/posts?filter[phone]=555-0199"])
+    for (const path of [...paths, "/content/posts?query[phone]=555-0199"])
       expect(await call(path), path).toContain(phone);
     expect(await call(paths[0] as string)).not.toContain("scan");
   });

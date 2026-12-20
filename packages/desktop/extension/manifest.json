@@ -41,11 +41,11 @@
   },
   "tools": [
     {
-      "name": "site_info",
+      "name": "site_get",
       "description": "Site address, admin address and content types"
     },
     {
-      "name": "content_list",
+      "name": "content_find",
       "description": "List pages, posts and other content"
     },
     {
@@ -53,23 +53,23 @@
       "description": "Read a document"
     },
     {
-      "name": "content_create_draft",
+      "name": "content_create",
       "description": "Write a new draft"
     },
     {
-      "name": "content_update_draft",
+      "name": "content_update",
       "description": "Edit a document as a draft"
     },
     {
-      "name": "content_history",
+      "name": "content_versions",
       "description": "See earlier versions"
     },
     {
-      "name": "content_restore_version",
+      "name": "content_restore",
       "description": "Roll back to an earlier version"
     },
     {
-      "name": "preview_link",
+      "name": "content_preview",
       "description": "Private link to preview a draft"
     },
     {
@@ -77,7 +77,7 @@
       "description": "Publish, only if you allowed it"
     },
     {
-      "name": "open_admin",
+      "name": "admin_open",
       "description": "Open the admin in your browser, signed in, to review content or import a WordPress site"
     }
   ],
