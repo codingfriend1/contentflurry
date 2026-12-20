@@ -328,7 +328,6 @@ export default definePlugin({
   version: "1.2.1",
   description:
     "Adds a page of charts to the admin: what's read, where readers came from, how far they got and on what, and how people find you in Google if you connect Search Console.",
-  permissions: ["readers:read"],
   settings: {
     searchProperty: f.text({
       label: "Search Console property",

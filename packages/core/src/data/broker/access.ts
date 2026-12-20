@@ -167,6 +167,11 @@ export abstract class Access extends Store {
     return row?.permissions ?? [];
   }
 
+  /** What a role opens, for a plugin that has to stay within it. */
+  openedBy(role: string): readonly Permission[] {
+    return this.permissionsOf(role);
+  }
+
   private who(p: Principal): { id: string; permissions: readonly Permission[] } {
     return { id: p.id, permissions: p.permissions ?? this.withRoles(p.roles ?? []).permissions };
   }
@@ -564,8 +569,21 @@ export abstract class Access extends Store {
    * the ones its permissions open. `null` when none. A type with a single document (the site's
    * settings, the design) isn't anyone's own, so it has to be open as a whole.
    */
-  protected draftScope(p: Principal, type: string): { sql: string; params: string[] } | null {
-    const scopes = this.everyone(p).map((q) => this.draftsOf(q, type));
+  protected draftScope(p: Principal, type: string) {
+    return this.scopeOf(p, "see", type);
+  }
+
+  /** The same for what's live, for whoever may only see some of that, such as a plugin. */
+  protected liveScope(p: Principal, type: string) {
+    return this.scopeOf(p, "read", type);
+  }
+
+  private scopeOf(
+    p: Principal,
+    ask: "see" | "read",
+    type: string,
+  ): { sql: string; params: string[] } | null {
+    const scopes = this.everyone(p).map((q) => this.scopeAlone(q, ask, type));
     return scopes.some((scope) => !scope)
       ? null
       : {
@@ -574,11 +592,19 @@ export abstract class Access extends Store {
         };
   }
 
-  private draftsOf(p: Principal, type: string): { sql: string; params: string[] } | null {
-    if (this.holdsAlone(p, "see", type)) return { sql: "1 = 1", params: [] };
-    const permissions = this.permissionsAbout(p, "see", type);
-    if (!permissions.length || this.never(p, "see", type) || this.types[type]?.kind === "singleton")
+  private scopeAlone(
+    p: Principal,
+    ask: "see" | "read",
+    type: string,
+  ): { sql: string; params: string[] } | null {
+    if (this.holdsAlone(p, ask, type)) return { sql: "1 = 1", params: [] };
+    const permissions = this.permissionsAbout(p, ask, type);
+    if (!permissions.length || this.never(p, ask, type) || this.types[type]?.kind === "singleton")
       return null;
+    const version =
+      ask === "see"
+        ? "COALESCE(d.draft_version_id, d.published_version_id)"
+        : "d.published_version_id";
     const parts = permissions.map(({ whose, if: conditions }) => {
       const sql = ["1 = 1"];
       const params: string[] = [];
@@ -605,7 +631,7 @@ export abstract class Access extends Store {
       if (live !== undefined) add(`d.published_version_id IS ${live ? "NOT NULL" : "NULL"}`);
       if (Object.keys(rest).length)
         add(
-          "cf_matches(?, ?, (SELECT data FROM versions WHERE id = COALESCE(d.draft_version_id, d.published_version_id)))",
+          `cf_matches(?, ?, (SELECT data FROM versions WHERE id = ${version}))`,
           type,
           JSON.stringify(rest),
         );

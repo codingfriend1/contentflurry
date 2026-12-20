@@ -42,6 +42,15 @@ Choose **Settings** on a plugin to change things like its heading, the text on i
 
 **Use the original settings** puts everything back. If you remove a plugin and add it again later, your settings are still there.
 
+## Let a plugin do less
+
+The Plugins page lists what each plugin reads and changes, down to the fields. You can allow less:
+
+1. Under **Staff → Roles**, [make a role](/guides/people-and-sign-in#your-own-roles) that opens only what the plugin should get, such as posts in one category without their text.
+2. On the plugin, open **Let it do less**, choose the role and save.
+
+The plugin then does only what both its own list and the role allow. What it collected itself stays open to it. If it stops working, it needs something you left out: choose **No limit** or add that to the role.
+
 ## Plugins that contact other services
 
 Some plugins work with another company's service, such as Mailchimp. Before you approve one, the Plugins page says:

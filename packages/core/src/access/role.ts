@@ -402,6 +402,15 @@ export function withTeam(
   return { ...p, whose: { ...p.whose, [kind]: next.length > 1 ? { $in: next } : first } };
 }
 
+/** Whether `one` is about no more than `other`: it says the same, and may say more. */
+const narrows = (one: If, other: If): boolean =>
+  other === true ||
+  (one !== true &&
+    Object.entries(other).every(
+      ([name, wanted]) =>
+        Object.hasOwn(one, name) && JSON.stringify(one[name]) === JSON.stringify(wanted),
+    ));
+
 /** Whether `other` already opens everything that `p` does. */
 export function within(p: Permission, other: Permission): boolean {
   const can = other.can as readonly Can[];
@@ -420,7 +429,7 @@ export function within(p: Permission, other: Permission): boolean {
       (typeof p.whose === "string" &&
         typeof other.whose === "string" &&
         reach.indexOf(p.whose) <= reach.indexOf(other.whose))) &&
-    (other.if === true || JSON.stringify(p.if) === JSON.stringify(other.if))
+    narrows(p.if, other.if)
   );
 }
 

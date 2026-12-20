@@ -90,24 +90,21 @@ describe("contacting outside services", () => {
   it("saves a picture from a service to the media library, once", async () => {
     const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
     const keep = (
-      perms: string,
+      create = '"create"',
     ) => `services: { pictures: { host: "img.example.com", why: "keep video pictures" } },
-      ${perms}
       actions: {
         keep: async ({ req, media }) => {
           const tag = req.query("tag");
-          const r = await media.create({
+          const r = await media[${create}]({
             from: "pictures", path: "/vi/abc/hq.jpg?x=1", alt: "A video", headers: tag ? { "If-None-Match": tag } : {},
           });
           return [r.status, r.ok, r.headers.etag ?? "", r.image];
         },
       }`;
-    const { broker, host, sent } = await site(
-      keep(`permissions: ["media:write"],`),
-      async (_, m) =>
-        m.headers["if-none-match"] === "e1"
-          ? { status: 304, headers: { etag: "e1" }, body: "" }
-          : { status: 200, headers: { etag: "e1" }, body: "", bytes: png },
+    const { broker, host, sent } = await site(keep(), async (_, m) =>
+      m.headers["if-none-match"] === "e1"
+        ? { status: 304, headers: { etag: "e1" }, body: "" }
+        : { status: 200, headers: { etag: "e1" }, body: "", bytes: png },
     );
     const [status, ok, etag, image] = (await host.call("mail", "actions/keep", {})) as [
       number,
@@ -130,20 +127,20 @@ describe("contacting outside services", () => {
     ]);
     expect(sent.at(-1)?.headers["if-none-match"]).toBe("e1");
 
-    const refused = await site(keep(""), async () => ({
+    const refused = await site(keep('"cre" + "ate"'), async () => ({
       status: 200,
       headers: {},
       body: "",
       bytes: png,
     }));
     await expect(refused.host.call("mail", "actions/keep", {})).rejects.toThrow(
-      /needs "media:write"/,
+      /can: \["create"\], tables: \["images"\] }/,
     );
   });
 
   it("says where, and everything that could go there, before it's approved", async () => {
     const { info } = await loadPlugin(
-      folder(`${services()} permissions: ["content:readDrafts:post", "media:read"],
+      folder(`${services()} permissions: [{ can: ["see"], tables: ["post"], if: true }, { can: ["see"], tables: ["images"] }],
         types: { mail_person: type.collection({ fields: { email: f.text() } }) },
         ${ask}`),
     );
@@ -161,7 +158,7 @@ describe("contacting outside services", () => {
     const { approved } = broker.plugins.state("mail");
     for (const body of [
       `${services(`host: "api.other.com", `)} ${ask}`,
-      `${services()} permissions: ["content:readDrafts:post"], ${ask}`,
+      `${services()} permissions: [{ can: ["see"], tables: ["post"], if: true }], ${ask}`,
     ]) {
       const next = await loadPlugin(folder(body));
       expect(next.info.permissions.find((p) => p.startsWith("service:"))).not.toBe(approved[0]);

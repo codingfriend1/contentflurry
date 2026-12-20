@@ -12,7 +12,7 @@ const donations = `import { definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "donations", version: "1.0.0", description: "Takes gifts.",
   groups: { supporters: { label: "Supporters", what: "people who give each month", join: "/give" } },
-  permissions: ["groups:create"],
+  permissions: [{ can: ["create"], tables: ["groups"] }],
   actions: {
     gave: async ({ req, groups }) => {
       const { email, until } = req.form();

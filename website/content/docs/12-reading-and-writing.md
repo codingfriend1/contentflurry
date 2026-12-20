@@ -4,9 +4,9 @@ section: Content
 order: 12
 summary: Find, create, change and publish with a few verbs that work the same in themes, plugins and the web API.
 ---
-`content` has every kind of content by its name. One rule covers all of it:
+`content` has every content type by its name. One rule covers all of it:
 
-> **A verb on a kind acts on one item. The same verb after `find` acts on everything that matches.**
+> **A verb on a type acts on one item. The same verb after `find` acts on everything that matches.**
 
 ```ts
 const soup = await content.posts.get({ query: { slug: "soup" } });
@@ -79,17 +79,17 @@ await content.posts.remove(post.id); // to the trash, for 30 days
 
 ## Permissions
 
-Your plugin's own types need none. For the site's content, ask for what you use:
+Write the code, and ContentFlurry works out what your plugin needs from it. The owner approves that. Ask for less by fetching less:
 
-| Permission | Lets you |
-|---|---|
-| `content:read:posts` | Read what's live |
-| `content:readDrafts:posts` | Read drafts too. `update` needs it as well, since it starts from the draft |
-| `content:write:posts` | Create and change drafts |
-| `content:publish:posts` | Publish and unpublish |
-| `content:delete:posts` | Move to the trash |
+```ts
+content.posts.find({
+  query: { categories: { slug: "grace" } },
+  fields: { title: true, excerpt: true },
+});
+// “Read the title, excerpt, and categories of your posts (published), only where categories has “grace””
+```
 
-`content:read:*` is every kind, except comments and what other plugins collected.
+Your plugin's own types need no permission. See [permissions](/docs/permissions-and-limits).
 
 ## Comments
 
@@ -102,7 +102,7 @@ const latest = await content.comments.find({
 });
 ```
 
-A plugin needs `content:read:comments`. Only people can approve, answer or remove one.
+Only people can approve, answer or remove one.
 
 ## Sort by what's popular
 
@@ -111,7 +111,7 @@ await content.posts.find({ sort: { "insights.reads": -1 }, limit: 5 });
 await content.posts.find({ sort: { "insights.likes": -1 }, limit: 5 });
 ```
 
-The order is worked out every ten minutes. Until the owner [counts readers](/guides/readers), you get the newest. A plugin needs `readers:read` for it.
+The order is worked out every ten minutes. Until the owner [counts readers](/guides/readers), you get the newest.
 
 ## Let your editor help
 

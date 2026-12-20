@@ -13,7 +13,6 @@ export default definePlugin({
   name: "newest",
   version: "1.0.0",
   description: "Lists the newest posts at the bottom of every page.",
-  permissions: ["content:read:posts"],
   widgets: {
     list: {
       areas: ["footer", "*"],

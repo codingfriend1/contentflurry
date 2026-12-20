@@ -17,7 +17,7 @@ const plugin = (
 ${head}
 export default definePlugin({
   name: "demo", version: "1.0.0", description: "Shows something.",
-  permissions: ["content:read:posts"],
+  permissions: [{ can: ["see"], tables: ["posts"] }],
   widgets: { it: { ${widget} } },
   actions: { send: () => ({ message: "Sent" }) },
 });`;

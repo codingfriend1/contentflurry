@@ -15,7 +15,6 @@ export default definePlugin({
   name: "weekly",
   version: "1.0.0",
   description: "Emails you every Monday about what you published and what's still a draft.",
-  permissions: ["content:readDrafts:posts", "people:email:owner"],
 
   schedules: {
     summary: {
@@ -58,4 +57,4 @@ test("sums up the week", async () => {
 });
 ```
 
-**Make it yours:** add what was read most. Ask for `readers:read`, then use `content.posts.find({ sort: { "insights.reads": -1 }, limit: 3 })`.
+**Make it yours:** add what was read most. Use `content.posts.find({ sort: { "insights.reads": -1 }, limit: 3 })`.

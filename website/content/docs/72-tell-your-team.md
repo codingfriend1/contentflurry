@@ -13,7 +13,6 @@ export default definePlugin({
   name: "chat",
   version: "1.0.0",
   description: "Tells your Discord channel when a post goes live.",
-  permissions: ["content:read:posts"],
 
   services: {
     discord: {

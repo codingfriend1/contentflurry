@@ -43,7 +43,6 @@ export default definePlugin({
   version: "1.0.1",
   description:
     "Adds a signup form for your Mailchimp audience, and makes an email in Mailchimp for each new post.",
-  permissions: ["content:read:posts"],
   services: {
     mailchimp: {
       host: "api.mailchimp.com",

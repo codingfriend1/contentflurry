@@ -18,7 +18,7 @@ export default definePlugin({
 | Key | What it's for |
 |---|---|
 | `name`, `version`, `description` | Who it is. The owner reads the description before they approve it |
-| `permissions` | [What it may do](/docs/permissions-and-limits) |
+| `permissions` | [What your code can't show that it needs](/docs/permissions-and-limits#say-it-yourself). Most plugins leave it out |
 | `types` | [Content it keeps](/docs/plugin-content) |
 | `settings` | [What the owner can change](/docs/plugin-settings) |
 | `widgets` | [What it shows](/docs/widgets) |
@@ -174,8 +174,8 @@ Whoever is using the site right now.
 
 | Call | What it does |
 |---|---|
-| `media.get(id)` | `url`, `alt`, `width`, `height`, `mime` and `srcset`, or null. Needs `media:read` |
-| `media.create({ from, path, filename, alt })` | Saves an image from a service. Needs `media:write` |
+| `media.get(id)` | `url`, `alt`, `width`, `height`, `mime` and `srcset`, or null. |
+| `media.create({ from, path, filename, alt })` | Saves an image from a service. |
 
 ## Where each thing works
 
@@ -195,7 +195,7 @@ All from `@contentflurry/plugin-sdk`:
 |---|---|
 | `definePlugin` | Wraps your plugin, so your editor can help |
 | `f` | [Fields](/docs/content-api#fields) |
-| `type.collection()`, `type.singleton()` | A kind of content, or one there's only one of |
+| `type.collection()`, `type.singleton()` | A content type, or one with a single item |
 | `Picture` | `<Picture media={post.cover} alt="" class="cover" />` |
 | `Interactive` | [A part that runs in the browser](/docs/interactive-parts) |
 | `Chart`, `Layout` | [Charts and layout](/docs/admin-pages) for admin pages |

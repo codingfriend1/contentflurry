@@ -461,6 +461,8 @@ const plugins = table({
     failures: number().default(0),
     lastError: text().optional(),
     updatedAt: time(),
+    /** The role it has to stay within. */
+    role: text().optional(),
   },
 });
 

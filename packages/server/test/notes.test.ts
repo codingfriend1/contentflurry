@@ -11,7 +11,7 @@ import { createSite } from "../src/index.ts";
 const terms = `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "terms", version: "1.0.0", description: "Explains cooking terms.",
-  permissions: ["content:read:posts"],
+  permissions: [{ can: ["see"], tables: ["posts"] }],
   services: { dictionary: { host: "words.example.com", why: "look up what a term means" } },
   types: { terms_word: type.collection({ title: "title", fields: {
     title: f.text({ required: true }),

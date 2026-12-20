@@ -4,6 +4,7 @@ import {
   ContentFlurryError,
   errorFields,
   type Logger,
+  type Permission,
   type PluginState,
   type Principal,
   published,
@@ -32,7 +33,15 @@ import { PluginServices } from "./host/services.ts";
 import { PluginSettings } from "./host/settings.ts";
 import { Widgets } from "./host/widgets.ts";
 import { startOf } from "./load.ts";
-import { describePermission, isAsk, permissionsOf } from "./permissions.ts";
+import {
+  describePermission,
+  docAsk,
+  isAllowed,
+  isAsk,
+  type Kinds,
+  kindOf,
+  permissionsOf,
+} from "./permissions.ts";
 import { type OutsideRequest, type RequestBudget, Services } from "./services.ts";
 import { explain } from "./where.ts";
 
@@ -57,6 +66,15 @@ export interface OwnerMessage {
 
 /** A plugin turns itself off after this many failed calls in a row. */
 export const maxFailures = 3;
+
+/** What a role a plugin stays within says nothing about. */
+const besidesContent: Permission = {
+  can: ["see", "create", "write"],
+  tables: ["images", "readers", "comments"],
+  fields: [all],
+  whose: "any",
+  if: true,
+};
 
 /**
  * Runs plugin handlers in the sandbox. Each call gets a fresh runtime, the plugin's own principal
@@ -167,6 +185,7 @@ export class PluginHost {
       isActive: (name) => this.isActive(name),
       status: (name) => this.status(name),
       principalOf: (name) => this.principalOf(name),
+      principalAbout: (name, type) => this.principalAbout(name, type),
       setup: (...args) => this.setup(...args),
       call: (...args) => this.call(...args),
     };
@@ -182,21 +201,45 @@ export class PluginHost {
     return {
       plugin,
       state,
-      unapproved: plugin.info.permissions.filter((p) => !state.approved.includes(p)),
+      unapproved: plugin.info.permissions.filter((p) => !this.allows(state, p)),
       asks: plugin.info.permissions.map((p) => this.describe(p)),
     };
   }
 
   /** What the owner reads about something a plugin asks for, with what other plugins here say they send. */
   describe(permission: string): string {
-    const words = describePermission(permission, (plugin, event) => {
-      const sends = this.plugins.get(plugin)?.info.sends ?? {};
-      return Object.hasOwn(sends, event) ? sends[event] : undefined;
-    });
-    const [, type = "", field = ""] = /^content:\w+:(\w+)\.(\w+)$/.exec(permission) ?? [];
-    return this.broker.types[type]?.fields[field]?.sensitive
-      ? `${words}. This field is sensitive`
-      : words;
+    return describePermission(
+      permission,
+      (plugin, event) => {
+        const sends = this.plugins.get(plugin)?.info.sends ?? {};
+        return Object.hasOwn(sends, event) ? sends[event] : undefined;
+      },
+      this.kinds,
+    );
+  }
+
+  /** Whether the owner already allowed this, by itself or as part of something else. */
+  allows({ approved }: Pick<PluginState, "approved">, ask: string): boolean {
+    return approved.includes(ask) || isAllowed(ask, approved, this.kinds);
+  }
+
+  /** This site's kinds of content, for what a plugin asks about them. */
+  private get kinds(): Kinds {
+    const { broker } = this;
+    const kinds: Kinds = {
+      every: broker.roles.types().filter((t) => !broker.isCollected(t)),
+      fields: (type) =>
+        Object.hasOwn(broker.types, type) ? broker.types[type]?.fields : undefined,
+      titleOf: (type) => broker.types[type]?.title ?? "title",
+      idsOf: (type, slug) => broker.idsAt(type, slug),
+      isSensitive: (table, name) =>
+        Boolean(broker.types[kindOf(table, kinds) ?? ""]?.fields[name]?.sensitive),
+      isPrivate: (table) => {
+        const type = kindOf(table, kinds) ?? "";
+        return Object.hasOwn(broker.types, type) && broker.isPrivateType(type);
+      },
+    };
+    return kinds;
   }
 
   /** Swap in another version of a plugin, or add a new one. Its permissions are checked on each call. */
@@ -230,34 +273,58 @@ export class PluginHost {
   /** The identity a plugin's calls run as: approved permissions plus its own types, nothing else. */
   principalOf(name: string): Principal {
     const { plugin, state } = this.status(name);
-    const approved = plugin.info.permissions.filter((p) => state.approved.includes(p) && !isAsk(p));
+    const approved = plugin.info.permissions.filter((p) => !isAsk(p) && this.allows(state, p));
     const people = approved.filter((p) => p.startsWith("people:"));
+    const own = {
+      can: ["see", "create", "write", "delete"],
+      tables: Object.keys(plugin.info.types),
+      // What it stores is its own, so it sees all of that.
+      fields: [
+        all,
+        published,
+        ...Object.values(plugin.info.types).flatMap(({ fields }) =>
+          Object.keys(fields).filter((name) => fields[name]?.sensitive),
+        ),
+      ],
+      whose: "any",
+      if: true,
+    } as const satisfies Permission;
+    const as = { id: `plugin:${name}`, kind: "plugin", name } as const;
     return {
-      id: `plugin:${name}`,
-      kind: "plugin",
-      name,
+      ...as,
       people: people.map((p) => p.slice("people:".length)),
       permissions: [
         ...permissionsOf(
           approved.filter((p) => !people.includes(p)),
-          this.broker.roles.types().filter((t) => !this.broker.isCollected(t)),
+          this.kinds,
         ),
-        {
-          can: ["see", "create", "write", "delete"],
-          tables: Object.keys(plugin.info.types),
-          // What it stores is its own, so it sees all of that.
-          fields: [
-            all,
-            published,
-            ...Object.values(plugin.info.types).flatMap(({ fields }) =>
-              Object.keys(fields).filter((name) => fields[name]?.sensitive),
-            ),
-          ],
-          whose: "any",
-          if: true,
-        },
+        own,
       ],
+      // A role is about content, so it leaves the rest as the owner approved it.
+      ...(state.role === null
+        ? {}
+        : {
+            within: [
+              { ...as, permissions: [...this.broker.openedBy(state.role), own, besidesContent] },
+            ],
+          }),
     };
+  }
+
+  /** The same, while it's about an item of this kind, which it may have been allowed to read whatever it is. */
+  principalAbout(name: string, type: string): Principal {
+    const p = this.principalOf(name);
+    const { plugin, state } = this.status(name);
+    if (!plugin.info.permissions.includes(docAsk) || !this.allows(state, docAsk)) return p;
+    if (!this.kinds.every.includes(type)) return p;
+    const it = {
+      can: ["see"],
+      tables: [type],
+      fields: [all],
+      whose: "any",
+      if: { published: true },
+    };
+    return { ...p, permissions: [...(p.permissions ?? []), it as Permission] };
   }
 
   /** Whether plugins can contact other services on this site at all. */
@@ -343,7 +410,8 @@ export class PluginHost {
         voter,
         member,
       };
-      const doc = this.asks.content.about(by.p, given, tags);
+      const about = given.doc ? this.principalAbout(name, given.doc.type) : by.p;
+      const doc = this.asks.content.about(about, given, tags);
       const out = await runInSandbox({
         ...this.setup(plugin, handler, { ...given, doc }, (_, fn, args) => {
           stillOn();

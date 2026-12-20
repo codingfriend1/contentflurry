@@ -75,8 +75,8 @@ Its fields are right on it. These are on every one:
 
 | | |
 |---|---|
-| `item.id`, `item.type` | Its id, and its kind, such as `posts` |
-| `item.slug`, `item.url` | The last part of its address, and the whole path. Null in a kind without pages |
+| `item.id`, `item.type` | Its id, and its content type, such as `posts` |
+| `item.slug`, `item.url` | The last part of its address, and the whole path. Null in a type without pages |
 | `item.status` | `published`, `draft` and so on |
 | `item.editedAt` | When it last said something else |
 | `item.related("categories", options)` | What's linked to it |

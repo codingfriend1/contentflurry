@@ -9,6 +9,8 @@ export function compileModule(source: string, filename: string): string {
     jsxRuntime: "automatic",
     jsxImportSource: "preact",
     production: true,
+    // The sandbox and browsers know today's JavaScript, and what plugins do is read from this.
+    disableESTransforms: true,
     filePath: filename,
   }).code;
 }

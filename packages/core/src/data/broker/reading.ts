@@ -136,9 +136,16 @@ export abstract class Reading extends People {
       });
       return this.view(p, this.load(id, "head"));
     }
-    this.allow(p, { can: "read", table: row.type, to: `read ${this.one(row.type)}`, record: row });
+    // Someone who may see some of them is told the same about the others as about one that isn't there.
+    if (!this.may(p, "read", row.type))
+      this.allow(p, {
+        can: "read",
+        table: row.type,
+        to: `read ${this.one(row.type)}`,
+        record: row,
+      });
     // The same answer for one that isn't live and one that only members can open.
-    if (!row.publishedVersionId || !this.opens(p, row))
+    if (!row.publishedVersionId || !this.opens(p, row) || !this.holds(p, "read", row.type, row))
       throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
     return this.view(p, this.load(id, "published"));
   }
@@ -330,7 +337,7 @@ export abstract class Reading extends People {
   /** The items of a type that `p` can open and that have what `query` says, for a query with `d` and `v`. */
   private matching(p: Principal, type: string, options: FindOptions) {
     const def = this.typeDef(type);
-    const scope = options.drafts ? this.requireDrafts(p, type) : null;
+    const scope = options.drafts ? this.requireDrafts(p, type) : this.liveScope(p, type);
     if (!scope) this.allow(p, { can: "read", table: type, to: `read ${this.one(type)}` });
     const version = options.drafts
       ? "COALESCE(d.draft_version_id, d.published_version_id)"
@@ -345,7 +352,8 @@ export abstract class Reading extends People {
     if (scope) {
       clauses.push(scope.sql);
       params.push(...scope.params);
-    } else clauses.push(this.seenSql(p, type));
+    }
+    if (!options.drafts) clauses.push(this.seenSql(p, type));
     const search = options.search?.trim();
     if (search) {
       const like = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -487,9 +495,8 @@ export abstract class Reading extends People {
   ): { id: string; name: string }[] {
     const def = this.typeDef(type);
     const scope = this.draftScope(p, type) ?? { sql: "1 = 0", params: [] };
-    const live = !this.holds(p, "read", type)
-      ? "NULL"
-      : `CASE WHEN ${this.seenSql(p, type)} THEN d.published_version_id END`;
+    const liveScope = this.liveScope(p, type) ?? { sql: "1 = 0", params: [] };
+    const live = `CASE WHEN ${this.seenSql(p, type)} AND ${liveScope.sql} THEN d.published_version_id END`;
     const version = `CASE WHEN ${scope.sql} THEN COALESCE(d.draft_version_id, d.published_version_id) ELSE ${live} END`;
     const rows = this.db.ask<{
       id: string;
@@ -499,6 +506,7 @@ export abstract class Reading extends People {
          WHERE d.type = ? AND d.deleted_at IS NULL AND ${ids ? "d.id IN (SELECT value FROM json_each(?))" : "d.locale = ?"}
          ORDER BY d.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 1000)}`,
       ...scope.params,
+      ...liveScope.params,
       type,
       ids ? JSON.stringify(ids) : this.defaultLocale,
     );
@@ -696,6 +704,15 @@ export abstract class Reading extends People {
   isPrivateType(type: string): boolean {
     const def = this.types[type];
     return !def?.route && !def?.shown && !Object.hasOwn(builtInTypes, type);
+  }
+
+  /** The ids of what has this slug, in any language and live or not, for a permission that names one. */
+  idsAt(type: string, slug: string): string[] {
+    return this.db.documents
+      .find({ type, slug, deletedAt: { $exists: false } })
+      .only("id")
+      .all()
+      .map(({ id }) => id);
   }
 
   bySlug(p: Principal, type: string, slug: string, locale?: string): Doc | null {

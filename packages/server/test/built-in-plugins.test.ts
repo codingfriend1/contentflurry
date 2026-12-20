@@ -90,7 +90,7 @@ const older = () => {
   return {
     "plugin.tsx": text
       .replace(`version: "${newest}"`, 'version: "0.9.0"')
-      .replace('permissions: ["people:email:owner"]', "permissions: []")
+      .replace("people.staff", "[]")
       .replace("Send a message", "Old heading"),
   };
 };

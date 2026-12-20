@@ -11,7 +11,8 @@ import {
 } from "@contentflurry/render";
 import type { TypeDef } from "@contentflurry/schema";
 import { infoOf, type LoadedPlugin, manifestSchema } from "./definition.ts";
-import { asksOf, eventProblem, isSupportedPermission } from "./permissions.ts";
+import { inferPermissions } from "./infer.ts";
+import { asksFor, asksOf, docAsk, eventProblem, type PluginPermission } from "./permissions.ts";
 import { explain, explainSyntax } from "./where.ts";
 
 const require = createRequire(import.meta.url);
@@ -132,16 +133,23 @@ export async function loadPluginFiles(
   }
   const badEvent = Object.keys(parsed.data.events).map(eventProblem).find(Boolean);
   if (badEvent) fail(dir, `events: ${badEvent}`);
+  const own = Object.entries(modules).flatMap(([name, code]) =>
+    name.startsWith("plugin:") ? [code] : [],
+  );
+  const { permissions: written } = parsed.data;
+  const { permissions: inferred, doc, unclear } = inferPermissions(own);
+  if (unclear && !written.length)
+    fail(
+      dir,
+      `the code picks a kind while it runs, as in \`${unclear}[name]\`, so ContentFlurry can't tell which it needs. Say it in the definition, such as \`permissions: [{ can: ["see"], tables: ["${unclear === "people" ? "members" : "posts"}"] }]\``,
+    );
+  const asks = asksFor([...written, ...notItsOwn(inferred, parsed.data)]);
+  if (!Array.isArray(asks)) fail(dir, `permissions: ${asks.problem}`);
   const info = infoOf(parsed.data, [...interactive.parts.keys()]);
+  info.permissions = doc ? [docAsk, ...asks] : asks;
   // The address is how a person's items are found, by the site and by the plugin.
   for (const t of Object.values(info.types))
     if (t.personal) Object.assign(t.fields[t.personal.email] ?? {}, { indexed: true });
-  const unsupported = info.permissions.find((p) => !isSupportedPermission(p));
-  if (unsupported)
-    fail(
-      dir,
-      `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:posts", "content:write:posts", "media:read" or "people:email:owner"`,
-    );
   const both = Object.keys(info.votes).find((name) => Object.hasOwn(info.polls, name));
   if (both) fail(dir, `"${both}" is in both \`votes\` and \`polls\`. Give one another name`);
   const strange = Object.entries(info.webhooks).find(
@@ -170,13 +178,13 @@ export async function loadPluginFiles(
     );
   if (Object.keys(info.events).some((e) => e.startsWith(`${info.name}:`)))
     fail(dir, "events: a plugin isn't told about its own events");
-  const own = Object.keys(parsed.data.events).find((e) =>
+  const ownEvent = Object.keys(parsed.data.events).find((e) =>
     Object.hasOwn(info.types, e.split(".")[0] ?? ""),
   );
-  if (own)
+  if (ownEvent)
     fail(
       dir,
-      `events: "${own}" is about the plugin's own data, which isn't announced to any plugin`,
+      `events: "${ownEvent}" is about the plugin's own data, which isn't announced to any plugin`,
     );
   info.permissions.push(...asksOf(info));
   return {
@@ -187,6 +195,27 @@ export async function loadPluginFiles(
     interactive,
     ...(version ? { version } : {}),
   };
+}
+
+/** What it needs from others. Its own types need nothing, but what those link to may be the site's. */
+function notItsOwn(
+  inferred: readonly PluginPermission[],
+  { types, people }: { types: Record<string, unknown>; people: object },
+): PluginPermission[] {
+  const own = types as Record<string, TypeDef>;
+  const keepsPeople =
+    Object.keys(people).length > 0 || Object.values(own).some((type) => type.personal);
+  return inferred.flatMap((p) => {
+    let [table = ""] = p.tables;
+    if (table === "me") return keepsPeople ? [] : [{ ...p, tables: ["members"] }];
+    for (let [type = "", name = ""] = table.split("."); Object.hasOwn(own, type); ) {
+      const field = own[type]?.fields[name];
+      if (field?.kind !== "reference") return [];
+      table = [field.to, ...table.split(".").slice(2)].join(".");
+      [type = "", name = ""] = table.split(".");
+    }
+    return [{ ...p, tables: [table] }];
+  });
 }
 
 /** Content types the plugins bring, to add to the site's own. */

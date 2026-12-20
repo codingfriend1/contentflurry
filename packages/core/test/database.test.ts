@@ -11,8 +11,9 @@ import { openDatabase } from "../src/index.ts";
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 
 /** The last version before 0.15.0, and what undoes the changes since. Staff teams were called groups until 0.15.0. */
-const version0143 = latestVersion - 9;
+const version0143 = latestVersion - 11;
 const before0150 = `
+  ALTER TABLE plugins DROP COLUMN role;
   DROP TABLE plugin_storage; DROP TABLE tallies; ALTER TABLE popularity DROP COLUMN shown; ALTER TABLE popularity ADD COLUMN most_read INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE popularity ADD COLUMN most_liked INTEGER NOT NULL DEFAULT 0; ALTER TABLE popularity ADD COLUMN votes TEXT NOT NULL DEFAULT '{}';
   DROP TABLE placed_widgets; CREATE TABLE plugin_places (plugin TEXT NOT NULL, slot TEXT NOT NULL, place TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY (plugin, slot));
@@ -160,7 +161,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"96 b7f60ce76410"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"98 30597892601b"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
@@ -241,7 +242,7 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
     "publish posts",
   ]);
   expect(now.plugins.find({ name: "digest" }).first()?.approved).toEqual([
-    "content:read:posts",
+    `allow:${json({ can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: { published: true } })}`,
     "check:publish:pages",
     "event:content.published:*",
     "event:content.published:posts",

@@ -48,7 +48,7 @@ export interface PluginInfo {
   name: string;
   version: string;
   description: string;
-  /** What the owner approves: the permissions it lists, what it reacts to and how often it runs. */
+  /** What the owner approves: what its code needs, what it reacts to and how often it runs. */
   permissions: string[];
   types: Record<string, TypeDef>;
   settings: Record<string, SettingField>;
@@ -164,7 +164,25 @@ export const manifestSchema = z.strictObject({
   name,
   version: z.string().regex(/^\d+\.\d+\.\d+$/, "use a version like 1.0.0"),
   description: z.string().min(1).max(300),
-  permissions: z.array(z.string()).default([]),
+  permissions: z
+    .array(
+      z.strictObject({
+        can: z.array(z.enum(["see", "create", "write", "delete", "email", "ban"])).min(1),
+        tables: z.array(z.string()).min(1),
+        fields: z.array(z.string()).min(1).optional(),
+        whose: z.enum(["any", "own"]).optional(),
+        if: z
+          .union([
+            z.literal(true),
+            z.record(
+              z.string(),
+              z.union([z.string(), z.number(), z.boolean(), z.record(z.string(), z.unknown())]),
+            ),
+          ])
+          .optional(),
+      }),
+    )
+    .default([]),
   types: z
     .record(
       z.string().refine((type) => !kindNameProblem(type), {

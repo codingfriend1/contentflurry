@@ -173,6 +173,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
             }
             <p><strong>It asks to:</strong></p>
             <ul>${asks.length ? asks.map((a, i) => html`<li>${a}${unapproved.includes(permissions[i] ?? "") && state.status !== "pending" ? html` <em>(new)</em>` : ""}</li>`) : html`<li>Nothing beyond its own data</li>`}${adopted.filter(({ type }) => Object.hasOwn(plugin.info.types, type)).map(({ type, items }) => html`<li>See and change your ${plural(type).toLowerCase()}, also drafts. You made that content type here, and this plugin describes it now. ${items ? `${items === 1 ? "The one" : `All ${items}`} you have ${items === 1 ? "is" : "are"} still there.` : ""}</li>`)}</ul>
+            ${status === "On" ? withinRole(c, name, label, permissions, state.role) : ""}
             ${status === "On" && missingServices(name).length ? html`<div class="plugin-ready"><div class="grow"><strong>It needs ${missingServices(name)[0]}.</strong> Until you add it, part of it doesn't work.</div><a class="button primary" href="/admin/plugins/${name}/settings#services">Add it</a></div>` : ""}
             ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
             ${nextRuns.length ? html`<p class="muted">Runs next: ${nextRuns.map((r) => localTime(r.at)).join(", ")}</p>` : ""}
@@ -457,6 +458,25 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
         <form method="post" action="/admin/plugins/${name}/votes" data-confirm="Clear “${label}” on every page? It starts again at 0, and can't be undone." data-confirm-action="Clear">${hidden(c)}<input type="hidden" name="vote" value="${vote}" /><button class="quiet">Clear “${label}”</button></form>`,
       )}</section>`;
   };
+  /** Let a plugin do less with content than it asked for: no more than a role, which the owner makes. */
+  const withinRole = (
+    c: Context,
+    name: string,
+    label: string,
+    permissions: readonly string[],
+    role: string | null,
+  ) => {
+    const roles = broker.roles.find(me()).filter(({ id }) => id !== "owner");
+    if (role === null && !permissions.some((p) => p.startsWith("allow:") || p === "doc")) return "";
+    const chosen = roles.find(({ id }) => id === role)?.name;
+    return html`<details class="plugin-role"><summary>${chosen ? html`Limited to what the role “${chosen}” may do` : "Let it do less"}</summary>
+      <form method="post" action="/admin/plugins/${name}">${hidden(c)}
+        <div class="field"><label for="role-${name}">Limit ${label} to a role</label>
+          <select id="role-${name}" name="role" aria-describedby="role-${name}-about"><option value="">No limit: all it asked for</option>${roles.map(({ id, name }) => html`<option value="${id}"${id === role ? raw(" selected") : ""}>${name}</option>`)}</select>
+          <p class="muted" id="role-${name}-about">With a role, it only sees and changes the content that role opens too, down to single fields and conditions. If none fits, <a href="/admin/roles?new">make one for it</a>.</p></div>
+        <div class="actions"><button name="action" value="within">Save</button></div>
+      </form></details>`;
+  };
   const votesOf = (name: string): Record<string, { label: string; choices?: string[] }> => {
     if (!options.plugins?.has(name)) return {};
     const { votes, polls } = options.plugins.status(name).plugin.info;
@@ -548,7 +568,9 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     if (!options.plugins?.has(name)) return c.notFound();
     const status = options.plugins.status(name);
     const action = String(formData(c).action ?? "");
-    if (action === "approve") {
+    if (action === "within")
+      broker.plugins.stayWithin(me(), name, String(formData(c).role ?? "") || null);
+    else if (action === "approve") {
       broker.plugins.approve(me(), status.plugin.info.name, status.plugin.info.permissions);
       // What people chose before, such as hearts from an old site, shows at once.
       broker.insights.rank();

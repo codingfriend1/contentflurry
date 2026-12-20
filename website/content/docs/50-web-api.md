@@ -47,7 +47,7 @@ const { items } = await answer.json();
 for (const post of items) console.log(post.fields.title);
 ```
 
-Use `pages`, `events` or any other kind in place of `posts`.
+Use `pages`, `events` or any other content type in place of `posts`.
 
 | Add | To get |
 |---|---|
@@ -100,7 +100,7 @@ It's your real site: reading changes nothing, and the button says when a request
 
 ## Let a tool do the work
 
-Your site describes its own API in [OpenAPI](https://www.openapis.org/) 3.1, with your own kinds of content and their fields:
+Your site describes its own API in [OpenAPI](https://www.openapis.org/) 3.1, with your own content types and their fields:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_KEY" \

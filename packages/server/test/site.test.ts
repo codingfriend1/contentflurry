@@ -188,7 +188,7 @@ describe("site server", () => {
       `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "good", version: "1.0.0", description: "Counts things.",
-  permissions: ["content:read:posts"],
+  permissions: [{ can: ["see"], tables: ["posts"] }],
   types: { good_count: type.collection({ fields: { n: f.int() } }) },
   actions: { ping: () => "pong" },
 });`,

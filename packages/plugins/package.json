@@ -12,6 +12,7 @@
     "@contentflurry/plugin-sdk": "workspace:*",
     "@contentflurry/render": "workspace:*",
     "@contentflurry/schema": "workspace:*",
+    "acorn": "8.19.2",
     "zod": "4.6.7"
   }
 }

@@ -200,9 +200,11 @@ describe("messages for the owner", () => {
     const message = { subject: "Hi", text: "There" };
     const ask = (people: string[], which: { role?: string }) => () =>
       broker.staff.email({ ...plugin, people }, which, message);
-    expect(ask([], { role: "owner" })).toThrow("people:email:staff");
-    expect(ask(["email:owner"], {})).toThrow("people:email:staff");
-    expect(ask(["email:owner"], { role: "editor" })).toThrow("people:email:staff");
+    expect(ask([], { role: "owner" })).toThrow('{ can: ["email"], tables: ["staff"] }');
+    expect(ask(["email:owner"], {})).toThrow('{ can: ["email"], tables: ["staff"] }');
+    expect(ask(["email:owner"], { role: "editor" })).toThrow(
+      '{ can: ["email"], tables: ["staff"] }',
+    );
     expect(broker.ownerMail.take()).toEqual([]);
   });
 

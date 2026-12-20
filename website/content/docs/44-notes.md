@@ -17,7 +17,6 @@ export default definePlugin({
   name: "terms",
   version: "1.0.0",
   description: "Explains cooking terms when someone presses them.",
-  permissions: ["content:read:posts"],
   notes: {
     find: ({ texts }) => ({
       notes: Object.entries(terms)
@@ -30,7 +29,6 @@ export default definePlugin({
 
 - **`find`** in a note is the words exactly as they are in the text. Every place they're in opens the same note.
 - **A note** has a `text`, and can have a `title` and a `link: { href, text }`.
-- **You get only what you may read**, so ask for `content:read:<type>`.
 - **Headings, links and code** never get a note.
 
 ## Look something up first

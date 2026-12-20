@@ -14,7 +14,7 @@ export {
   pluginTypes,
   readPluginSources,
 } from "./load.ts";
-export { describePermission, isSupportedPermission, permissionsOf } from "./permissions.ts";
+export { contentAsk, describePermission, type PluginPermission } from "./permissions.ts";
 export type { OutsideRequest, PluginService, ServiceStatus } from "./services.ts";
 export type { TestPlugin, TestPluginOptions, TestView } from "./testing.ts";
 export { testPlugin } from "./testing.ts";

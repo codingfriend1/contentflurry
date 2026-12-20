@@ -9,7 +9,12 @@ import { SandboxError, type SandboxLimits, type SandboxRun } from "@contentflurr
 import type { LoadedPlugin, PluginInfo } from "../definition.ts";
 import type { Given, Voter } from "../handler.ts";
 import type { OwnerMessage, PluginStatus } from "../host.ts";
+import { asWritten } from "../permissions.ts";
 import type { Services } from "../services.ts";
+
+/** What to write when a plugin needs something its code doesn't show. */
+export const needing = (what: string, can: string, table: string): string =>
+  `${what} needs something the plugin isn't allowed. If its code can't show that, add ${asWritten(can, table)} to its \`permissions\`, and the owner approves it.`;
 
 /** What each part of the plugin host works with. */
 export interface Running {
@@ -27,6 +32,7 @@ export interface Running {
   isActive(name: string): boolean;
   status(name: string): PluginStatus;
   principalOf(name: string): Principal;
+  principalAbout(name: string, type: string): Principal;
   setup(
     plugin: LoadedPlugin,
     handler: string,

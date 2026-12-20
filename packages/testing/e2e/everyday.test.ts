@@ -1768,3 +1768,36 @@ describe("widgets that answer", () => {
     expect(await links.allTextContents()).toHaveLength(3);
   });
 });
+
+describe("what a plugin may do", () => {
+  it("is limited to a role from the Plugins page", async () => {
+    const { broker, pluginVersions, plugins } = s.site;
+    await pluginVersions.add(s.owner, "related-posts", []);
+    const { permissions } = plugins.status("related-posts").plugin.info;
+    broker.plugins.approve(s.owner, "related-posts", permissions);
+    const { id } = broker.roles.create(s.owner, {
+      name: "Titles only",
+      permissions: [
+        {
+          can: ["see"],
+          tables: ["posts"],
+          fields: ["title"],
+          whose: "any",
+          if: { published: true },
+        },
+      ],
+    });
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/plugins");
+    const card = page.locator("#plugin-related-posts");
+    await card.getByText("Let it do less").click();
+    await card.getByLabel("Limit Related posts to a role").selectOption("Titles only");
+    await shot(page, "plugin-role");
+    await card.getByRole("button", { name: "Save" }).click();
+    await card.getByText("Limited to what the role “Titles only” may do").waitFor();
+    expect(broker.plugins.state("related-posts").role).toBe(id);
+    await page.setViewportSize({ width: 375, height: 800 });
+    await card.getByText("Limited to what").click();
+    await shot(page, "plugin-role-phone");
+  });
+});

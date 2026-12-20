@@ -29,6 +29,7 @@ export abstract class Extensions extends Leaving {
     may: (p, verb, on) => this.may(p, verb, on),
     confirmBefore: (...steps) => this.confirmBefore(...steps),
     changed: (tags) => this.emitTags(tags),
+    roleExists: (id) => this.roles.exists(id),
   });
 
   /** The outside services plugins contact. */

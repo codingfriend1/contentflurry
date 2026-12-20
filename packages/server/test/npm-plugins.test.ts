@@ -78,7 +78,7 @@ describe("plugins from npm", () => {
     expect(await s.look((await check()).headers.get("location") ?? "")).toContain("up to date");
     s.publish(
       "1.1.0",
-      { text: "A bigger wave", more: 'permissions: ["people:email:owner"],' },
+      { text: "A bigger wave", more: 'permissions: [{ can: ["email"], tables: ["owner"] }],' },
       { manifest: { releases: [{ version: "1.1.0", changes: ["Waves harder."] }] } },
     );
     const told = await s.look((await check()).headers.get("location") ?? "");
