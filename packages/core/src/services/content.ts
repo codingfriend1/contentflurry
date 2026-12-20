@@ -138,7 +138,7 @@ export class ContentService {
           if (id && verb === "getOrCreate") return this.broker.get(this.p, id, { drafts: true });
           const saved = id
             ? this.change("update", id, data(), options)
-            : this.create(type, { ...this.asData(type, query), ...data() }, options);
+            : this.create(type, { ...this.asData(type, query), ...data() }, { ...options, locale });
           if (find({ id: saved.id })) return saved;
           return wrong(
             "what it saves wouldn't be found by the same query, so the next time would make another one. Give what's in the query the same value in the data, or leave it out there",
