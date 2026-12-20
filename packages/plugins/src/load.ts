@@ -141,7 +141,7 @@ export async function loadPluginFiles(
   if (unclear && !written.length)
     fail(
       dir,
-      `the code picks a kind while it runs, as in \`${unclear}[name]\`, so ContentFlurry can't tell which it needs. Say it in the definition, such as \`permissions: [{ can: ["see"], tables: ["${unclear === "people" ? "members" : "posts"}"] }]\``,
+      `the code picks ${unclear === "people" ? "who" : "a content type"} while it runs, as in \`${unclear}[name]\`, so ContentFlurry can't tell what it needs. Say it in the definition, such as \`permissions: [{ can: ["see"], tables: ["${unclear === "people" ? "members" : "posts"}"] }]\``,
     );
   const asks = asksFor([...written, ...notItsOwn(inferred, parsed.data)]);
   if (!Array.isArray(asks)) fail(dir, `permissions: ${asks.problem}`);

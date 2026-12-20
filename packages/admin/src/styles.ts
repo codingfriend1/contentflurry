@@ -839,7 +839,14 @@ main:has(.design-grid) { max-width:none; }
 .places-grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(20rem, 1fr); gap:1.25rem; align-items:start; }
 .places-preview { position:sticky; top:1rem; }
 .places-preview iframe { width:100%; height:34rem; border:1px solid var(--line); border-radius:8px; background:#fff; }
-.place li { display:block; }
+.place li { display:block; position:relative; transition:opacity .15s; }
+.place li:has(> .drag-handle) { padding-left:2.6rem; }
+.place .drag-handle { position:absolute; left:0; top:.25rem; }
+.place ul:has(li) + p, .place ul:empty { display:none; }
+.place li.dragging { opacity:.45; background:repeating-linear-gradient(135deg, var(--accent-soft) 0 8px, transparent 8px 16px); }
+.place { transition:opacity .15s, border-color .15s; }
+.is-dragging .place:not(.no-fit) { border-color:var(--accent); border-style:dashed; }
+.is-dragging .place.no-fit { opacity:.4; }
 .place form { display:flex; flex-wrap:nowrap; align-items:center; gap:.5rem; margin-top:.5rem; }
 .place select { flex:1 1 auto; min-width:0; width:auto; }
 .place button:disabled { opacity:.35; cursor:default; }

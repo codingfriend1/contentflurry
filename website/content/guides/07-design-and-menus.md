@@ -16,11 +16,11 @@ Your theme has a few named places where plugins can show. Both built-in themes h
 
 To change that, open **Design → Plugin places**. It lists each place and what's in it, beside a preview of your site.
 
-- **Move** a plugin by picking another place from its list. It changes on every page at once.
-- **Change the order** with the arrows when a place has more than one plugin.
+- **Drag** a plugin by its dots to another place, or above or below another plugin. It changes on every page as soon as you let go. Places it doesn't fit are dimmed, and Escape puts it back.
+- **Or use its menu and arrows**, which do the same from a keyboard.
 - **Options** shows for plugins that let you choose something for each place, such as how many posts a list has.
 - **Show once more** puts a plugin with options in another place too, with other choices. Pick **Nowhere** to take that one away again.
-- **Hide** a plugin by picking **Nowhere**. It waits under **Not showing** and nothing it collected is lost.
+- **Hide** a plugin by dragging it to **Not showing** or picking **Nowhere**. It waits under **Not showing** and nothing it collected is lost.
 
 Some plugins only offer the places they fit. Related posts needs an article, and the contact form shows only on your contact page.
 

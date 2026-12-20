@@ -24,6 +24,10 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     broker.may(me(), "publish", "themes") && options.site?.places ? options.plugins : undefined;
   const find = (plugin: string, id: string) =>
     placed().find((x) => x.plugin === plugin && x.id === id);
+  const widgetAt = (at: unknown): [plugin: string, id: string] => {
+    const [plugin = "", id = ""] = String(at).split("/");
+    return [plugin, id];
+  };
   const optionsHref = ({ plugin, id }: { plugin: string; id: string }) =>
     `/admin/places/${plugin}/${id}`;
 
@@ -39,7 +43,8 @@ export function placeRoutes(app: Hono, admin: Admin): void {
       );
       const id = `to-${x.plugin}-${x.id.replaceAll(".", "-")}`;
       const only = options.pluginShelf?.entry(x.plugin)?.page;
-      return html`<li${x === changed ? html` class="just-moved"` : ""}>
+      const fits = [...choices.map((p) => p.id), ""].join(" ");
+      return html`<li data-widget="${x.plugin}/${x.id}" data-fits="${fits}"${x.id !== x.name ? " data-again" : ""}${x === changed ? html` class="just-moved"` : ""}>
         <div class="grow"><strong>${x.label}</strong>
           ${x.area !== null && !x.shows ? html`<br /><span class="warning">Your theme has no “${placeLabel(x.area)}”. Pick another place, or hide it. It comes back by itself if you switch to a theme that has one.</span>` : ""}
           ${only ? html`<br /><span class="muted">Only on your ${only.title.toLowerCase()} page</span>` : ""}
@@ -62,8 +67,8 @@ export function placeRoutes(app: Hono, admin: Admin): void {
         }
       </li>`;
     };
-    const group = (heading: string, list: typeof widgets, empty: string) =>
-      html`<section class="card place"><h2>${heading}</h2>${list.length ? html`<ul class="list">${list.map(row)}</ul>` : html`<p class="muted">${empty}</p>`}</section>`;
+    const group = (id: string, heading: string, list: typeof widgets, empty: string) =>
+      html`<section class="card place" data-place="${id}"><h2>${heading}</h2><ul class="list">${list.map(row)}</ul><p class="muted">${empty}</p></section>`;
     const design = await content.design.get({ query: {} }, { drafts: true });
     // One that everyone can open, since the preview shows what a visitor gets.
     const newest = broker
@@ -76,21 +81,23 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     return page(c, {
       title: "Plugin places",
       lede: places.length
-        ? `Your theme has ${places.length === 1 ? "one place" : `${places.length} places`} where plugins can show. Choose what goes in each. Changes are live straight away.`
+        ? `Your theme has ${places.length === 1 ? "one place" : `${places.length} places`} where plugins can show. Drag a plugin to where you want it, or use its menu. Changes are live straight away.`
         : "Your theme has no places for plugins yet. Ask Claude to add some, or switch to a theme that has them.",
       frames: true,
       body: html`${c.req.query("saved") && changed ? html`<section class="card theme-updated" role="status"><h2>Options saved</h2><p>Your pages show ${changed.label} with them now.</p></section>` : changed ? html`<section class="card theme-updated" role="status"><h2>${changed.area === null ? `${changed.label} is hidden` : `${changed.label} is moved`}</h2><p>${changed.area === null ? "It's off your pages, except where someone put it in the text of one. Nothing it collected is lost. Move it to a place to show it again." : html`Its place is now <strong>${placeLabel(changed.area, places)}</strong>.`}</p></section>` : ""}
         ${
           widgets.length
-            ? html`<div class="places-grid"><div>
+            ? html`<div class="places-grid"><div class="places-list">
               ${places.map((p) =>
                 group(
+                  p.id,
                   p.label,
                   widgets.filter((x) => x.area === p.id),
                   "Nothing here, and visitors see no gap.",
                 ),
               )}
               ${group(
+                "",
                 "Not showing",
                 widgets.filter((x) => !x.shows),
                 "Every plugin that has something to show is in a place above.",
@@ -116,7 +123,11 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     plugins.widgets.move(
       me(),
       which,
-      go ?? { area: String(body.area ?? "") || null },
+      go ?? {
+        area: String(body.area ?? "") || null,
+        // Dragging says which one it was dropped in front of, with nothing for the end.
+        ...(body.before === undefined ? {} : { before: find(...widgetAt(body.before)) ?? null }),
+      },
       themePlaces(),
     );
     return c.redirect(

@@ -6,7 +6,7 @@
 // together with the dropdown links under it. The posts of a category are put in order the same way,
 // without dropdowns.
 
-const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+import { dragHandle, lift, slide } from "./drag.ts";
 
 const setup = (table: HTMLTableElement) => {
   const body = table.tBodies[0];
@@ -68,21 +68,11 @@ const setup = (table: HTMLTableElement) => {
     });
   };
 
-  // Moves rows and animates every row that shifted, from where it was to where it is now.
-  const flip = (change: () => void, except: HTMLTableRowElement[] = []) => {
-    const before = new Map(rows().map((r) => [r, r.getBoundingClientRect().top]));
-    change();
-    if (reduceMotion()) return;
-    for (const r of rows()) {
-      if (except.includes(r)) continue;
-      const dy = (before.get(r) ?? 0) - r.getBoundingClientRect().top;
-      if (!dy) continue;
-      r.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }], {
-        duration: 180,
-        easing: "cubic-bezier(.2,.8,.2,1)",
-      });
-    }
-  };
+  const flip = (change: () => void, except: HTMLTableRowElement[] = []) =>
+    slide(
+      rows().filter((r) => !except.includes(r)),
+      change,
+    );
 
   const moveBy = (row: HTMLTableRowElement, dir: -1 | 1) => {
     const group = block(row);
@@ -104,11 +94,7 @@ const setup = (table: HTMLTableElement) => {
   };
 
   for (const row of rows()) {
-    const handle = document.createElement("button");
-    handle.type = "button";
-    handle.className = "drag-handle";
-    handle.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+    const handle = dragHandle();
     row.insertCell(0).append(handle);
     levelOf(row)?.addEventListener("change", () => {
       row.classList.toggle("child", levelOf(row)?.value === "1");
@@ -134,48 +120,11 @@ const setup = (table: HTMLTableElement) => {
 
     handle.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
-      e.preventDefault();
       const group = block(row);
-      const startX = e.clientX;
-      const box = row.getBoundingClientRect();
-      const offsetY = e.clientY - box.top;
       const wasChild = isChild(row);
       const wasAt = rows().indexOf(row);
-
-      const ghost = document.createElement("div");
-      ghost.className = "drag-ghost";
-      ghost.style.width = `${Math.min(box.width, 560)}px`;
-      ghost.style.left = `${box.left}px`;
-      ghost.style.top = `${box.top}px`;
+      const wasBefore = group[group.length - 1]?.nextElementSibling ?? null;
       const extra = group.length - 1;
-      ghost.textContent = labelOf(row);
-      if (extra)
-        ghost.append(
-          Object.assign(document.createElement("small"), {
-            textContent: ` + ${extra} in its dropdown`,
-          }),
-        );
-      document.body.append(ghost);
-      for (const r of group) r.classList.add("dragging");
-      document.body.classList.add("is-dragging");
-
-      let lastY = e.clientY;
-      let scroller = 0;
-      const autoscroll = () => {
-        const edge = 70;
-        const speed =
-          lastY < edge
-            ? -(edge - lastY) / 4
-            : lastY > innerHeight - edge
-              ? (lastY - (innerHeight - edge)) / 4
-              : 0;
-        if (speed) {
-          scrollBy(0, speed);
-          reorder(lastY);
-        }
-        scroller = requestAnimationFrame(autoscroll);
-      };
-      scroller = requestAnimationFrame(autoscroll);
 
       const reorder = (y: number) => {
         const others = rows().filter((r) => !group.includes(r));
@@ -201,48 +150,29 @@ const setup = (table: HTMLTableElement) => {
         }, group);
       };
 
-      const move = (ev: PointerEvent) => {
-        if (ev.pointerId !== e.pointerId) return;
-        lastY = ev.clientY;
-        const dx = ev.clientX - startX;
-        ghost.style.transform = `translate(${Math.max(-40, Math.min(dx, 60))}px, ${ev.clientY - offsetY - box.top}px) rotate(.6deg)`;
-        reorder(ev.clientY);
-        // Sideways: in or out of a dropdown (only a single link, not one with its own dropdown).
-        if (levelOf(row) && group.length === 1 && rows()[0] !== row) {
-          if (dx > 36 && !isChild(row)) setLevel(row, true);
-          else if (dx < -36 && isChild(row)) setLevel(row, false);
-          else if (Math.abs(dx) < 12 && isChild(row) !== wasChild) setLevel(row, wasChild);
-        }
-        ghost.classList.toggle("nested", isChild(row));
-      };
-      const done = () => {
-        cancelAnimationFrame(scroller);
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", done);
-        window.removeEventListener("pointercancel", done);
-        const target = row.getBoundingClientRect();
-        const finish = () => {
-          ghost.remove();
-          for (const r of group) r.classList.remove("dragging");
-          document.body.classList.remove("is-dragging");
+      lift(e, group, {
+        label: labelOf(row),
+        more: extra ? ` + ${extra} in its dropdown` : "",
+        over: ({ y, dx, ghost }) => {
+          reorder(y);
+          // Sideways: in or out of a dropdown (only a single link, not one with its own dropdown).
+          if (levelOf(row) && group.length === 1 && rows()[0] !== row) {
+            if (dx > 36 && !isChild(row)) setLevel(row, true);
+            else if (dx < -36 && isChild(row)) setLevel(row, false);
+            else if (Math.abs(dx) < 12 && isChild(row) !== wasChild) setLevel(row, wasChild);
+          }
+          ghost.classList.toggle("nested", isChild(row));
+        },
+        drop: (cancelled) => {
+          if (cancelled) {
+            for (const r of group) body.insertBefore(r, wasBefore);
+            if (isChild(row) !== wasChild) setLevel(row, wasChild);
+          }
           renumber();
           if (rows().indexOf(row) !== wasAt) choose();
           live.textContent = `${labelOf(row)} dropped at position ${rows().indexOf(row) + 1}.`;
-        };
-        if (reduceMotion()) return finish();
-        ghost
-          .animate(
-            [
-              { transform: ghost.style.transform },
-              { transform: `translate(${target.left - box.left}px, ${target.top - box.top}px)` },
-            ],
-            { duration: 160, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" },
-          )
-          .finished.then(finish, finish);
-      };
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", done);
-      window.addEventListener("pointercancel", done);
+        },
+      });
     });
   }
   body.addEventListener("input", renumber);

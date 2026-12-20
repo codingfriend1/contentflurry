@@ -221,14 +221,15 @@ export class Widgets {
   }
 
   /**
-   * Move a widget to another area, hide it (null), or move it one step within the area it's in.
+   * Move a widget to another area, hide it (null), or move it one step within the area it's in. With
+   * `before` it goes in front of that one, or last when that's null, also in the area it's in.
    * Steps go past only the widgets that are on, which are the ones the owner sees. One that shows more
    * than once isn't hidden but taken away, except the first.
    */
   move(
     p: Principal,
     which: Placed,
-    to: { area: string | null } | "up" | "down",
+    to: { area: string | null; before?: Placed | null } | "up" | "down",
     places: readonly ThemePlace[],
   ): void {
     const it = this.known(which);
@@ -244,11 +245,11 @@ export class Widgets {
       this.host.broker.widgets.place(p, { remove }, `Took away a widget of ${it.plugin}`);
       return;
     }
-    const before = this.find().filter((x) => x.area === area);
-    const here = before.filter((x) => !same(x, it));
+    const now = this.find().filter((x) => x.area === area);
+    const here = now.filter((x) => !same(x, it));
+    const was = now.findIndex((x) => same(x, it));
     let at = here.length;
     if (typeof to === "string") {
-      const was = before.findIndex((x) => same(x, it));
       const step = to === "up" ? -1 : 1;
       at = was;
       while (at + step >= 0 && at + step <= here.length) {
@@ -256,8 +257,12 @@ export class Widgets {
         at += step;
         if (passed && this.host.isActive(passed.plugin)) break;
       }
-      if (at === was) return;
-    } else if (area === it.area) return;
+    } else if (to.before) {
+      const { before } = to;
+      const next = here.findIndex((x) => same(x, before));
+      if (next >= 0) at = next;
+    } else if (to.before === undefined && area === it.area) return;
+    if (at === was || (area === null && it.area === null)) return;
     here.splice(at, 0, it);
     this.arrange(
       p,
@@ -266,7 +271,7 @@ export class Widgets {
       it,
       area === null
         ? `Hid ${it.plugin} from pages`
-        : `${typeof to === "string" ? `Moved ${it.plugin} ${to} in` : `Moved ${it.plugin} to`} “${placeLabel(area, places)}”`,
+        : `${typeof to === "string" ? `Moved ${it.plugin} ${to} in` : `Moved ${it.plugin} ${area === it.area ? "in" : "to"}`} “${placeLabel(area, places)}”`,
     );
   }
 
