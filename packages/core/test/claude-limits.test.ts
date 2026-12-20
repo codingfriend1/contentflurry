@@ -19,13 +19,13 @@ beforeEach(() => {
 });
 
 const person = (name: string, roles: string[]) =>
-  broker.acceptInvite(broker.createInvite(owner, { name, roles })).principal;
+  broker.invites.accept(broker.invites.create(owner, { name, roles })).principal;
 /** Claude, working for someone. */
 const claudeFor = (who: { id: string }) =>
   broker.principal({ id: claudeId, kind: "agent", name: "Claude", for: { id: who.id } });
 const limit = (...roles: string[]) => {
   claudeFor(owner);
-  broker.setAgentRoles(owner, claudeId, roles);
+  broker.agents.update(owner, claudeId, { roles: roles });
 };
 const post = (p: Principal, slug: string, data = {}) =>
   broker.createDraft(p, "posts", { title: slug, slug, ...data });
@@ -70,11 +70,11 @@ describe("Claude stays within what the person asking can do", () => {
     const item = post(owner, "a");
     const maker = broker.previewMaker(claudeFor(sam));
     expect(broker.mayPreview(maker, item.id)).toBe(true);
-    broker.setAccess(owner, sam.id, { roles: ["writer"] });
+    broker.staff.update(owner, sam.id, { roles: ["writer"] });
     expect(() => broker.get(claudeFor(sam), item.id, { drafts: true })).toThrow(limited);
     expect(broker.mayPreview(maker, item.id)).toBe(false);
-    broker.setAccess(owner, sam.id, { roles: ["editor"] });
-    broker.removePerson(owner, sam.id);
+    broker.staff.update(owner, sam.id, { roles: ["editor"] });
+    broker.staff.remove(owner, sam.id);
     expect(() => broker.get(claudeFor(sam), item.id, { drafts: true })).toThrow(limited);
     expect(broker.mayPreview(maker, item.id)).toBe(false);
   });
@@ -86,7 +86,7 @@ describe("Claude stays within what the person asking can do", () => {
     expect(broker.get(claude, item.id).id).toBe(item.id);
     expect(() => broker.get(claude, item.id, { drafts: true })).toThrow(limited);
     expect(() => post(claude, "b")).toThrow();
-    expect(broker.people(owner).map((p) => p.id)).not.toContain("user:nobody");
+    expect(broker.staff.find(owner).map((p) => p.id)).not.toContain("user:nobody");
   });
 
   it("won't check an agent whose limits weren't looked up", () => {
@@ -189,12 +189,12 @@ describe("Claude's own limits hold even when the owner asks", () => {
     expect(broker.publish(claude, made.id).status).toBe("published");
     expect(() => broker.trash(claude, made.id)).toThrow(limited);
     await expect(broker.useVersion(claude, "theme", siteTheme, null)).rejects.toThrow(limited);
-    expect(() => broker.people(claude)).toThrow(limited);
+    expect(() => broker.staff.find(claude)).toThrow(limited);
   });
 
   it("suggests themes only while a role says so, and opens the admin while the owner lets it", () => {
     const files = { "x.ts": "" };
-    expect(broker.mayOpenAdmin(claudeFor(owner))).toBe(true);
+    expect(broker.agents.mayOpenAdmin(claudeFor(owner))).toBe(true);
     broker.proposeVersion(claudeFor(owner), "theme", {
       name: siteTheme,
       files: files,
@@ -209,23 +209,25 @@ describe("Claude's own limits hold even when the owner asks", () => {
       }),
     ).toThrow(limited);
     // That isn't up to its roles.
-    expect(broker.mayOpenAdmin(claudeFor(owner))).toBe(true);
-    broker.setOpensAdmin(owner, claudeFor(owner).id, false);
-    expect(broker.mayOpenAdmin(claudeFor(owner))).toBe(false);
-    expect(() => broker.setOpensAdmin(claudeFor(owner), claudeFor(owner).id, true)).toThrow();
-    broker.setOpensAdmin(owner, claudeFor(owner).id, true);
-    expect(broker.mayOpenAdmin(claudeFor(owner))).toBe(true);
+    expect(broker.agents.mayOpenAdmin(claudeFor(owner))).toBe(true);
+    broker.agents.update(owner, claudeFor(owner).id, { opensAdmin: false });
+    expect(broker.agents.mayOpenAdmin(claudeFor(owner))).toBe(false);
+    expect(() =>
+      broker.agents.update(claudeFor(owner), claudeFor(owner).id, { opensAdmin: true }),
+    ).toThrow();
+    broker.agents.update(owner, claudeFor(owner).id, { opensAdmin: true });
+    expect(broker.agents.mayOpenAdmin(claudeFor(owner))).toBe(true);
   });
 
   it("opens the admin as the owner only when it works for the owner", () => {
-    expect(broker.mayOpenAdmin(claudeFor(person("Sam", ["manager"])))).toBe(false);
+    expect(broker.agents.mayOpenAdmin(claudeFor(person("Sam", ["manager"])))).toBe(false);
   });
 
   it("pauses at once, cancels what it scheduled, and carries on with the same roles", () => {
     limit("editor");
     const item = post(claudeFor(owner), "a");
     broker.schedulePublish(claudeFor(owner), item.id, new Date("2026-01-02T00:00:00Z"));
-    broker.pauseAgent({ ...owner, confirmed: false }, claudeId, true);
+    broker.agents.pause({ ...owner, confirmed: false }, claudeId);
     expect(broker.scheduleOf(owner, item.id)).toBeNull();
     const paused = claudeFor(owner);
     expect(() => broker.get(paused, item.id, { drafts: true })).toThrow(/paused/);
@@ -233,11 +235,11 @@ describe("Claude's own limits hold even when the owner asks", () => {
     expect(() =>
       broker.proposeVersion(paused, "theme", { name: siteTheme, files: { "x.ts": "" }, note: "x" }),
     ).toThrow(/paused/);
-    expect(broker.mayOpenAdmin(paused)).toBe(false);
-    expect(() => broker.pauseAgent({ ...owner, confirmed: false }, claudeId, false)).toThrow(
+    expect(broker.agents.mayOpenAdmin(paused)).toBe(false);
+    expect(() => broker.agents.resume({ ...owner, confirmed: false }, claudeId)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
-    broker.pauseAgent(owner, claudeId, false);
+    broker.agents.resume(owner, claudeId);
     expect(claudeFor(owner).paused).toBeFalsy();
     expect(claudeFor(owner).roles).toEqual(["editor"]);
   });
@@ -246,8 +248,10 @@ describe("Claude's own limits hold even when the owner asks", () => {
     expect(() => limit()).toThrow(/at least one role/);
     for (const id of ["owner", "manager", "nothing"])
       expect(() => limit(id)).toThrow(/isn't a role it can be given/);
-    expect(() => broker.setAgentRoles(claudeFor(owner), claudeId, ["editor"])).toThrow(limited);
-    expect(() => broker.pauseAgent(claudeFor(owner), claudeId, false)).toThrow(limited);
+    expect(() => broker.agents.update(claudeFor(owner), claudeId, { roles: ["editor"] })).toThrow(
+      limited,
+    );
+    expect(() => broker.agents.resume(claudeFor(owner), claudeId)).toThrow(limited);
     const used = role({ can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true });
     limit(used);
     expect(() => broker.roles.remove(owner, used)).toThrow(/Claude/);

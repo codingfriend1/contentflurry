@@ -42,9 +42,11 @@ export interface Relying {
 
 /** Where keys are kept: the broker for people who run the site, its members for everyone else. */
 export interface PasskeyStore {
-  passkeys(owner: { id: string }): PasskeyInfo[];
-  passkeyForSignIn(id: string): PasskeyToCheck | null;
-  recordFailedSignIn(reason: string, ip: string): void;
+  passkeys: {
+    find(owner: { id: string }): PasskeyInfo[];
+    toCheck(id: string): PasskeyToCheck | null;
+  };
+  sessions: { failed(reason: string, ip: string): void };
 }
 
 /** Whose passkey it is. `name` is what their device shows beside it. */
@@ -72,7 +74,7 @@ export class Passkeys {
 
   failed(from: string, reason: string): void {
     this.failures.add(from, this.now());
-    this.store.recordFailedSignIn(reason, from);
+    this.store.sessions.failed(reason, from);
   }
 
   private remember(p: Omit<Pending, "expires">): string {
@@ -93,7 +95,7 @@ export class Passkeys {
 
   /** Options for signing in (any passkey on this site) or confirming it's you (only yours). */
   async assertionOptions(rp: Relying, purpose: "signin" | "confirm", principal?: PasskeyOwner) {
-    const mine = principal ? this.store.passkeys(principal) : [];
+    const mine = principal ? this.store.passkeys.find(principal) : [];
     const options = await generateAuthenticationOptions({
       rpID: rp.rpID,
       userVerification: "required",
@@ -119,7 +121,7 @@ export class Passkeys {
   ): Promise<{ personId: string; credentialId: string; counter: number } | null> {
     const pending = this.take(handle, purpose);
     if (!pending || typeof response?.id !== "string") return null;
-    const key = this.store.passkeyForSignIn(response.id);
+    const key = this.store.passkeys.toCheck(response.id);
     if (!key) return null;
     if (purpose === "confirm" && key.personId !== pending.personId) return null;
     try {
@@ -155,7 +157,7 @@ export class Passkeys {
       userDisplayName: principal.name,
       userID: new TextEncoder().encode(principal.id),
       attestationType: "none",
-      excludeCredentials: this.store.passkeys(principal).map((k) => ({ id: k.id })),
+      excludeCredentials: this.store.passkeys.find(principal).map((k) => ({ id: k.id })),
       authenticatorSelection: { residentKey: "required", userVerification: "required" },
     });
     const handle = this.remember({

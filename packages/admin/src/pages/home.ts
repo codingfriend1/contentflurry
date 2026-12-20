@@ -132,7 +132,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     const review = broker.needsReview(p, 10);
     const soon = broker.upcoming(p, 5);
     const todo: Html[] = [];
-    if (!broker.passkeys(p).length)
+    if (!broker.passkeys.find(p).length)
       todo.push(
         html`<li><div><strong>You have no passkey yet.</strong> <span class="muted">Without one you need a new sign-in link each time.</span></div><a class="button" href="/admin/account">Add a passkey</a></li>`,
       );

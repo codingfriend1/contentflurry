@@ -63,7 +63,7 @@ const later = (seconds: number) => {
   clock = new Date(clock.getTime() + seconds * 1000);
 };
 const tell = (from: Principal, subject: string, text: string) =>
-  broker.emailStaff(from, { role: "owner" }, { subject, text }) > 0;
+  broker.staff.email(from, { role: "owner" }, { subject, text }) > 0;
 const on = (change: Partial<typeof settings> = {}) =>
   broker.saveMail(owner, secret, { ...settings, ...change });
 
@@ -172,10 +172,10 @@ describe("messages for the owner", () => {
     );
     broker.createDraft(owner, "posts", { title: "Mine", slug: "mine" });
     tell(plugin, "New\r\nBcc: x@y.example signup", "a@b.example subscribed.");
-    const person = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Sam Example", roles: ["writer"] }),
+    const person = broker.invites.accept(
+      broker.invites.create(owner, { name: "Sam Example", roles: ["writer"] }),
     );
-    broker.createInvite(owner, { name: "Sam Example", principalId: person.principal.id });
+    broker.invites.create(owner, { name: "Sam Example", principalId: person.principal.id });
     const sent = broker.takeOwnerMail();
     expect(sent.map((m) => m.subject)).toEqual([
       "A draft is waiting for you: Opening hours",
@@ -199,7 +199,7 @@ describe("messages for the owner", () => {
     on();
     const message = { subject: "Hi", text: "There" };
     const ask = (people: string[], which: { role?: string }) => () =>
-      broker.emailStaff({ ...plugin, people }, which, message);
+      broker.staff.email({ ...plugin, people }, which, message);
     expect(ask([], { role: "owner" })).toThrow("people:email:staff");
     expect(ask(["email:owner"], {})).toThrow("people:email:staff");
     expect(ask(["email:owner"], { role: "editor" })).toThrow("people:email:staff");

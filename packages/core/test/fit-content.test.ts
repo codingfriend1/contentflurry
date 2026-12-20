@@ -163,13 +163,13 @@ describe("when a content type changes", () => {
         },
       ],
     }).id;
-    const { principal } = before.acceptInvite(
-      before.createInvite(owner, { name: "Sam", roles: [role] }),
+    const { principal } = before.invites.accept(
+      before.invites.create(owner, { name: "Sam", roles: [role] }),
       {
         name: "Sam",
       },
     );
-    before.saveView(owner, "event", {
+    before.savedViews.save(owner, "event", {
       name: "Cheap",
       query: "in_price=1&sort=title",
       shared: true,
@@ -185,7 +185,7 @@ describe("when a content type changes", () => {
     const seen = after.get(after.principal(principal as Principal), id, { drafts: true })?.data;
     expect(seen?.cost).toBe(5);
     expect(JSON.stringify(seen)).not.toContain("shh");
-    expect(after.savedViews(owner, "event")[0]?.query).toBe("in_cost=1&sort=title");
+    expect(after.savedViews.find(owner, "event")[0]?.query).toBe("in_cost=1&sort=title");
   });
 
   it("brings an older backup in line too", async () => {

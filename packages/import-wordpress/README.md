@@ -39,7 +39,7 @@ writersOf(old); // [{ id: 7, name: "Ann", items: […] }]
 await importWordPress(broker, me, old, { authors: new Map([[7, annsAccount]]) });
 ```
 
-Anyone left out of `authors` becomes whoever runs the import. `broker.addPerson` makes an account for someone new.
+Anyone left out of `authors` becomes whoever runs the import. `broker.staff.create` makes an account for someone new.
 
 ## Content types
 

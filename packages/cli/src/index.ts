@@ -182,7 +182,7 @@ export async function main(
         const url = `http://localhost:${port}`;
         out(t("devRunning", { url }));
         // The terminal is the owner's own, so printing a one-time sign-in link here is fine.
-        const setup = !site.broker.passkeys(site.broker.principal(ownerPrincipal)).length;
+        const setup = !site.broker.passkeys.find(site.broker.principal(ownerPrincipal)).length;
         const link = `${createLoginLink(site.secret, url)}${setup ? `&next=${encodeURIComponent("/admin/welcome")}` : ""}`;
         out(t("devAdmin", { link }));
         if (argv.includes("--open")) openInBrowser(link);

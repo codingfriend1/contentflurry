@@ -283,7 +283,7 @@ describe("a sensitive field, to Claude and to keys", () => {
       if: true,
     };
     const helper = roles.create(owner(), { name: "Helper", permissions: [every] }).id;
-    const token = s.broker.createApiKey(owner(), { name: "Tool", roles: [helper], days: 30 });
+    const token = s.broker.keys.create(owner(), { name: "Tool", roles: [helper], days: 30 });
     const call = async (path: string) =>
       (
         await s.app.request(`/api/v1${path}`, { headers: { Authorization: `Bearer ${token}` } })

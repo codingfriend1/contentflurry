@@ -35,7 +35,7 @@ beforeEach(() => {
   broker.principal(owner);
 });
 const person = (name: string, roles = ["reviewer"]) =>
-  broker.acceptInvite(broker.createInvite(owner, { name, roles })).principal;
+  broker.invites.accept(broker.invites.create(owner, { name, roles })).principal;
 const teams = (p: Principal) => {
   const service = new TeamService(broker, p);
   return teamsFor((verb, ask) => service.call(verb, ask));

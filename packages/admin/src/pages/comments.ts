@@ -204,7 +204,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
               ${off?.error ?? ""}
               <form method="post" action="/admin/comments/${r.id}/reply" class="hook-form">${hidden(c)}<input type="hidden" name="show" value="${at.show}" /><input type="hidden" name="on" value="${at.on}" />
                 <label>Your reply <textarea name="text" rows="3" maxlength="${commentLength}" required>${off?.text ?? ""}</textarea></label>
-                <p class="muted">Shows as <strong>${broker.publicName(me().id) || siteName()}</strong>. <a href="/admin/account#public-name">Change the name</a></p>
+                <p class="muted">Shows as <strong>${broker.staff.publicName(me().id) || siteName()}</strong>. <a href="/admin/account#public-name">Change the name</a></p>
                 <div class="actions"><button class="primary">${r.status === "waiting" ? "Approve and reply" : "Reply"}</button></div></form></details>`
         }</li>`;
     };

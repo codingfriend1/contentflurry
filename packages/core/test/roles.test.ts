@@ -30,8 +30,8 @@ const author = () =>
     ],
   }).id;
 function person(role: string, name = "Sam") {
-  const token = broker.createInvite(owner, { name, roles: [role] });
-  return broker.acceptInvite(token, { name }).principal;
+  const token = broker.invites.create(owner, { name, roles: [role] });
+  return broker.invites.accept(token, { name }).principal;
 }
 
 describe("custom roles", () => {
@@ -211,7 +211,7 @@ describe("custom roles", () => {
     const sam = person(sharedRole("Helper", ["see"]));
     const post = broker.createDraft(owner, "posts", { title: "A", slug: "a" });
     broker.share(owner, post.id, [sam.id]);
-    expect(broker.exportPerson(owner, sam.id).sharedWithThem).toMatchObject([
+    expect(broker.staff.export(owner, sam.id).sharedWithThem).toMatchObject([
       { documentId: post.id },
     ]);
     const backup = broker.backup(owner);
@@ -219,7 +219,7 @@ describe("custom roles", () => {
     await broker.restore(owner, backup.name);
     expect(() => broker.get(sam, post.id, { drafts: true })).toThrow(denied);
     broker.share(owner, post.id, [sam.id]);
-    broker.removePerson(owner, sam.id);
+    broker.staff.remove(owner, sam.id);
     expect(broker.sharing(owner, { id: post.id })).toEqual([]);
   });
 
@@ -256,7 +256,7 @@ describe("custom roles", () => {
     expect(() => broker.roles.remove(owner, role)).toThrow(
       expect.objectContaining({ code: "CF-AUTH004" }),
     );
-    broker.setAccess(owner, sam.id, { roles: ["writer"] });
+    broker.staff.update(owner, sam.id, { roles: ["writer"] });
     broker.roles.remove(owner, role);
     expect(broker.roles.find(owner).some((r) => r.id === role)).toBe(false);
   });

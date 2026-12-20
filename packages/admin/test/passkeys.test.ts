@@ -82,7 +82,7 @@ describe("passkeys", () => {
     const auth = new SoftAuthenticator();
     const added = await ceremony("register", (o) => auth.create(o), await csrf());
     expect(added.status).toBe(200);
-    expect(broker.passkeys(broker.principal(ownerPrincipal)).map((k) => k.name)).toEqual([
+    expect(broker.passkeys.find(broker.principal(ownerPrincipal)).map((k) => k.name)).toEqual([
       "Test key",
     ]);
 
@@ -158,11 +158,11 @@ describe("passkeys", () => {
     const open = async (by: "owner" | "agent") => {
       const link = createLoginLink("s", "http://localhost", Date.now(), "/admin", by);
       const r = await app.request(link.replace("http://localhost", ""));
-      return broker.sessionIsFresh(cookieOf(r, sessionCookie).split("=")[1] ?? "");
+      return broker.sessions.isFresh(cookieOf(r, sessionCookie).split("=")[1] ?? "");
     };
     // With no passkey, a link is the only way in, so it counts.
     expect(await open("agent")).toBe(true);
-    broker.addPasskey(broker.principal(ownerPrincipal), {
+    broker.passkeys.create(broker.principal(ownerPrincipal), {
       id: "k",
       publicKey: "k",
       counter: 0,
@@ -175,13 +175,13 @@ describe("passkeys", () => {
   it("a removed person's passkey stops working", async () => {
     await signInWithLink();
     const owner = broker.principal(ownerPrincipal);
-    const token = broker.createInvite(owner, { name: "Sam", roles: ["editor"] });
-    const { principal: sam, session: samSession } = broker.acceptInvite(token);
+    const token = broker.invites.create(owner, { name: "Sam", roles: ["editor"] });
+    const { principal: sam, session: samSession } = broker.invites.accept(token);
     session = `cf_session=${samSession}`;
     const auth = new SoftAuthenticator();
     expect((await ceremony("register", (o) => auth.create(o), await csrf())).status).toBe(200);
-    expect(broker.passkeys(owner, sam.id)).toHaveLength(1);
-    broker.removePerson(owner, sam.id);
+    expect(broker.passkeys.find(owner, sam.id)).toHaveLength(1);
+    broker.staff.remove(owner, sam.id);
     session = "";
     expect((await ceremony("signin", (o) => auth.get(o))).status).toBe(401);
   });
@@ -191,8 +191,8 @@ describe("passkeys", () => {
     const mine = new SoftAuthenticator();
     await ceremony("register", (o) => mine.create(o), await csrf());
     const owner = broker.principal(ownerPrincipal);
-    const { session: samSession } = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Sam", roles: ["editor"] }),
+    const { session: samSession } = broker.invites.accept(
+      broker.invites.create(owner, { name: "Sam", roles: ["editor"] }),
     );
     const ownerSession = session;
     session = `cf_session=${samSession}`;
@@ -232,7 +232,7 @@ describe("passkeys", () => {
     const sent = await send("/admin/staff/invite", invite);
     expect(sent.status).toBe(200);
     expect(await sent.text()).toContain("/admin/invite/");
-    expect(broker.people(owner)).toHaveLength(1);
+    expect(broker.staff.find(owner)).toHaveLength(1);
   });
 
   it("keeps a typed key on the server while you confirm, then saves the form", async () => {
@@ -303,8 +303,8 @@ describe("passkeys", () => {
   it("asks before every change to access, code or the whole site, but not before everyday work", async () => {
     await signInWithLink();
     const owner = broker.principal(ownerPrincipal);
-    const { principal: sam } = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Sam", roles: ["editor"] }),
+    const { principal: sam } = broker.invites.accept(
+      broker.invites.create(owner, { name: "Sam", roles: ["editor"] }),
     );
     const post = broker.createDraft(owner, "posts", { title: "A", slug: "a" });
     time += 11 * 60_000;
@@ -326,7 +326,7 @@ describe("passkeys", () => {
       // Without a passkey, the page says how to go on instead of leaving someone stuck.
       expect(await res.text()).toContain("new sign-in link");
     }
-    expect(broker.people(owner).find((p) => p.id === sam.id)?.roles).toEqual(["editor"]);
+    expect(broker.staff.find(owner).find((p) => p.id === sam.id)?.roles).toEqual(["editor"]);
     expect((await send(`/admin/publish/${post.id}`, { _csrf })).status).toBe(302);
     expect((await send(`/admin/staff/${id}/signout`, { _csrf })).status).toBe(303);
     // A new sign-in link is enough.
@@ -380,8 +380,8 @@ describe("passkeys", () => {
   it("gives several roles and a team at once, and keeps them all through confirming", async () => {
     await signInWithLink();
     const owner = broker.principal(ownerPrincipal);
-    const sam = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Sam", roles: ["reviewer"] }),
+    const sam = broker.invites.accept(
+      broker.invites.create(owner, { name: "Sam", roles: ["reviewer"] }),
     );
     const post = async (path: string, fields: [string, string][]) =>
       app.request(path, {
@@ -410,7 +410,7 @@ describe("passkeys", () => {
       ["team", team?.id ?? ""],
     ]);
     expect(asked.status).toBe(403);
-    expect(broker.people(owner).find((p) => p.name === "Sam")?.roles).toEqual(["reviewer"]);
+    expect(broker.staff.find(owner).find((p) => p.name === "Sam")?.roles).toEqual(["reviewer"]);
   });
 
   it("walks a new owner from a passkey to their content and their site's name", async () => {

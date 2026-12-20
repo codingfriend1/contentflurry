@@ -20,10 +20,10 @@ beforeEach(() => {
 
 const inDays = (n: number) => new Date(time + n * day);
 const join_ = (name: string, roles: string[], endsAt: Date | null = null) =>
-  broker.acceptInvite(broker.createInvite(owner, { name, roles, endsAt }));
+  broker.invites.accept(broker.invites.create(owner, { name, roles, endsAt }));
 const now = (p: Principal) => broker.principal(p);
 const passkey = (p: Principal) =>
-  broker.addPasskey(p, { id: `k-${p.id}`, publicKey: "k", counter: 0, name: "Key" });
+  broker.passkeys.create(p, { id: `k-${p.id}`, publicKey: "k", counter: 0, name: "Key" });
 const post = (p: Principal, slug: string) => broker.createDraft(p, "posts", { title: slug, slug });
 
 describe("access that ends", () => {
@@ -33,22 +33,22 @@ describe("access that ends", () => {
     const item = post(owner, "a");
     const link = broker.previewMaker(sam);
     time += 9 * day;
-    expect(broker.sessionPrincipal(session)?.id).toBe(sam.id);
+    expect(broker.sessions.who(session)?.id).toBe(sam.id);
     expect(broker.mayPreview(link, item.id)).toBe(true);
     time += day;
-    expect(broker.sessionPrincipal(session)).toBeNull();
+    expect(broker.sessions.who(session)).toBeNull();
     expect(() => broker.publish(now(sam), item.id)).toThrow(refused);
     expect(broker.mayPreview(link, item.id)).toBe(false);
-    expect(() => broker.signInWithPasskey(`k-${sam.id}`, 1)).toThrow(stopped);
-    const again = broker.createInvite(owner, { name: "Sam", principalId: sam.id });
-    expect(() => broker.acceptInvite(again)).toThrow(stopped);
+    expect(() => broker.passkeys.signIn(`k-${sam.id}`, 1)).toThrow(stopped);
+    const again = broker.invites.create(owner, { name: "Sam", principalId: sam.id });
+    expect(() => broker.invites.accept(again)).toThrow(stopped);
 
-    broker.setAccess(owner, sam.id, { roles: ["editor"], endsAt: inDays(5) });
-    expect(broker.sessionPrincipal(session)?.id).toBe(sam.id);
+    broker.staff.update(owner, sam.id, { roles: ["editor"], endsAt: inDays(5) });
+    expect(broker.sessions.who(session)?.id).toBe(sam.id);
     // The refused link wasn't used up.
-    expect(broker.acceptInvite(again).principal.id).toBe(sam.id);
-    broker.setAccess(owner, sam.id, { roles: ["editor"], endsAt: null });
-    expect(broker.people(owner).find((p) => p.id === sam.id)?.endsAt).toBeNull();
+    expect(broker.invites.accept(again).principal.id).toBe(sam.id);
+    broker.staff.update(owner, sam.id, { roles: ["editor"], endsAt: null });
+    expect(broker.staff.find(owner).find((p) => p.id === sam.id)?.endsAt).toBeNull();
   });
 
   it("ends what Claude can do for them too", () => {
@@ -66,23 +66,27 @@ describe("access that ends", () => {
     const { principal: sam } = join_("Sam", ["editor"], inDays(1));
     const ends = inDays(1);
     time += 2 * day;
-    broker.setAccess(owner, sam.id, { roles: ["writer"], endsAt: ends });
-    broker.setAccess(owner, sam.id, { roles: ["reviewer"] });
-    expect(broker.people(owner).find((p) => p.id === sam.id)).toMatchObject({
+    broker.staff.update(owner, sam.id, { roles: ["writer"], endsAt: ends });
+    broker.staff.update(owner, sam.id, { roles: ["reviewer"] });
+    expect(broker.staff.find(owner).find((p) => p.id === sam.id)).toMatchObject({
       stopped: "ended",
       endsAt: ends.toISOString(),
       roles: ["reviewer"],
     });
     expect(() =>
-      broker.setAccess(owner, sam.id, { roles: ["reviewer"], endsAt: inDays(-0.5) }),
+      broker.staff.update(owner, sam.id, { roles: ["reviewer"], endsAt: inDays(-0.5) }),
     ).toThrow(/today or later/);
   });
 
   it("can't outlive an invite that waited past the end date", () => {
-    const token = broker.createInvite(owner, { name: "Sam", roles: ["editor"], endsAt: inDays(1) });
+    const token = broker.invites.create(owner, {
+      name: "Sam",
+      roles: ["editor"],
+      endsAt: inDays(1),
+    });
     time += 2 * day;
-    expect(() => broker.acceptInvite(token)).toThrow(stopped);
-    expect(broker.people(owner)).toHaveLength(1);
+    expect(() => broker.invites.accept(token)).toThrow(stopped);
+    expect(broker.staff.find(owner)).toHaveLength(1);
   });
 });
 
@@ -91,29 +95,29 @@ describe("pausing someone", () => {
     const { principal: sam, session } = join_("Sam", ["editor"]);
     const item = post(owner, "a");
     // Stopping someone never waits for a passkey, but letting them back in does.
-    broker.pausePerson({ ...now(owner), confirmed: false }, sam.id, true);
-    expect(broker.sessionPrincipal(session)).toBeNull();
+    broker.staff.pause({ ...now(owner), confirmed: false }, sam.id);
+    expect(broker.sessions.who(session)).toBeNull();
     expect(() => broker.get(now(sam), item.id, { drafts: true })).toThrow(refused);
     expect(broker.checkAccess(owner, { id: sam.id }, item.id).who.stopped).toBe("paused");
-    expect(() => broker.pausePerson({ ...now(owner), confirmed: false }, sam.id, false)).toThrow(
+    expect(() => broker.staff.resume({ ...now(owner), confirmed: false }, sam.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
-    broker.pausePerson(owner, sam.id, false);
+    broker.staff.resume(owner, sam.id);
     expect(now(sam).roles).toEqual(["editor"]);
     // A sign-in from before doesn't come back with them.
-    expect(broker.sessionPrincipal(session)).toBeNull();
+    expect(broker.sessions.who(session)).toBeNull();
   });
 
   it("ends the invites they made", () => {
     const { principal: alex } = join_("Alex", ["manager"]);
-    const token = broker.createInvite(alex, { name: "Backdoor", roles: ["editor"] });
-    expect(broker.inviteInfo(token)?.name).toBe("Backdoor");
-    broker.pausePerson(owner, alex.id, true);
-    expect(broker.inviteInfo(token)).toBeNull();
-    expect(() => broker.acceptInvite(token)).toThrow(/expired/);
-    broker.pausePerson(owner, alex.id, false);
-    broker.setAccess(owner, alex.id, { roles: ["editor"] });
-    expect(broker.inviteInfo(token)).toBeNull();
+    const token = broker.invites.create(alex, { name: "Backdoor", roles: ["editor"] });
+    expect(broker.invites.get(token)?.name).toBe("Backdoor");
+    broker.staff.pause(owner, alex.id);
+    expect(broker.invites.get(token)).toBeNull();
+    expect(() => broker.invites.accept(token)).toThrow(/expired/);
+    broker.staff.resume(owner, alex.id);
+    broker.staff.update(owner, alex.id, { roles: ["editor"] });
+    expect(broker.invites.get(token)).toBeNull();
   });
 
   it("holds back what they scheduled, and keeps their drafts waiting for a look", () => {
@@ -122,8 +126,8 @@ describe("pausing someone", () => {
     const item = post(ed, "a");
     const draft = post(sam, "b");
     broker.schedulePublish(ed, item.id, inDays(1));
-    broker.pausePerson(owner, ed.id, true);
-    broker.pausePerson(owner, sam.id, true);
+    broker.staff.pause(owner, ed.id);
+    broker.staff.pause(owner, sam.id);
     time += 2 * day;
     expect(broker.publishDue()).toMatchObject([{ id: item.id, published: false }]);
     expect(broker.needsReview(owner).docs.map((d) => d.doc.id)).toContain(draft.id);
@@ -132,11 +136,11 @@ describe("pausing someone", () => {
   it("can't stop the owner, yourself, or a manager unless you're the owner", () => {
     const { principal: alex } = join_("Alex", ["manager"]);
     const { principal: kim } = join_("Kim", ["manager"]);
-    expect(() => broker.pausePerson(owner, owner.id, true)).toThrow(/yourself/);
-    expect(() => broker.pausePerson(alex, owner.id, true)).toThrow(/only the owner/);
-    expect(() => broker.pausePerson(alex, kim.id, true)).toThrow(/only the owner/);
+    expect(() => broker.staff.pause(owner, owner.id)).toThrow(/yourself/);
+    expect(() => broker.staff.pause(alex, owner.id)).toThrow(/only the owner/);
+    expect(() => broker.staff.pause(alex, kim.id)).toThrow(/only the owner/);
     const { principal: ed } = join_("Ed", ["editor"]);
-    expect(() => broker.pausePerson(ed, alex.id, true)).toThrow(refused);
+    expect(() => broker.staff.pause(ed, alex.id)).toThrow(refused);
   });
 });
 
@@ -149,7 +153,7 @@ describe("the access review", () => {
     broker.pruneSignIns();
     post(kit, "a");
     const { principal: lee } = join_("Lee", ["reviewer"]);
-    const review = broker.accessReview(owner);
+    const review = broker.staff.review(owner);
     const by = (id: string) => review.people.find((p) => p.id === id);
     expect(by(sam.id)).toMatchObject({ quiet: true, lastActiveAt: null });
     expect(by(kit.id)).toMatchObject({ quiet: false });
@@ -157,14 +161,14 @@ describe("the access review", () => {
   });
 
   it("remembers when it was last done, and is only for people who manage access", () => {
-    expect(broker.accessReview(owner).last).toBeNull();
-    broker.recordAccessReview(owner);
-    expect(broker.accessReview(owner).last).toEqual({
+    expect(broker.staff.review(owner).last).toBeNull();
+    broker.staff.reviewed(owner);
+    expect(broker.staff.review(owner).last).toEqual({
       at: new Date(time).toISOString(),
       by: owner.id,
     });
     const { principal: ed } = join_("Ed", ["editor"]);
-    expect(() => broker.accessReview(ed)).toThrow(refused);
-    expect(() => broker.recordAccessReview(ed)).toThrow(refused);
+    expect(() => broker.staff.review(ed)).toThrow(refused);
+    expect(() => broker.staff.reviewed(ed)).toThrow(refused);
   });
 });

@@ -279,30 +279,30 @@ describe("looking after comments", () => {
 
     // The public name counts for what's already there, also an address someone wants to show.
     tags = [];
-    broker.setPublicName(editor, "  ed@example.com\u202e ");
+    broker.staff.setPublicName(editor, "  ed@example.com\u202e ");
     expect(answers()[1]).toMatchObject({ name: "ed@example.com", role: "editor" });
     expect(tags).toEqual(expect.arrayContaining(["names", "comments"]));
-    broker.setPublicName(editor, "");
+    broker.staff.setPublicName(editor, "");
     expect(answers()[1]?.name).toBe("");
-    expect(() => broker.setPublicName(claude, "Owner")).toThrow(code("CF-AUTH001"));
-    expect(() => broker.setPublicName(editor, "x".repeat(61))).toThrow("too long");
+    expect(() => broker.staff.setPublicName(claude, "Owner")).toThrow(code("CF-AUTH001"));
+    expect(() => broker.staff.setPublicName(editor, "x".repeat(61))).toThrow("too long");
   });
 
   it("names a page after whoever made it: their public name, or else their role", () => {
-    const name = () => broker.byline(author.id);
-    expect(broker.byline(owner.id)).toBe("Owner");
+    const name = () => broker.staff.byline(author.id);
+    expect(broker.staff.byline(owner.id)).toBe("Owner");
     tags = [];
-    broker.setAccess(owner, author.id, { roles: ["editor"] });
+    broker.staff.update(owner, author.id, { roles: ["editor"] });
     expect(name()).toBe("Editor");
     expect(tags).toContain("names");
-    broker.setPublicName(author, "Al");
+    broker.staff.setPublicName(author, "Al");
     expect(name()).toBe("Al");
     // Their work stays theirs after they leave, until they're erased.
-    broker.removePerson(owner, author.id);
+    broker.staff.remove(owner, author.id);
     expect(name()).toBe("Al");
-    broker.erasePerson(owner, author.id, { choice: "agreed" });
+    broker.staff.erase(owner, author.id, { choice: "agreed" });
     expect(name()).toBe("");
-    expect(broker.byline("plugin:feeds")).toBe("");
+    expect(broker.staff.byline("plugin:feeds")).toBe("");
   });
 
   it("keeps a place for a removed comment that was answered, and puts it back", () => {

@@ -106,7 +106,7 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
   };
 
   app.get("/admin/staff/:id/access", (c) => {
-    const person = broker.people(me()).find((p) => p.id === c.req.param("id"));
+    const person = broker.staff.find(me()).find((p) => p.id === c.req.param("id"));
     if (!person) return c.notFound();
     return page(c, {
       title: "Change access",
@@ -130,8 +130,8 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
     // A team of managers, like a manager, is only the owner's to change.
     const open = (g: (typeof teams)[number]) => owner || !g.roles.includes("manager");
     const inIt = new Set(editing?.members.map((m) => m.id));
-    const people = broker
-      .people(me())
+    const people = broker.staff
+      .find(me())
       .filter(
         (p) =>
           !p.held.includes("owner") && (owner || !p.held.includes("manager") || p.id === me().id),
@@ -217,7 +217,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
   });
 
   app.get("/admin/review", (c) => {
-    const { people, quietDays, last } = broker.accessReview(me());
+    const { people, quietDays, last } = broker.staff.review(me());
     const soon = new Date(now() + 30 * 86_400_000).toISOString();
     const closed = people.filter((p) => p.stopped);
     const open = people.filter((p) => !p.stopped);
@@ -258,7 +258,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
     });
   });
   app.post("/admin/review", (c) => {
-    broker.recordAccessReview(me());
+    broker.staff.reviewed(me());
     return c.redirect("/admin/review", 303);
   });
   const mailTo = (body: Record<string, unknown>) => {
@@ -296,7 +296,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       : html`<section class="card fresh-link">${mailed ? html`<p class="warning" role="alert"><strong>The email didn't go out.</strong> ${mailed.problem}. The link below still works.</p>` : ""}<h2>Send this link to ${name}</h2>
       <p class="copy-row"><input readonly class="mono" value="${originOf(c)}/admin/invite/${token}" aria-label="Copy this link and send it" /><button type="button" class="primary" data-copy hidden>Copy link</button></p>
       <p class="muted">Copy this link now: it isn't shown again. It works once, within 7 days. Send it by a private message, not in public.</p></section>`;
-  const badgesOf = (p: ReturnType<typeof broker.people>[number]) =>
+  const badgesOf = (p: ReturnType<typeof broker.staff.find>[number]) =>
     html`${p.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${p.teams.map((g) => html`<span class="badge">In ${g.name}</span> `)}${p.held.length ? "" : html`<span class="badge low">No role</span> `}${accessState(p)}`;
   const lastSeen = (at: string | null) =>
     at
@@ -304,8 +304,8 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       : `Not seen in the last ${broker.keepActivityDays} days`;
 
   app.get("/admin/staff", (c) => {
-    const all = broker.accessReview(me()).people;
-    const former = broker.formerPeople(me());
+    const all = broker.staff.review(me()).people;
+    const former = broker.staff.former(me());
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
     const people = all.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
     const quiet = all.filter((p) => p.quiet && !p.stopped).length;
@@ -378,14 +378,14 @@ ${accessPreview("What they'll be able to do", start)}
   app.get("/admin/staff/:id", (c) => personPage(c, c.req.param("id")));
   // Everything about one person: what they can do, how they sign in, and stopping them.
   function personPage(c: Context, id: string, fresh?: string, mailed?: Mailed) {
-    const person = broker.accessReview(me()).people.find((p) => p.id === id);
+    const person = broker.staff.review(me()).people.find((p) => p.id === id);
     if (!person) return c.notFound();
     const self = id === me().id;
     const owner = isOwner(me());
     const locked =
       !self && (person.held.includes("owner") || (person.held.includes("manager") && !owner));
     const fixed = self || locked || person.held.includes("owner");
-    const keys = broker.passkeys(me(), id).length;
+    const keys = broker.passkeys.find(me(), id).length;
     const teamRoles = broker.teams
       .find(me())
       .filter((g) => person.teams.some((x) => x.id === g.id));
@@ -463,7 +463,7 @@ ${accessPreview("What they'll be able to do", start)}
   app.post("/admin/staff/invite", async (c) => {
     const body = formData(c);
     const to = mailTo(body);
-    const token = broker.createInvite(me(), {
+    const token = broker.invites.create(me(), {
       name: typeof body.name === "string" ? body.name : "",
       ...accessFrom(body),
     });
@@ -481,7 +481,7 @@ ${accessPreview("What they'll be able to do", start)}
 
   // Downloads are POSTs, so another site can't start one with a link.
   const sendData = (c: Context, id: string) => {
-    const data = broker.exportPerson(me(), id);
+    const data = broker.staff.export(me(), id);
     return c.body(`${JSON.stringify(data, null, 2)}\n`, 200, {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="personal-data-${data.exportedAt.slice(0, 10)}.json"`,
@@ -493,9 +493,9 @@ ${accessPreview("What they'll be able to do", start)}
 
   app.get("/admin/staff/:id/erase", (c) => {
     const id = c.req.param("id");
-    const person = broker.formerPeople(me()).find((p) => p.id === id);
+    const person = broker.staff.former(me()).find((p) => p.id === id);
     if (!person) return c.notFound();
-    const work = broker.personWork(me(), id);
+    const work = broker.staff.work(me(), id);
     const state = (d: (typeof work.documents)[number]) =>
       d.trashed ? "In the trash" : d.live ? "Live" : "Draft";
     return page(c, {
@@ -532,7 +532,7 @@ ${accessPreview("What they'll be able to do", start)}
     const body = formData(c);
     const id = c.req.param("id");
     if (body.confirm !== "yes") return c.redirect(`/admin/staff/${id}/erase`, 303);
-    broker.erasePerson(me(), id, {
+    broker.staff.erase(me(), id, {
       choice: String(body.choice) as EraseChoice,
       deleteDocuments: [body.delete ?? []].flat().map(String),
     });
@@ -544,24 +544,26 @@ ${accessPreview("What they'll be able to do", start)}
     const body = formData(c);
     switch (c.req.param("action")) {
       case "role":
-        broker.setAccess(me(), id, accessFrom(body));
+        broker.staff.update(me(), id, accessFrom(body));
         break;
       case "link": {
-        const person = broker.people(me()).find((p) => p.id === id);
+        const person = broker.staff.find(me()).find((p) => p.id === id);
         const to = mailTo(body);
-        const token = broker.createInvite(me(), { name: person?.name ?? "", principalId: id });
+        const token = broker.invites.create(me(), { name: person?.name ?? "", principalId: id });
         return personPage(c, id, token, await mailLink(c, to, token, true));
       }
       case "signout":
-        broker.signOutEverywhere(me(), id);
+        broker.sessions.endAll(me(), id);
         if (id === me().id) deleteCookie(c, sessionCookie, { path: "/" });
         break;
       case "pause":
+        broker.staff.pause(me(), id);
+        break;
       case "unpause":
-        broker.pausePerson(me(), id, c.req.param("action") === "pause");
+        broker.staff.resume(me(), id);
         break;
       case "remove":
-        broker.removePerson(me(), id);
+        broker.staff.remove(me(), id);
         break;
       default:
         return c.notFound();

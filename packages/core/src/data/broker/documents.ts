@@ -6,6 +6,7 @@ import { purgeDocuments } from "../erase.ts";
 import { isGroupName } from "../groups.ts";
 import { oneLine } from "../mail.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
+import { stoppedPerson } from "../staff/checks.ts";
 import { announce } from "../subscribers.ts";
 import { CustomFields } from "./custom-fields.ts";
 import { dateField, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
@@ -53,7 +54,7 @@ export abstract class Documents extends CustomFields {
     const origin = originOf(p);
     if (options.by && options.by !== origin.createdBy) {
       this.allow(p, { can: "write", table: "people", to: "make something for someone else" });
-      origin.createdBy = this.userRow(options.by).id;
+      origin.createdBy = this.worker(options.by).id;
     }
     // Only an earlier time: history can't say something was written in the future.
     const edited = options.editedAt ? new Date(options.editedAt) : null;
@@ -425,7 +426,7 @@ export abstract class Documents extends CustomFields {
   private agentLost(id: string, row: DocRow): boolean {
     const agent = this.db.principals.find({ id, kind: "agent" }).first();
     if (!agent) return false;
-    const p: Principal = { id, kind: "agent", name: agent.name, roles: this.rolesOf(id) };
+    const p: Principal = { id, kind: "agent", name: agent.name, roles: this.held.all(id) };
     return !this.holds(p, "publish", row.type, row);
   }
 
@@ -449,7 +450,7 @@ export abstract class Documents extends CustomFields {
             ? "the draft changed after it was scheduled"
             : // Pausing is how trouble is stopped, so what they set up waits for a person. Access that
               // simply ended was fine when they scheduled it.
-              this.stoppedPerson(s.createdBy) === "paused"
+              stoppedPerson(this.lent(), s.createdBy) === "paused"
               ? "the access of whoever scheduled it is paused"
               : this.agentLost(s.createdBy, this.row(s.documentId))
                 ? "Claude can't publish it any more"
@@ -559,7 +560,7 @@ export abstract class Documents extends CustomFields {
       record: row,
     });
     this.allow(p, { can: "write", table: "people", to: "change who made something" });
-    const person = this.userRow(personId);
+    const person = this.worker(personId);
     if (row.createdBy !== person.id) {
       this.change(() => {
         this.db.documents.find({ id }).set({ createdBy: person.id, updatedAt: this.now() });

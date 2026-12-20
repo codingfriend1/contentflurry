@@ -750,7 +750,7 @@ export default defineTheme({
 
   it("show the links of a draft in its preview", async () => {
     const dinner = publish("categories", { name: "Dinner", slug: "dinner" });
-    const ada = broker.addPerson(owner, { name: "ada", publicName: "Ada", role: "editor" });
+    const ada = broker.staff.create(owner, { name: "ada", publicName: "Ada", role: "editor" }).id;
     const data = { title: "Not yet", slug: "not-yet", categories: [dinner.id] };
     const draft = broker.createDraft(owner, "posts", data, { by: ada });
     const { html } = await draw(theme("() => <p>Home</p>")).renderPreview(draft.id);

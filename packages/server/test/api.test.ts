@@ -24,7 +24,7 @@ const open = async (env: Record<string, string> = {}) => {
 beforeEach(() => open());
 
 const key = (input: Partial<NewApiKey> = {}) =>
-  site.broker.createApiKey(owner, { name: "Form", roles: ["editor"], days: 30, ...input });
+  site.broker.keys.create(owner, { name: "Form", roles: ["editor"], days: 30, ...input });
 const call = (
   token: string | null,
   path: string,
@@ -64,7 +64,7 @@ describe("the way in", () => {
   });
 
   it("ignores cookies, so a signed-in browser can't be used to reach it", async () => {
-    const session = site.broker.startSession(owner.id);
+    const session = site.broker.sessions.start(owner.id);
     const res = await call(null, "/me", { headers: { cookie: `cf_session=${session}` } });
     expect(res.status).toBe(401);
   });
@@ -107,8 +107,8 @@ describe("the way in", () => {
 
   it("stops as soon as the key is ended", async () => {
     const token = key();
-    const [made] = site.broker.apiKeys(owner);
-    site.broker.endApiKey(owner, made?.id as string);
+    const [made] = site.broker.keys.find(owner);
+    site.broker.keys.end(owner, made?.id as string);
     expect((await call(token, "/me")).status).toBe(401);
   });
 });

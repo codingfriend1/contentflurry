@@ -136,7 +136,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
 
   // Searches and filters people kept for this list, and a way to keep the one that's open.
   const views = (c: Context, type: string, query: string) => {
-    const all = broker.savedViews(me(), type);
+    const all = broker.savedViews.find(me(), type);
     const open = all.find((v) => v.query === query);
     if (!all.length && !query) return "";
     return html`<div class="views">
@@ -160,7 +160,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     const type = c.req.param("type");
     const { name, query, shared } = formData(c);
     const view = listQuery(String(query ?? ""));
-    broker.saveView(me(), type, {
+    broker.savedViews.save(me(), type, {
       name: String(name ?? ""),
       query: view.toString(),
       shared: shared === "1",
@@ -171,7 +171,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/views/remove/:type", (c) => {
     const { id, query } = formData(c);
     const view = listQuery(String(query ?? ""));
-    broker.removeView(me(), String(id ?? ""));
+    broker.savedViews.remove(me(), String(id ?? ""));
     view.set("done", "viewRemoved");
     return c.redirect(`/admin/content/${c.req.param("type")}?${view}`, 303);
   });
@@ -457,7 +457,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
   // Who items can be given to: everyone here, for who manages people.
   const givenTo = (type: string) =>
     broker.may(me(), "write", "people") && broker.may(me(), "write", type)
-      ? broker.people(me())
+      ? broker.staff.find(me())
       : [];
 
   /** Whether a change made in the list goes live at once: when it's live, with nothing waiting. */

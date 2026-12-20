@@ -502,10 +502,10 @@ describe("emails and looks", () => {
 
 describe("managing members in the admin", () => {
   /** Someone signed in to the admin: the owner, or a person with only the roles given. */
-  const staff = async (roles?: Parameters<typeof site.broker.createInvite>[1]["roles"]) => {
+  const staff = async (roles?: Parameters<typeof site.broker.invites.create>[1]["roles"]) => {
     const v = new Visitor();
     if (roles) {
-      const token = site.broker.createInvite(owner, { name: "Ana", roles, teams: [] });
+      const token = site.broker.invites.create(owner, { name: "Ana", roles, teams: [] });
       const res = await v.post(`/admin/invite/${token}`, { name: "Ana" });
       expect(res.headers.get("location")).toBe("/admin/account?welcome=1");
     } else {

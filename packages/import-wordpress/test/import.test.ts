@@ -211,15 +211,15 @@ describe("WordPress import", () => {
     const [ruth, ...others] = writersOf(old);
     expect(ruth).toMatchObject({ id: 7, name: "Ruth & Co", items: [{ id: 10 }, { id: 11 }] });
     expect(others).toEqual([]);
-    const person = broker.addPerson(owner, {
+    const person = broker.staff.create(owner, {
       name: "Ruth",
       publicName: "Ruth & Co",
       role: "writer",
-    });
+    }).id;
     await importWordPress(broker, owner, old, { fetcher, authors: new Map([[7, person]]) });
     const by = (b: Broker) => {
       const [post] = b.find(owner, "posts", { query: { slug: "on-grace" }, drafts: true });
-      return [post?.createdBy, b.byline(String(post?.createdBy))];
+      return [post?.createdBy, b.staff.byline(String(post?.createdBy))];
     };
     expect(by(broker)).toEqual([person, "Ruth & Co"]);
 

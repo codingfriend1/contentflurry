@@ -50,8 +50,8 @@ beforeEach(() => {
     clock: () => time,
   });
   broker.principal(owner);
-  const token = broker.createInvite(owner, { name, roles: ["editor"] });
-  person = broker.acceptInvite(token, {
+  const token = broker.invites.create(owner, { name, roles: ["editor"] });
+  person = broker.invites.accept(token, {
     name,
     device: "Safari on Mac",
     ip: "203.0.113.0",
@@ -73,7 +73,7 @@ describe("what is kept", () => {
   });
 
   it("deletes ended sign-ins and used or expired links", () => {
-    broker.createInvite(owner, { name: "Someone", roles: ["reviewer"] });
+    broker.invites.create(owner, { name: "Someone", roles: ["reviewer"] });
     expect(broker.pruneSignIns()).toBe(1); // the link used in beforeEach; the new one still works
     time = new Date("2027-02-01T12:00:00Z");
     expect(broker.pruneSignIns()).toBe(2); // the unused link and the sign-in, both run out
@@ -82,14 +82,14 @@ describe("what is kept", () => {
 
 describe("a person's data", () => {
   it("exports what is held about them and nothing about anyone else", () => {
-    const other = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Other Person", roles: ["editor"] }),
+    const other = broker.invites.accept(
+      broker.invites.create(owner, { name: "Other Person", roles: ["editor"] }),
       {
         name: "Other Person",
       },
     ).principal;
     broker.createDraft(other, "posts", { title: "Not theirs", slug: "not-theirs" });
-    const data = broker.exportPerson(person, person.id);
+    const data = broker.staff.export(person, person.id);
     expect(data.account.name).toBe(name);
     expect(data.documents.map((d) => d.data.title)).toEqual([secretTitle]);
     expect(data.sessions[0]?.device).toBe("Safari on Mac");
@@ -97,20 +97,20 @@ describe("a person's data", () => {
     const text = JSON.stringify(data);
     expect(text).not.toContain("Other Person");
     expect(text).not.toContain("Not theirs");
-    expect(() => broker.exportPerson(person, other.id)).toThrow(/CF-AUTH001|allowed|permission/i);
-    expect(() => broker.exportPerson(agent, person.id)).toThrow();
+    expect(() => broker.staff.export(person, other.id)).toThrow(/CF-AUTH001|allowed|permission/i);
+    expect(() => broker.staff.export(agent, person.id)).toThrow();
   });
 
   it("keeps their work under a placeholder, with no trace of their name in the files", () => {
-    broker.removePerson(owner, person.id);
-    expect(broker.formerPeople(owner).map((p) => p.id)).toEqual([person.id]);
-    const done = broker.erasePerson(owner, person.id, { choice: "agreed" });
+    broker.staff.remove(owner, person.id);
+    expect(broker.staff.former(owner).map((p) => p.id)).toEqual([person.id]);
+    const done = broker.staff.erase(owner, person.id, { choice: "agreed" });
     expect(done).toEqual({ placeholder: "Former member 1", documents: 0, images: 0 });
     expect(broker.get(owner, post).status).toBe("published");
     expect(live(name)).toBe(false);
     const backup = broker.backup(owner);
     expect(inBackup(backup.name, name)).toBe(false);
-    expect(broker.formerPeople(owner)).toEqual([]);
+    expect(broker.staff.former(owner)).toEqual([]);
     expect(broker.auditLog(owner).some((e) => e.summary.includes("with their agreement"))).toBe(
       true,
     );
@@ -118,7 +118,7 @@ describe("a person's data", () => {
 
   it("deletes their work and its unused images when they ask", () => {
     const unused = broker.addMedia(person, { bytes: png, filename: "quokka.png" });
-    const done = broker.erasePerson(owner, person.id, { choice: "asked", deleteDocuments: [post] });
+    const done = broker.staff.erase(owner, person.id, { choice: "asked", deleteDocuments: [post] });
     expect(done).toMatchObject({ documents: 1, images: 1 });
     expect(() => broker.get(owner, post)).toThrow();
     expect(existsSync(join(dir, "media", unused.id))).toBe(false);
@@ -130,7 +130,7 @@ describe("a person's data", () => {
 
   it("erases them again when an older backup is restored", async () => {
     const before = broker.backup(owner);
-    broker.erasePerson(owner, person.id, { choice: "asked", deleteDocuments: [post] });
+    broker.staff.erase(owner, person.id, { choice: "asked", deleteDocuments: [post] });
     await broker.restore(owner, before.name);
     expect(() => broker.get(owner, post)).toThrow();
     expect(JSON.stringify(broker.auditLog(owner))).not.toContain(name);
@@ -139,13 +139,13 @@ describe("a person's data", () => {
 
   it("refuses agents, the owner, yourself, and work that isn't theirs, changing nothing", () => {
     const mine = broker.createDraft(owner, "posts", { title: "Mine", slug: "mine" }).id;
-    expect(() => broker.erasePerson(agent, person.id, { choice: "agreed" })).toThrow();
-    expect(() => broker.erasePerson(person, person.id, { choice: "agreed" })).toThrow();
-    expect(() => broker.erasePerson(owner, owner.id, { choice: "agreed" })).toThrow();
+    expect(() => broker.staff.erase(agent, person.id, { choice: "agreed" })).toThrow();
+    expect(() => broker.staff.erase(person, person.id, { choice: "agreed" })).toThrow();
+    expect(() => broker.staff.erase(owner, owner.id, { choice: "agreed" })).toThrow();
     expect(() =>
-      broker.erasePerson(owner, person.id, { choice: "asked", deleteDocuments: [post, mine] }),
+      broker.staff.erase(owner, person.id, { choice: "asked", deleteDocuments: [post, mine] }),
     ).toThrow(/isn't theirs/);
     expect(broker.get(owner, post).data.title).toBe(secretTitle);
-    expect(broker.people(owner).some((p) => p.id === person.id)).toBe(true);
+    expect(broker.staff.find(owner).some((p) => p.id === person.id)).toBe(true);
   });
 });

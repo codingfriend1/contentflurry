@@ -36,11 +36,11 @@ const days = (n: number) => {
   clock = new Date(clock.getTime() + n * 86_400_000);
 };
 const person = (name: string, roles: string[]) =>
-  broker.acceptInvite(broker.createInvite(owner, { name, roles })).principal;
+  broker.invites.accept(broker.invites.create(owner, { name, roles })).principal;
 const make = (by: Principal, roles: string[], publish = false, name = "Zapier") =>
-  broker.createApiKey(by, { name, roles, publish, days: 30 });
+  broker.keys.create(by, { name, roles, publish, days: 30 });
 const as = (token: string): Principal => {
-  const p = broker.keyPrincipal(token);
+  const p = broker.keys.who(token);
   if (!p) throw new Error("the key doesn't work");
   return p;
 };
@@ -97,14 +97,14 @@ describe("a key for an outside tool", () => {
 
   it("can't manage the site or make more keys", () => {
     const key = as(make(owner, ["editor"], true));
-    expect(() => broker.people(key)).toThrow(refused);
-    expect(() => broker.apiKeys(key)).toThrow(refused);
+    expect(() => broker.staff.find(key)).toThrow(refused);
+    expect(() => broker.keys.find(key)).toThrow(refused);
     expect(() => make(key, ["reviewer"])).toThrow(refused);
     expect(() =>
       broker.proposeVersion(key, "theme", { name: siteTheme, files: {}, note: "" }),
     ).toThrow(refused);
-    expect(broker.mayOpenAdmin(key)).toBe(false);
-    expect(broker.sessionPrincipal(make(owner, ["reviewer"]))).toBeNull();
+    expect(broker.agents.mayOpenAdmin(key)).toBe(false);
+    expect(broker.sessions.who(make(owner, ["reviewer"]))).toBeNull();
   });
 
   it("does less at once when its maker can, and stops when they lose their access", () => {
@@ -121,17 +121,17 @@ describe("a key for an outside tool", () => {
         },
       );
     edit();
-    broker.setAccess(owner, ada.id, { roles: ["writer"] });
+    broker.staff.update(owner, ada.id, { roles: ["writer"] });
     expect(edit).toThrow(/the person who made it can't do that either/);
 
-    broker.pausePerson(owner, ada.id, true);
-    expect(broker.keyPrincipal(token)).toBeNull();
-    expect(broker.apiKeys(owner)[0]?.stopped).toBe("maker");
-    broker.pausePerson(owner, ada.id, false);
-    expect(broker.keyPrincipal(token)).not.toBeNull();
-    broker.removePerson(owner, ada.id);
-    expect(broker.keyPrincipal(token)).toBeNull();
-    expect(broker.apiKeys(owner)).toEqual([]);
+    broker.staff.pause(owner, ada.id);
+    expect(broker.keys.who(token)).toBeNull();
+    expect(broker.keys.find(owner)[0]?.stopped).toBe("maker");
+    broker.staff.resume(owner, ada.id);
+    expect(broker.keys.who(token)).not.toBeNull();
+    broker.staff.remove(owner, ada.id);
+    expect(broker.keys.who(token)).toBeNull();
+    expect(broker.keys.find(owner)).toEqual([]);
   });
 
   it("always carries its maker's limits, even looked up by its id alone", () => {
@@ -145,26 +145,26 @@ describe("a key for an outside tool", () => {
     const token = make(owner, ["editor"]);
     const held = as(token);
     days(30);
-    expect(broker.keyPrincipal(token)).toBeNull();
+    expect(broker.keys.who(token)).toBeNull();
     // Nothing that looked it up earlier by id gets more.
     const later = broker.principal({ id: held.id, kind: "agent", name: "" });
     expect(() => post(later, "late")).toThrow(/it has ended/);
-    expect(broker.apiKeys(owner)[0]?.stopped).toBe("ended");
+    expect(broker.keys.find(owner)[0]?.stopped).toBe("ended");
     broker.pruneSignIns();
-    expect(broker.apiKeys(owner)).toHaveLength(1);
+    expect(broker.keys.find(owner)).toHaveLength(1);
     days(endedKeyDays);
     broker.pruneSignIns();
-    expect(broker.apiKeys(owner)).toEqual([]);
+    expect(broker.keys.find(owner)).toEqual([]);
   });
 
   it("stops at once when it's ended, and a restored backup doesn't bring it back", async () => {
     const token = make(owner, ["editor"]);
     const { id } = as(token);
     const backup = broker.backup(owner);
-    broker.endApiKey(owner, id);
-    expect(broker.keyPrincipal(token)).toBeNull();
+    broker.keys.end(owner, id);
+    expect(broker.keys.who(token)).toBeNull();
     await broker.restore(owner, backup.name);
-    expect(broker.keyPrincipal(token)).toBeNull();
+    expect(broker.keys.who(token)).toBeNull();
     expect(broker.authorName(owner, id)).toBe("Zapier");
   });
 
@@ -174,19 +174,19 @@ describe("a key for an outside tool", () => {
     expect(() => make(stale, ["reviewer"])).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
-    broker.endApiKey(stale, id);
-    expect(broker.apiKeys(owner)).toEqual([]);
+    broker.keys.end(stale, id);
+    expect(broker.keys.find(owner)).toEqual([]);
   });
 
   it("needs a name, a role that isn't the owner's or an admin's, and an end", () => {
     const bad = (input: object) =>
-      broker.createApiKey(owner, { name: "X", roles: ["reviewer"], days: 30, ...input });
+      broker.keys.create(owner, { name: "X", roles: ["reviewer"], days: 30, ...input });
     expect(() => bad({ name: " " })).toThrow(cantMake);
     expect(() => bad({ days: 366 })).toThrow(cantMake);
     expect(() => bad({ days: Number.NaN })).toThrow(cantMake);
     for (const roles of [[], ["admin"], ["owner"], ["role:nope"]])
       expect(() => bad({ roles })).toThrow();
-    expect(broker.apiKeys(owner)).toEqual([]);
+    expect(broker.keys.find(owner)).toEqual([]);
     expect(broker.accessSubjects(owner).filter((s) => s.kind === "agent")).toEqual([]);
   });
 
@@ -212,8 +212,8 @@ describe("a key for an outside tool", () => {
 
   it("shows beforehand what it could do", () => {
     const summary = (publish: boolean) =>
-      broker
-        .apiKeySummary(owner, { roles: ["editor"], publish })
+      broker.keys
+        .preview(owner, { roles: ["editor"], publish })
         .permissions.map((s) => s.permission)
         .filter((p) => p.tables.includes("posts"))
         .map((p) => [p.can, p.fields]);

@@ -26,9 +26,9 @@ describe("contentflurry recover", () => {
       filename: "a.png",
       bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]),
     });
-    const invite = broker.createInvite(owner, { name: "Sam", roles: ["editor"] });
-    const { session } = broker.acceptInvite(invite);
-    expect(broker.sessionPrincipal(session)).not.toBeNull();
+    const invite = broker.invites.create(owner, { name: "Sam", roles: ["editor"] });
+    const { session } = broker.invites.accept(invite);
+    expect(broker.sessions.who(session)).not.toBeNull();
     broker.saveOffsite(
       owner,
       site.secret,
@@ -66,8 +66,8 @@ describe("contentflurry recover", () => {
       mediaDir: join(fresh, "media"),
     });
     expect(back.get(owner, doc.id, { drafts: true }).data.title).toBe("Saved");
-    expect(back.people(owner).map((p) => p.name)).toContain("Sam");
-    expect(back.sessionPrincipal(session)).toBeNull();
+    expect(back.staff.find(owner).map((p) => p.name)).toContain("Sam");
+    expect(back.sessions.who(session)).toBeNull();
     expect(back.offsite(owner)).toBeNull();
     expect(readFileSync(join(fresh, "media", image.id, "a.png"))[8]).toBe(7);
 

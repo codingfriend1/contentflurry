@@ -123,21 +123,21 @@ export function importRoutes(app: Hono, admin: Admin): void {
   type Held = { site: WordPressSite; images: boolean };
 
   const addWriter = (name: string) =>
-    broker.addPerson(me(), {
+    broker.staff.create(me(), {
       name: name || "Old author",
       publicName: name,
       ...(broker.roles.find(me()).some((r) => r.id === "writer") ? { role: "writer" } : {}),
-    });
+    }).id;
 
   const whoWrote = (c: Context, kept: string, site: WordPressSite, welcome: boolean) => {
     const writers = writersOf(site);
-    const people = broker.people(me());
+    const people = broker.staff.find(me());
     const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-    const mine = broker.byline(me().id);
+    const mine = broker.staff.byline(me().id);
     const form = html`${writers.map((w, i) => {
       const name = w.name || `Author ${i + 1}, whose name isn't shown there`;
       const known = w.name
-        ? people.find((x) => same(x.name, w.name) || same(broker.publicName(x.id), w.name))
+        ? people.find((x) => same(x.name, w.name) || same(broker.staff.publicName(x.id), w.name))
         : undefined;
       const first = known?.id ?? (writers.length === 1 ? me().id : "new");
       const title = htmlToText(w.items[0]?.title?.rendered ?? "");
@@ -149,7 +149,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
               ${people.filter((x) => x.id !== me().id).map((x) => html`<option value="${x.id}" ${first === x.id ? "selected" : ""}>${x.name}</option>`)}
             </select></div>`;
     })}
-        <p class="muted">A new account can't sign in until you make a sign-in link for it under <strong>Staff</strong>. What's yours says it's by “${mine}”${broker.publicName(me().id) ? "" : html` until you choose a public name on <a href="/admin/account#public-name" target="_blank" rel="noopener">your account</a>`}.</p>`;
+        <p class="muted">A new account can't sign in until you make a sign-in link for it under <strong>Staff</strong>. What's yours says it's by “${mine}”${broker.staff.publicName(me().id) ? "" : html` until you choose a public name on <a href="/admin/account#public-name" target="_blank" rel="noopener">your account</a>`}.</p>`;
     return ask(
       c,
       kept,
@@ -242,7 +242,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const p = me();
     if (!isOwner(p)) return c.redirect("/admin");
     const site = await content.site.get({ query: {} }, { drafts: true });
-    const hasKey = broker.passkeys(p).length > 0;
+    const hasKey = broker.passkeys.find(p).length > 0;
     // Someone coming back to a site that's set up, such as after losing a passkey, goes straight there.
     if (!c.req.query("step") && site)
       return c.redirect(hasKey ? "/admin" : "/admin/account?welcome=1");
@@ -355,7 +355,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       );
       if (picked) {
         // Asked before what was read is taken out, so it's still there after they confirm.
-        if (chosen.some(([, who]) => who !== me().id)) broker.mayAddPeople(me());
+        if (chosen.some(([, who]) => who !== me().id)) broker.staff.mayAdd(me());
         held = takeHeld(c, picked) as Held | null;
         if (!held) throw new ContentFlurryError("CF-IMP006", { minutes: String(heldMinutes) });
       } else {
@@ -400,7 +400,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       for (const [id, who] of chosen) {
         const writer = writersOf(held.site).find((w) => w.id === id);
         if (who === "new" && writer) people.set(id, addWriter(writer.name));
-        else if (broker.people(me()).some((x) => x.id === who)) people.set(id, who);
+        else if (broker.staff.find(me()).some((x) => x.id === who)) people.set(id, who);
       }
       report = await importWordPress(broker, me(), held.site, {
         publish: body.publish === "1",
@@ -474,9 +474,9 @@ export function importRoutes(app: Hono, admin: Admin): void {
         "/admin/theme#works-best",
         pages.length === 1 ? "Make it" : "Make them",
       ]);
-    if (!broker.publicName(me().id) && report.counts.posts.created)
+    if (!broker.staff.publicName(me().id) && report.counts.posts.created)
       steps.push([
-        `What's yours says it's by “${broker.byline(me().id)}”. Choose the name visitors see.`,
+        `What's yours says it's by “${broker.staff.byline(me().id)}”. Choose the name visitors see.`,
         "/admin/account#public-name",
         "Choose a name",
       ]);

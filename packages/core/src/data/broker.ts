@@ -47,7 +47,7 @@ import { Votes } from "./votes.ts";
  * checks permissions here, never in callers (invariant 2).
  *
  * It's one class, written in layers: each file in `broker/` covers one area and builds on the ones
- * before it, from the database up (`store`, `access`, `notices`, `accounts`, `people`, `images`,
+ * before it, from the database up (`store`, `access`, `notices`, `people`, `images`,
  * `reading`, `search`, `rules`, `custom-types`, `custom-fields`, `documents`, `image-changes`, `leaving`, `extensions`, `backups`,
  * `services`). A layer can only use what's under it, so there are no circles to follow. What isn't
  * content is grouped by subject, such as `roles` and `comments`: classes that stand on their own and
@@ -170,10 +170,10 @@ export class Broker extends Services {
       mayRead: (p) => this.holds(p, "read", "comments"),
       opens: (p, page) => page.publishedVersionId !== null && this.opens(p, page),
       seesMembers: (p) => this.holds(p, "see", "members"),
-      publicName: (id) => this.publicName(id),
+      publicName: (id) => this.staff.publicName(id),
       roleOn: (p, id) => {
         if (this.row(id).createdBy === p.id) return "author";
-        const roles = this.rolesOf(p.id);
+        const roles = this.held.all(p.id);
         return roles.includes("editor") && !roles.includes("owner") && !roles.includes("manager")
           ? "editor"
           : "team";
@@ -360,6 +360,10 @@ export class Broker extends Services {
     });
   }
 
+  protected override mayPlugin(p: Principal, verb: "read" | "email"): void {
+    this.users.may(p, verb, "staff");
+  }
+
   protected override hears(p: Principal, email: string): boolean {
     return this.users.hearsFrom(p.id, email);
   }
@@ -374,45 +378,6 @@ export class Broker extends Services {
     this.users.may(p, "email", kind);
     const people = users.map(({ id, email }) => ({ email, person: `${kind}/${id}` }));
     return this.mailEach(p, people, message);
-  }
-
-  /** Email staff by role or id. An owner gets it with the site's other notices, if they want those. */
-  emailStaff(
-    p: Principal,
-    which: { id?: unknown; role?: unknown },
-    message: { subject: string; text: string },
-  ): number {
-    const onlyOwners = which.role === "owner" && p.people?.includes("email:owner");
-    if (!onlyOwners) this.users.may(p, "email", "staff");
-    const found = this.workers().filter(
-      (s) =>
-        (which.id === undefined || s.id === which.id) &&
-        (which.role === undefined || s.roles.includes(String(which.role))),
-    );
-    const owners = found.filter((s) => s.roles.includes("owner"));
-    const told = owners.length && this.mailFromPlugin(p, message.subject, message.text);
-    const people = found.flatMap(({ email, roles }) =>
-      email && !roles.includes("owner") ? [{ email, person: null }] : [],
-    );
-    return (
-      (told ? owners.length : 0) +
-      this.mailEach(p, people, { ...message, why: "you work on this site" })
-    );
-  }
-
-  /** Who works here now: names and roles, and never an address. A plugin needs `people:read:staff`. */
-  staff(p: Principal): { id: string; name: string; roles: string[] }[] {
-    this.users.may(p, "read", "staff");
-    return this.workers().map(({ id, name, roles }) => ({ id, name, roles }));
-  }
-
-  private workers(): { id: string; name: string; email: string | null; roles: string[] }[] {
-    return this.db.principals
-      .find({ kind: "user", removedAt: { $exists: false } })
-      .oldest("createdAt")
-      .all()
-      .filter((row) => !this.stopped(row))
-      .map(({ id, name, email }) => ({ id, name, email, roles: this.rolesOf(id) }));
   }
 
   // ---------- records about people (D-211, D-213) ----------
@@ -528,7 +493,7 @@ export class Broker extends Services {
 
   pruneSignIns(): number {
     const now = this.now();
-    const sessions = this.signIns.prune() + this.emailCodes.prune();
+    const sessions = this.signIns.prune() + this.emailSignIn.prune();
     const invites = this.db.invites
       .find({ usedAt: { $exists: true } }, { expiresAt: { $lte: now } })
       .remove();
@@ -542,6 +507,14 @@ export class Broker extends Services {
       ),
     );
     return sessions + invites + keys.length + this.members.prune() + this.comments.prune();
+  }
+
+  /** Remove activity older than the site keeps it. Returns how many entries went. */
+  pruneActivity(): number {
+    const cutoff = new Date(
+      Date.parse(this.now()) - this.keepActivityDays * 86_400_000,
+    ).toISOString();
+    return this.tx(() => this.activitySeal.prune(cutoff));
   }
 
   auditLog(p: Principal, limit = 100): ActivityEntry[] {

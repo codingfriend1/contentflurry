@@ -1447,7 +1447,7 @@ export class Renderer {
     const author = () => {
       try {
         this.broker.get(renderPrincipal, doc.id);
-        return this.broker.publicName(doc.createdBy) || null;
+        return this.broker.staff.publicName(doc.createdBy) || null;
       } catch {
         return null; // For members only, so search engines don't read it.
       }

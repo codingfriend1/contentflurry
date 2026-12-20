@@ -128,8 +128,8 @@ describe("a page only members can open", () => {
   it("is left out of every way to read live content, except for members and who works here", () => {
     live("open");
     const id = live("hidden", { excerpt: "zanzibar" }, true);
-    const key = broker.keyPrincipal(
-      broker.createApiKey(owner, { name: "K", roles: ["writer"], publish: false, days: 30 }),
+    const key = broker.keys.who(
+      broker.keys.create(owner, { name: "K", roles: ["writer"], publish: false, days: 30 }),
     ) as Principal;
     const claude = broker.principal({
       id: "agent:claude",
@@ -156,8 +156,8 @@ describe("a page only members can open", () => {
 
   it("can be read by a key that may see drafts anyway", () => {
     const id = live("hidden", {}, true);
-    const key = broker.keyPrincipal(
-      broker.createApiKey(owner, { name: "K", roles: ["reviewer"], publish: false, days: 30 }),
+    const key = broker.keys.who(
+      broker.keys.create(owner, { name: "K", roles: ["reviewer"], publish: false, days: 30 }),
     ) as Principal;
     expect(broker.get(key, id).slug).toBe("hidden");
     expect(slugs(key)).toEqual(["hidden"]);
@@ -200,8 +200,8 @@ describe("a page only members can open", () => {
     expect(broker.get(owner, id).audience).toBe("members");
     expect(broker.auditLog(owner).some((e) => e.action === "content.audience")).toBe(true);
 
-    const writer = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Wren", roles: ["writer"] }),
+    const writer = broker.invites.accept(
+      broker.invites.create(owner, { name: "Wren", roles: ["writer"] }),
     ).principal;
     broker.share(owner, id, [writer.id]);
     expect(() => broker.setAudience(writer, id, "everyone")).toThrow(notAllowed);

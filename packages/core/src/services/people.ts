@@ -208,10 +208,10 @@ export class PeopleService {
     if (verb === "email") {
       if (which.limit !== undefined || which.skip !== undefined)
         throw refused("an email to staff is for all who match, so leave out `limit` and `skip`");
-      return this.broker.emailStaff(this.p, { id, role }, messageFrom(ask.message));
+      return this.broker.staff.email(this.p, { id, role }, messageFrom(ask.message));
     }
-    const found = this.broker
-      .staff(this.p)
+    const found = this.broker.staff
+      .names(this.p)
       .filter(
         (s) =>
           (id === undefined || s.id === id) &&

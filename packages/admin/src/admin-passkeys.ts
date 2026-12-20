@@ -24,14 +24,14 @@ export function adminPasskeys({ broker, now, originOf, cookieOpts, me }: Session
     now,
     originOf,
     site: () => "ContentFlurry",
-    who: (c) => ({ ...me(), fresh: broker.sessionIsFresh(token(c)) }),
+    who: (c) => ({ ...me(), fresh: broker.sessions.isFresh(token(c)) }),
     signIn(c, key) {
       try {
-        keep(c, broker.signInWithPasskey(key.credentialId, key.counter, deviceOf(c), from(c)));
+        keep(c, broker.passkeys.signIn(key.credentialId, key.counter, deviceOf(c), from(c)));
         return "/admin";
       } catch (err) {
         if (!isContentFlurryError(err, "CF-AUTH012")) throw err;
-        broker.recordFailedSignIn(
+        broker.sessions.failed(
           "Someone whose access is paused or has ended tried to sign in",
           from(c),
         );
@@ -39,10 +39,10 @@ export function adminPasskeys({ broker, now, originOf, cookieOpts, me }: Session
       }
     },
     confirm(c, key) {
-      keep(c, broker.confirmSession(token(c), key.credentialId, key.counter));
+      keep(c, broker.sessions.confirm(token(c), key.credentialId, key.counter));
       return "/admin/account";
     },
-    add: (_, key) => broker.addPasskey(me(), key),
+    add: (_, key) => broker.passkeys.create(me(), key),
     added: (next) => (next ? safeNext(next) : "/admin/account"),
     unknown: "That passkey isn't set up for this site. Ask the owner for a sign-in link.",
     limited: (ip) =>

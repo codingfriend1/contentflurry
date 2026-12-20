@@ -277,7 +277,7 @@ export default definePlugin({
     const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     broker.principal(owner);
     const join_ = (role: string) =>
-      broker.acceptInvite(broker.createInvite(owner, { name: role, roles: [role] })).principal;
+      broker.invites.accept(broker.invites.create(owner, { name: role, roles: [role] })).principal;
     const eve = join_("editor");
     const draft = broker.createDraft(owner, "posts", { title: "Embargoed", slug: "e" });
     const status = async (path: string) => (await app.request(path)).status;
@@ -285,11 +285,11 @@ export default definePlugin({
     expect(await status(link)).toBe(200);
     // Nobody can claim someone else made it.
     expect(await status(link.replace(encodeURIComponent(eve.id), owner.id))).toBe(403);
-    broker.setAccess(owner, eve.id, { roles: ["writer"] });
+    broker.staff.update(owner, eve.id, { roles: ["writer"] });
     expect(await status(link)).toBe(403);
-    broker.setAccess(owner, eve.id, { roles: ["editor"] });
+    broker.staff.update(owner, eve.id, { roles: ["editor"] });
     expect(await status(link)).toBe(200);
-    broker.removePerson(owner, eve.id);
+    broker.staff.remove(owner, eve.id);
     expect(await status(link)).toBe(403);
     expect(await status(previewPath(secret, draft.id, "user:nobody", Date.now() + 60_000))).toBe(
       403,
@@ -319,8 +319,8 @@ export default definePlugin({
     expect((await visit(m.url, "cf_session=made-up")).status).toBe(404);
 
     // Someone signed in sees it, and nothing between them and the site may keep a copy.
-    const { session } = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Eve", roles: ["editor"] }),
+    const { session } = broker.invites.accept(
+      broker.invites.create(owner, { name: "Eve", roles: ["editor"] }),
     );
     const signedIn = await visit(m.url, `cf_session=${session}`);
     expect(signedIn.status).toBe(200);
@@ -347,8 +347,8 @@ export default definePlugin({
     expect((await visit(m.url)).status).toBe(404);
 
     // Opening it to everyone is publishing it, so it takes someone who can publish everything.
-    const ann = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Ann", roles: ["writer"] }),
+    const ann = broker.invites.accept(
+      broker.invites.create(owner, { name: "Ann", roles: ["writer"] }),
     ).principal;
     expect(() => broker.updateMedia(ann, m.id, { open: true })).toThrow();
     expect((await visit(m.url)).status).toBe(404);

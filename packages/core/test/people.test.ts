@@ -22,14 +22,14 @@ beforeEach(() => {
 });
 
 function join_(role: "manager" | "editor", name = "Sam") {
-  const token = broker.createInvite(owner, { name, roles: [role] });
-  return broker.acceptInvite(token, { name, device: "Safari on Mac" });
+  const token = broker.invites.create(owner, { name, roles: [role] });
+  return broker.invites.accept(token, { name, device: "Safari on Mac" });
 }
 
 describe("people", () => {
   it("invites someone with a one-time link that only works once and expires", () => {
-    const token = broker.createInvite(owner, { name: "Sam", roles: ["editor"] });
-    expect(broker.inviteInfo(token)).toEqual({
+    const token = broker.invites.create(owner, { name: "Sam", roles: ["editor"] });
+    expect(broker.invites.get(token)).toEqual({
       name: "Sam",
       roles: [
         { id: "editor", name: "Editor", description: "Looks after everything that's published" },
@@ -38,20 +38,20 @@ describe("people", () => {
       existing: false,
       endsAt: null,
     });
-    const { principal, session } = broker.acceptInvite(token, { name: "Sam Lee" });
+    const { principal, session } = broker.invites.accept(token, { name: "Sam Lee" });
     expect(principal).toMatchObject({ kind: "user", name: "Sam Lee", roles: ["editor"] });
-    expect(broker.sessionPrincipal(session)?.id).toBe(principal.id);
-    expect(() => broker.acceptInvite(token)).toThrow(ContentFlurryError);
+    expect(broker.sessions.who(session)?.id).toBe(principal.id);
+    expect(() => broker.invites.accept(token)).toThrow(ContentFlurryError);
 
-    const late = broker.createInvite(owner, { name: "Kim", roles: ["reviewer"] });
+    const late = broker.invites.create(owner, { name: "Kim", roles: ["reviewer"] });
     time = new Date(time.getTime() + 8 * 86_400_000);
-    expect(broker.inviteInfo(late)).toBeNull();
-    expect(() => broker.acceptInvite(late)).toThrow(ContentFlurryError);
+    expect(broker.invites.get(late)).toBeNull();
+    expect(() => broker.invites.accept(late)).toThrow(ContentFlurryError);
   });
 
   it("stores only hashes of links and sessions", () => {
-    const token = broker.createInvite(owner, { name: "Sam", roles: ["editor"] });
-    const { session } = broker.acceptInvite(token);
+    const token = broker.invites.create(owner, { name: "Sam", roles: ["editor"] });
+    const { session } = broker.invites.accept(token);
     const db = openDatabase(join(dir, "site.db"));
     const dump = JSON.stringify([
       db.prepare("SELECT * FROM invites").all(),
@@ -66,13 +66,15 @@ describe("people", () => {
     const post = broker.createDraft(editor, "posts", { title: "Hello", slug: "hello" });
     broker.publish(editor, post.id);
     expect(broker.get(owner, post.id).status).toBe("published");
-    expect(() => broker.people(editor)).toThrow(/not allowed/);
-    expect(() => broker.createInvite(editor, { name: "X", roles: ["reviewer"] })).toThrow(
+    expect(() => broker.staff.find(editor)).toThrow(/not allowed/);
+    expect(() => broker.invites.create(editor, { name: "X", roles: ["reviewer"] })).toThrow(
       /not allowed/,
     );
-    expect(() => broker.setAgentRoles(editor, "agent:claude", ["editor"])).toThrow(/not allowed/);
+    expect(() => broker.agents.update(editor, "agent:claude", { roles: ["editor"] })).toThrow(
+      /not allowed/,
+    );
     expect(() => broker.approvePlugin(editor, "newsletter", [])).toThrow(/not allowed/);
-    expect(() => broker.setAccess(editor, editor.id, { roles: ["manager"] })).toThrow(
+    expect(() => broker.staff.update(editor, editor.id, { roles: ["manager"] })).toThrow(
       /not allowed/,
     );
   });
@@ -80,41 +82,43 @@ describe("people", () => {
   it("keeps the owner and admins safe from people who aren't the owner", () => {
     const { principal: admin } = join_("manager", "Ada");
     const { principal: editor } = join_("editor", "Eve");
-    expect(() => broker.createInvite(admin, { name: "X", roles: ["manager"] })).toThrow(
+    expect(() => broker.invites.create(admin, { name: "X", roles: ["manager"] })).toThrow(
       /only the owner/,
     );
-    expect(() => broker.setAccess(admin, owner.id, { roles: ["reviewer"] })).toThrow(
+    expect(() => broker.staff.update(admin, owner.id, { roles: ["reviewer"] })).toThrow(
       /only the owner/,
     );
-    expect(() => broker.removePerson(admin, owner.id)).toThrow(/only the owner/);
-    expect(() => broker.setAccess(owner, editor.id, { roles: ["owner"] })).toThrow(/isn't a role/);
-    broker.setAccess(admin, editor.id, { roles: ["writer"] });
+    expect(() => broker.staff.remove(admin, owner.id)).toThrow(/only the owner/);
+    expect(() => broker.staff.update(owner, editor.id, { roles: ["owner"] })).toThrow(
+      /isn't a role/,
+    );
+    broker.staff.update(admin, editor.id, { roles: ["writer"] });
     expect(broker.principal(editor).roles).toEqual(["writer"]);
     const second = join_("manager", "Bo").principal;
-    expect(() => broker.signOutEverywhere(admin, second.id)).toThrow(/only the owner/);
-    broker.signOutEverywhere(owner, second.id);
+    expect(() => broker.sessions.endAll(admin, second.id)).toThrow(/only the owner/);
+    broker.sessions.endAll(owner, second.id);
   });
 
   it("removing someone signs them out, voids their links and takes their permissions", () => {
     const { principal: editor, session } = join_("editor");
-    const link = broker.createInvite(owner, { name: editor.name, principalId: editor.id });
-    broker.removePerson(owner, editor.id);
-    expect(broker.sessionPrincipal(session)).toBeNull();
-    expect(broker.inviteInfo(link)).toBeNull();
+    const link = broker.invites.create(owner, { name: editor.name, principalId: editor.id });
+    broker.staff.remove(owner, editor.id);
+    expect(broker.sessions.who(session)).toBeNull();
+    expect(broker.invites.get(link)).toBeNull();
     expect(broker.principal(editor).roles).toEqual([]);
-    expect(broker.people(owner).map((p) => p.name)).toEqual(["Owner"]);
-    expect(() => broker.removePerson(owner, owner.id)).toThrow();
+    expect(broker.staff.find(owner).map((p) => p.name)).toEqual(["Owner"]);
+    expect(() => broker.staff.remove(owner, owner.id)).toThrow();
   });
 
   it("signs someone out everywhere, and lets them sign in again with a new link", () => {
     const { principal: editor, session } = join_("editor");
-    const other = broker.startSession(editor.id, "Chrome on Windows");
-    expect(broker.people(owner).find((p) => p.id === editor.id)?.sessions).toHaveLength(2);
-    broker.signOutEverywhere(editor, editor.id);
-    expect(broker.sessionPrincipal(session)).toBeNull();
-    expect(broker.sessionPrincipal(other)).toBeNull();
-    const again = broker.acceptInvite(
-      broker.createInvite(owner, { name: "", principalId: editor.id }),
+    const other = broker.sessions.start(editor.id, "Chrome on Windows");
+    expect(broker.staff.find(owner).find((p) => p.id === editor.id)?.sessions).toHaveLength(2);
+    broker.sessions.endAll(editor, editor.id);
+    expect(broker.sessions.who(session)).toBeNull();
+    expect(broker.sessions.who(other)).toBeNull();
+    const again = broker.invites.accept(
+      broker.invites.create(owner, { name: "", principalId: editor.id }),
     );
     expect(again.principal.id).toBe(editor.id);
   });
@@ -122,53 +126,58 @@ describe("people", () => {
   it("sessions expire after 30 days", () => {
     const { session } = join_("editor");
     time = new Date(time.getTime() + 31 * 86_400_000);
-    expect(broker.sessionPrincipal(session)).toBeNull();
+    expect(broker.sessions.who(session)).toBeNull();
   });
 
   it("a restore keeps today's people and sessions", async () => {
     const { principal: editor, session } = join_("editor");
     const backup = broker.backup(owner);
-    broker.removePerson(owner, editor.id);
+    broker.staff.remove(owner, editor.id);
     await broker.restore(owner, backup.name);
-    expect(broker.sessionPrincipal(session)).toBeNull();
+    expect(broker.sessions.who(session)).toBeNull();
     expect(broker.principal(editor).roles).toEqual([]);
   });
 
   it("a session is fresh for ten minutes after sign-in or confirming", () => {
     const { principal, session: first } = join_("editor");
-    broker.addPasskey(principal, { id: "k", publicKey: "pk", counter: 0, name: "k" });
+    broker.passkeys.create(principal, { id: "k", publicKey: "pk", counter: 0, name: "k" });
     const other = join_("manager", "Ada");
     let session = first;
-    expect(broker.sessionIsFresh(session)).toBe(true);
+    expect(broker.sessions.isFresh(session)).toBe(true);
     time = new Date(time.getTime() + 11 * 60_000);
-    expect(broker.sessionIsFresh(session)).toBe(false);
+    expect(broker.sessions.isFresh(session)).toBe(false);
     // Someone else's passkey can't confirm it, and confirming replaces the token.
-    broker.addPasskey(other.principal, { id: "ada", publicKey: "pk", counter: 0, name: "ada" });
-    expect(() => broker.confirmSession(first, "ada", 1)).toThrow();
-    session = broker.confirmSession(first, "k", 1);
-    expect(broker.sessionPrincipal(first)).toBeNull();
-    expect(broker.sessionIsFresh(session)).toBe(true);
+    broker.passkeys.create(other.principal, {
+      id: "ada",
+      publicKey: "pk",
+      counter: 0,
+      name: "ada",
+    });
+    expect(() => broker.sessions.confirm(first, "ada", 1)).toThrow();
+    session = broker.sessions.confirm(first, "k", 1);
+    expect(broker.sessions.who(first)).toBeNull();
+    expect(broker.sessions.isFresh(session)).toBe(true);
   });
 
   it("keeps passkeys to their owners", () => {
     const { principal: admin } = join_("manager", "Ada");
     const { principal: editor } = join_("editor", "Eve");
     const key = (id: string) => ({ id, publicKey: "pk", counter: 0, name: id });
-    broker.addPasskey(owner, key("owner-key"));
-    broker.addPasskey(editor, key("eve-key"));
-    expect(broker.passkeys(editor).map((k) => k.id)).toEqual(["eve-key"]);
-    expect(() => broker.passkeys(editor, owner.id)).toThrow(/not allowed/);
-    expect(() => broker.removePasskey(editor, "owner-key")).toThrow(/not allowed/);
-    expect(() => broker.removePasskey(admin, "owner-key")).toThrow(/only the owner/);
-    broker.removePasskey(admin, "eve-key");
-    expect(broker.passkeyForSignIn("eve-key")).toBeNull();
-    expect(broker.passkeyForSignIn("owner-key")?.personId).toBe(owner.id);
+    broker.passkeys.create(owner, key("owner-key"));
+    broker.passkeys.create(editor, key("eve-key"));
+    expect(broker.passkeys.find(editor).map((k) => k.id)).toEqual(["eve-key"]);
+    expect(() => broker.passkeys.find(editor, owner.id)).toThrow(/not allowed/);
+    expect(() => broker.passkeys.remove(editor, "owner-key")).toThrow(/not allowed/);
+    expect(() => broker.passkeys.remove(admin, "owner-key")).toThrow(/only the owner/);
+    broker.passkeys.remove(admin, "eve-key");
+    expect(broker.passkeys.toCheck("eve-key")).toBeNull();
+    expect(broker.passkeys.toCheck("owner-key")?.personId).toBe(owner.id);
   });
 
   it("a restore keeps today's passkeys", async () => {
     const backup = broker.backup(owner);
-    broker.addPasskey(owner, { id: "new-key", publicKey: "pk", counter: 0, name: "New" });
+    broker.passkeys.create(owner, { id: "new-key", publicKey: "pk", counter: 0, name: "New" });
     await broker.restore(owner, backup.name);
-    expect(broker.passkeyForSignIn("new-key")).not.toBeNull();
+    expect(broker.passkeys.toCheck("new-key")).not.toBeNull();
   });
 });

@@ -22,7 +22,7 @@ beforeEach(async () => {
 });
 
 const key = (input: Partial<NewApiKey> = {}) =>
-  site.broker.createApiKey(owner, { name: "Cursor", roles: ["editor"], days: 30, ...input });
+  site.broker.keys.create(owner, { name: "Cursor", roles: ["editor"], days: 30, ...input });
 
 /** The official client, connected the way an agent does it. */
 async function connect(token: string) {
@@ -107,7 +107,7 @@ describe("the address AI agents connect to", () => {
     expect((await raw(hello, { Authorization: "Bearer cfk_wrong" })).status).toBe(401);
     const headers = { Authorization: `Bearer ${key()}` };
     expect(await (await raw(hello, headers)).json()).toEqual({ jsonrpc: "2.0", id: 1, result: {} });
-    for (const k of site.broker.apiKeys(owner)) site.broker.endApiKey(owner, k.id);
+    for (const k of site.broker.keys.find(owner)) site.broker.keys.end(owner, k.id);
     expect((await raw(hello, headers)).status).toBe(401);
   });
 

@@ -113,7 +113,7 @@ export class ContentService {
         this.options.onRead?.("names");
         this.options.onRead?.(`doc:${ask.id}`);
         const doc = this.read(type, String(ask.id), this.seesDrafts(type, asRead(ask.drafts)));
-        const name = doc && this.broker.byline(doc.createdBy);
+        const name = doc && this.broker.staff.byline(doc.createdBy);
         return name ? [{ name }] : [];
       }
       case "create":

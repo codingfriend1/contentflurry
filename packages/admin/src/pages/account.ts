@@ -23,17 +23,17 @@ export function accountRoutes(app: Hono, admin: Admin): void {
   const publicNameCard = (c: Context, typed?: string, error?: string) => html`
     <section class="card" id="public-name">
       <h2>The name visitors see</h2>
-      <p class="muted">It shows on posts you made and when you reply to comments. Use your name, a username or an email address. ${broker.publicName(me().id) ? "" : html`Until you choose one, your posts say “${broker.byline(me().id)}”, your role here, and replies show your site's name.`}</p>
+      <p class="muted">It shows on posts you made and when you reply to comments. Use your name, a username or an email address. ${broker.staff.publicName(me().id) ? "" : html`Until you choose one, your posts say “${broker.staff.byline(me().id)}”, your role here, and replies show your site's name.`}</p>
       ${error ? html`<p class="warning" role="alert">${error}</p>` : ""}
       <form method="post" action="/admin/account/name" class="hook-form">${hidden(c)}
-        <label>Public name <span class="muted">(you can leave it empty)</span> <input name="publicName" maxlength="${commentNameLength}" autocomplete="off" value="${typed ?? broker.publicName(me().id)}" ${error ? html`aria-invalid="true"` : ""} /></label>
+        <label>Public name <span class="muted">(you can leave it empty)</span> <input name="publicName" maxlength="${commentNameLength}" autocomplete="off" value="${typed ?? broker.staff.publicName(me().id)}" ${error ? html`aria-invalid="true"` : ""} /></label>
         <p class="muted">Anyone on the internet can see it. A change shows on what's already there too.</p>
         <div class="actions"><button class="primary">Save</button></div></form>
     </section>`;
   app.post("/admin/account/name", (c) => {
     const typed = String(formData(c).publicName ?? "");
     try {
-      broker.setPublicName(me(), typed);
+      broker.staff.setPublicName(me(), typed);
       return c.redirect("/admin/account?done=public-name", 303);
     } catch (err) {
       if (!isContentFlurryError(err, "CF-COM001")) return fail(c, err);
@@ -48,8 +48,8 @@ export function accountRoutes(app: Hono, admin: Admin): void {
   accountEmailRoutes(app, admin);
 
   app.get("/admin/account", (c) => {
-    const keys = broker.passkeys(me());
-    const fresh = broker.sessionIsFresh(mySession(c));
+    const keys = broker.passkeys.find(me());
+    const fresh = broker.sessions.isFresh(mySession(c));
     const welcome = c.req.query("welcome");
     return page(c, {
       title: "Your account",
@@ -107,8 +107,8 @@ export function accountRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/passkey/register", passkeys.add);
   app.post("/admin/passkey/:id/remove", (c) => {
     const id = c.req.param("id");
-    const mine = broker.passkeys(me()).some((k) => k.id === id);
-    if (mine && !broker.sessionIsFresh(mySession(c)))
+    const mine = broker.passkeys.find(me()).some((k) => k.id === id);
+    if (mine && !broker.sessions.isFresh(mySession(c)))
       return fail(
         c,
         new ContentFlurryError("CF-AUTH001", {
@@ -117,7 +117,7 @@ export function accountRoutes(app: Hono, admin: Admin): void {
           permission: "a recent sign-in",
         }),
       );
-    broker.removePasskey(me(), id);
+    broker.passkeys.remove(me(), id);
     return c.redirect("/admin/account", 303);
   });
 }

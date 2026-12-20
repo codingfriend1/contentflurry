@@ -66,7 +66,7 @@ export function adminSession(options: AdminOptions) {
   };
   const csrf = (c: Context) =>
     // From who it is and when their session began, so pages left open still work after confirming.
-    sign(secret, `csrf:${broker.sessionName(getCookie(c, sessionCookie) ?? "")}`).slice(0, 32);
+    sign(secret, `csrf:${broker.sessions.name(getCookie(c, sessionCookie) ?? "")}`).slice(0, 32);
 
   return { options, broker, signedIn, manages, me, csrf, now, originOf, cookieOpts, secret };
 }
