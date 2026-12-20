@@ -125,8 +125,7 @@ export class ContentService {
       }
       case "create":
         return this.one(this.create(type, data(), options));
-      case "upsert":
-      case "getOrCreate": {
+      case "upsert": {
         const query = this.has(type, verb, ask.which);
         const { locale = this.options.locale ?? this.broker.defaultLocale } = options;
         // Looking and making are one change, so two requests at once can't both make it.
@@ -135,7 +134,6 @@ export class ContentService {
           const find = (more: Data = {}) =>
             this.ids(type, { query: { ...query, ...more }, drafts: true, locale, limit: 1 }, 1)[0];
           const id = find();
-          if (id && verb === "getOrCreate") return this.broker.get(this.p, id, { drafts: true });
           const saved = id
             ? this.change("update", id, data(), options)
             : this.create(type, { ...this.asData(type, query), ...data() }, { ...options, locale });

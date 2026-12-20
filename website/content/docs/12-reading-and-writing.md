@@ -77,27 +77,17 @@ await content.posts.remove(post.id); // to the trash, for 30 days
 - **After `find`**, a change is for every match, or for none if one can't be changed. It stops at 1,000 items.
 - **Drafts stay out** unless you ask: `drafts: true`, or `query: { status: "draft" }`.
 
-## Create it only if it isn't there
+## Change it, or make it
 
-When the same thing can arrive twice, such as a row of a spreadsheet or a message from a service, let one call look first:
+When the same thing can arrive twice, such as a row of a spreadsheet, let one call look first. `upsert` changes the one it finds, and makes it when there's none:
 
 ```ts
-// Changes the recipe at this address, or makes it.
 await content.recipes.upsert({ query: { slug: "soup" } }, { title: "Soup", minutes: 20 });
-
-// Leaves it as it is when it's there, and makes it when it isn't.
-const dinner = await content.categories.getOrCreate({ query: { slug: "dinner" } }, { name: "Dinner" });
 ```
-
-| | It's there | It isn't |
-|---|---|---|
-| `create` | Makes another one | Makes it |
-| `getOrCreate` | Gives it to you, unchanged | Makes it |
-| `upsert` | Changes the fields you gave | Makes it |
 
 - **A new one gets what's in the `query` too**, so the recipe above has the slug `soup`. That's why a query here takes only plain values in [indexed fields](/docs/fields#options-they-share).
 - **Two requests at the same moment** still make only one.
-- **It finds drafts too**, and what it makes or changes is a draft until you `publish`. What's in the trash counts as not there.
+- **It looks among drafts too**, and what it makes or changes is a draft until you `publish`. What's in the trash counts as not there.
 
 ## Permissions
 

@@ -146,25 +146,21 @@ describe("content", () => {
     expect(await orders?.find()).toMatchObject([{ email: "a@example.com", total: 3 }]);
   });
 
-  it("makes one only when it isn't there", async () => {
+  it("finds one the way it was made", async () => {
     const { posts, tags } = content();
-    const soup = await posts?.getOrCreate({ query: { slug: "soup" } }, { title: "Other" });
-    expect(soup?.title).toBe("Soup");
     const about = { query: { slug: "stew" } };
-    const made = await posts?.getOrCreate(about, { title: "Stew" });
-    expect(made).toMatchObject({ title: "Stew", slug: "stew" });
-    expect((await posts?.getOrCreate(about))?.id).toBe(made?.id);
+    const made = await posts?.upsert(about, { title: "Stew" });
     // One of several, by itself in the query and in a list on the item.
     const tea = (await tags?.get({ query: { slug: "tea" } }))?.id ?? "";
     const tagged = { query: { tags: tea, slug: "mint" } };
-    expect((await posts?.getOrCreate(tagged, { title: "Mint" }))?.tags).toEqual([tea]);
+    expect((await posts?.upsert(tagged, { title: "Mint" }))?.tags).toEqual([tea]);
     // What's in the trash isn't there.
     await posts?.remove(made?.id ?? "");
-    expect((await posts?.getOrCreate(about))?.id).not.toBe(made?.id);
+    expect((await posts?.upsert(about, {}))?.id).not.toBe(made?.id);
     // Each language has its own.
-    const french = await posts?.getOrCreate(about, {}, { locale: "fr" });
-    expect((await posts?.getOrCreate(about, {}, { locale: "fr" }))?.id).toBe(french?.id);
-    expect((await posts?.getOrCreate(about))?.id).not.toBe(french?.id);
+    const french = await posts?.upsert(about, {}, { locale: "fr" });
+    expect((await posts?.upsert(about, {}, { locale: "fr" }))?.id).toBe(french?.id);
+    expect((await posts?.upsert(about, {}))?.id).not.toBe(french?.id);
   });
 
   it("never makes another one each time", async () => {
@@ -183,10 +179,10 @@ describe("content", () => {
     await expect(posts.upsert({ query: { id: "a" } }, {})).rejects.toThrow(/its `id`/);
     await expect(posts.upsert("a", { title: "B" })).rejects.toThrow(/say what it has/);
     await expect(posts.upsert({ query: {} }, { title: "B" })).rejects.toThrow(/say what it has/);
-    await expect(posts.getOrCreate({ query: { titel: "B" } })).rejects.toThrow(/`title`/);
+    await expect(posts.upsert({ query: { titel: "B" } }, {})).rejects.toThrow(/`title`/);
     // Who sees no drafts can't know whether it's there.
     const { posts: theirs } = content(visitor);
-    await expect(theirs?.getOrCreate({ query: { slug: "unfinished" } })).rejects.toMatchObject({
+    await expect(theirs?.upsert({ query: { slug: "unfinished" } }, {})).rejects.toMatchObject({
       code: "CF-AUTH001",
     });
     expect(await posts.find({ drafts: true }).count()).toBe(before);

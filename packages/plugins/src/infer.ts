@@ -559,14 +559,13 @@ class Look {
       case "update":
         this.change(table, "write", node.arguments[1], used);
         break;
-      case "upsert":
-      case "getOrCreate": {
+      case "upsert": {
         // A new one gets what it's looked for by.
         const has = partsOf(partsOf(node.arguments[0])?.get("query"));
-        const data = node.arguments[1] ? partsOf(node.arguments[1]) : new Map();
+        const data = partsOf(node.arguments[1]);
         const fields = has && data ? [...new Set([...has.keys(), ...data.keys()])] : undefined;
         this.changes.push({ table, can: "create", ...(fields ? { fields } : {}) });
-        if (verb === "upsert") this.change(table, "write", node.arguments[1], used);
+        this.change(table, "write", node.arguments[1], used);
         // What's there already may be a draft, and all of it comes back.
         this.read(table, everything(true));
         return;
@@ -768,8 +767,6 @@ const isAmount = (v: Plain | object) =>
   (typeof v === "string" && /^\d{4}-\d\d-\d\d/.test(v));
 
 const withoutSeeing = new Set(["email", "ban", "unban", "remove", "unsubscribe"]);
-const verbs = new Set(
-  "get find related create update upsert getOrCreate publish remove".split(" "),
-);
+const verbs = new Set("get find related create update upsert publish remove".split(" "));
 /** Whether it's a call to the site, and not a list that's called `content` too. */
 const isVerb = (verb: string, node: Call) => verbs.has(verb) && !isFunction(node.arguments[0]);
