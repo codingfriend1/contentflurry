@@ -1,7 +1,18 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "releases": [
+    {
+      "version": "0.21.0",
+      "changes": [
+        "Each thing a plugin asks for now shows how risky it is and why, with the riskiest first. The whole plugin has the level of its riskiest one. Turning on a plugin with a high risk asks once more.",
+        "Approving a plugin allows only what was on the page you read, even if its code changed since.",
+        "Leaving a page with unsaved changes asks first, also when saving by itself failed. When that happens, the page says why.",
+        "Home sorts what needs you: what's wrong, what waits for you, and what can wait.",
+        "For developers: a field or option that doesn't exist in a query is now an error, so a misspelled one never matches everything. Run contentflurry theme test and contentflurry plugin test before you update.",
+        "For developers: errors say which name you probably meant, and what to use in place of fetch, document or setTimeout. contentflurry plugin test shows how risky owners see your plugin."
+      ]
+    },
     {
       "version": "0.20.0",
       "changes": [
