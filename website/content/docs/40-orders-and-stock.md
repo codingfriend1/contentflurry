@@ -124,3 +124,5 @@ webhooks: {
 ```
 
 Visitors can only be sent to a host in `redirects`, so a link someone slips into a form can't take them elsewhere.
+
+[Sell with Stripe](/docs/sell-with-stripe) is a whole shop to copy.

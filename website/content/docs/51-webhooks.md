@@ -6,6 +6,8 @@ summary: Have your site tell another tool when something happens, such as a post
 ---
 A webhook is a short message your site sends when something happens. Use one to post to your team's chat through an automation service, or rebuild another site.
 
+This page is about messages your site **sends**. For those it **gets**, such as from Stripe, see [Hear from a service](/docs/services#hear-from-a-service).
+
 ## Add one
 
 1. In the other tool, find **webhook** or **incoming webhook** in its settings, and copy the address. It has to start with `https://`.

@@ -13,6 +13,8 @@ There are three places to put code. Start with the question on the left.
 | Add something visitors or editors can use | [A plugin](#widget) |
 | Work with the site from another app | [The web API](#web-api) |
 
+New to how these work together? See [How it fits together](/docs/how-it-fits-together).
+
 ## Everywhere
 
 ### Content type
@@ -170,7 +172,7 @@ schedules: {
 
 ### Service and webhook
 
-Talk to another company's API, and hear back from it. The owner types in the key, and your code never sees it.
+Call another company's API with a service, and hear back from it with a webhook. The owner types in the key, and your code never sees it. [Which is which?](/docs/how-it-fits-together#what-a-webhook-is)
 
 ```ts
 services: {
@@ -229,7 +231,7 @@ curl -H "Authorization: Bearer YOUR_KEY" https://example.com/api/v1/content/even
 
 [Web API](/docs/web-api)
 
-### Webhook
+### Outgoing webhook
 
 Your site tells another tool when something goes live.
 
