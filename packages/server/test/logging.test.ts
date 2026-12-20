@@ -68,12 +68,12 @@ describe("server logs", () => {
     const { app, broker, lines } = await site();
     const owner = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] } as const;
     broker.principal(owner);
-    const token = broker.createInvite(owner, { name: "Zebedee", roles: ["editor"] });
+    const token = broker.invites.create(owner, { name: "Zebedee", roles: ["editor"] });
     expect((await app.request(`/admin/invite/${token}`)).status).toBe(200);
-    const { principal } = broker.acceptInvite(token, { name: "Zebedee" });
-    broker.createInvite(owner, { name: "Zebedee", principalId: principal.id });
-    broker.setAccess(owner, principal.id, { roles: ["writer"] });
-    broker.removePerson(owner, principal.id);
+    const { principal } = broker.invites.accept(token, { name: "Zebedee" });
+    broker.invites.create(owner, { name: "Zebedee", principalId: principal.id });
+    broker.staff.update(owner, principal.id, { roles: ["writer"] });
+    broker.staff.remove(owner, principal.id);
 
     const text = JSON.stringify(lines);
     expect(text).not.toContain(token);

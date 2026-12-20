@@ -46,7 +46,7 @@ export function keyGate(broker: Broker, publicUrl: string | undefined): KeyGate 
     const ip = visitorOf(c);
     if (wrong.full(ip)) return tooMany(c);
     const token = /^Bearer ([\w-]+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
-    const key = token ? broker.keyPrincipal(token) : null;
+    const key = token ? broker.keys.who(token) : null;
     if (!key) {
       if (token) {
         wrong.add(ip);
@@ -138,7 +138,7 @@ export function siteApi(options: {
     status: drafts ? d.status : "published",
     // Keys read a live page for members only when they may also see drafts.
     audience: d.audience,
-    author: broker.byline(d.createdBy) || null,
+    author: broker.staff.byline(d.createdBy) || null,
     version: d.versionId,
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,

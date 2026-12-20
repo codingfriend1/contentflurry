@@ -40,8 +40,8 @@ describe("a summary of what roles add up to", () => {
   });
 
   it("is only for people who manage people", () => {
-    const { principal } = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Sam", roles: ["editor"] }),
+    const { principal } = broker.invites.accept(
+      broker.invites.create(owner, { name: "Sam", roles: ["editor"] }),
     );
     expect(() => broker.accessSummary(broker.principal(principal), { roles: [] })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),

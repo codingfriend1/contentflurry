@@ -45,7 +45,7 @@ const emailForm = (error: Html | string = "", typed = "") =>
     <label>Email <input name="email" type="email" required maxlength="254" autocomplete="email" value="${typed}" ${error ? html`aria-invalid="true"` : ""} /></label>
     <p><button>Sign in by email</button></p></form>`;
 
-const isOn = ({ options, broker }: Admin) => Boolean(options.sendMail) && broker.emailSignInIsOn();
+const isOn = ({ options, broker }: Admin) => Boolean(options.sendMail) && broker.emailSignIn.isOn();
 
 /** Shown under the passkey button, when the site lets people sign in by email. */
 export const emailSignInForm = (admin: Admin) => (isOn(admin) ? emailForm() : "");
@@ -89,7 +89,7 @@ export function emailSignInRoutes(app: Hono, admin: Admin): void {
       return c.redirect("/admin", 303);
     } catch (err) {
       if (!isContentFlurryError(err, "CF-AUTH012")) return failed(err);
-      broker.recordFailedSignIn(
+      broker.sessions.failed(
         "Someone whose access is paused or has ended tried to sign in",
         from(c),
       );
@@ -111,7 +111,7 @@ export function emailSignInRoutes(app: Hono, admin: Admin): void {
     route(async (c, body) => {
       const email = textOf(body, "email").trim();
       try {
-        const { handle, mail } = broker.askToSignIn(email, from(c));
+        const { handle, mail } = broker.emailSignIn.ask(email, from(c));
         if (mail)
           void options.sendMail?.({
             to: mail.to,
@@ -147,7 +147,7 @@ export function emailSignInRoutes(app: Hono, admin: Admin): void {
       const asked = { email: textOf(body, "email"), handle: textOf(body, "handle") };
       return enter(
         c,
-        () => broker.signInWithCode(asked.handle, textOf(body, "code"), deviceOf(c), from(c)),
+        () => broker.emailSignIn.withCode(asked.handle, textOf(body, "code"), deviceOf(c), from(c)),
         (err) =>
           show(
             c,
@@ -163,7 +163,7 @@ export function emailSignInRoutes(app: Hono, admin: Admin): void {
     "/admin/sign-in/link",
     route(async (c) => {
       const token = c.req.query("token") ?? "";
-      const email = broker.signInLinkFor(token);
+      const email = broker.emailSignIn.read(token);
       if (!email) return linkEnded(c);
       return show(
         c,
@@ -179,7 +179,7 @@ export function emailSignInRoutes(app: Hono, admin: Admin): void {
     route(async (c, body) =>
       enter(
         c,
-        () => broker.signInWithEmailLink(textOf(body, "token"), deviceOf(c), from(c)),
+        () => broker.emailSignIn.withLink(textOf(body, "token"), deviceOf(c), from(c)),
         (err) => {
           warning(err, "CF-MEM");
           return linkEnded(c);
@@ -198,7 +198,7 @@ export const emailSignInCard = (
 ) => {
   if (!isOn(admin)) return html``;
   const { broker, me, hidden, button } = admin;
-  const now = broker.signInAddress(me());
+  const now = broker.emailSignIn.address(me());
   return html`<section class="card" id="email"><h2>Sign in by email</h2>
     <p class="muted">For when you don't have your passkey with you. We email you a code and a link. Your passkey is still asked for before anything sensitive, so keep one.</p>
     ${now ? html`<p>You can sign in with <strong>${now}</strong>.</p>` : ""}${error}
@@ -236,7 +236,7 @@ export function accountEmailRoutes(app: Hono, admin: Admin): void {
         body: emailSignInCard(admin, c, email, error),
       });
     try {
-      const { handle, mail } = broker.askToAddAddress(me(), email, from(c));
+      const { handle, mail } = broker.emailSignIn.askToAdd(me(), email, from(c));
       const problem = await options.sendMail({
         to: mail.to,
         subject: `Your code for ${siteName(c)}`,
@@ -262,7 +262,7 @@ export function accountEmailRoutes(app: Hono, admin: Admin): void {
     const body = formData(c);
     const asked = { email: textOf(body, "email"), handle: textOf(body, "handle") };
     try {
-      broker.addAddress(me(), asked.handle, textOf(body, "code"), from(c));
+      broker.emailSignIn.add(me(), asked.handle, textOf(body, "code"), from(c));
       return c.redirect("/admin/account?done=email#email", 303);
     } catch (err) {
       if (!isContentFlurryError(err) || !err.code.startsWith("CF-MEM")) return fail(c, err);
@@ -271,7 +271,7 @@ export function accountEmailRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/account/email/stop", (c) => {
-    broker.removeAddress(me());
+    broker.emailSignIn.remove(me());
     return c.redirect("/admin/account#email", 303);
   });
 }

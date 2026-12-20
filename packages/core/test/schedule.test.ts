@@ -94,7 +94,7 @@ describe("scheduled publishing", () => {
       ],
     } as const;
     const id = broker.roles.create(owner, role).id;
-    broker.setAgentRoles(owner, "agent:claude", ["claude", id]);
+    broker.agents.update(owner, "agent:claude", { roles: ["claude", id] });
     const draft = (slug: string) => broker.createDraft(owner, "posts", { title: slug, slug });
     const [a, b] = [draft("a"), draft("b")];
     broker.schedulePublish(claude(), a.id, new Date(start.getTime() + 60_000));

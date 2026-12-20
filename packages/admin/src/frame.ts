@@ -137,7 +137,7 @@ export function adminFrame(admin: Session & Areas) {
   // after a while.
   const held = new Map<string, { session: string; path: string; body: unknown }>();
   const holdForm = (c: Context, body: unknown = formData(c)) => {
-    const session = broker.sessionName(getCookie(c, sessionCookie) ?? "");
+    const session = broker.sessions.name(getCookie(c, sessionCookie) ?? "");
     for (const [id, h] of held) if (h.session === session) held.delete(id);
     const id = randomBytes(32).toString("base64url");
     held.set(id, { session, path: c.req.path, body });
@@ -149,7 +149,7 @@ export function adminFrame(admin: Session & Areas) {
     if (
       !found ||
       found.path !== c.req.path ||
-      found.session !== broker.sessionName(getCookie(c, sessionCookie) ?? "")
+      found.session !== broker.sessions.name(getCookie(c, sessionCookie) ?? "")
     )
       return null;
     held.delete(id);
@@ -161,7 +161,7 @@ export function adminFrame(admin: Session & Areas) {
     { action, hold = false }: { action?: string; hold?: boolean } = {},
   ) => {
     const url = new URL(action ?? c.req.url, c.req.url);
-    const canConfirm = broker.passkeys(me()).length > 0;
+    const canConfirm = broker.passkeys.find(me()).length > 0;
     const fields = action
       ? []
       : hold

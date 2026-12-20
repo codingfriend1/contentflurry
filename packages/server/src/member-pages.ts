@@ -410,9 +410,11 @@ export function memberPages(
     path: "/account/passkey",
     cookie: "cf_member_key",
     store: {
-      passkeys: (owner) => members.passkeys(owner),
-      passkeyForSignIn: (id) => members.passkeyForSignIn(id),
-      recordFailedSignIn: (reason, ip) => broker.recordFailedSignIn(reason, ip),
+      passkeys: {
+        find: (owner) => members.passkeys(owner),
+        toCheck: (id) => members.passkeyForSignIn(id),
+      },
+      sessions: broker.sessions,
     },
     now: () => Date.now(),
     originOf,

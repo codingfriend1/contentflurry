@@ -85,7 +85,7 @@ const later = (minutes: number) => {
 /** The owner, signed in and confirmed, adds an address of their own. */
 async function addAddress(email = sam) {
   const b = new Browser();
-  b.session = `${sessionCookie}=${broker.startSession(owner.id)}`;
+  b.session = `${sessionCookie}=${broker.sessions.start(owner.id)}`;
   const _csrf = await b.csrf();
   const asked = await (await b.send("/admin/account/email", { _csrf, email })).text();
   const res = await b.send("/admin/account/email/check", {
@@ -154,7 +154,7 @@ describe("signing in to the admin by email", () => {
     const token = new URL(letters.at(-1)?.link?.url ?? "").searchParams.get("token") ?? "";
     const b = new Browser();
     await b.send("/admin/sign-in/link", { token });
-    const p = broker.sessionPrincipal(b.session.split("=")[1] ?? "");
+    const p = broker.sessions.who(b.session.split("=")[1] ?? "");
     expect(p?.confirmed).toBe(false);
     // So a mailbox isn't enough to put another address in its place.
     const sent = letters.length;
@@ -177,49 +177,49 @@ describe("signing in to the admin by email", () => {
   });
 
   it("doesn't let in someone who is paused or was removed", async () => {
-    const made = broker.createInvite(owner, { name: "Kim", roles: ["editor"] });
-    const { principal: kim } = broker.acceptInvite(made);
-    const { handle, mail: letter } = broker.askToAddAddress(kim, "kim@example.com", "local");
-    broker.addAddress(kim, handle, letter.code, "local");
+    const made = broker.invites.create(owner, { name: "Kim", roles: ["editor"] });
+    const { principal: kim } = broker.invites.accept(made);
+    const { handle, mail: letter } = broker.emailSignIn.askToAdd(kim, "kim@example.com", "local");
+    broker.emailSignIn.add(kim, handle, letter.code, "local");
     later(2);
-    const early = broker.askToSignIn("kim@example.com", "local");
-    broker.pausePerson(owner, kim.id, true);
+    const early = broker.emailSignIn.ask("kim@example.com", "local");
+    broker.staff.pause(owner, kim.id);
     const b = new Browser();
     const res = await b.send("/admin/sign-in/link", { token: early.mail?.link ?? "" });
     expect([res.status, b.session]).toEqual([403, ""]);
     later(2);
-    expect(broker.askToSignIn("kim@example.com", "local").mail).toBeNull();
-    broker.removePerson(owner, kim.id);
-    expect(broker.signInAddress(kim)).toBeNull();
+    expect(broker.emailSignIn.ask("kim@example.com", "local").mail).toBeNull();
+    broker.staff.remove(owner, kim.id);
+    expect(broker.emailSignIn.address(kim)).toBeNull();
   });
 
   it("keeps one person to an address, and says so only to who has the mailbox", async () => {
     await addAddress();
-    const made = broker.createInvite(owner, { name: "Kim", roles: ["editor"] });
-    const { principal: kim } = broker.acceptInvite(made);
-    const { handle, mail: letter } = broker.askToAddAddress(kim, sam, "local");
-    expect(() => broker.addAddress(owner, handle, letter.code, "local")).toThrow();
+    const made = broker.invites.create(owner, { name: "Kim", roles: ["editor"] });
+    const { principal: kim } = broker.invites.accept(made);
+    const { handle, mail: letter } = broker.emailSignIn.askToAdd(kim, sam, "local");
+    expect(() => broker.emailSignIn.add(owner, handle, letter.code, "local")).toThrow();
     later(2);
-    const again = broker.askToAddAddress(kim, sam, "local");
-    expect(() => broker.addAddress(kim, again.handle, again.mail.code, "local")).toThrow(
+    const again = broker.emailSignIn.askToAdd(kim, sam, "local");
+    expect(() => broker.emailSignIn.add(kim, again.handle, again.mail.code, "local")).toThrow(
       /already signs in/,
     );
   });
 
   it("deletes the address when they stop, or when it's turned off, and never logs it", async () => {
     const { b, _csrf } = await addAddress();
-    expect(broker.exportPerson(owner, owner.id).account.signInEmail).toBe(sam);
+    expect(broker.staff.export(owner, owner.id).account.signInEmail).toBe(sam);
     await b.send("/admin/account/email/stop", { _csrf });
-    expect(broker.signInAddress(owner)).toBeNull();
+    expect(broker.emailSignIn.address(owner)).toBeNull();
     await addAddress();
-    expect(broker.signInAddress(owner)).toBe(sam);
+    expect(broker.emailSignIn.address(owner)).toBe(sam);
     mail(false);
-    expect(broker.signInAddress(owner)).toBeNull();
+    expect(broker.emailSignIn.address(owner)).toBeNull();
     mail(true);
     later(60);
     await addAddress();
     broker.removeMail(owner);
-    expect(broker.signInAddress(owner)).toBeNull();
+    expect(broker.emailSignIn.address(owner)).toBeNull();
     expect(JSON.stringify(broker.activity(owner, {}))).not.toContain(sam);
   });
 });

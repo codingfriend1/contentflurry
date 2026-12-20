@@ -20,7 +20,7 @@ beforeEach(() => {
   folder = dir();
   site = open(folder);
   site.broker.principal(owner);
-  for (const n of [1, 2, 3]) site.broker.recordFailedSignIn(`Try ${n}`, "203.0.113.9");
+  for (const n of [1, 2, 3]) site.broker.sessions.failed(`Try ${n}`, "203.0.113.9");
 });
 const check = () => site.broker.checkActivity(owner);
 
@@ -29,7 +29,7 @@ describe("the activity log's seals", () => {
     expect(check()).toEqual({ entries: 3, broken: null });
     site.db.close();
     site = open(folder);
-    site.broker.recordFailedSignIn("Try 4");
+    site.broker.sessions.failed("Try 4");
     expect(check()).toEqual({ entries: 4, broken: null });
   });
 
@@ -55,10 +55,10 @@ describe("the activity log's seals", () => {
     site.db.exec(sql);
     expect(check().broken).not.toBeNull();
     // Neither what comes after, nor cleaning up, hides it.
-    site.broker.recordFailedSignIn("Later");
+    site.broker.sessions.failed("Later");
     expect(check().broken).not.toBeNull();
     now = "2027-05-31T10:00:00.000Z";
-    site.broker.recordFailedSignIn("Much later");
+    site.broker.sessions.failed("Much later");
     const past = "2027-05-29T10:00:00.000Z";
     site.db.prepare("UPDATE audit_log SET at = ? WHERE summary = 'Later'").run(past);
     site.broker.pruneActivity();
@@ -79,27 +79,27 @@ describe("the activity log's seals", () => {
 
   it("still fit after old entries go and someone is erased", () => {
     now = "2027-05-30T09:00:00.000Z";
-    const token = site.broker.createInvite(owner, { name: "Ada", roles: ["editor"] });
-    const { principal: ada } = site.broker.acceptInvite(token, {
+    const token = site.broker.invites.create(owner, { name: "Ada", roles: ["editor"] });
+    const { principal: ada } = site.broker.invites.accept(token, {
       name: "Ada",
       device: "Safari on Mac",
     });
     now = "2027-05-30T11:00:00.000Z";
     expect(site.broker.pruneActivity()).toBe(3);
     expect(check().broken).toBeNull();
-    site.broker.erasePerson(owner, ada.id, { choice: "agreed" });
+    site.broker.staff.erase(owner, ada.id, { choice: "agreed" });
     expect(JSON.stringify(site.broker.auditLog(owner))).not.toContain("Ada");
     expect(check().broken).toBeNull();
     now = "2027-12-30T11:00:00.000Z";
     site.broker.pruneActivity();
     expect(check()).toEqual({ entries: 0, broken: null });
-    site.broker.recordFailedSignIn("After that");
+    site.broker.sessions.failed("After that");
     expect(check()).toEqual({ entries: 1, broken: null });
   });
 
   it("come back with a backup, and show one that was changed", async () => {
     const { name } = site.broker.backup(owner, "manual");
-    site.broker.recordFailedSignIn("After the backup");
+    site.broker.sessions.failed("After the backup");
     await site.broker.restore(owner, name);
     expect(check().broken).toBeNull();
   });

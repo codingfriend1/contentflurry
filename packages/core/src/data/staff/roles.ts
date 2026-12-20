@@ -1,12 +1,12 @@
 import type { TypeDef } from "@contentflurry/schema";
-import type { Principal } from "../access/principal.ts";
-import { all, type Permission, problem, reserved, withTeam } from "../access/role.ts";
-import { fixedRoles, isFixed } from "../access/starting-roles.ts";
-import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { keyIdPrefix } from "./api-keys.ts";
-import { uuidv7 } from "./broker/helpers.ts";
-import type { SavedRole, Team } from "./broker/types.ts";
-import type { BrokerHost } from "./members.ts";
+import type { Principal } from "../../access/principal.ts";
+import { all, type Permission, problem, reserved, withTeam } from "../../access/role.ts";
+import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { keyIdPrefix } from "../api-keys.ts";
+import { uuidv7 } from "../broker/helpers.ts";
+import type { SavedRole, Team } from "../broker/types.ts";
+import type { BrokerHost } from "../members.ts";
 
 /** What a role is called, what it's for and what it opens. */
 export interface RoleWords {
@@ -20,8 +20,8 @@ export interface RoleHost extends BrokerHost {
   types(): Readonly<Record<string, TypeDef>>;
   /** A kind of content, or an error when there's none called that. */
   typeDef(type: string): TypeDef;
-  /** A name changed that pages may show. */
-  changed(): void;
+  /** What changed, so pages that show it are drawn again. */
+  changed(tags: string[]): void;
 }
 
 /** A line for the activity log. It names the fields compared, never the values, which can be private. */
@@ -244,7 +244,7 @@ function writeRole(
   const said = { name, description, permissions: [...permissions], updatedAt: at };
   if (isNew) host.db.roles.add({ id, ...said, createdAt: at });
   else host.db.roles.find({ id }).set(said);
-  host.changed();
+  host.changed(["names"]);
   host.audit(
     p,
     isNew ? "role.create" : "role.update",

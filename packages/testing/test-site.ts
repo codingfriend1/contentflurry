@@ -246,15 +246,15 @@ We're open on Saturdays from nine to noon.
   broker.trash(owner, broker.createDraft(owner, "posts", { title: "Old idea", slug: "old" }).id);
   broker.backup(owner);
 
-  const editor = broker.acceptInvite(
-    broker.createInvite(owner, { name: "Sam Reed", roles: ["editor"] }),
+  const editor = broker.invites.accept(
+    broker.invites.create(owner, { name: "Sam Reed", roles: ["editor"] }),
   );
-  broker.createInvite(owner, {
+  broker.invites.create(owner, {
     name: "Alexandria Montgomery-Featherstonehaugh",
     roles: ["writer"],
   });
   broker.teams.create(owner, { name: "News", roles: ["writer"], members: [editor.principal.id] });
-  broker.createApiKey(owner, { name: "Form", roles: ["editor"], days: 30 });
+  broker.keys.create(owner, { name: "Form", roles: ["editor"], days: 30 });
   broker.saveMail(owner, site.secret, {
     host: "smtp.example.com",
     port: 465,
@@ -275,7 +275,7 @@ We're open on Saturdays from nine to noon.
   const asked = say(ann, "Ann", "How deep do the cloves go?\n\nMine came up thin last year.");
   broker.comments.reply(owner, asked, { text: "About two inches, pointed end up." });
   say(ann, "Ann", "Thank you!", asked);
-  broker.setPublicName(owner, "Riya");
+  broker.staff.setPublicName(owner, "Riya");
   const gone = say(ben, "", "This one was removed after someone answered it.");
   broker.comments.reply(owner, gone, { text: "Please keep it about garlic." });
   broker.comments.remove(owner, gone);

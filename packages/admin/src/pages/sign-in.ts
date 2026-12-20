@@ -42,7 +42,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
       usedNonces.has(n) ||
       !(byAgent || checkToken(secret, loginPurpose.owner, n, t, now()))
     ) {
-      broker.recordFailedSignIn("An expired, used or altered sign-in link was opened", from(c));
+      broker.sessions.failed("An expired, used or altered sign-in link was opened", from(c));
       return page(c, {
         title: "Sign-in link expired",
         heading: false,
@@ -59,11 +59,11 @@ export function signInRoutes(app: Hono, admin: Admin): void {
       sessionCookie,
       // A link Claude opened says nothing about who is at the keyboard, so it doesn't count as
       // confirming, unless it's the only way the owner has to sign in.
-      broker.startSession(
+      broker.sessions.start(
         ownerPrincipal.id,
         device(c),
         from(c),
-        !byAgent || !broker.ownerHasPasskey(),
+        !byAgent || !broker.passkeys.ownerHasOne(),
       ),
       cookieOpts,
     );
@@ -73,7 +73,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
   // An invite, or a sign-in link the owner made for someone. The token in the address is the secret;
   // it works once, so it's used only when the form is sent, not when the page is opened.
   app.get("/admin/invite/:token", (c) => {
-    const info = broker.inviteInfo(c.req.param("token"));
+    const info = broker.invites.get(c.req.param("token"));
     if (!info) return expiredLink(c);
     return page(c, {
       title: info.existing ? "Sign in" : "Join this site",
@@ -97,7 +97,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
     if (!sameSite(c)) return expiredLink(c);
     const body = await c.req.parseBody();
     try {
-      const { session } = broker.acceptInvite(c.req.param("token"), {
+      const { session } = broker.invites.accept(c.req.param("token"), {
         name: typeof body.name === "string" ? body.name : "",
         device: device(c),
         ip: from(c),
@@ -106,7 +106,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
       return c.redirect("/admin/account?welcome=1", 303);
     } catch (err) {
       if (isContentFlurryError(err, "CF-AUTH012")) {
-        broker.recordFailedSignIn(
+        broker.sessions.failed(
           "Someone whose access is paused or has ended tried to sign in",
           from(c),
         );
@@ -117,7 +117,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
           body: html`<section class="card narrow"><h1>You can't sign in right now</h1><p>${stoppedHelp}</p></section>`,
         });
       }
-      broker.recordFailedSignIn("An expired or used invite link was sent", from(c));
+      broker.sessions.failed("An expired or used invite link was sent", from(c));
       return expiredLink(c);
     }
   });
@@ -134,7 +134,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
   app.use("/admin/*", async (c, next) => {
     // Line breaks and the like: parts of an address go back out in headers, which can't hold them.
     if (/%([01][0-9a-f]|7f)/i.test(new URL(c.req.url).pathname)) return c.notFound();
-    const principal = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
+    const principal = broker.sessions.who(getCookie(c, sessionCookie) ?? "");
     if (!principal) {
       return page(c, {
         title: "Sign in",
@@ -194,7 +194,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/logout", (c) => {
-    broker.endSession(getCookie(c, sessionCookie) ?? "", from(c));
+    broker.sessions.end(getCookie(c, sessionCookie) ?? "", from(c));
     deleteCookie(c, sessionCookie, { path: "/" });
     return c.redirect("/admin");
   });

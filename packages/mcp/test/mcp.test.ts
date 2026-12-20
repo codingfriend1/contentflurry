@@ -148,7 +148,7 @@ describe("MCP tools for Claude", () => {
         { can: ["write"], tables: ["posts"], fields: ["published"], whose: "any", if: true },
       ],
     }).id;
-    broker.setAgentRoles(owner, "agent:claude", ["claude", publisher]);
+    broker.agents.update(owner, "agent:claude", { roles: ["claude", publisher] });
     expect(
       (await call("content_schedule", { id, at: "2099-01-01T09:00:00+01:00" })).value.scheduled,
     ).toBe("2099-01-01T08:00:00.000Z");

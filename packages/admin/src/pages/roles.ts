@@ -128,7 +128,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     });
 
   function rolePage(c: Context, role: SavedRole) {
-    const holders = broker.people(me()).filter((p) => p.roles.includes(role.id));
+    const holders = broker.staff.find(me()).filter((p) => p.roles.includes(role.id));
     const teams = broker.teams.find(me()).filter((g) => g.roles.includes(role.id));
     const ticked = new Set(boxesIn(role.permissions).map(([id]) => id));
     const permissions = role.permissions.flatMap((p, i) => {

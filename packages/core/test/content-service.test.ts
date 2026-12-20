@@ -156,7 +156,7 @@ describe("content", () => {
   });
 
   it("says who made it and what's said about it", async () => {
-    const by = broker.addPerson(owner, { name: "ada", publicName: "Ada", role: "editor" });
+    const by = broker.staff.create(owner, { name: "ada", publicName: "Ada", role: "editor" }).id;
     const { id } = broker.createDraft(owner, "posts", { title: "Hers", slug: "hers" }, { by });
     const post = await content().posts?.get(id, { drafts: true });
     expect(await post?.authors()).toEqual([{ name: "Ada" }]);

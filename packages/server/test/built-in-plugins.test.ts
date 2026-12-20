@@ -782,8 +782,8 @@ describe("the contact form", () => {
     const s = await open(newDir());
     await s.pluginVersions.add(s.owner, "contact", ["people:email:owner"]);
     await s.send("/_p/contact/send", { email: "ann@example.com", message: "Hi" });
-    const { principal } = s.broker.acceptInvite(
-      s.broker.createInvite(s.owner, { name: "Sam", roles: [role] }),
+    const { principal } = s.broker.invites.accept(
+      s.broker.invites.create(s.owner, { name: "Sam", roles: [role] }),
     );
     expect(() => s.broker.find(principal, "contact_message", { drafts: true })).toThrow();
     expect(() => s.broker.exportCollected(principal, "contact_message")).toThrow();

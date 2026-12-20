@@ -20,8 +20,10 @@ import { SignIns } from "../../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { BrokerHost } from "../members.ts";
-import { type RoleHost, Roles } from "../roles.ts";
-import { fixedFirst, listed, originOf } from "./helpers.ts";
+import { stopped, stoppedPerson } from "../staff/checks.ts";
+import { Held } from "../staff/held.ts";
+import { type RoleHost, Roles } from "../staff/roles.ts";
+import { listed, originOf } from "./helpers.ts";
 import { Store } from "./store.ts";
 import {
   type Audience,
@@ -58,6 +60,9 @@ export abstract class Access extends Store {
   /** The roles people, teams, Claude and keys can be given. */
   readonly roles = new Roles(this.roleHost());
 
+  /** Who holds which roles, and who is in which team. */
+  protected readonly held = new Held({ ...this.roleHost(), roles: this.roles });
+
   /** What every subject with a class of its own is given. */
   protected lent(): BrokerHost {
     return {
@@ -75,7 +80,7 @@ export abstract class Access extends Store {
       ...this.lent(),
       types: () => this.types,
       typeDef: (type) => this.typeDef(type),
-      changed: () => this.emitTags(["names"]),
+      changed: (tags) => this.emitTags(tags),
     };
   }
 
@@ -92,7 +97,7 @@ export abstract class Access extends Store {
         opensAdmin: defaults.kind === "agent" && !id.startsWith(keyIdPrefix),
       });
       const roles = defaults.roles ?? (defaults.kind === "agent" ? ["claude"] : []);
-      this.holdRoles(id, roles);
+      this.held.set(id, roles);
       return this.principal(defaults);
     }
     const base = { id, kind: row.kind, name: row.name };
@@ -107,7 +112,7 @@ export abstract class Access extends Store {
       const worksFor = key ? key.madeBy : defaults.for?.id;
       return {
         ...base,
-        ...this.withRoles(this.rolesHeldBy(id)),
+        ...this.withRoles(this.held.by(id)),
         paused: row.pausedAt !== null,
         ...(key && !key.publishes ? { draftsOnly: true } : {}),
         ...(worksFor
@@ -117,22 +122,8 @@ export abstract class Access extends Store {
     }
     if (row.kind !== "user") return { ...defaults, ...base };
     // Looked up each time, so it takes effect at once and nothing has to run when an end date comes.
-    if (this.stopped(row)) return nothing;
-    return { ...base, ...this.withRoles(this.rolesOf(id)) };
-  }
-
-  /** Whether someone's access is paused or has ended. Their roles stay, for when it's opened again. */
-  protected stopped(row: {
-    pausedAt: string | null;
-    endsAt: string | null;
-  }): "paused" | "ended" | null {
-    if (row.pausedAt) return "paused";
-    return row.endsAt && row.endsAt <= this.now() ? "ended" : null;
-  }
-
-  protected stoppedPerson(id: string): "paused" | "ended" | null {
-    const row = this.db.principals.find({ id, kind: "user" }).first();
-    return row ? this.stopped(row) : null;
+    if (stopped(row, this.now())) return nothing;
+    return { ...base, ...this.withRoles(this.held.all(id)) };
   }
 
   /** Someone who already has an account. Anyone else can do nothing, and isn't added by being asked about. */
@@ -156,32 +147,10 @@ export abstract class Access extends Store {
 
   /** Whether whoever set a webhook up can still manage the site. Like a key, it doesn't outlast them. */
   protected makerManages(id: string): boolean {
-    return !this.stoppedPerson(id) && this.holds(this.knownPerson(id), "write", "settings");
+    return !stoppedPerson(this.lent(), id) && this.holds(this.knownPerson(id), "write", "settings");
   }
 
   // ---------- roles ----------
-
-  /** Every role someone holds, directly or through a team. */
-  protected rolesOf(id: string): string[] {
-    const rows = this.db.ask<{ role: string }>(
-      `SELECT DISTINCT role FROM role_holders
-         WHERE holder = ?1 OR holder IN (SELECT team_id FROM team_members WHERE principal_id = ?1)`,
-      id,
-    );
-    return fixedFirst(rows.map((r) => r.role));
-  }
-
-  /** The roles given to one person, agent or team itself. */
-  protected rolesHeldBy(holder: string): string[] {
-    const rows = this.db.roleHolders.find({ holder }).all();
-    return fixedFirst(rows.map((r) => r.role));
-  }
-
-  protected holdRoles(holder: string, roles: readonly string[]): void {
-    this.db.roleHolders.find({ holder }).remove();
-    for (const role of new Set(roles)) this.db.roleHolders.add({ holder, role });
-    this.emitTags(["names"]);
-  }
 
   /** What holding these roles adds up to. */
   protected withRoles(roles: readonly string[]): {
@@ -206,67 +175,6 @@ export abstract class Access extends Store {
   private isPublic(on: string): boolean {
     const def = this.types[on];
     return Boolean(def?.route || def?.shown) || Object.hasOwn(builtInTypes, on) || on === "images";
-  }
-
-  protected teamsOf(principalId: string): { id: string; name: string }[] {
-    return this.db.ask<{ id: string; name: string }>(
-      "SELECT g.id, g.name FROM teams g JOIN team_members m ON m.team_id = g.id WHERE m.principal_id = ? ORDER BY g.name",
-      principalId,
-    );
-  }
-
-  protected teamName(id: string): string {
-    return this.db.teams.find({ id }).first()?.name ?? "";
-  }
-
-  protected joinTeam(team: string, principalId: string): void {
-    this.db.teamMembers.addOnce({ teamId: team, principalId, addedAt: this.now() });
-    this.emitTags(["names"]);
-  }
-
-  protected leaveTeam(team: string, principalId: string): void {
-    this.db.teamMembers.find({ teamId: team, principalId }).remove();
-    this.emitTags(["names"]);
-  }
-
-  protected describeAccess(roles: readonly string[], teams: readonly string[]): string {
-    return (
-      [
-        ...fixedFirst(roles).map((r) => this.roles.label(r)),
-        ...teams.map((g) => `the team ${this.teamName(g)}`),
-      ].join(", ") || "no role"
-    );
-  }
-
-  /**
-   * Whether this session proved who it is recently (it was just started, or the person confirmed
-   * with a passkey or an email code). Adding or removing a passkey needs it, so a stolen cookie
-   * alone can't take over an account.
-   */
-  sessionIsFresh(token: string): boolean {
-    return this.signIns.find(token)?.fresh ?? false;
-  }
-
-  /** Whether the owner can sign in without a link. */
-  ownerHasPasskey(): boolean {
-    return Boolean(
-      this.db.ask<object>(
-        "SELECT 1 FROM passkeys k JOIN role_holders h ON h.holder = k.person_id WHERE h.role = 'owner'",
-      )[0],
-    );
-  }
-
-  /**
-   * Whether an agent may open the admin signed in as the owner: only when it's the owner it works
-   * for, and the owner lets it (the switch on Claude's page).
-   */
-  mayOpenAdmin(p: Principal): boolean {
-    return (
-      p.for !== undefined &&
-      !p.paused &&
-      this.db.principals.find({ id: p.id, opensAdmin: true }).any() &&
-      this.rolesOf(p.for.id).includes("owner")
-    );
   }
 
   /**

@@ -42,7 +42,7 @@ beforeAll(async () => {
   const one = (type: string) =>
     broker.find(owner, type, { limit: 1, drafts: true })[0]?.id as string;
   const person = (name: string, role: Role) =>
-    broker.acceptInvite(broker.createInvite(owner, { name, roles: [role] }));
+    broker.invites.accept(broker.invites.create(owner, { name, roles: [role] }));
   ids.post = one("posts");
   ids.message = one("contact_message");
   ids.media = broker.listMedia(owner).items[0]?.id as string;
@@ -52,7 +52,7 @@ beforeAll(async () => {
   ids.customer = broker.users.create(owner, "shop:customers", "sam@example.com").id;
   ids.trashed = broker.trashed(owner)[0]?.id as string;
   ids.person = person("Someone", "writer").principal.id;
-  ids.key = broker.apiKeys(owner)[0]?.id as string;
+  ids.key = broker.keys.find(owner)[0]?.id as string;
   ids.theme = broker.extensionVersions(owner, "theme")[0]?.id as string;
   ids.plugin = broker.extensionVersions(owner, "plugin").find((v) => v.name === "contact")
     ?.id as string;
@@ -81,7 +81,7 @@ beforeAll(async () => {
   broker.moveMedia(owner, [ids.other], "Old");
   broker.tagMedia(owner, [ids.other], { add: ["Garden"] });
   ids.former = person("Former", "writer").principal.id;
-  broker.removePerson(owner, ids.former);
+  broker.staff.remove(owner, ids.former);
   broker.groups.create(owner, "vip", { label: "VIPs" });
   broker.groups.create(owner, "old", { label: "Old friends" });
   ids.team = broker.teams.create(owner, { name: "Empty", roles: ["writer"], members: [] }).id;
@@ -99,8 +99,8 @@ beforeAll(async () => {
     must: [{ field: "title", op: "shorter", value: 60 }],
   });
   ids.backup = broker.backups(owner)[0]?.name as string;
-  broker.saveView(owner, "posts", { name: "Garlic", query: "q=garlic", shared: true });
-  ids.view = broker.savedViews(owner, "posts")[0]?.id as string;
+  broker.savedViews.save(owner, "posts", { name: "Garlic", query: "q=garlic", shared: true });
+  ids.view = broker.savedViews.find(owner, "posts")[0]?.id as string;
   broker.publish(
     owner,
     broker.createDraft(owner, "design", { themeSettings: { harbor: { roomy: true } } }).id,

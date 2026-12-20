@@ -193,8 +193,8 @@ describe("setting one up", () => {
   });
 
   it("is for people who manage the site, with their passkey, and never for Claude", () => {
-    const editor = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Ed", roles: ["editor"] }),
+    const editor = broker.invites.accept(
+      broker.invites.create(owner, { name: "Ed", roles: ["editor"] }),
     ).principal;
     expect(() => hook(everything, undefined, editor)).toThrow();
     expect(() => broker.webhooks(editor)).toThrow();
@@ -214,12 +214,12 @@ describe("setting one up", () => {
   });
 
   it("stops with whoever set it up, until someone who manages the site saves it", () => {
-    const admin = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Ada", roles: ["manager"] }),
+    const admin = broker.invites.accept(
+      broker.invites.create(owner, { name: "Ada", roles: ["manager"] }),
     ).principal;
     const id = hook(everything, undefined, admin);
     broker.publish(owner, post(owner, "before").id);
-    broker.removePerson(owner, admin.id);
+    broker.staff.remove(owner, admin.id);
     expect(broker.webhook(owner, id).stopped).toBe("maker");
     expect(broker.takeMessage(id)).toBeNull();
     broker.publish(owner, post(owner, "after").id);

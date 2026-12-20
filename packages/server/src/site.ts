@@ -543,7 +543,7 @@ export async function createSite(
     return c.redirect(`${home.origin}${at.pathname}${at.search}`, 301);
   });
   compressAnswers(app);
-  limitBodies(app, (c) => broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "") !== null);
+  limitBodies(app, (c) => broker.sessions.who(getCookie(c, sessionCookie) ?? "") !== null);
   // Where a temporary redirect goes can depend on who asks, such as from /account to signing in. Some
   // hosts keep one that doesn't say otherwise and give it to the next visitor, signed in or not.
   app.use("*", async (c, next) => {
@@ -737,7 +737,7 @@ export async function createSite(
     broker,
     renderer,
     isMember,
-    isTeam: (c) => Boolean(broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "")),
+    isTeam: (c) => Boolean(broker.sessions.who(getCookie(c, sessionCookie) ?? "")),
   });
   pluginHooks(app, plugins);
   pluginForms(app, {
@@ -811,7 +811,7 @@ export async function createSite(
     const open = broker.mediaIsPublic(id);
     const groups = open ? false : isMember(c);
     if (!open && !(groups && broker.mediaIsForMembers(id, groups))) {
-      const person = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
+      const person = broker.sessions.who(getCookie(c, sessionCookie) ?? "");
       const allowed =
         (person && broker.may(person, "see", "images")) ||
         checkToken(secret, "media", id, c.req.query("pass") ?? "");
@@ -921,7 +921,7 @@ export async function createSite(
     let result = await renderer.render(address, undefined, forMember);
     if (result.status === 404) {
       // People who work on the site can open what visitors can't.
-      const person = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
+      const person = broker.sessions.who(getCookie(c, sessionCookie) ?? "");
       const doc = person && lookAt(person, url.pathname);
       if (doc?.audience === "team") {
         const shown = await renderer.renderForTeam(doc, url.search);

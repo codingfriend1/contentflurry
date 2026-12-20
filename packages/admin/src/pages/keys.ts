@@ -24,10 +24,10 @@ export function keyRoutes(app: Hono, admin: Admin): void {
     admin;
 
   const keyPreview = (choice: { roles: readonly string[]; publish: boolean }) =>
-    html`<div data-access-preview aria-live="polite">${accessTable(broker.apiKeySummary(me(), choice), "this key")}</div>`;
+    html`<div data-access-preview aria-live="polite">${accessTable(broker.keys.preview(me(), choice), "this key")}</div>`;
 
   const keysPage = (c: Context, made?: { token: string; name: string }) => {
-    const keys = broker.apiKeys(me());
+    const keys = broker.keys.find(me());
     const hooks = broker.webhooks(me());
     return page(c, {
       title: "Outside tools",
@@ -114,7 +114,7 @@ export function keyRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/keys", (c) => {
     const body = formData(c);
     const name = String(body.name ?? "").trim();
-    const token = broker.createApiKey(me(), {
+    const token = broker.keys.create(me(), {
       name,
       ...keyChoice(body),
       days: Number(body.days),
@@ -124,7 +124,7 @@ export function keyRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/keys/:id/end", (c) => {
-    broker.endApiKey(me(), c.req.param("id"));
+    broker.keys.end(me(), c.req.param("id"));
     return c.redirect("/admin/keys");
   });
 }

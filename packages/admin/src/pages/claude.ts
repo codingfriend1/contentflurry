@@ -15,7 +15,7 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
       name: "Claude (desktop app)",
     });
     const roles = agent.roles ?? [];
-    const opens = broker.opensAdmin(options.agentId);
+    const opens = broker.agents.opensAdmin(options.agentId);
     const publishes = broker.roles.types().some((t) => broker.may(agent, "publish", t));
     return page(c, {
       title: "Claude",
@@ -42,7 +42,7 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
         <section class="card">
           <h2>Opening this admin</h2>
           <p>${opens ? "You can ask Claude to open this admin, already signed in as you." : "Claude can't open this admin for you."} It only works when you own the site.</p>
-          ${opens && !broker.ownerHasPasskey() ? html`<p class="muted">For now that's how you get in. <a href="/admin/account">Add a passkey</a> before you turn it off.</p>` : ""}
+          ${opens && !broker.passkeys.ownerHasOne() ? html`<p class="muted">For now that's how you get in. <a href="/admin/account">Add a passkey</a> before you turn it off.</p>` : ""}
           <form method="post" action="/admin/claude/admin">${hidden(c)}<button name="opens" value="${opens ? "no" : "yes"}">${opens ? "Stop Claude opening it" : "Let Claude open it"}</button></form>
         </section>
         <section class="card">
@@ -54,17 +54,18 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/claude", (c) => {
-    broker.setAgentRoles(me(), options.agentId, listOf(formData(c).role));
+    broker.agents.update(me(), options.agentId, { roles: listOf(formData(c).role) });
     return c.redirect("/admin/claude");
   });
 
   app.post("/admin/claude/admin", (c) => {
-    broker.setOpensAdmin(me(), options.agentId, formData(c).opens === "yes");
+    broker.agents.update(me(), options.agentId, { opensAdmin: formData(c).opens === "yes" });
     return c.redirect("/admin/claude");
   });
 
   app.post("/admin/claude/pause", (c) => {
-    broker.pauseAgent(me(), options.agentId, formData(c).paused !== "no");
+    if (formData(c).paused === "no") broker.agents.resume(me(), options.agentId);
+    else broker.agents.pause(me(), options.agentId);
     return c.redirect("/admin/claude");
   });
 }

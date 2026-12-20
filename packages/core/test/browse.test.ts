@@ -23,13 +23,13 @@ describe("lists", () => {
   it("filters by author, which is whoever made it", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     broker.principal(owner);
-    const sam = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Sam", roles: ["writer"] }),
+    const sam = broker.invites.accept(
+      broker.invites.create(owner, { name: "Sam", roles: ["writer"] }),
       {
         name: "Sam",
       },
     ).principal;
-    const jane = broker.addPerson(owner, { name: "Jane" });
+    const jane = broker.staff.create(owner, { name: "Jane" }).id;
     broker.createDraft(owner, "posts", { title: "Mine", slug: "mine" });
     broker.createDraft(owner, "posts", { title: "Hers", slug: "hers" }, { by: jane });
     broker.createDraft(sam, "posts", { title: "His", slug: "his" });
@@ -49,15 +49,15 @@ describe("lists", () => {
       broker.createDraft(p, "posts", { title: "X", slug: "x" }, { by: id });
     expect(as(sam, jane)).toThrow(/not allowed/);
     expect(as(owner, "user:nobody")).toThrow();
-    expect(() => broker.addPerson(sam, { name: "Kim" })).toThrow(/not allowed/);
-    expect(() => broker.addPerson(owner, { name: "Kim", role: "owner" })).toThrow();
+    expect(() => broker.staff.create(sam, { name: "Kim" })).toThrow(/not allowed/);
+    expect(() => broker.staff.create(owner, { name: "Kim", role: "owner" })).toThrow();
   });
 
   it("gives an item to someone else, with what their role opens as their own", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     broker.principal(owner);
     const join = (name: string) =>
-      broker.acceptInvite(broker.createInvite(owner, { name, roles: ["writer"] }), { name })
+      broker.invites.accept(broker.invites.create(owner, { name, roles: ["writer"] }), { name })
         .principal;
     const [sam, kim] = [join("Sam"), join("Kim")];
     const { id } = broker.createDraft(sam, "posts", { title: "Plums", slug: "plums" });
@@ -75,7 +75,7 @@ describe("lists", () => {
     expect(broker.sharing(owner, { id })?.filter((x) => x.shared)).toEqual([]);
 
     expect(() => broker.setAuthor(kim, id, sam.id)).toThrow(/not allowed/);
-    broker.removePerson(owner, sam.id);
+    broker.staff.remove(owner, sam.id);
     expect(() => broker.setAuthor(owner, id, sam.id)).toThrow();
   });
 
@@ -83,16 +83,16 @@ describe("lists", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     broker.principal(owner);
     const join = (name: string) =>
-      broker.acceptInvite(broker.createInvite(owner, { name, roles: ["editor"] }), { name })
+      broker.invites.accept(broker.invites.create(owner, { name, roles: ["editor"] }), { name })
         .principal;
     const [sam, kim] = [join("Sam"), join("Kim")];
     const save = (who: Principal, name: string, shared = false, query = "status=draft") =>
-      broker.saveView(who, "posts", { name, query, shared });
+      broker.savedViews.save(who, "posts", { name, query, shared });
     save(sam, " My   drafts ");
     save(sam, "My drafts", false, "status=draft&sort=title");
     save(sam, "To check", true);
     const names = (who: Principal, type = "posts") =>
-      broker.savedViews(who, type).map((v) => [v.name, v.query, v.mine]);
+      broker.savedViews.find(who, type).map((v) => [v.name, v.query, v.mine]);
     expect(names(sam)).toEqual([
       ["My drafts", "status=draft&sort=title", true],
       ["To check", "status=draft", true],
@@ -102,14 +102,14 @@ describe("lists", () => {
     expect(() => save(sam, " ")).toThrow(/needs a name/);
     expect(() => save(reader, "Mine")).toThrow(/not allowed/);
 
-    const [own, shared] = broker.savedViews(sam, "posts").map((v) => v.id);
-    expect(() => broker.removeView(kim, shared as string)).toThrow(/not allowed/);
-    broker.removeView(kim, own as string);
+    const [own, shared] = broker.savedViews.find(sam, "posts").map((v) => v.id);
+    expect(() => broker.savedViews.remove(kim, shared as string)).toThrow(/not allowed/);
+    broker.savedViews.remove(kim, own as string);
     expect(names(sam)).toHaveLength(2);
     // What they shared outlives them. Their own doesn't.
-    broker.removePerson(owner, sam.id);
+    broker.staff.remove(owner, sam.id);
     expect(names(sam)).toEqual([["To check", "status=draft", false]]);
-    broker.removeView(owner, shared as string);
+    broker.savedViews.remove(owner, shared as string);
     expect(names(kim)).toEqual([]);
   });
 

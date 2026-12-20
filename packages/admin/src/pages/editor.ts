@@ -900,7 +900,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   function authorField(doc: Doc | null): Html | "" {
     if (!broker.may(me(), "write", "people")) return "";
     const now = doc?.createdBy ?? me().id;
-    const people = broker.people(me());
+    const people = broker.staff.find(me());
     const here = people.some((p) => p.id === now);
     return html`<div class="field"><label for="f-_author">Author</label>
       <select id="f-_author" name="_author">

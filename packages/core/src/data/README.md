@@ -92,8 +92,12 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 
 | Subject | What it is |
 | --- | --- |
-| [`roles`](roles.ts) | What people, teams, Claude and keys can be given |
-| [`teams`](teams.ts) | Staff who hold the same roles |
+| [`staff`](staff/staff.ts) | The people who run the site: their roles, pausing, removing, a copy of their data, erasing them |
+| [`roles`](staff/roles.ts), [`teams`](staff/teams.ts) | What staff, Claude and keys can be given, and staff who hold the same roles |
+| [`invites`](staff/invites.ts) | One-time links, for someone new or to sign in again |
+| [`sessions`](staff/sessions.ts), [`passkeys`](staff/passkeys.ts), [`emailSignIn`](staff/email-sign-in.ts) | How staff sign in |
+| [`agents`](staff/agents.ts), [`keys`](staff/keys.ts) | What Claude may do, and keys for outside tools |
+| [`savedViews`](staff/saved-views.ts) | Views of a list that staff keep |
 | [`members`](members.ts), [`users`](users.ts), [`groups`](groups.ts) | People who use the public site, and the groups they're in |
 | [`subscribers`](subscribers.ts) | Who gets an email about something new |
 | [`comments`](comments.ts), [`votes`](votes.ts) | What visitors leave on a page |
@@ -111,9 +115,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`store`](broker/store.ts) | Transactions, the activity log, checking fields, telling others about changes |
 | [`access`](broker/access.ts) | Who is asking, `allow`, `may`, fields, actions that ask for a passkey |
 | [`notices`](broker/notices.ts) | Email settings, webhooks, events and jobs for plugins |
-| [`accounts`](broker/accounts.ts) | Invites, sign-ins, passkeys, keys, names visitors see, what Claude is kept to |
-| [`email-sign-in`](broker/email-sign-in.ts) | Signing in by email |
-| [`people`](broker/people.ts) | Who works here, checking what they can do, saved list views |
+| [`people`](broker/people.ts) | Checking what someone can do with an item, and everything in [`staff/`](staff/) |
 | [`images`](broker/images.ts) | The image library |
 | [`reading`](broker/reading.ts) | Getting, finding and listing content, history, sharing |
 | [`search`](broker/search.ts) | Full-text search |
@@ -123,7 +125,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`documents`](broker/documents.ts) | Drafts, publishing, scheduling, the trash |
 | [`linked-choices`](broker/linked-choices.ts) | Turning the choices of a field into items of their own |
 | [`image-changes`](broker/image-changes.ts) | Replacing or removing an image everywhere |
-| [`leaving`](broker/leaving.ts) | A copy of someone's data, and erasing them |
+| [`leaving`](broker/leaving.ts) | `staff`, which needs what they made here |
 | [`extensions`](broker/extensions.ts) | Versions of themes and plugins, what plugins may do |
 | [`backups`](broker/backups.ts) | Backing up, restoring, changed content types |
 | [`moving-types`](broker/moving-types.ts) | Renaming a kind of content, moving what's in it to another one, and removing it |

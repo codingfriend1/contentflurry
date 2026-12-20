@@ -387,10 +387,10 @@ describe("stored principals", () => {
         },
       ],
     }).id;
-    expect(() => broker.setAgentRoles(author, "a-claude", [id])).toThrow(
+    expect(() => broker.agents.update(author, "a-claude", { roles: [id] })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
-    broker.setAgentRoles(owner, "a-claude", [id]);
+    broker.agents.update(owner, "a-claude", { roles: [id] });
     const d = broker.createDraft(claude(), "posts", { title: "T", slug: "t" });
     expect(broker.publish(claude(), d.id).status).toBe("published");
     expect(broker.auditLog(owner).some((e) => e.action === "principal.roles")).toBe(true);

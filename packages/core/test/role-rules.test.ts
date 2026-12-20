@@ -55,8 +55,8 @@ const rule = ({
 };
 const holder = (...lines: Permission[][]): Principal => {
   const role = broker.roles.create(owner, { name: `Role ${++n}`, permissions: lines.flat() }).id;
-  const token = broker.createInvite(owner, { name: `P${n}`, roles: [role] });
-  return broker.principal(broker.acceptInvite(token, { name: `P${n}` }).principal);
+  const token = broker.invites.create(owner, { name: `P${n}`, roles: [role] });
+  return broker.principal(broker.invites.accept(token, { name: `P${n}` }).principal);
 };
 const book = (data: Record<string, unknown> = {}, p: Principal = owner): Doc =>
   broker.createDraft(p, "book", {
@@ -135,7 +135,7 @@ describe("fields a role opens", () => {
     const p = holder(rule({ whose: "own", write: ["title"] }));
     const mine = broker.createDraft(p, "book", { title: "Mine" });
     edit(owner, mine, { notes: "about them" });
-    expect(broker.exportPerson(p, p.id).documents[0]?.data).toEqual({ title: "Mine" });
+    expect(broker.staff.export(p, p.id).documents[0]?.data).toEqual({ title: "Mine" });
   });
 
   it("opens a field added to the type later only when the role opens all", () => {

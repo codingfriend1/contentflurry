@@ -34,8 +34,8 @@ beforeEach(() => {
 
 const person = (name: string, ...permissions: Permission[]): Principal => {
   const role = broker.roles.create(owner, { name: `Role of ${name}`, permissions }).id;
-  const token = broker.createInvite(owner, { name, roles: [role] });
-  return broker.principal(broker.acceptInvite(token, { name }).principal);
+  const token = broker.invites.create(owner, { name, roles: [role] });
+  return broker.principal(broker.invites.accept(token, { name }).principal);
 };
 const writes: Permission = {
   can: ["create", "write"],

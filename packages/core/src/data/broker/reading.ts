@@ -625,7 +625,7 @@ export abstract class Reading extends Images {
     const people = this.db.principals.find({ kind: "user", removedAt: { $exists: false } }).all();
     const cannot = people.flatMap(({ id }) => {
       // Their roles, even while they're paused: what they left waiting still needs a look.
-      const them: Principal = { id, kind: "user", name: "", ...this.withRoles(this.rolesOf(id)) };
+      const them: Principal = { id, kind: "user", name: "", ...this.withRoles(this.held.all(id)) };
       const own = { createdBy: id };
       return types
         .filter((t) => this.holds(them, "write", t, own) && !this.holds(them, "publish", t, own))

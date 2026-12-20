@@ -82,7 +82,7 @@ it("leaves out robots, crowds from one place, the team, and who asks not to be f
   expect(counted()).toMatchObject({ views: 0, leftOut: 2 });
   for (const headers of [{ "sec-gpc": "1" }, { dnt: "1" }, { origin: "https://evil.example" }])
     await tell({}, headers as Record<string, string>);
-  const token = site.broker.startSession(ownerPrincipal.id);
+  const token = site.broker.sessions.start(ownerPrincipal.id);
   await tell({}, { cookie: `cf_session=${token}` });
   for (const says of [{ path: "/nowhere" }, { id: "short" }, { seconds: -1 }, { depth: "all" }])
     await tell(says);
@@ -92,7 +92,7 @@ it("leaves out robots, crowds from one place, the team, and who asks not to be f
 });
 
 it("lets the owner start, see, stop and clear it", async () => {
-  const token = site.broker.startSession(ownerPrincipal.id);
+  const token = site.broker.sessions.start(ownerPrincipal.id);
   const as = { cookie: `cf_session=${token}` };
   const page = async () => (await site.app.request("/admin/readers", { headers: as })).text();
   const before = await page();

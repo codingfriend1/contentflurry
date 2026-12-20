@@ -1,9 +1,11 @@
-import { isOwner, type Principal } from "../access/principal.ts";
-import { withTeam } from "../access/role.ts";
-import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { uuidv7 } from "./broker/helpers.ts";
-import type { Team } from "./broker/types.ts";
-import { type RoleHost, type Roles, rewriteRole } from "./roles.ts";
+import { isOwner, type Principal } from "../../access/principal.ts";
+import { withTeam } from "../../access/role.ts";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { uuidv7 } from "../broker/helpers.ts";
+import type { Team } from "../broker/types.ts";
+import { checkRole, guardOwner, worker } from "./checks.ts";
+import type { StaffHost } from "./host.ts";
+import { type RoleHost, rewriteRole } from "./roles.ts";
 
 /** What a team is called, what it stands for, the roles it gives and who's in it, by id. */
 export interface TeamWords {
@@ -15,29 +17,8 @@ export interface TeamWords {
   members: readonly string[];
 }
 
-interface Person {
-  id: string;
-  name: string;
-  roles: string[];
-}
-
-/** What teams need from the broker besides. */
-export interface TeamHost extends RoleHost {
-  roles: Roles;
-  /** The roles given to a team itself. */
-  rolesOf(team: string): string[];
-  hold(team: string, roles: readonly string[]): void;
-  join(team: string, person: string): void;
-  leave(team: string, person: string): void;
-  /** Someone who works here, or an error when there's nobody with this id. */
-  person(id: string): Person;
-  /** Refuse a change to the owner, and to a manager by anyone but the owner. */
-  guard(p: Principal, person: Person): void;
-  /** Refuse a role that `p` can't give. `name` is who would get it. */
-  mayGive(p: Principal, role: string, name: string): void;
-  /** Roles in words, for the activity log. */
-  inWords(roles: readonly string[]): string;
-}
+/** What teams need from the broker. */
+type TeamHost = StaffHost & RoleHost;
 
 /** What teams can stand for: a short word, such as `team` or `sales region`. */
 const kindPattern = /^[a-z][a-z0-9 _-]{0,29}$/;
@@ -63,7 +44,7 @@ export class Teams {
     const rows = this.db.teams.oldest("name").all();
     return rows.map((g) => ({
       ...g,
-      roles: this.host.rolesOf(g.id),
+      roles: this.host.held.by(g.id),
       members: this.db.ask<{ id: string; name: string }>(
         "SELECT p.id, p.name FROM team_members m JOIN principals p ON p.id = m.principal_id WHERE m.team_id = ? ORDER BY p.name",
         g.id,
@@ -115,9 +96,9 @@ export class Teams {
     const naming = this.host.roles.naming(p, team);
     this.host.change(() => {
       for (const role of naming) rewriteRole(this.host, p, role, (s) => withTeam(s, team, null));
-      this.host.hold(id, []);
+      this.host.held.set(id, []);
       this.db.teamMembers.find({ teamId: id }).remove();
-      this.host.changed();
+      this.host.changed(["names"]);
       this.db.teams.find({ id }).remove();
       this.host.audit(p, "team.delete", id, `Deleted the team ${team.name}`);
     });
@@ -160,12 +141,12 @@ export class Teams {
       );
     const roles = [...new Set(words.roles)];
     this.guard(p, [...roles, ...(before?.roles ?? [])], name);
-    for (const role of roles) host.mayGive(p, role, name);
+    for (const role of roles) checkRole(host, p, role, name);
     const had = new Set(before?.members.map((m) => m.id));
     const members = new Set(words.members);
-    const joining = [...members].filter((m) => !had.has(m)).map((m) => host.person(m));
-    const leaving = [...had].filter((m) => !members.has(m)).map((m) => host.person(m));
-    for (const person of [...joining, ...leaving]) host.guard(p, person);
+    const joining = [...members].filter((m) => !had.has(m)).map((m) => worker(host, m));
+    const leaving = [...had].filter((m) => !members.has(m)).map((m) => worker(host, m));
+    for (const person of [...joining, ...leaving]) guardOwner(p, person, person.name);
     const owner = joining.find((m) => m.roles.includes("owner"));
     if (owner) throw refused(name, `${owner.name} owns the site and can already do everything`);
     host.change(() => {
@@ -174,18 +155,18 @@ export class Teams {
       const said = { kind, name, description, updatedAt: at };
       if (before) this.db.teams.find({ id }).set(said);
       else this.db.teams.add({ id, ...said, createdAt: at });
-      host.hold(id, roles);
+      host.held.set(id, roles);
       if (before && name !== before.name)
         for (const role of naming) rewriteRole(host, p, role, (s) => withTeam(s, before, name));
       host.audit(
         p,
         before ? "team.update" : "team.create",
         id,
-        `${before ? "Changed" : "Made"} the team ${name}, with ${host.inWords(roles)}`,
+        `${before ? "Changed" : "Made"} the team ${name}, with ${host.held.inWords(roles, [])}`,
       );
       // Logged on each person, so it shows in their history and goes when they're erased.
       for (const person of joining) {
-        host.join(id, person.id);
+        host.held.join(id, person.id);
         host.audit(
           p,
           "person.role",
@@ -195,7 +176,7 @@ export class Teams {
         );
       }
       for (const person of leaving) {
-        host.leave(id, person.id);
+        host.held.leave(id, person.id);
         host.audit(
           p,
           "person.role",

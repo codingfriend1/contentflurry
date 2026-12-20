@@ -77,7 +77,7 @@ describe("actions that ask for a passkey", () => {
     expect(() => broker.setSensitiveActions(editor, [])).toThrow();
     expect(() => broker.setSensitiveActions(owner, ["manage people"])).toThrow();
     expect(broker.sensitiveActions(owner).map((a) => a.on)).not.toContain("people");
-    expect(() => broker.createInvite(stale, { name: "S", roles: ["manager"] })).toThrow(asks);
+    expect(() => broker.invites.create(stale, { name: "S", roles: ["manager"] })).toThrow(asks);
   });
 
   it("keeps today's choices through a restore", async () => {

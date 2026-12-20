@@ -16,7 +16,7 @@ beforeAll(async () => {
   const link = new URL(createLoginLink(site.secret, "http://localhost"));
   const res = await site.app.request(link.pathname + link.search);
   cookie = res.headers.get("set-cookie")?.split(";")[0] ?? "";
-  key = site.broker.createApiKey(owner, {
+  key = site.broker.keys.create(owner, {
     name: "Odd",
     roles: ["editor"],
     publish: true,

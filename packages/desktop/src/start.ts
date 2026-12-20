@@ -102,7 +102,7 @@ export async function startDesktop(
     // The sign-in link goes straight to the browser; the model never sees it.
     openAdmin: async (page) => {
       const path = page === "home" ? "/admin" : `/admin/${page}`;
-      if (!site.broker.mayOpenAdmin(site.broker.principal(agent))) {
+      if (!site.broker.agents.mayOpenAdmin(site.broker.principal(agent))) {
         open(`${siteUrl}${path}`);
         return `Opened ${siteUrl}${path} in the owner's browser. They may need to sign in with their passkey: opening it already signed in is switched off for you.`;
       }
