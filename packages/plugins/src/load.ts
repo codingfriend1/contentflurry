@@ -187,7 +187,11 @@ export async function loadPluginFiles(
   const badType = Object.keys(info.types).find(
     (t) => !t.startsWith(prefix) && `${t}_` !== prefix && t !== several,
   );
-  if (badType) fail(dir, `the type "${badType}" must start with "${prefix}", or be "${several}"`);
+  if (badType)
+    fail(
+      dir,
+      `"${badType}" can't be in \`types\`, which is for content the plugin brings itself. If your site already has it, take it out of \`types\`: the plugin can use it anyway. Otherwise call it "${prefix}${badType}"`,
+    );
   const noSlug = Object.entries(info.types).find(
     ([, t]) =>
       t.route &&

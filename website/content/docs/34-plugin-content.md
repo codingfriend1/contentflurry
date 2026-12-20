@@ -15,6 +15,8 @@ types: {
 },
 ```
 
+**Only for content your plugin brings itself.** To work with what the site has already, such as its posts, leave `types` out and [read it](/docs/reading-and-writing).
+
 Use it as `content.guestbook_entry`. Your plugin can read, create, change and delete everything in its own types, with no permission needed. While a page is drawn it can only read. Themes, Claude and other plugins can't read it unless the owner says so.
 
 **In the admin** it has its own page under **Plugins**, here called “Guestbook entries”. The owner can read, search, trash and download what's there, but not edit it, since it's what visitors sent. A type with a `route` is under **Content** instead, and is written and published like a post.
