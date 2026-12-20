@@ -64,6 +64,7 @@ if (status && form) {
         status?: string;
         statusLabel?: string;
         checks?: string;
+        slug?: string;
         code?: string;
         detail?: string;
       };
@@ -96,6 +97,7 @@ if (status && form) {
         badge.textContent = body.statusLabel ?? body.status;
       }
       if (body.checks) showChecks(body.checks);
+      form.dispatchEvent(new CustomEvent("cf:slug", { detail: body.slug ?? "" }));
       savedAt = Date.now();
       ago();
     } catch {

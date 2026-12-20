@@ -338,6 +338,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         status: doc.status,
         statusLabel: statusLabel(doc.status),
         checks: String(checksPanel(doc)),
+        slug: doc.data.slug ?? "",
       });
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
@@ -406,10 +407,9 @@ export function editorRoutes(app: Hono, admin: Admin): void {
             : name === "postOrder"
               ? postOrderInput(doc, doc?.data[name])
               : fieldInput(name, field, (doc?.data ?? startingData(def))[name], {
-                  visual,
-                  focus: split,
+                  following: doc?.publishedVersionId ? "" : (def.title ?? "title"),
                 });
-    // The Write / Details / Publish tabs are for things you write: a type with a body to fill in.
+    // The Write / Details / Status tabs are for things you write: a type with a body to fill in.
     // Settings, menus and the design form stay one plain form.
     const split = Object.values(def.fields).some((f) => f.kind === "richText");
     const groupOf = ([n, f]: [string, FieldDef]) => (split ? sideGroup(n, f) : null);
@@ -521,9 +521,10 @@ export function editorRoutes(app: Hono, admin: Admin): void {
       </div>`;
   }
 
-  // The edit page has three tabs: Write (title and text), Details (address, summary, organizing)
-  // and Publish. Radio buttons switch them, so no script is needed; one form holds all three, so
-  // one save keeps everything, and the Publish tab's actions post that form to their own address.
+  // The edit page has three tabs: Write (title, address and text), Details (summary, organizing)
+  // and Status, which the Publish button opens too. Radio buttons switch them, so no script is
+  // needed; one form holds all three, so one save keeps everything, and the Status tab's actions post
+  // that form to their own address.
   function writer(
     c: Context,
     type: string,
@@ -556,11 +557,16 @@ export function editorRoutes(app: Hono, admin: Admin): void {
       ([heading]) => heading,
     );
     const rest = fields.filter((e) => !inWriting(e) && !e[1].group);
-    const urlFields = rest.filter(([, f]) => f.kind === "slug" || f.kind === "url");
+    const slugField = rest.find(([, f]) => f.kind === "slug");
+    const urlFields = rest.filter(([, f]) => f.kind === "url");
     const dateFields = rest.filter(([, f]) => f.kind === "datetime");
     const mediaFields = rest.filter(([, f]) => f.kind === "media");
     const otherFields = rest.filter(
-      (e) => !urlFields.includes(e) && !dateFields.includes(e) && !mediaFields.includes(e),
+      (e) =>
+        e !== slugField &&
+        !urlFields.includes(e) &&
+        !dateFields.includes(e) &&
+        !mediaFields.includes(e),
     );
     const firstRich = fields.find(([, f]) => f.kind === "richText")?.[0];
     const field = ([n, f]: [string, FieldDef]) =>
@@ -568,7 +574,21 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         ? fieldInput(n, f, value(n), { visual, focus: n === firstRich })
         : fieldShown(n, f, value(n));
     const slug = typeof value("slug") === "string" ? String(value("slug")) : "";
-    const path = def.route && slug ? def.route.replace(":slug", slug) : null;
+    // Under the title, where it's seen while writing, and once more before publishing.
+    const site = (options.publicUrl ?? "").replace(/^https?:\/\//, "");
+    const before = def.route ? `${site}${def.route.split(":slug")[0]}` : "";
+    const addressLine = slugField
+      ? html`<div class="address-line"><label for="f-slug">${def.route ? "Address" : (slugField[1].label ?? label("slug"))}</label><span class="address"><span class="muted">${before}</span>${
+          covers(access.edit, "slug")
+            ? html`<input id="f-slug" name="slug" value="${slug}" autocomplete="off" spellcheck="false" autocapitalize="none" ${live ? "" : html`data-follows="f-${titleName}"`} placeholder="made-from-the-title" />`
+            : html`<span id="f-slug">${slug}</span>`
+        }</span>${live?.slug && def.route ? html`<a href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View</a>` : ""}</div>`
+      : "";
+    const addressShown =
+      slugField && def.route
+        ? html`<p class="address"><span class="muted">${before}</span><strong data-slug>${slug || "made-from-the-title"}</strong></p>
+          ${covers(access.edit, "slug") ? html`<label for="tab-write" class="button small" data-focus="f-slug">Change</label>` : ""}`
+        : "";
     const act = (action: string, text: string, kind = "", confirm = "") =>
       html`<button formaction="${action}" formnovalidate class="${kind}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button>`;
     const section = (heading: string, body: unknown) =>
@@ -587,12 +607,13 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         <nav class="writer-tabs" aria-label="Edit sections">
           <label for="tab-write">Write</label>
           <label for="tab-details">Details</label>
-          <label for="tab-publish">Publish${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc ? html` <span class="badge ${doc.status}" data-doc-status>${statusLabel(doc.status)}</span>` : ""}</label>
+          <label for="tab-publish">Status${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc ? html` <span class="badge ${doc.status}" data-doc-status>${statusLabel(doc.status)}</span>` : ""}</label>
         </nav>
+        <span class="autosave-status muted" data-autosave="/admin/autosave/${type}" role="status" aria-live="polite"></span>
         <span class="writer-actions">
-          <span class="autosave-status muted" data-autosave="/admin/autosave/${type}" role="status" aria-live="polite"></span>
           ${doc && previewUrl ? html`<a class="button" href="/admin/preview/${doc.id}">Preview</a>` : ""}
           <button name="_then" value="save">Save draft</button>
+          ${!mayPublish ? "" : live ? html`<button name="_then" value="publish" class="primary">Update</button>` : html`<label for="tab-publish" class="button primary to-publish">Publish</label>`}
         </span>
       </div></div>
       <div class="pane pane-write">
@@ -603,22 +624,12 @@ export function editorRoutes(app: Hono, admin: Admin): void {
               ? html`<label class="sr-only" for="f-${titleName}">${titleField.label ?? label(titleName)}</label><textarea id="f-${titleName}" name="${titleName}" class="title-input" rows="1" placeholder="Title" ${titleField.required ? "required" : ""}>${String(value(titleName) ?? "")}</textarea>`
               : ""
         }
+        ${addressLine}
         ${fields.filter(([, f]) => f.kind === "richText").map(field)}
         ${limitedNote(type, def, access)}
       </div>
       <div class="pane pane-details">
-        ${
-          urlFields.length
-            ? section(
-                "Address",
-                html`${urlFields.map(field)}${
-                  path
-                    ? html`<p class="url-line">${icon("View site")}${live ? html`<a href="${path}" target="_blank" rel="noopener">${path}</a>` : html`<span>${path}</span>`}</p>`
-                    : ""
-                }`,
-              )
-            : ""
-        }
+        ${urlFields.length ? section("Links", urlFields.map(field)) : ""}
         ${
           fields.some(([n, f]) => isSummary(n, f)) || mediaFields.length
             ? section(
@@ -639,23 +650,24 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         ${manages() && broker.fields.takes(type) ? html`<p class="muted">Need another field? <a href="/admin/types">Add your own</a>.</p>` : ""}
       </div>
       <div class="pane pane-publish">
+        ${addressShown ? section("Address", html`<div class="address-shown">${addressShown}</div>`) : ""}
         ${/* Chosen before publishing, so it comes before the button that does. */ audience && !doc?.publishedVersionId ? section("Who can open it", audience) : ""}
-        ${section("Worth a look", html`<div data-checks>${checksPanel(doc)}</div>`)}
         ${section(
           "Status",
           html`<p class="publish-state">${
             !doc
-              ? "Not saved yet."
+              ? "Not on your site yet."
               : schedule
                 ? html`Scheduled. Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, including your save from <strong>${localTime(history.find((v) => v.id === schedule.versionId)?.createdAt ?? schedule.publishAt)}</strong>. Saving again updates what goes live. If Claude changes it, the schedule is cancelled.`
                 : doc.publishedVersionId
                   ? doc.draftVersionId
                     ? "Live, with saved changes that aren't live yet."
                     : "Live. Everything saved is on the site."
-                  : "Draft. Not on the site yet."
+                  : "Draft. Not on your site yet."
           }${doc ? html` <span class="muted">Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}.</span>` : ""}</p>
-          ${mayPublish ? html`<button name="_then" value="publish" class="primary big">${doc?.publishedVersionId ? "Save and update the live page" : "Save and publish now"}</button>` : html`<p class="muted">Your role can't publish this. Save your draft, and someone who can publish will take it from there.</p>`}`,
+          ${mayPublish ? html`<button name="_then" value="publish" class="primary big">${doc?.publishedVersionId ? "Update the live page" : "Publish now"}</button>` : html`<p class="muted">Your role can't publish this. Save your draft, and someone who can publish will take it from there.</p>`}`,
         )}
+        ${section("Worth a look", html`<div data-checks>${checksPanel(doc)}</div>`)}
         ${audience && doc?.publishedVersionId ? section("Who can open it", audience) : ""}
         ${doc && mayPublish && options.sendMail && broker.comments.isOn(type) ? section("Comments", commentChoice(doc, act)) : ""}
         ${doc && mayPublish && options.sendMail && broker.subscribers.hearAbout(type) ? section("Subscribers", subscriberChoice(doc, act)) : ""}

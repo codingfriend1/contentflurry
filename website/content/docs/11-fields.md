@@ -21,7 +21,7 @@ fields: {
 |---|---|
 | `f.text()` | A line of text, or more with `{ multiline: true }` |
 | `f.richText()` | Formatted text, with the visual editor |
-| `f.slug({ from: "title" })` | The last part of the address, filled in from another field |
+| `f.slug({ from: "title" })` | The last part of the address, made from another field when you leave it out |
 | `f.number()`, `f.int()` | A number, or a whole one. Takes `min` and `max` |
 | `f.money({ currency: "USD" })` | An amount. People type 12.50, and your code gets `1250` cents |
 | `f.boolean()` | Yes or no |

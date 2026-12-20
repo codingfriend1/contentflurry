@@ -7,9 +7,9 @@ import { typeName } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { moveRoutes } from "../addresses.ts";
 import type { Backups } from "../backups/backups.ts";
-import { buildPath } from "../broker/documents.ts";
 import type { Data } from "../broker/types.ts";
 import { converted, followType } from "../fit-content.ts";
+import { buildPath, freeSlug } from "../paths.ts";
 import { addField, type Fields } from "./fields.ts";
 import type { Kinds } from "./kinds.ts";
 import {
@@ -268,7 +268,13 @@ export class Moving {
         typeof data.slug === "string" && data.slug
           ? data.slug
           : slugify(String(next[this.host.titleOf(to)] ?? "")) || to;
-      next.slug = slugs.get(had) ?? this.slugFree(to, row, had);
+      next.slug =
+        slugs.get(had) ??
+        freeSlug(
+          this.host.db,
+          { type: to, locale: row.locale, route: target.route, id: row.id },
+          had,
+        );
       slugs.set(had, String(next.slug));
       this.host.db.versions.find({ id }).set({ data: next });
       this.host.insertRefs(row.id, id, next);
@@ -284,21 +290,6 @@ export class Moving {
     if (!from || !to || from === to || this.host.db.routes.find({ path: from, locale }).any())
       return;
     this.host.db.redirects.put({ fromPath: from, locale, toPath: to, status: 301 });
-  }
-
-  /** A slug nothing else there has, live or as a draft. */
-  private slugFree(type: string, { id, locale }: { id: string; locale: string }, wanted: string) {
-    const route = this.host.typeDef(type).route ?? "";
-    const taken = (slug: string) =>
-      this.host.db.documents
-        .find({ type, locale, slug, deletedAt: { $exists: false }, id: { $ne: id } })
-        .any() ||
-      this.host.db.routes
-        .find({ path: buildPath(route, { slug }), locale, documentId: { $ne: id } })
-        .any();
-    let slug = wanted;
-    for (let n = 2; taken(slug); n++) slug = `${wanted}-${n}`;
-    return slug;
   }
 
   /** The address that lists all of this kind, such as `/books`. */

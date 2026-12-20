@@ -57,7 +57,7 @@ Nothing goes out for:
 - what you import from another site
 - anything with a date more than a day ago
 
-In the editor, the **Publish** tab says what will happen to this one. You can leave it out before you publish, or send it later if it never went out. A page is never sent twice.
+In the editor, the **Status** tab says what will happen to this one. You can leave it out before you publish, or send it later if it never went out. A page is never sent twice.
 
 ## How the emails look
 

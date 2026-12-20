@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-233**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-234**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -67,6 +67,7 @@ Add a decision to the subject it belongs to, with the next number: **D-233**. Wh
 - **D-116. Rules match text with `#`, `@` and `*`, not regular expressions.** Those can't be read back in a sentence, and a bad one can freeze the server.
 - **D-115. Claude and plugins can suggest a rule.** It counts for nothing until a person turns it on. From then on it's the owner's, and a plugin can't change it.
 - **D-096. The trash keeps things for 30 days.** What's put back is a draft, so going live stays a decision of its own.
+- **D-233. A slug makes itself from the title, until someone chooses one or it's live.** The core makes it, so content from an app, a plugin or an agent gets one too, with a number when it's taken. One that somebody chose is refused when it's taken, because a silent number would hide a mistake. Publishing the first time goes past the address and who can open it. Updating is one press.
 - **D-133. A saved view is only an address.** It never shows anyone more than the list would, so sharing one needs no permission.
 
 ## Images

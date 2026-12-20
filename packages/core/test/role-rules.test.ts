@@ -135,7 +135,10 @@ describe("fields a role opens", () => {
     const p = holder(rule({ whose: "own", write: ["title"] }));
     const mine = broker.createDraft(p, "book", { title: "Mine" });
     edit(owner, mine, { notes: "about them" });
-    expect(broker.staff.export(p, p.id).documents[0]?.data).toEqual({ title: "Mine" });
+    expect(broker.staff.export(p, p.id).documents[0]?.data).toEqual({
+      title: "Mine",
+      slug: "mine",
+    });
   });
 
   it("opens a field added to the type later only when the role opens all", () => {

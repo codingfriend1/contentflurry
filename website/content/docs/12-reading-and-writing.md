@@ -67,7 +67,7 @@ const drafts = await content.posts.find({ query: { status: "draft" } }).count();
 A plugin can write, once the owner allows it. Themes only read.
 
 ```ts
-const post = await content.posts.create({ title: "Soup", slug: "soup" }); // a draft
+const post = await content.posts.create({ title: "Soup" }); // a draft, at /blog/soup
 await content.posts.update(post.id, { excerpt: "Warm" }); // only this field
 await content.posts.publish(post.id);
 await content.posts.remove(post.id); // to the trash, for 30 days

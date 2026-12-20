@@ -24,11 +24,11 @@ it("schedules a post, and cancels that", async () => {
   const page = await (await s.signedIn()).newPage();
   await page.goto("/admin/content/posts");
   await page.getByRole("link", { name: "Not ready yet" }).first().click();
-  await section(page, "Publish");
+  await section(page, "Status");
   await page.getByLabel("Date and time").fill("2099-03-04T09:30");
   await page.getByRole("button", { name: "Schedule", exact: true }).click();
   await page.waitForURL(/done=scheduled/);
-  await section(page, "Publish");
+  await section(page, "Status");
   await page.getByText("Scheduled. Publishes on its own").waitFor();
   const { broker } = s.site;
   expect(broker.upcoming(s.owner, 5)[0]?.at).toBe("2099-03-04T09:30:00.000Z");
@@ -44,20 +44,20 @@ it("reviews what Claude wrote, publishes it, and brings an older version back", 
   const page = await (await s.signedIn()).newPage();
   await page.goto("/admin");
   await page.getByRole("link", { name: "Claude's idea" }).first().click();
-  await section(page, "Publish");
-  await page.getByRole("button", { name: "Save and publish now" }).click();
+  await section(page, "Status");
+  await page.getByRole("button", { name: "Publish now" }).click();
   await expect.poll(async () => (await visit("/blog/idea")).text).toContain("Claude's idea");
 
   await section(page, "Write");
   await page.getByLabel("Title", { exact: true }).fill("My idea");
-  await section(page, "Publish");
-  await page.getByRole("button", { name: "Save and update the live page" }).click();
+  await section(page, "Status");
+  await page.getByRole("button", { name: "Update the live page" }).click();
   await expect.poll(async () => (await visit("/blog/idea")).text).toContain("My idea");
-  await section(page, "Publish");
+  await section(page, "Status");
   await page.getByRole("link", { name: "Compare with current" }).last().click();
   await page.getByText("Claude's idea").first().waitFor();
   await page.goBack();
-  await section(page, "Publish");
+  await section(page, "Status");
   await page.getByRole("button", { name: "Restore as draft" }).last().click();
   await page.waitForURL(/done=restored/);
   await expect
@@ -133,7 +133,7 @@ it("invites someone, who joins and writes but can't publish, and pauses them", a
   await robin.getByLabel("Title", { exact: true }).fill("From Robin");
   await robin.getByRole("button", { name: "Save draft" }).click();
   await robin.waitForURL(/\/admin\/edit\//);
-  await section(robin, "Publish");
+  await section(robin, "Status");
   await robin.getByText("Your role can't publish this.").waitFor();
   expect(await robin.getByRole("button", { name: /publish now/i }).count()).toBe(0);
 

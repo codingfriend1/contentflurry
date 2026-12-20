@@ -44,9 +44,13 @@ You see only what you're allowed to delete. Claude and other tools can't delete 
 
 Posts and pages open in a three-tab editor:
 
-- **Write**: the title and the body. The body is a visual editor with headings, lists, quotes, links, images, tables, embeds and footnotes. Press **Focus** next to the body to hide everything else.
-- **Details**: the address (slug; type any words and they're made into a valid one), excerpt, cover image, categories, tags and any other fields.
-- **Publish**: the status, publishing now or on a schedule, and the version history.
+- **Write**: the title, the address and the body. The body is a visual editor with headings, lists, quotes, links, images, tables, embeds and footnotes. Press **Focus** next to the body to hide everything else.
+- **Details**: the excerpt, cover image, categories, tags and any other fields.
+- **Status**: who can open it, publishing now or on a schedule, and the version history.
+
+The address makes itself from the title as you type. Change it if you like: any words work, and they're made into a valid one. If something else has the same address, yours gets a number. Once it's live, a new title leaves the address alone, so links keep working.
+
+When you're ready, press **Publish** at the top. You see the address and who can open it, and then **Publish now** puts it on your site. For something that's live already, the button is **Update** and does it at once.
 
 Prefer Markdown? Choose **Edit as Markdown instead** under the body.
 
@@ -82,7 +86,7 @@ You can also put **what a plugin shows** in the text, such as the contact form. 
 
 Your theme decides how they look. They belong to your content, so they stay when you switch themes.
 
-A button without an address doesn't show to visitors. The **Publish** tab tells you if you forgot one.
+A button without an address doesn't show to visitors. The **Status** tab tells you if you forgot one.
 
 ## Drafts and previews
 
@@ -175,7 +179,7 @@ To find the same problems on pages that are already live, open **Content → Wor
 
 **Publish** makes the draft live. **Schedule** picks a date and time to publish it, in your site's time zone (**Settings → Site**). If you edit a scheduled item before then, your changes go live with it. If someone without publishing rights (like Claude, by default) edits it, the schedule is cancelled, so nothing goes live unreviewed.
 
-A post gets its date when it goes live, and keeps it when you change the post later. To show another date, such as for something you wrote years ago, choose it under **Publish → Publish date**.
+A post gets its date when it goes live, and keeps it when you change the post later. To show another date, such as for something you wrote years ago, choose it under **Status → Publish date**.
 
 ## Choose who can open a page
 
