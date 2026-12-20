@@ -1203,20 +1203,10 @@ export class Renderer {
         }
         case "media": {
           tags.add(`media:${a.id}`);
-          try {
-            const m = this.broker.images.get(viewer, String(a.id));
-            return {
-              id: m.id,
-              url: m.url,
-              alt: m.alt,
-              width: m.width,
-              height: m.height,
-              mime: m.mime,
-              srcset: m.srcset,
-            };
-          } catch {
-            return null;
-          }
+          const m = this.broker.images.get(viewer, String(a.id));
+          if (!m) return null;
+          const { id, url, alt, width, height, mime, srcset } = m;
+          return { id, url, alt, width, height, mime, srcset };
         }
         case "comments": {
           const id = String(a.id);
@@ -1312,12 +1302,8 @@ export class Renderer {
       focusImages(text, (id) => {
         // Also for a picture in old HTML, which nothing asked the broker for.
         tags.add(`media:${id}`);
-        try {
-          const { focus } = this.broker.images.get(viewer, id);
-          return focus.x === 50 && focus.y === 50 ? null : focus;
-        } catch {
-          return null;
-        }
+        const focus = this.broker.images.get(viewer, id)?.focus;
+        return !focus || (focus.x === 50 && focus.y === 50) ? null : focus;
       });
     const fresh = new FreshParts(focused);
     const drawFresh = async (module: string, props: unknown, instead: string): Promise<string> => {
@@ -1402,12 +1388,8 @@ export class Renderer {
     const picture = (id: unknown): NonNullable<PageMeta["image"]> | null => {
       if (typeof id !== "string") return null;
       tags.add(`media:${id}`);
-      try {
-        const m = this.broker.images.get(renderPrincipal, id);
-        return { url: m.url, alt: m.alt, width: m.width, height: m.height };
-      } catch {
-        return null;
-      }
+      const m = this.broker.images.get(renderPrincipal, id);
+      return m && { url: m.url, alt: m.alt, width: m.width, height: m.height };
     };
     const home = path === "/";
     const feed = { title: siteTitle, url: "/feed.xml" };
@@ -1493,20 +1475,17 @@ export class Renderer {
     }
     if (node.type === "image" && typeof attrs?.mediaId === "string") {
       tags.add(`media:${attrs.mediaId}`);
-      try {
-        const m = this.broker.images.get(renderPrincipal, attrs.mediaId);
-        return {
-          ...node,
-          attrs: {
-            ...attrs,
-            ...(m.srcset ? { srcset: m.srcset } : {}),
-            width: attrs.width ?? m.width,
-            height: attrs.height ?? m.height,
-          },
-        };
-      } catch {
-        return node;
-      }
+      const m = this.broker.images.get(renderPrincipal, attrs.mediaId);
+      if (!m) return node;
+      return {
+        ...node,
+        attrs: {
+          ...attrs,
+          ...(m.srcset ? { srcset: m.srcset } : {}),
+          width: attrs.width ?? m.width,
+          height: attrs.height ?? m.height,
+        },
+      };
     }
     return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, this.sized(v, tags)]));
   }
@@ -1758,13 +1737,10 @@ export class Renderer {
   /** A picture small enough for an email. */
   private picture(id: unknown): { url: string; alt: string } | null {
     if (typeof id !== "string") return null;
-    try {
-      const m = this.broker.images.get(renderPrincipal, id);
-      const width = m.widths.find((w) => w >= 900);
-      return { url: width ? `/media/${m.id}/${sizedName(width)}` : m.url, alt: m.alt };
-    } catch {
-      return null;
-    }
+    const m = this.broker.images.get(renderPrincipal, id);
+    if (!m) return null;
+    const width = m.widths.find((w) => w >= 900);
+    return { url: width ? `/media/${m.id}/${sizedName(width)}` : m.url, alt: m.alt };
   }
 
   /** The theme's main color with the owner's design, for what it doesn't draw itself. */

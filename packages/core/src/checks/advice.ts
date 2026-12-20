@@ -104,7 +104,7 @@ export function checkContent(
         if (leads !== "opens") found.push({ what: "link", field, href, text: text.trim(), leads });
       }
     } else if (f.kind === "media" && typeof value === "string" && value) {
-      const media = mediaOf(broker, p, value);
+      const media = broker.images.get(p, value);
       if (media && blank(media.alt)) found.push({ what: "chosen-picture", field, media: value });
     }
   }
@@ -126,14 +126,6 @@ export function checkContent(
 /** Any one of these will do as a summary. */
 export const summaryFields = (def: TypeDef): string[] =>
   ["searchDescription", "excerpt", "description"].filter((name) => def.fields[name]);
-
-function mediaOf(broker: Reading, p: Principal, id: string) {
-  try {
-    return broker.images.get(p, id);
-  } catch {
-    return null;
-  }
-}
 
 /** The path a link opens on this site, or null when it goes somewhere else. */
 function ownPath(href: string, siteUrl: string | undefined): string | null {

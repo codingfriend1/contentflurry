@@ -48,7 +48,7 @@ export class Groups {
     return this.host.db;
   }
 
-  list(): Group[] {
+  find(): Group[] {
     const made = this.db.groups.only("name", "label", "what", "joinPath").all();
     return [
       ...this.declared(),
@@ -57,7 +57,7 @@ export class Groups {
   }
 
   get(name: string): Group | null {
-    return this.list().find((g) => g.name === name) ?? null;
+    return this.find().find((g) => g.name === name) ?? null;
   }
 
   create(p: Principal, name: string, words: Partial<GroupWords>): Group {

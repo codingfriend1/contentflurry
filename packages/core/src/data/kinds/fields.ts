@@ -87,7 +87,7 @@ export class Fields {
     type: string,
     name: string,
     to: { label?: string; help?: string; choices?: Record<string, string>; sensitive?: boolean },
-  ): void {
+  ): FieldDef {
     this.checkMayChange(p, type);
     const { field } = oneField(this.host.db, type, name);
     const clean = cleanField(this.host.known, { ...field, ...to } as FieldDef);
@@ -108,6 +108,7 @@ export class Fields {
         : `${clean.sensitive ? "Made" : "Stopped keeping"} the field “${clean.label}” of every ${this.host.one(type)} sensitive`,
       () => this.host.db.customFields.find({ type, name }).set({ field: clean }),
     );
+    return clean;
   }
 
   /** Take a field out of sight everywhere. What's written in it is kept, for when it's brought back. */

@@ -5,12 +5,14 @@ import type { Principal } from "../../access/principal.ts";
 import type { Ask } from "../../access/role.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { existing } from "../../errors/existing.ts";
 import { imageWidths, sizedName } from "../../media/sizes.ts";
 import { stripLocation } from "../../media/strip-location.ts";
 import { namesImage } from "../../media/swap.ts";
 import { trashCutoff, trashJob, uuidv7 } from "../broker/helpers.ts";
 import type { ImageSwap, Media, NewMedia, Origin } from "../broker/types.ts";
 import type { Database } from "../database.ts";
+import type { RowOf } from "../tables.ts";
 import { type SwapHost, swapEverywhere } from "./swap-everywhere.ts";
 
 interface ImageHost extends SwapHost {
@@ -101,13 +103,16 @@ export class Images {
     this.host = host;
   }
 
-  get(p: Principal, id: string): Media {
+  /** An image, or null. What isn't on a live page isn't there for someone who can't see the library. */
+  get(p: Principal, id: string): Media | null {
     this.host.allow(p, { can: "read", table: "images", to: "see images" });
-    const m = this.byId(id);
-    // The same answer as for one that doesn't exist, so nobody finds out what's being prepared.
-    if (this.seesPublicOnly(p) && !this.host.shown.isPublic(id))
-      throw new ContentFlurryError("CF-DOC001", { what: "image", id });
-    return this.asSeenBy(p, m);
+    const row = this.host.db.media.find({ id }).first();
+    if (!row || (this.seesPublicOnly(p) && !this.host.shown.isPublic(id))) return null;
+    return this.asSeenBy(p, toMedia(row));
+  }
+
+  private known(p: Principal, id: string): Media {
+    return existing(this.get(p, id), "image", id);
   }
 
   /** A folder or tag can say what's being prepared, so it's only for who sees the whole library. */
@@ -239,7 +244,7 @@ export class Images {
     changes: { alt?: string; caption?: string; focus?: { x: number; y: number }; open?: boolean },
   ): Media {
     this.host.allow(p, { can: "write", table: "images", to: "change images" });
-    const m = this.get(p, id);
+    const m = this.known(p, id);
     // Opening an image to everyone is publishing it.
     if (changes.open !== undefined && changes.open !== m.open)
       this.host.allow(p, { can: "publish", table: "images", to: "choose who can open an image" });
@@ -336,7 +341,7 @@ export class Images {
    */
   move(p: Principal, ids: readonly string[], to: string): string {
     this.host.allow(p, { can: "write", table: "images", to: "put images in folders" });
-    const moving = ids.map((id) => this.get(p, id)).filter((m) => !m.deletedAt);
+    const moving = ids.map((id) => this.known(p, id)).filter((m) => !m.deletedAt);
     const folder = this.folderName(to);
     this.host.change(() => {
       const moved = moving.filter((m) => m.folder !== folder);
@@ -394,7 +399,7 @@ export class Images {
     { add = [], remove = [] }: { add?: readonly string[]; remove?: readonly string[] },
   ): void {
     this.host.allow(p, { can: "write", table: "images", to: "tag images" });
-    const images = ids.map((id) => this.get(p, id)).filter((m) => !m.deletedAt);
+    const images = ids.map((id) => this.known(p, id)).filter((m) => !m.deletedAt);
     const added: string[] = [];
     for (const name of add) {
       const tag = likeThere(this.tagName(name), added);
@@ -565,14 +570,14 @@ export class Images {
 
   /** The stored file behind a media item, for serving it. */
   file(p: Principal, id: string): { path: string; mime: string; filename: string } {
-    const m = this.get(p, id);
+    const m = this.known(p, id);
     if (!this.host.dir) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
     return { path: join(this.host.dir, m.id, m.filename), mime: m.mime, filename: m.filename };
   }
 
   /** A resized copy's file, or null when this image has no copy at that width. */
   sizeFile(p: Principal, id: string, width: number): string | null {
-    const m = this.get(p, id);
+    const m = this.known(p, id);
     if (!this.host.dir || !m.widths.includes(width)) return null;
     return join(this.host.dir, m.id, sizedName(width));
   }
@@ -632,34 +637,37 @@ export class Images {
 
   private byId(id: string): Media {
     const row = this.host.db.media.find({ id }).first();
-    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
-    const widths = row.variants ?? [];
-    return {
-      id: row.id,
-      filename: row.filename,
-      mime: row.mime,
-      size: row.size,
-      width: row.width,
-      height: row.height,
-      alt: row.alt,
-      caption: row.caption,
-      url: `/media/${row.id}/${row.filename}`,
-      widths,
-      srcset:
-        widths.length && row.width
-          ? [
-              ...widths.map((w) => `/media/${row.id}/${sizedName(w)} ${w}w`),
-              `/media/${row.id}/${row.filename} ${row.width}w`,
-            ].join(", ")
-          : "",
-      focus: { x: row.focusX, y: row.focusY },
-      folder: row.folder,
-      tags: row.tags,
-      open: row.open,
-      createdAt: row.createdAt,
-      deletedAt: row.deletedAt,
-    };
+    return toMedia(existing(row, "image", id));
   }
+}
+
+function toMedia(row: RowOf<"media">): Media {
+  const widths = row.variants ?? [];
+  return {
+    id: row.id,
+    filename: row.filename,
+    mime: row.mime,
+    size: row.size,
+    width: row.width,
+    height: row.height,
+    alt: row.alt,
+    caption: row.caption,
+    url: `/media/${row.id}/${row.filename}`,
+    widths,
+    srcset:
+      widths.length && row.width
+        ? [
+            ...widths.map((w) => `/media/${row.id}/${sizedName(w)} ${w}w`),
+            `/media/${row.id}/${row.filename} ${row.width}w`,
+          ].join(", ")
+        : "",
+    focus: { x: row.focusX, y: row.focusY },
+    folder: row.folder,
+    tags: row.tags,
+    open: row.open,
+    createdAt: row.createdAt,
+    deletedAt: row.deletedAt,
+  };
 }
 
 /** Images a person uploaded that no remaining item mentions, in any version. */

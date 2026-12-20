@@ -9,6 +9,7 @@ import {
   checkSettings,
   type Doc,
   errorFields,
+  existing,
   fieldNameProblem,
   type Group,
   GroupService,
@@ -1924,11 +1925,7 @@ export class PluginHost {
   ): string {
     const picture = (id: string) => {
       tags.add(`media:${id}`);
-      try {
-        return this.broker.images.get(systemPrincipal, id);
-      } catch {
-        return null;
-      }
+      return this.broker.images.get(systemPrincipal, id);
     };
     const { parts } = this.status(name).plugin.interactive;
     return fragmentToHtml(nodes, {
@@ -2344,7 +2341,11 @@ export class PluginHost {
   }
 
   private picture(p: Principal, id: string) {
-    const { url, alt, width, height, mime, srcset } = this.broker.images.get(p, id);
+    const { url, alt, width, height, mime, srcset } = existing(
+      this.broker.images.get(p, id),
+      "image",
+      id,
+    );
     return { id, url, alt, width, height, mime, srcset };
   }
 }

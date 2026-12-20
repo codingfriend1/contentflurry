@@ -517,7 +517,7 @@ describe("comments from an old site", () => {
   });
 
   it("aren't given to an address someone only added", () => {
-    broker.members.add(owner, "ann@example.com");
+    broker.members.create(owner, "ann@example.com");
     bring("a", "ann@example.com");
     expect(broker.comments.withAddress(owner)).toBe(1);
   });

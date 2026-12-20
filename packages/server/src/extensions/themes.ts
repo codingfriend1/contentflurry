@@ -3,6 +3,7 @@ import {
   type ExtensionBase,
   type ExtensionVersion,
   errorFields,
+  existing,
   isContentFlurryError,
   type NewVersion,
   type NpmPackage,
@@ -431,9 +432,7 @@ export class SiteThemes extends SiteExtensions {
   }
 
   private version(p: Principal, id: string): ExtensionVersion {
-    const version = this.broker.extensions.get(p, "theme", id);
-    if (!version) throw new ContentFlurryError("CF-DOC001", { what: "theme version", id });
-    return version;
+    return existing(this.broker.extensions.get(p, "theme", id), "theme version", id);
   }
 
   /** A page rendered with a version that may not be live, for the owner to look at before switching. */

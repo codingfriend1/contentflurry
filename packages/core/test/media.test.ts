@@ -67,7 +67,7 @@ describe("media", () => {
     expect(() => broker.images.update(agent, m.id, { open: true })).toThrow(limited);
     expect(() => broker.images.trash(agent, m.id)).toThrow();
     expect(() => broker.images.swap(agent, m.id, null)).toThrow(/not allowed/);
-    expect(broker.images.get(agent, m.id).id).toBe(m.id);
+    expect(broker.images.get(agent, m.id)?.id).toBe(m.id);
     expect(existsSync(join(mediaDir, m.id, "a.png"))).toBe(true);
   });
 
@@ -179,7 +179,7 @@ describe("import map", () => {
     broker.images.tag(owner, [a.id], { add: ["  Winter ", "winter", "Hot, food", ""] });
     // The same tag, however it's typed.
     broker.images.tag(owner, [a.id, b.id], { add: ["WINTER"] });
-    expect(broker.images.get(owner, a.id).tags).toEqual(["Winter", "Hot food"]);
+    expect(broker.images.get(owner, a.id)?.tags).toEqual(["Winter", "Hot food"]);
     expect(broker.images.tags(owner)).toEqual([
       { name: "Hot food", count: 1 },
       { name: "Winter", count: 2 },
@@ -188,7 +188,7 @@ describe("import map", () => {
     expect(names({ tag: "Hot food" })).toEqual(["soup.png"]);
     expect(broker.images.count(owner, { search: "wint" })).toBe(2);
     expect(broker.images.renameTag(owner, "Hot food", "winter")).toBe("Winter");
-    expect(broker.images.get(owner, a.id).tags).toEqual(["Winter"]);
+    expect(broker.images.get(owner, a.id)?.tags).toEqual(["Winter"]);
     expect(() => broker.images.renameTag(owner, "Winter", " , ")).toThrow(/needs a name/);
     expect(() =>
       broker.images.tag(owner, [a.id], { add: Array.from({ length: 30 }, (_, i) => `t${i}`) }),
@@ -199,7 +199,7 @@ describe("import map", () => {
     broker.images.tag(owner, [a.id], { add: ["Secret launch"] });
     broker.images.update(owner, a.id, { open: true });
     const visitor: Principal = { id: "v", kind: "user", name: "Visitor", roles: ["visitor"] };
-    expect(broker.images.get(visitor, a.id).tags).toEqual([]);
+    expect(broker.images.get(visitor, a.id)?.tags).toEqual([]);
     expect(broker.images.count(visitor, { search: "secret" })).toBe(0);
     expect(broker.images.count(visitor, { query: { tag: "Secret launch" } })).toBe(
       broker.images.count(visitor),

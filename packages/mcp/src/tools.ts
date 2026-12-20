@@ -7,6 +7,7 @@ import {
   type Data,
   type Doc,
   type ExtensionKind,
+  existing,
   fromPlainFields,
   holdsTest,
   isContentFlurryError,
@@ -527,7 +528,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     "Look at an image. Do this before you describe one.",
     { id: z.string() },
     async ({ id }) => {
-      const m = broker.images.get(agent(), id);
+      const m = existing(broker.images.get(agent(), id), "image", id);
       // The smallest copy that still shows what's in it.
       const width = m.widths.find((w) => w >= 700) ?? m.widths.at(-1);
       const small = width ? broker.images.sizeFile(agent(), id, width) : null;

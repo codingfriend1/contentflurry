@@ -33,7 +33,7 @@ export class GroupService {
         return shown(groups.get(name));
       case "find":
         return groups
-          .list()
+          .find()
           .filter((g) => g.name.startsWith(mine))
           .map(shown);
       case "create":

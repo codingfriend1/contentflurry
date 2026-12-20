@@ -412,7 +412,7 @@ describe("a lost passkey", () => {
     const link = new URL(letter?.link?.url ?? "");
     const path = link.pathname + link.search;
     const id = link.searchParams.get("m") ?? "";
-    const help = () => site.broker.members.member(owner, id).help;
+    const help = () => site.broker.members.get(owner, id)?.help;
     expect(await lost.text(path)).toContain("we wait 3 days");
     expect(help()).toBeNull();
     expect((await lost.get(path.replace(/t=./, "t=x"))).status).toBe(410);
@@ -579,7 +579,7 @@ describe("managing members in the admin", () => {
     later(3 * 1440 + 1);
     const again = await staff();
     await again.submit(at, `${at}/accept`);
-    expect(site.broker.members.member(owner, id)).toMatchObject({ byEmail: true, help: null });
+    expect(site.broker.members.get(owner, id)).toMatchObject({ byEmail: true, help: null });
     expect(told()).toContain("helpAccepted");
   });
 

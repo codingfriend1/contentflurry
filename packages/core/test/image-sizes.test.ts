@@ -63,7 +63,7 @@ describe("resized images", () => {
       filename: "broken.jpg",
     });
     expect(await fillMediaSizes(broker)).toBe(1);
-    expect(broker.images.get(owner, broken.id).widths).toEqual([]);
+    expect(broker.images.get(owner, broken.id)?.widths).toEqual([]);
     expect(await fillMediaSizes(broker)).toBe(0);
 
     // An image made when there were fewer widths gets the others once.
@@ -77,7 +77,7 @@ describe("resized images", () => {
       .find({ id: older.id })
       .set({ variants: [480, 960] });
     expect(await fillMediaSizes(broker)).toBe(1);
-    expect(broker.images.get(owner, older.id).widths).toEqual([160, 320, 480, 720, 960]);
+    expect(broker.images.get(owner, older.id)?.widths).toEqual([160, 320, 480, 720, 960]);
     expect(await fillMediaSizes(broker)).toBe(0);
   });
 
@@ -98,7 +98,7 @@ describe("resized images", () => {
     stop.abort();
     await filling;
     // Nothing is written after that, not even that it couldn't be done.
-    expect(broker.images.get(owner, other.id).widths).toEqual([]);
+    expect(broker.images.get(owner, other.id)?.widths).toEqual([]);
     expect(broker.images.withoutSizes(imageWorker, 5).map((m) => m.id)).toEqual([other.id]);
   });
 

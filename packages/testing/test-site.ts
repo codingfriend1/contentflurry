@@ -265,7 +265,7 @@ We're open on Saturdays from nine to noon.
     topics: ["access"],
   });
   broker.members.saveSettings(owner, { join: "anyone", helpAddress: "", waitDays: 3 });
-  broker.members.add(owner, "someone.with.a.rather.long.address@example.com");
+  broker.members.create(owner, "someone.with.a.rather.long.address@example.com");
   broker.comments.saveSettings(owner, { types: ["posts", "pages"], approve: "first" });
   const reader = (address: string) => {
     const { handle, mail } = broker.members.askToSignIn(address, "local");
