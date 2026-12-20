@@ -27,6 +27,8 @@ Your site has one core. Everything else asks it for what it needs.
 - **Your theme** gets content from the core and turns it into pages.
 - **Your plugins** add features. Each one runs in a sandbox, so it can't open files, read the database or call another company by itself. It asks the core, which checks what the owner approved.
 
+**All three run on the server.** A visitor's browser gets the finished page, never your code. The one exception is an [interactive part](/docs/interactive-parts), which runs in the browser.
+
 ## Who talks to whom
 
 Most features are one side telling another that something happened. Find yours by who speaks first:

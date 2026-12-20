@@ -92,7 +92,7 @@ signs: { style: "hmac", header: "X-Hub-Signature-256", prefix: "sha256=" },
 
 ### What to return
 
-Usually nothing. The service only wants to know whether its message arrived, so any data you return is ignored:
+A webhook runs on the server, and what it returns goes to the service that called. No visitor's browser sees the code or the answer. The service only wants to know whether its message arrived, so you usually return nothing, and any data you do return is ignored:
 
 | Your code | The service gets | What most services do |
 |---|---|---|
@@ -101,6 +101,8 @@ Usually nothing. The service only wants to know whether its message arrived, so 
 | Returns `{ status: 503 }`, or any status from 400 to 599 | That status | Send it again later |
 
 Return early to ignore a message you don't need, and let errors throw, so you get another try.
+
+To change what visitors see, save something, such as `paid: true` on the order. Pages that show the order have it from then on.
 
 ## Keep a picture
 
