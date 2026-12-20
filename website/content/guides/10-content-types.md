@@ -18,6 +18,12 @@ Books look like your posts until your theme has [a layout for them](/guides/buil
 
 You can [rename it, move what's in it to another type, or remove it](#rename-combine-or-remove-a-type) later.
 
+### Remove what it doesn't need
+
+A type you made can do without its text, excerpt or cover. Choose **Remove** next to the field under **Content → Content types**. Without any formatted text, the editor has no **Write** and **Details** tabs: everything is in one form, as it is for categories and tags. That suits a list of short things, such as questions with a one-line answer.
+
+What was written in a removed field is kept, and **Bring back** under **Removed** shows it again. The title, address and date stay, since lists and links go by them.
+
 ## Add a field
 
 Posts and pages come with a title, a text, a cover and a few more. Categories and tags start with only a name. Add your own under **Content → Content types**, such as a subtitle, a reading level or an event date:

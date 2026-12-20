@@ -1,6 +1,6 @@
 # Roadmap
 
-What ContentFlurry does since **0.16.0**, and what comes next.
+What ContentFlurry does since **0.17.0**, and what comes next.
 
 ## Done
 
@@ -9,7 +9,7 @@ What ContentFlurry does since **0.16.0**, and what comes next.
 - Drafts of live pages, previews, scheduling, history, comparing and undoing
 - Checks before publishing, and rules of your own
 - Pages for everyone, for members, or only for the team
-- Content types of your own, such as books, which you can rename, combine and remove, and fields of your own on anything
+- Content types of your own, such as books, with only the fields they need, which you can rename, combine and remove, and fields of your own on anything
 - Your own words for posts, pages, categories and tags, such as Books for categories
 - Filters, saved views, bulk changes, quick edits in the list and a trash
 - The posts of a category or tag, or all posts, in an order of your own, by dragging

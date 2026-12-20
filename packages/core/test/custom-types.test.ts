@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal, toProblem } from "../src/index.ts";
+import { Broker, markdownToDoc, openDatabase, type Principal, toProblem } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };
@@ -60,6 +60,52 @@ describe("content types of your own", () => {
       one: "T-shirt by McCoy",
       many: "T-shirt by McCoys",
     });
+  });
+
+  it("does without the fields it doesn't need, and keeps what was in them", () => {
+    const { broker, open } = site();
+    broker.kinds.create(owner, "Question");
+    const fields = (b: Broker) => Object.keys(b.types.questions?.fields ?? {});
+    const body = markdownToDoc("Because of rain");
+    const { id } = broker.createDraft(owner, "questions", { title: "Why?", slug: "why", body });
+    broker.publish(owner, id);
+    expect(broker.fields.startedWith("questions").map((f) => f.name)).toEqual([
+      "body",
+      "excerpt",
+      "cover",
+    ]);
+    broker.fields.remove(owner, "questions", "body");
+    for (const b of [broker, open()]) {
+      expect(fields(b)).not.toContain("body");
+      expect(b.get(visitor, id).data).not.toHaveProperty("body");
+      expect(b.search(visitor, "rain")).toHaveLength(0);
+    }
+    const edited = broker.updateDraft(
+      owner,
+      id,
+      { title: "Why not?" },
+      { baseVersionId: broker.get(owner, id, { drafts: true }).versionId },
+    );
+    expect(edited.data.title).toBe("Why not?");
+    broker.publish(owner, id);
+    broker.fields.restore(owner, "questions", "body");
+    expect(broker.get(visitor, id).data).toMatchObject({ title: "Why not?", body });
+    expect(fields(broker)).toEqual(fields(open()));
+    // An import that has a text for them brings the same field back, not a second one.
+    broker.fields.remove(owner, "questions", "body");
+    expect(broker.fields.create(owner, "questions", f.richText({ label: "Text" }), "body")).toBe(
+      "body",
+    );
+    expect(broker.get(visitor, id).data).toMatchObject({ body });
+    // It can't do without these, and posts keep all of theirs.
+    for (const [type, name] of [
+      ["questions", "title"],
+      ["questions", "slug"],
+      ["questions", "publishedAt"],
+      ["posts", "body"],
+    ] as const)
+      expect(() => broker.fields.remove(owner, type, name)).toThrow();
+    expect(broker.fields.startedWith("posts")).toEqual([]);
   });
 
   it("is closed until a role opens it, and only the owner and managers make one", () => {

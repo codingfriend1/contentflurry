@@ -1,7 +1,16 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "releases": [
+    {
+      "version": "0.17.0",
+      "changes": [
+        "Remove the text, excerpt or cover from a content type you made, under Content, Content types. Without a text, everything about an item is in one form, as it is for tags. What was written is kept, and you can bring it back.",
+        "Claude's tools have the same names as everything else: content_create_draft is content_create, media_describe is media_update, and so on. Claude finds them by itself. If you listed tools by name in an agent's settings, change them there.",
+        "In the web API, filter[slug] is now query[slug] and version=draft is drafts=true. For images, q is search and missing=alt is missingAlt=true. The old ones are refused with a message, so a script never quietly gets the wrong items.",
+        "Themes and plugins made for 0.16 work as they are."
+      ]
+    },
     {
       "version": "0.16.0",
       "changes": [
