@@ -27,7 +27,19 @@ It's the same name everywhere: in your plugin, in a theme, and in `doc.type`, wh
 
 Your plugin can read, create, change and delete everything that it brings itself, with no permission needed. While a page is drawn it can only read. Themes, Claude and other plugins can't read it unless the owner says so.
 
-**In the admin** it has its own page under **Plugins**, here called “Guestbook entries”. The owner can read, search, trash and download what's there, but not edit it, since it's what visitors sent. What has a `url` or is `public` is under **Content** instead, and is written and published like a post.
+## Where it is in the admin
+
+Your type gets a line in the menu as soon as the plugin loads, also when there's nothing in it yet. Which menu depends on who can see it.
+
+**Private content is under Plugins.** The guestbook's `entry` is called “Guestbook entries”, after the plugin and the type. The owner can read, search, trash and download what's there, but not edit it, since it's what visitors sent.
+
+![The admin's menu with Plugins open. Under it are Installed plugins and Guestbook entries, and beside it a list of three messages with a search and a Download CSV button.](../images/plugin-content-private.png)
+
+**Content with a `url`, or that's `public`, is under Content**, next to posts and pages. People write and publish it there like a post. This is the `recipe` of a plugin called `cooked`:
+
+![The admin's menu with Content open. Cooked recipes is in it after Pages, Posts, Categories and Tags, and beside it a list of three live recipes with a New cooked recipe button.](../images/plugin-content-pages.png)
+
+Want another name? Add `label: "Recipes"` and `one: "Recipe"` beside `titleField`.
 
 ## When the plugin is off or removed
 

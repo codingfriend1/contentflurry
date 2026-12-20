@@ -777,3 +777,11 @@ img {
     overflow-x: auto;
   }
 }
+.prose figure {
+  margin: 1.5rem 0;
+}
+.prose figure img {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}

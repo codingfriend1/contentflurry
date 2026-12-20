@@ -1,7 +1,17 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "releases": [
+    {
+      "version": "0.24.0",
+      "changes": [
+        "What a plugin keeps and what you made yourself are always separate, even with the same name. A plugin no longer takes over a content type you made. To have one list, move everything from one to the other under Content, Content types.",
+        "What your plugins stored moves to its new names by itself, and what you approved stays approved. Your site is backed up first.",
+        "For developers: a plugin describes what it keeps under content, the way contentflurry.config.ts does, with url, titleField and public. This replaces types, which no longer loads, so change your plugins before you update. See https://contentflurry.com/docs/plugin-content.",
+        "For developers: reach it as content.plugins.shop.order, with the plugin's name and then yours. It's the same in themes, and doc.type is plugins.shop.order. Names no longer start with the plugin's.",
+        "For developers: errors say what to write when a plugin uses an old name."
+      ]
+    },
     {
       "version": "0.23.0",
       "changes": [

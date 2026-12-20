@@ -149,8 +149,18 @@ for (const file of readdirSync(pagesDir).filter((f) => f.endsWith(".md"))) {
   });
 }
 
+/** The pictures in content/images that a text shows, as images of the site. */
+const withImages = (text: string) =>
+  text.replace(
+    /!\[([^\]]*)\]\(\.\.\/images\/([\w-]+\.png)\)/g,
+    (_, alt: string, filename: string) => {
+      const bytes = readFileSync(join(here, "content", "images", filename));
+      return `![${alt}](${site.broker.images.create(owner, { bytes, filename, alt }).url})`;
+    },
+  );
+
 for (const { type, text, ...article } of articles)
-  publish(type, { ...article, body: markdownToDoc(text) });
+  publish(type, { ...article, body: markdownToDoc(withImages(text)) });
 
 // Where the docs were before they had a place of their own. Sites people run link to these.
 for (const [from, to] of Object.entries({

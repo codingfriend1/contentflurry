@@ -198,6 +198,8 @@ describe("content types of your own", () => {
     const asks = [
       "personal:shop_order:90:email:",
       'allow:{"can":["see"],"tables":["shop_product"]}',
+      // A post's field, called the same as what the plugin keeps.
+      'allow:{"can":["see"],"tables":["posts"],"fields":["shop_product"]}',
       "pages:my_shop_order",
     ];
     broker.plugins.approve(owner, "shop", asks);
@@ -215,6 +217,7 @@ describe("content types of your own", () => {
     expect(now.plugins.state("shop").approved).toEqual([
       "personal:plugins.shop.order:90:email:",
       'allow:{"can":["see"],"tables":["plugins.shop.product"]}',
+      'allow:{"can":["see"],"tables":["posts"],"fields":["shop_product"]}',
       "pages:my_shop_order",
     ]);
   });
