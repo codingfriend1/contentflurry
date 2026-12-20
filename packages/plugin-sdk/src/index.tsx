@@ -442,9 +442,10 @@ export interface PluginDefinition<
   description: string;
   /**
    * Leave it out: ContentFlurry works out what your plugin needs from its code, and the owner approves
-   * that. Only write what the code can't show, such as a kind of content that a setting picks.
+   * that. Only write what the code can't show, such as a content type that a setting picks. As a function
+   * it gets `options`, for a condition the owner chooses: `{ categories: { slug: options.category } }`.
    */
-  permissions?: PluginPermission[];
+  permissions?: PluginPermission[] | ((given: { options: SettingValues<S> }) => PluginPermission[]);
   /**
    * Content types the plugin owns, named after it: `book` and `book_chapter` for a plugin called `book`.
    * With a `route`, such as `/books/:slug`, each item has a page that anyone can read, and people and

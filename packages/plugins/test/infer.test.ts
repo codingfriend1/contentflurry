@@ -10,7 +10,7 @@ const needs = (body: string, more = "") => {
 ${more}
 export default definePlugin({
   name: "probe", version: "1.0.0", description: "x",
-  actions: { run: async ({ doc, content, people, user, media, groups, insights, req }) => { ${body} } },
+  actions: { run: async ({ doc, content, people, user, media, groups, insights, options, req }) => { ${body} } },
 });`;
   const { permissions, doc, unclear } = inferPermissions([compileModule(code, "plugin.tsx")]);
   const found: unknown[] = permissions.map(({ can, tables, fields, if: when }) =>
@@ -38,6 +38,23 @@ describe("what a plugin needs, from its code", () => {
       "only the items that always have something",
       'return content.posts.find({ query: { categories: { slug: "grace" } } });',
       ['see posts {"published":true,"categories":{"slug":"grace"}}'],
+    ],
+    [
+      "what's the same each time, by its name",
+      'const value = "grace"; return content.posts.find({ query: { categories: { slug: value } } });',
+      ['see posts {"published":true,"categories":{"slug":"grace"}}'],
+    ],
+    [
+      "only what the owner chose in a setting",
+      "const { topic } = options; return content.posts.find({ query: { categories: { slug: topic }, rating: { $gte: options.least } } });",
+      [
+        'see posts {"published":true,"categories":{"slug":{"$option":"topic"}},"rating":{"$gte":{"$option":"least"}}}',
+      ],
+    ],
+    [
+      "all of them when a visitor chooses, or it's put together",
+      'return content.posts.find({ query: { categories: { slug: req.query("x") }, title: options.a || "b" } });',
+      ["see posts", "see posts.categories (slug)"],
     ],
     ["drafts", "return content.posts.find({ drafts: true });", ["see posts true"]],
     [
