@@ -44,7 +44,7 @@ export function typeQuestions(
       <select id="kind-${i}" name="kindto_${i}" aria-describedby="kind-about-${i}">
         ${option("", "Leave them behind")}
         ${option("new", "A new content type")}
-        <optgroup label="A content type you have">${there.map((t) => option(`into:${t}`, broker.called(t).many))}</optgroup>
+        <optgroup label="A content type you have">${there.map((t) => option(`into:${t}`, broker.kinds.called(t).many))}</optgroup>
       </select>
       <div class="kind-name"><label for="kind-name-${i}">What is one of them called?</label><input id="kind-name-${i}" name="kindname_${i}" value="${String(sent[`kindname_${i}`] ?? name)}" maxlength="40" /></div></div>`;
   };
@@ -74,7 +74,7 @@ export function suggestedTypes(broker: Broker, site: WordPressSite): Map<string,
   // A name that can't be used, such as one taken by a plugin, leaves that type behind.
   const types = new Map<string, KindChoice>();
   for (const [type, choice] of typeAnswers(broker, body).types)
-    if (!("add" in choice) || !broker.typeProblem(choice.add)) types.set(type, choice);
+    if (!("add" in choice) || !broker.kinds.nameProblem(choice.add)) types.set(type, choice);
   return types;
 }
 
@@ -85,10 +85,10 @@ export function namedType(
   among = holders(broker),
 ): { choice: KindChoice; problem: string | null } {
   const name = called.trim();
-  const same = among.find((t) => broker.called(t).one.toLowerCase() === name.toLowerCase());
+  const same = among.find((t) => broker.kinds.called(t).one.toLowerCase() === name.toLowerCase());
   return same
     ? { choice: { into: same }, problem: null }
-    : { choice: { add: name }, problem: broker.typeProblem(name) };
+    : { choice: { add: name }, problem: broker.kinds.nameProblem(name) };
 }
 
 /** What was chosen for each, and why one of the new names can't be used. */

@@ -56,8 +56,8 @@ beforeAll(async () => {
   ids.theme = broker.extensions.find(owner, "theme")[0]?.id as string;
   ids.plugin = broker.extensions.find(owner, "plugin").find((v) => v.name === "contact")
     ?.id as string;
-  broker.addType(owner, "Case study");
-  ids.field = broker.addField(owner, "posts", { kind: "text", label: "In short" });
+  broker.kinds.create(owner, "Case study");
+  ids.field = broker.fields.create(owner, "posts", { kind: "text", label: "In short" });
   ids.webhook = broker.webhooks.create(owner, {
     name: "Hook",
     url: "https://example.com/hook",

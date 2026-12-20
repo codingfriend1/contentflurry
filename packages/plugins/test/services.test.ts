@@ -59,7 +59,7 @@ async function site(
     clock,
     mediaDir: mkdtempSync(join(tmpdir(), "cf-media-")),
   });
-  broker.setPluginTypes(pluginTypes([plugin]));
+  broker.pluginKinds.set(pluginTypes([plugin]));
   broker.principal(owner);
   const sent: {
     url: string;

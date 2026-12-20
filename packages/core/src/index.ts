@@ -148,10 +148,8 @@ export {
   readBackupName,
   recoverSite,
 } from "./data/backups/files.ts";
-export type { CustomField } from "./data/broker/custom-fields.ts";
 export { autosaveMessage } from "./data/broker/documents.ts";
 export { trashDays, uuidv7 } from "./data/broker/helpers.ts";
-export type { FieldToPlace, Place, TypeContents } from "./data/broker/moving-types.ts";
 export type {
   AccessCheck,
   AccessSummary,
@@ -208,6 +206,9 @@ export { siteTheme } from "./data/extensions/versions.ts";
 export { type Group, Groups, type GroupWords, type InGroup, isGroupName } from "./data/groups.ts";
 export { maxMediaBytes, sniffImage } from "./data/images/images.ts";
 export { type Counted, Insights, type Totals } from "./data/insights.ts";
+export type { CustomField } from "./data/kinds/fields.ts";
+export type { TypeContents } from "./data/kinds/kinds.ts";
+export type { FieldToPlace, Place } from "./data/kinds/moving.ts";
 export {
   isMailAddress,
   keepMailDays,

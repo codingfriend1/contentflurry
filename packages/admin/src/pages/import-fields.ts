@@ -42,7 +42,7 @@ function going(
   const here = (type: string): Going => ({
     name: plural(type).toLowerCase(),
     fields: broker.types[type]?.fields ?? {},
-    takes: broker.takesFields(type),
+    takes: broker.fields.takes(type),
   });
   return [
     { going: here("posts"), items: new Set(site.posts) },
@@ -114,7 +114,7 @@ const linkable = (broker: Broker, from: Going[] = []): string[] =>
   Object.keys(broker.types).filter(
     (type) =>
       type !== "pages" &&
-      broker.choicesFit("posts").includes(type) &&
+      broker.linkedChoices.fits("posts").includes(type) &&
       from.every(({ name }) => name !== plural(type).toLowerCase()),
   );
 
@@ -200,7 +200,7 @@ export function suggestedFields(
   // A list whose name can't be used is left behind, as a type is.
   if (answers.problem)
     for (const [key, choice] of answers.fields)
-      if ("link" in choice && "add" in choice.link && broker.typeProblem(choice.link.add))
+      if ("link" in choice && "add" in choice.link && broker.kinds.nameProblem(choice.link.add))
         answers.fields.delete(key);
   return answers.fields;
 }

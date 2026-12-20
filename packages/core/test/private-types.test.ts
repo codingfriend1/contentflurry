@@ -39,7 +39,7 @@ describe("a plugin's types with pages", () => {
 
   it("are content like any other, at an address the owner can change", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
-    expect(broker.setPluginTypes({ note: paged })).toEqual([]);
+    expect(broker.pluginKinds.set({ note: paged })).toEqual([]);
     expect(broker.isCollected("note")).toBe(false);
     const doc = broker.publish(owner, add(broker).id);
     expect(broker.find(agent, "note")).toHaveLength(1);
@@ -47,15 +47,15 @@ describe("a plugin's types with pages", () => {
     broker.setAddresses(owner, { note: "essays" });
     expect(broker.resolvePath(owner, "/essays/one")).toMatchObject({ doc: { id: doc.id } });
     // Loading the plugin again, as at the next start, changes nothing.
-    expect(broker.setPluginTypes({ note: paged })).toEqual([]);
+    expect(broker.pluginKinds.set({ note: paged })).toEqual([]);
     expect(broker.types.note?.route).toBe("/essays/:slug");
   });
 
   it("never open what was stored in private", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
-    broker.setPluginTypes({ note });
+    broker.pluginKinds.set({ note });
     broker.publish(owner, add(broker).id);
-    expect(broker.setPluginTypes({ note: paged })).toEqual(["note"]);
+    expect(broker.pluginKinds.set({ note: paged })).toEqual(["note"]);
     expect(broker.isCollected("note")).toBe(true);
     expect(broker.types.note?.route).toBeUndefined();
     expect(broker.resolvePath(owner, "/notes/one").kind).toBe("none");
@@ -64,18 +64,18 @@ describe("a plugin's types with pages", () => {
 
   it("leave nothing reachable when the plugin makes them private", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
-    broker.setPluginTypes({ note: paged });
+    broker.pluginKinds.set({ note: paged });
     broker.publish(owner, add(broker).id);
-    broker.setPluginTypes({ note });
+    broker.pluginKinds.set({ note });
     expect(broker.resolvePath(owner, "/notes/one").kind).toBe("none");
     expect(broker.isCollected("note")).toBe(true);
     // And it can't go back and forth: what's there now may be private.
-    expect(broker.setPluginTypes({ note: paged })).toEqual(["note"]);
+    expect(broker.pluginKinds.set({ note: paged })).toEqual(["note"]);
   });
 
   it("can't replace the site's own", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
-    expect(() => broker.setPluginTypes({ posts: paged })).toThrow(/already has one/);
+    expect(() => broker.pluginKinds.set({ posts: paged })).toThrow(/already has one/);
   });
 });
 
@@ -122,7 +122,7 @@ describe("a plugin's types shown without pages", () => {
 
   it("are content anyone can read once live, with no address", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
-    expect(broker.setPluginTypes({ note: shown })).toEqual([]);
+    expect(broker.pluginKinds.set({ note: shown })).toEqual([]);
     expect(broker.isCollected("note")).toBe(false);
     const draft = broker.createDraft(owner, "note", { title: "One", slug: "one" });
     expect(broker.find(visitor, "note")).toEqual([]);
@@ -134,9 +134,9 @@ describe("a plugin's types shown without pages", () => {
 
   it("never open what was stored in private", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
-    broker.setPluginTypes({ note });
+    broker.pluginKinds.set({ note });
     broker.publish(owner, broker.createDraft(owner, "note", { title: "One", slug: "one" }).id);
-    expect(broker.setPluginTypes({ note: shown })).toEqual(["note"]);
+    expect(broker.pluginKinds.set({ note: shown })).toEqual(["note"]);
     expect(broker.isCollected("note")).toBe(true);
     expect(() => broker.find(visitor, "note")).toThrow();
   });

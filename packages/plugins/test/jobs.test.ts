@@ -41,7 +41,7 @@ async function site(...plugins: Awaited<ReturnType<typeof load>>[]) {
   let time = Date.parse("2026-12-15T12:00:00Z");
   const clock = () => new Date(time);
   const broker = new Broker({ db: openDatabase(":memory:"), clock });
-  broker.setPluginTypes(pluginTypes(plugins));
+  broker.pluginKinds.set(pluginTypes(plugins));
   broker.principal(owner);
   const host = new PluginHost({ broker, plugins, clock, limits: { timeoutMs: 1000 } });
   for (const { info } of plugins) broker.plugins.approve(owner, info.name, info.permissions);

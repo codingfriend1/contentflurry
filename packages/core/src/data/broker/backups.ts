@@ -121,6 +121,9 @@ export abstract class BackupLayer extends Extensions {
     );
   }
 
+  /** Have the kinds of content and the fields that are saved now. */
+  protected abstract applyKinds(): void;
+
   /** Put another database in this one's place, and bring the rest of the site in line with it. */
   private async replaceDatabase(swap: () => void, log: () => void): Promise<void> {
     const before = this.extensions.allActive("plugin");
@@ -129,9 +132,7 @@ export abstract class BackupLayer extends Extensions {
     this.db.documents.find({ deletedAt: { $exists: true } }).set({ deletedAt: this.now() });
     this.prefixes = null;
     this.repeatErasures();
-    this.applyTypes();
-    this.setPluginTypes(Object.fromEntries(this.pluginDefs));
-    this.applyFields();
+    this.applyKinds();
     this.fitContent();
     this.db.exec("DELETE FROM search");
     this.indexAll();

@@ -159,11 +159,12 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
   };
   const pages: { name: string; path: string }[] = [];
   for (const [type, def] of Object.entries(broker.types)) {
-    for (const path of add(type)?.paths ?? []) pages.push({ name: broker.called(type).many, path });
+    for (const path of add(type)?.paths ?? [])
+      pages.push({ name: broker.kinds.called(type).many, path });
     const list = /^(\/[\w-]+)\/:slug$/.exec(def.route ?? "")?.[1];
     // The ones that come with ContentFlurry have pages of their own for that.
     if (list && !(type in builtInTypes))
-      pages.push({ name: t("themeListOf", { type: broker.called(type).many }), path: list });
+      pages.push({ name: t("themeListOf", { type: broker.kinds.called(type).many }), path: list });
   }
   return pages;
 }

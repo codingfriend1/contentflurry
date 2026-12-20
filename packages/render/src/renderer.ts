@@ -1146,7 +1146,8 @@ export class Renderer {
       }
     }
     // What posts link to, such as a genre, lists them, as a category does.
-    const sorts = doc && source && this.broker.isMade(layout) ? this.postsBy(layout) : undefined;
+    const sorts =
+      doc && source && this.broker.kinds.isMade(layout) ? this.postsBy(layout) : undefined;
     if (doc && sorts)
       list = { type: "posts", query: { [sorts]: doc.id }, sort: { publishedAt: -1 } };
     if (doc && source && this.notes) {
@@ -1297,7 +1298,7 @@ export class Renderer {
         like:
           layout === "list"
             ? ["pages"]
-            : this.broker.isMade(layout)
+            : this.broker.kinds.isMade(layout)
               ? [...(sorts ? ["list"] : []), "posts"]
               : [],
         doc: doc && asItem(doc),
@@ -1532,7 +1533,7 @@ export class Renderer {
   private listPath(type: string): string | null {
     const route = this.broker.types[type]?.route ?? "";
     // Categories and tags have no list of their own: each one's page is a list itself.
-    const sorts = this.postsBy(type) && !this.broker.isMade(type);
+    const sorts = this.postsBy(type) && !this.broker.kinds.isMade(type);
     if (type === "posts" || sorts || !route.endsWith("/:slug")) return null;
     return route.slice(0, -"/:slug".length) || null;
   }
@@ -1551,7 +1552,7 @@ export class Renderer {
       ...(dated ? { sort: { publishedAt: -1 } } : {}),
     });
     if (!items.length) return null;
-    const title = this.broker.called(type).many;
+    const title = this.broker.kinds.called(type).many;
     const line = (doc: Doc) => ({
       type: "listItem",
       content: [
@@ -1637,7 +1638,7 @@ export class Renderer {
         const about = plainText(d.searchDescription || d.excerpt || d.description || d.body, 160);
         return [{ title: String(d.title ?? d.name ?? url), url, about }];
       });
-      return [{ title: this.broker.called(type).many, links }];
+      return [{ title: this.broker.kinds.called(type).many, links }];
     });
   }
 

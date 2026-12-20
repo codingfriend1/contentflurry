@@ -88,7 +88,7 @@ describe("Renderer with the starter theme", () => {
 
   it("shows a type made in the admin like a post, and lists them all", async () => {
     expect((await renderer.render("/books")).status).toBe(404);
-    broker.addType(owner, "Book");
+    broker.kinds.create(owner, "Book");
     expect((await renderer.render("/books")).status).toBe(404);
     publish("books", {
       title: "Emma",
@@ -112,8 +112,8 @@ describe("Renderer with the starter theme", () => {
   });
 
   it("lists what links to one of a type made in the admin, with what's written about it", async () => {
-    broker.addType(owner, "Genre");
-    const field = broker.addField(
+    broker.kinds.create(owner, "Genre");
+    const field = broker.fields.create(
       owner,
       "posts",
       f.reference("genres", { label: "Genres", many: true }),

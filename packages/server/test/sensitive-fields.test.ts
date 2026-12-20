@@ -98,9 +98,9 @@ const start = async (permissions: string[]) => {
     createLogger({ sink: () => {} }),
     { noBackups: true },
   );
-  s.broker.addField(owner(), "posts", f.text({ label: "Phone", sensitive: true }));
-  s.broker.addField(owner(), "posts", { ...f.media({ label: "Scan" }), sensitive: true });
-  s.broker.addField(owner(), "posts", f.reference("posts", { label: "Friend" }));
+  s.broker.fields.create(owner(), "posts", f.text({ label: "Phone", sensitive: true }));
+  s.broker.fields.create(owner(), "posts", { ...f.media({ label: "Scan" }), sensitive: true });
+  s.broker.fields.create(owner(), "posts", f.reference("posts", { label: "Friend" }));
   s.broker.plugins.approve(owner(), "spy", s.plugins.status("spy").plugin.info.permissions);
   const scan = s.broker.images.create(owner(), { filename: "scan.png", bytes: png, alt: "" });
   const ann = s.broker.createDraft(owner(), "posts", {
@@ -171,17 +171,17 @@ describe("a sensitive field, to the public", () => {
 
   it("doesn't open an image because it's in one", async () => {
     expect(s.broker.images.isPublic(made.scan)).toBe(false);
-    s.broker.changeField(owner(), "posts", "scan", { sensitive: false });
+    s.broker.fields.update(owner(), "posts", "scan", { sensitive: false });
     expect(s.broker.images.isPublic(made.scan)).toBe(true);
-    s.broker.changeField(owner(), "posts", "scan", { sensitive: true });
+    s.broker.fields.update(owner(), "posts", "scan", { sensitive: true });
     expect(s.broker.images.isPublic(made.scan)).toBe(false);
   });
 
   it("takes words out of search and pages once a field becomes sensitive", async () => {
-    s.broker.changeField(owner(), "posts", "phone", { sensitive: false });
+    s.broker.fields.update(owner(), "posts", "phone", { sensitive: false });
     expect(s.broker.search(owner(), phone)).toHaveLength(1);
     expect(await (await s.app.request("/blog/ann")).text()).toContain(phone);
-    s.broker.changeField(owner(), "posts", "phone", { sensitive: true });
+    s.broker.fields.update(owner(), "posts", "phone", { sensitive: true });
     expect(s.broker.search(owner(), phone)).toEqual([]);
     expect(await (await s.app.request("/blog/ann")).text()).not.toContain(phone);
   });

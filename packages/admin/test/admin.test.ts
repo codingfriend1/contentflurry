@@ -864,7 +864,7 @@ describe("admin", () => {
   });
 
   it("groups pages into task-based areas and keeps plugin data out of Content", async () => {
-    broker.setPluginTypes({
+    broker.pluginKinds.set({
       newsletter_subscriber: { kind: "collection", fields: { email: { kind: "text" } } } as never,
     });
     const home = (await get("/admin")).text;
@@ -2274,7 +2274,7 @@ describe("content types of your own", () => {
     expect((await get("/admin/types/field?type=posts&name=flavor")).text).not.toContain(
       "Make it a list",
     );
-    broker.removeField(ownerPrincipal, "posts", "flavor");
+    broker.fields.remove(ownerPrincipal, "posts", "flavor");
   });
 
   it("makes one, lists it under Content, and removes it while it's empty", async () => {
@@ -2298,9 +2298,9 @@ describe("content types of your own", () => {
   it("takes a word of its own for several", async () => {
     const made = await post("/admin/types/new", { name: "Child", several: "Children" });
     expect(made.headers.get("location")).toBe("/admin/types?made=children");
-    expect(broker.called("children")).toEqual({ one: "Child", many: "Children" });
+    expect(broker.kinds.called("children")).toEqual({ one: "Child", many: "Children" });
     expect(broker.types.children?.route).toBe("/children/:slug");
-    broker.removeType(ownerPrincipal, "children");
+    broker.kinds.remove(ownerPrincipal, "children");
   });
 
   it("calls categories something else everywhere, with fields of their own", async () => {
@@ -2324,8 +2324,8 @@ describe("content types of your own", () => {
   });
 
   it("renames one, moves what's in it, and deletes the rest once someone is sure", async () => {
-    broker.addType(ownerPrincipal, "Tale");
-    broker.addField(ownerPrincipal, "tales", { kind: "text", label: "Teller" });
+    broker.kinds.create(ownerPrincipal, "Tale");
+    broker.fields.create(ownerPrincipal, "tales", { kind: "text", label: "Teller" });
     const data = { title: "A fox", slug: "a-fox", teller: "Ann" };
     const { id } = broker.createDraft(ownerPrincipal, "tales", data);
     const taken = await post("/admin/types/rename?type=tales", { name: "Post" });
@@ -2340,7 +2340,7 @@ describe("content types of your own", () => {
     expect((await get("/admin/types/change?type=fabulae")).text).toContain('value="Fabulae"');
     await post("/admin/types/rename?type=fabulae", { name: "Fable" });
 
-    broker.addType(ownerPrincipal, "Legend");
+    broker.kinds.create(ownerPrincipal, "Legend");
     const { text } = await get("/admin/types/move-items?type=fables&to=legends");
     expect(text).toContain('<option value="into:title" selected>Title</option>');
     expect(text).toContain('<option value="new" selected>A new field like it</option>');

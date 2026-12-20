@@ -587,7 +587,7 @@ describe("custom fields in an export file", () => {
     expect(report.notes.join()).toContain(
       "The old site had custom fields, and they stayed behind: ",
     );
-    expect(broker.customFields(owner)).toEqual([]);
+    expect(broker.fields.find(owner)).toEqual([]);
   });
 
   it("reads PHP's own lists without running anything", () => {
@@ -723,7 +723,7 @@ describe("content types in an export file", () => {
       expect(again.others.genres).toEqual({ created: 0, alreadyImported: 3, failed: 0 });
       expect(again.notes.join()).toContain("didn't say where the pages of “Genre” were");
     }
-    expect(broker.customFields(owner)).toHaveLength(1);
+    expect(broker.fields.find(owner)).toHaveLength(1);
   });
 
   it("puts what a type has no excerpt or text for where you say, or in a new field", async () => {
@@ -733,7 +733,7 @@ describe("content types in an export file", () => {
       slug: f.slug({ from: "title", unique: true, required: true }),
       ...more,
     });
-    broker.setPluginTypes({
+    broker.pluginKinds.set({
       shop_genre: type.collection({
         route: "/genres/:slug",
         title: "title",

@@ -22,13 +22,13 @@ export function typeRoutes(app: Hono, admin: Admin): void {
   const { plural, singular } = typeWords(broker);
   const changed = changeTypeRoutes(app, admin);
 
-  const takesFields = () => Object.keys(broker.types).filter((type) => broker.takesFields(type));
+  const takesFields = () => Object.keys(broker.types).filter((type) => broker.fields.takes(type));
   const hasText = (type: string) =>
     Object.values(broker.types[type]?.fields ?? {}).some((f) => f.kind === "richText");
   const otherwise = (type: string) =>
     [
-      ...(broker.canCall(type) ? ["Rename"] : []),
-      ...(broker.movesTo(type).length ? ["Move all to another type"] : []),
+      ...(broker.kinds.canCall(type) ? ["Rename"] : []),
+      ...(broker.moving.to(type).length ? ["Move all to another type"] : []),
     ]
       .join(" or ")
       .replace("or Move", "or move");
@@ -36,7 +36,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     `type=${encodeURIComponent(type)}${name ? `&name=${encodeURIComponent(name)}` : ""}`;
 
   app.get("/admin/types", (c) => {
-    const all = broker.customFields(me());
+    const all = broker.fields.find(me());
     const done = all.find((f) => `${f.type}/${f.name}` === c.req.query("done"));
     const row = ({ type, name, field }: CustomField, i: number, list: CustomField[]) => {
       const move = (way: "up" | "down", off: boolean) =>
@@ -48,7 +48,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
             : ""
         }<a class="button small" href="/admin/types/field?${about(type, name)}" aria-label="Change ${field.label}">Change</a></div></li>`;
     };
-    const own = broker.customTypes(me());
+    const own = broker.kinds.find(me());
     const made = own.find((type) => type === c.req.query("made"));
     const linked = all.find((f) => `${f.type}/${f.name}` === c.req.query("linked"));
     const list = linked?.field.kind === "reference" ? linked.field.to : "";
@@ -61,7 +61,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
         ${
           own.includes(type)
             ? html`<div class="actions"><span class="muted grow">At <code>${address(type)}</code></span><a class="button small quiet" href="/admin/roles/type/${type}" aria-label="Who works with these: ${plural(type).toLowerCase()}">Who works with these</a><a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="Rename, move or remove ${plural(type).toLowerCase()}">Rename, move or remove</a></div>`
-            : broker.canCall(type) || broker.movesTo(type).length
+            : broker.kinds.canCall(type) || broker.moving.to(type).length
               ? html`<div class="actions"><a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="${otherwise(type)}: ${plural(type).toLowerCase()}">${otherwise(type)}</a></div>`
               : ""
         }
@@ -118,14 +118,14 @@ export function typeRoutes(app: Hono, admin: Admin): void {
         </form></section>`,
     });
   app.get("/admin/types/new", (c) => {
-    broker.customTypes(me());
+    broker.kinds.find(me());
     return newType(c);
   });
   app.post("/admin/types/new", (c) => {
     const form = formData(c);
     const [name, several] = [String(form.name ?? ""), String(form.several ?? "")];
     try {
-      return c.redirect(`/admin/types?made=${broker.addType(me(), name, several)}`, 303);
+      return c.redirect(`/admin/types?made=${broker.kinds.create(me(), name, several)}`, 303);
     } catch (err) {
       if (isContentFlurryError(err, "CF-DOC015")) return newType(c, name, several, err);
       throw err;
@@ -139,7 +139,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     sent: Record<string, unknown>,
   ) => {
     const n = field.kind === "choice" ? Object.keys(field.choices).length : 0;
-    const fits = broker.choicesFit(type).filter((to) => to !== "posts" && to !== "pages");
+    const fits = broker.linkedChoices.fits(type).filter((to) => to !== "posts" && to !== "pages");
     const into = String(sent.into ?? "new");
     return html`<section class="card"><h2>Make it a list of its own</h2>
       <p>Its ${countOf(n, "choice")} ${n === 1 ? "becomes an item" : "become items"} you manage under <strong>Content</strong>, the way you manage categories. Each gets a page and room for a description. Every ${singular(type)} keeps what was chosen. This can't be turned back.</p>
@@ -214,10 +214,10 @@ export function typeRoutes(app: Hono, admin: Admin): void {
   const which = (c: Context) => {
     const type = c.req.query("type") ?? "";
     const name = c.req.query("name") ?? "";
-    const saved = broker
-      .customFields(me())
+    const saved = broker.fields
+      .find(me())
       .find((f) => f.type === type && f.name === name && !f.removed);
-    const known = broker.takesFields(type) && (!name || saved);
+    const known = broker.fields.takes(type) && (!name || saved);
     return { type, name, saved, known };
   };
   app.get("/admin/types/field", (c) => {
@@ -242,7 +242,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
             },
           ),
         );
-        broker.changeField(me(), type, name, {
+        broker.fields.update(me(), type, name, {
           label,
           help,
           sensitive: body.sensitive === "1",
@@ -262,7 +262,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
             .toUpperCase();
         if ((made.kind === "choice" || made.kind === "reference") && body.many === "1")
           made.many = true;
-        name = broker.addField(me(), type, made);
+        name = broker.fields.create(me(), type, made);
       }
       return c.redirect(`/admin/types?done=${encodeURIComponent(`${type}/${name}`)}`, 303);
     } catch (err) {
@@ -279,7 +279,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     const into = String(body.into ?? "new");
     try {
       const where = into === "new" ? { add: String(body.one ?? "") } : into;
-      const { waiting } = broker.linkChoices(me(), type, name, where);
+      const { waiting } = broker.linkedChoices.create(me(), type, name, where);
       return c.redirect(
         `/admin/types?linked=${encodeURIComponent(`${type}/${name}`)}${waiting ? `&waiting=${waiting}` : ""}`,
         303,
@@ -304,11 +304,11 @@ export function typeRoutes(app: Hono, admin: Admin): void {
         303,
       );
     });
-  then("/admin/types/remove", (type, name) => broker.removeField(me(), type, name));
-  then("/admin/types/back", (type, name) => broker.bringBackField(me(), type, name));
+  then("/admin/types/remove", (type, name) => broker.fields.remove(me(), type, name));
+  then("/admin/types/back", (type, name) => broker.fields.restore(me(), type, name));
   then(
     "/admin/types/move",
-    (type, name, body) => broker.moveField(me(), type, name, body.way === "up" ? "up" : "down"),
+    (type, name, body) => broker.fields.move(me(), type, name, body.way === "up" ? "up" : "down"),
     false,
   );
 }

@@ -44,15 +44,15 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
     problem?: Problem,
     sent?: { one: string; many: string },
   ) => {
-    const own = broker.customTypes(me()).includes(type);
-    const places = broker.movesTo(type);
-    const calls = broker.canCall(type);
+    const own = broker.kinds.find(me()).includes(type);
+    const places = broker.moving.to(type);
+    const calls = broker.kinds.canCall(type);
     if (!own && !calls && !places.length) return c.notFound();
     // A plugin's books are what books most often go to.
     const likely = alike(places, type);
-    const now = broker.called(type);
+    const now = broker.kinds.called(type);
     const first = wordsFor(type, broker.types[type]);
-    const inside = own ? broker.typeContents(me(), type) : null;
+    const inside = own ? broker.kinds.contents(me(), type) : null;
     return page(c, {
       title: plural(type),
       back: ["Content types", "/admin/types"],
@@ -107,7 +107,7 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
     const sent = { one: String(name), many: String(several) };
     return orAgain(
       () => {
-        const now = broker.renameType(me(), type, sent.one, sent.many);
+        const now = broker.kinds.rename(me(), type, sent.one, sent.many);
         return c.redirect(`/admin/types?${query({ renamed: now })}`, 303);
       },
       (problem) => change(c, type, problem, sent),
@@ -120,7 +120,7 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
     const sent = { one: String(one ?? ""), many: String(many ?? "") };
     return orAgain(
       () => {
-        broker.callType(me(), type, first ? null : sent);
+        broker.kinds.call(me(), type, first ? null : sent);
         return c.redirect(`/admin/types?${query({ called: type })}`, 303);
       },
       (problem) => change(c, type, problem, sent),
@@ -129,7 +129,7 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
 
   app.post("/admin/types/remove-type", (c) => {
     const type = asked(c);
-    const { items } = broker.typeContents(me(), type);
+    const { items } = broker.kinds.contents(me(), type);
     const sure = String(formData(c).sure ?? "")
       .trim()
       .toLowerCase();
@@ -140,7 +140,7 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
       });
     return orAgain(
       () => {
-        broker.removeType(me(), type, { everything: items > 0 });
+        broker.kinds.remove(me(), type, { everything: items > 0 });
         const said = query({ gone: plural(type), items: String(items) });
         return c.redirect(`/admin/types?${said}`, 303);
       },
@@ -155,10 +155,10 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
     sent: Record<string, unknown> | null,
     problem?: Problem,
   ) => {
-    if (!broker.movesTo(type).includes(to)) return c.notFound();
-    const fields = broker.fieldsToPlace(me(), type, to);
-    const own = broker.customTypes(me()).includes(type);
-    const removed = broker.customFields(me()).filter((f) => f.type === type && f.removed);
+    if (!broker.moving.to(type).includes(to)) return c.notFound();
+    const fields = broker.moving.fields(me(), type, to);
+    const own = broker.kinds.find(me()).includes(type);
+    const removed = broker.fields.find(me()).filter((f) => f.type === type && f.removed);
     return page(c, {
       title: `Move ${many(type)} to ${many(to)}`,
       back: [plural(type), `/admin/types/change?${query({ type })}`],
@@ -204,7 +204,9 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
     );
     return orAgain(
       () => {
-        const { moved } = broker.moveItems(me(), type, to, places, { remove: body.remove === "1" });
+        const { moved } = broker.moving.move(me(), type, to, places, {
+          remove: body.remove === "1",
+        });
         return c.redirect(`/admin/types?${query({ moved: String(moved), to })}`, 303);
       },
       (problem) => move(c, type, to, body, problem),

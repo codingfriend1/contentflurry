@@ -362,7 +362,7 @@ export async function main(
           }),
         );
         for (const [type, n] of Object.entries(report.others)) {
-          const { one, many } = site.broker.called(type);
+          const { one, many } = site.broker.kinds.called(type);
           out(
             t("importOthers", {
               what: `${n.created} ${(n.created === 1 ? one : many).toLowerCase()}`,
