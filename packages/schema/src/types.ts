@@ -15,16 +15,28 @@ export interface TypeDef {
   /** Field used as the document's label. */
   title?: string;
   /**
-   * Each item is about one person, such as an order (D-211, D-213). `email` is the field with their
-   * address, and `fields` the others about them, such as their name. Items are in that person's export.
-   * When they're erased, or `days` after the item last changed, those fields are taken out of every
-   * version and the rest stays. Fields in `forTax`, such as a business buyer's name on an invoice, stay
-   * until the law where the site is no longer needs the record, as the owner sets it.
+   * Each item is about one person, such as an order, and these are the fields of the item that say
+   * who (D-211, D-213).
    */
-  personal?: { email: string; days: number; fields?: string[]; forTax?: string[] };
+  personal?: Personal;
   /** What people call several of them, and one, such as "Products" and "Product". */
   label?: string;
   one?: string;
+}
+
+/**
+ * Which fields of an item say who it's about. They're the item's own fields: this adds none, and reads
+ * nothing from anyone's account. Everything that isn't named here stays when the person is erased.
+ */
+export interface Personal {
+  /** The field with their email address. It's how the site finds the items about someone. */
+  emailField: string;
+  /** The other fields about them, such as their name. */
+  otherFields?: string[];
+  /** How long after the item last changed these fields are emptied. The item itself stays. */
+  deleteAfterDays: number;
+  /** Those of the fields above the law needs on the record, emptied only when it no longer does. */
+  keepForTax?: string[];
 }
 
 /**
@@ -47,17 +59,8 @@ export interface ContentType {
   /** There's only one, such as the site's settings. It has no `url`. */
   single?: boolean;
   fields: Record<string, FieldDef>;
-  /**
-   * Each item is about one person, such as an order. `emailField` has their address and
-   * `otherFields` the rest about them. Those go when the person asks to be erased, or
-   * `deleteAfterDays` after the item last changed. `keepForTax` names those the law needs kept longer.
-   */
-  personal?: {
-    emailField: string;
-    otherFields?: string[];
-    deleteAfterDays: number;
-    keepForTax?: string[];
-  };
+  /** Each item is about one person, such as an order, and these are its fields that say who. */
+  personal?: Personal;
 }
 
 export function toTypeDef(t: ContentType): TypeDef {
@@ -67,12 +70,7 @@ export function toTypeDef(t: ContentType): TypeDef {
   if (t.titleField !== undefined) def.title = t.titleField;
   if (t.label !== undefined) def.label = t.label;
   if (t.one !== undefined) def.one = t.one;
-  if (t.personal) {
-    const { emailField, otherFields, deleteAfterDays, keepForTax } = t.personal;
-    def.personal = { email: emailField, days: deleteAfterDays };
-    if (otherFields) def.personal.fields = otherFields;
-    if (keepForTax) def.personal.forTax = keepForTax;
-  }
+  if (t.personal) def.personal = t.personal;
   return def;
 }
 

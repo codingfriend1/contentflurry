@@ -460,10 +460,10 @@ export function asksOf(info: {
       shown?: boolean | undefined;
       personal?:
         | {
-            email: string;
-            days: number;
-            fields?: string[] | undefined;
-            forTax?: string[] | undefined;
+            emailField: string;
+            otherFields?: string[] | undefined;
+            deleteAfterDays: number;
+            keepForTax?: string[] | undefined;
           }
         | undefined;
     }
@@ -506,7 +506,7 @@ export function asksOf(info: {
     ...Object.entries(info.types).flatMap(([type, t]) =>
       t.personal
         ? [
-            `personal:${type}:${t.personal.days}:${[t.personal.email, ...(t.personal.fields ?? [])].join(",")}:${(t.personal.forTax ?? []).join(",")}`,
+            `personal:${type}:${t.personal.deleteAfterDays}:${[t.personal.emailField, ...(t.personal.otherFields ?? [])].join(",")}:${(t.personal.keepForTax ?? []).join(",")}`,
           ]
         : [],
     ),

@@ -6,7 +6,12 @@ const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles:
 const orders = type.collection({
   title: "item",
   fields: { item: f.text(), email: f.text(), name: f.text(), company: f.text() },
-  personal: { email: "email", days: 30, fields: ["name", "company"], forTax: ["company"] },
+  personal: {
+    emailField: "email",
+    deleteAfterDays: 30,
+    otherFields: ["name", "company"],
+    keepForTax: ["company"],
+  },
 });
 let clock: Date;
 let broker: Broker;

@@ -20,12 +20,12 @@ export default definePlugin({
     places: f.int({ label: "How many places", default: 12, min: 1 }),
   },
 
-  // The guest list. `personal` lets the site erase someone who asks.
+  // The guest list. `personal` says which of these fields are about the guest, to empty if they ask.
   types: {
     class_guest: type.collection({
       title: "name",
       fields: { name: f.text({ required: true }), email: f.email({ indexed: true }) },
-      personal: { email: "email", fields: ["name"], days: 365 },
+      personal: { emailField: "email", otherFields: ["name"], deleteAfterDays: 365 },
     }),
   },
 

@@ -54,7 +54,7 @@ One line decides it:
 | `label`, `one` | What the admin calls several and one. Left out, they're made from the name |
 | `titleField` | The field that names an item in lists and search |
 | `fields` | [Its fields](/docs/fields) |
-| `personal` | Each item is about one person, such as an order: `{ emailField, otherFields, deleteAfterDays, keepForTax }`. Those fields go when the person asks to be erased, or that many days after the last change. `keepForTax` names what the law needs kept longer |
+| `personal` | Each item is about one person, such as an order: `{ emailField, otherFields, deleteAfterDays, keepForTax }`. It names the item's own fields about them, which are emptied when they ask to be erased. [See what stays and what goes](/docs/orders-and-stock#an-order) |
 
 ## Link types together
 
