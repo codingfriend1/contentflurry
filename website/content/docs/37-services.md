@@ -120,6 +120,6 @@ Put `image.id` in a `media` field. The same picture saved again is the same imag
 
 ## Limits
 
-A request can take 10 seconds. One call can make 10 of them, and wait 30 seconds in all. An answer can be 1 MB, an image 10 MB, and a message to a webhook 512 KB. A plugin can make 500 requests an hour, and get 120 messages a minute.
+A request can take 10 seconds. One call can make 10 of them, and wait 30 seconds in all. An answer can be 1 MB, an image 10 MB, and a message to a webhook 512 KB. A plugin can make 500 requests an hour, and get 120 messages a minute. A message whose signature doesn't match is turned away first, so it doesn't count.
 
 Google's APIs need a sign-in instead of a key. See [Connect to Google](/docs/connect-to-google).

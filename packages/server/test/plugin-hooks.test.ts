@@ -110,6 +110,14 @@ describe("messages from outside services", () => {
     expect(stored()).toEqual([["order_1", true]]);
   });
 
+  it("keeps room for real messages while forged ones pour in", async () => {
+    site.plugins.services.save(owner(), "pay", "cards", { signing: "whsec_test" });
+    const body = JSON.stringify({ id: "pay_1" });
+    for (let i = 0; i < 130; i++)
+      await post("paid", body, { "stripe-signature": stripe(body, "wrong") });
+    expect((await post("paid", body, { "stripe-signature": stripe(body) })).status).toBe(200);
+  });
+
   it("tells the plugin when a service doesn't sign, and answers with the status it chose", async () => {
     expect((await post("told", JSON.stringify({ id: "x" }))).status).toBe(200);
     expect(stored()).toEqual([["x", false]]);

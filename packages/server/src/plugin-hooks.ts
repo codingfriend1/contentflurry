@@ -24,12 +24,13 @@ export function pluginHooks(app: Hono, plugins: PluginHost): void {
       const hook = c.req.param("hook");
       const it = plugins.hooks.get(name, hook);
       if (!it || !plugins.isActive(name)) return c.notFound();
-      if (heard.full(name)) return sendProblem(c, problemFor(429));
-      heard.add(name);
       const body = await c.req.text();
+      // Checked before it's counted, so forged messages can't use up the room for real ones.
       const signed = plugins.hooks.signed(name, hook, body, (h) => c.req.header(h));
       if (signed === false)
         return c.json({ problem: "The signature is missing or doesn't match." }, 401);
+      if (heard.full(name)) return sendProblem(c, problemFor(429));
+      heard.add(name);
       const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(c.req.header()))
         if (!/^(cookie|authorization)$/i.test(k)) headers[k.toLowerCase()] = v.slice(0, 2000);
