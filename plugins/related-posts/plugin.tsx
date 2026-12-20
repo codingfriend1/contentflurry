@@ -8,7 +8,7 @@ const topics = ({ tags, categories }: Doc): string[] => [...(tags ?? []), ...(ca
 
 export default definePlugin({
   name: "related-posts",
-  version: "1.2.2",
+  version: "1.2.3",
   description: "Shows a few posts about the same things under each post.",
   settings: {
     heading: f.text({ label: "Heading", default: "You might also like", required: true }),
