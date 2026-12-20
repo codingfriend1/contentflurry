@@ -5,7 +5,6 @@ export default definePlugin({
   name: "latest",
   version: "1.0.0",
   description: "Lists your newest posts wherever you want them.",
-  permissions: ["content:read:posts"],
   widgets: {
     list: {
       label: "List",

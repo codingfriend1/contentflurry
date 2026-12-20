@@ -51,7 +51,7 @@ export class Notes {
       if (!info.notes) continue;
       tags.add(`plugin:${info.name}`);
       if (!texts.length || !this.host.isActive(info.name)) continue;
-      const principal = this.host.principalOf(info.name);
+      const principal = this.host.principalAbout(info.name, page.type);
       try {
         this.host.broker.get(principal, page.id, { drafts });
       } catch {

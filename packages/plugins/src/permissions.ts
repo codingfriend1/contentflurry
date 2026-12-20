@@ -1,4 +1,8 @@
 import {
+  all,
+  type Can,
+  type If,
+  isRecord,
   kindNameProblem,
   type Permission,
   type PluginSchedule,
@@ -6,32 +10,197 @@ import {
   pluginMailPerAddress,
   pluginMailPerHour,
   published,
+  within,
 } from "@contentflurry/core";
+import type { Test } from "@contentflurry/schema/content";
 
-// The permissions a plugin may ask for in this release. Outside services
-// aren't among them: they're worked out from the plugin's `services` (D-117).
-const supported =
-  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|content:(read|readDrafts|write):[a-z][a-z0-9_]*\.[a-z]\w*|media:(read|write)|groups:create|readers:read|people:(read:(members|staff|subscribers)|email:(owner|staff|members|subscribers)|create:subscribers|ban:members|remove:(members|subscribers)))$/;
+type Plain = string | number | boolean;
 
-export function isSupportedPermission(p: string): boolean {
-  const [area, , named = "*"] = p.split(":");
-  const target = named.split(".")[0] ?? "";
-  // Otherwise `content:read:all` would be everything.
-  if (p === "content:read:comments") return true;
-  return supported.test(p) && (area !== "content" || target === "*" || !kindNameProblem(target));
+/**
+ * What a plugin may do, as a role says it. Most plugins write none: it's worked out from their code.
+ * Left out, `fields` is all but the sensitive ones, `whose` is any, and `if` is always, or what's live
+ * when it only sees.
+ */
+export interface PluginPermission {
+  can: ("see" | "create" | "write" | "delete" | "email" | "ban")[];
+  /** Kinds of content, `all` of them, or `images`, `readers`, `groups`, `owner`, `staff`, `members` and `subscribers`. */
+  tables: string[];
+  /** `published` is publishing. */
+  fields?: string[] | undefined;
+  whose?: "any" | "own" | undefined;
+  /** Such as `{ categories: { slug: "news" } }`, for items that link to that one. */
+  if?: true | Record<string, unknown> | undefined;
 }
+
+/** A condition on the slug of what a field links to, since nobody who writes a plugin knows its id. */
+type Linked = { slug: string };
+export const isLinked = (wanted: unknown): wanted is Linked =>
+  isRecord(wanted) && typeof wanted.slug === "string";
+
+/** What can be allowed for something that isn't content, and what the site calls it. */
+const besides: Record<string, Partial<Record<string, string>>> = {
+  images: { see: "media:read", create: "media:write" },
+  readers: { see: "readers:read" },
+  groups: { create: "groups:create" },
+  owner: { email: "people:email:owner" },
+  staff: { see: "people:read:staff", email: "people:email:staff" },
+  members: {
+    see: "people:read:members",
+    email: "people:email:members",
+    ban: "people:ban:members",
+    delete: "people:remove:members",
+  },
+  subscribers: {
+    see: "people:read:subscribers",
+    email: "people:email:subscribers",
+    create: "people:create:subscribers",
+    delete: "people:remove:subscribers",
+  },
+};
+
+/** How a permission about content is kept among what the owner approved: as a role would hold it. */
+const allow = "allow:";
+export const contentAsk = (p: Permission): string => `${allow}${JSON.stringify(p)}`;
+/** The permission in it, or null for anything else a plugin asks. */
+export const permissionIn = (ask: string): Permission | null =>
+  ask.startsWith(allow) ? (JSON.parse(ask.slice(allow.length)) as Permission) : null;
+
+/** To read the item it's about: the page it's on, or what something happened to. */
+export const docAsk = "doc";
+
+/** What each permission asks of the owner, one thing at a time, or what's wrong with one. */
+export function asksFor(permissions: readonly PluginPermission[]): string[] | { problem: string } {
+  const asks: string[] = [];
+  for (const { can, tables, fields = [all], whose = "any", if: when } of permissions)
+    for (const table of tables) {
+      const other = Object.hasOwn(besides, table) ? besides[table] : undefined;
+      if (other) {
+        const no = can.find((word) => !other[word]);
+        if (no)
+          return {
+            problem: `a plugin can't “${no}” ${table}. It can ${Object.keys(other).join(", ")}`,
+          };
+        if (when !== undefined || whose !== "any" || !fields.includes(all))
+          return { problem: `${table} can only be allowed as a whole` };
+        asks.push(...can.map((word) => other[word] as string));
+        continue;
+      }
+      const type = table.split(".")[0] ?? "";
+      if (table !== "comments" && table !== all && kindNameProblem(type))
+        return { problem: `there's nothing called “${table}” that a plugin can be allowed` };
+      const no = can.find(
+        (word) => !(table === "comments" ? ["see"] : contentWords).includes(word),
+      );
+      if (no) return { problem: `a plugin can't “${no}” ${table === all ? "content" : table}` };
+      const one = (words: Can[], of: string[] | undefined, always: If = true) =>
+        asks.push(
+          contentAsk({
+            can: words,
+            tables: [table],
+            ...(of ? { fields: of } : {}),
+            whose,
+            if: (when as If | undefined) ?? always,
+          } as Permission),
+        );
+      if (can.includes("see")) one(["see"], fields, { published: true });
+      const changes = can.filter((word) => word === "create" || word === "write");
+      const written = fields.filter((name) => name !== published);
+      if (changes.length && written.length) one(changes, written);
+      if (can.includes("write") && fields.includes(published)) one(["write"], [published]);
+      if (can.includes("delete")) one(["delete"], undefined);
+    }
+  return [...new Set(asks)];
+}
+const contentWords = ["see", "create", "write", "delete"];
+
+/** How someone writes the permission that's missing. */
+export const asWritten = (can: string, table: string): string =>
+  `{ can: ["${can}"], tables: ["${table}"] }`;
 
 /** A type by name: the ones every site has are plural, and a plugin can call its own either way. */
 const several = (type: string) => {
   const words = type.replaceAll("_", " ");
   return words.endsWith("s") ? words : `${words}s`;
 };
-/** What a permission is about: a kind of content, or one field of it, such as `patients.phone`. */
-const things = (target: string): string => {
-  const [type = "", field] = target.split(".");
-  if (field) return `“${field.replaceAll("_", " ")}” of ${things(type)}`;
-  return type === "*" ? "all your content" : `your ${several(type)}`;
+/** What a permission is about, such as `posts`, or `posts.categories` for what those link to. */
+const things = (table: string): string => {
+  const [type = "", field] = table.split(".");
+  if (type === all || type === "*") return "all your content";
+  return field ? `${several(field)} of your ${several(type)}` : `your ${several(type)}`;
 };
+const wordsOf = (name: string) =>
+  name
+    .replaceAll("_", " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase();
+
+/** What the site knows about a permission that its own words don't say. */
+export interface AboutFields {
+  isSensitive(table: string, field: string): boolean;
+  /** Whether a kind has no pages, so nothing in it is published. */
+  isPrivate(table: string): boolean;
+}
+
+/** A permission about content, in words for the owner. */
+function contentWordsOf(p: Permission, known?: Kinds): string {
+  const [asked = ""] = p.tables;
+  // On a site it's known what a link goes to, so `posts.categories` is “your categories” there.
+  const table = (known && asked.includes(".") && kindOf(asked, known)) || asked;
+  const can = p.can as readonly Can[];
+  const { published: live, ...rest } = (p.if === true ? {} : p.if) as Record<string, unknown>;
+  const named = (p.fields ?? []).filter((f) => f !== all && f !== published);
+  const apart = named.filter((f) => known?.isSensitive(table, f));
+  const of =
+    (p.fields?.includes(all) ?? true)
+      ? things(table)
+      : named.length
+        ? `the ${list.format(named.map(wordsOf))} of ${things(table)}`
+        : `the titles and addresses of ${things(table)}`;
+  const when = Object.entries(rest).map(([name, wanted]) => conditionWords(wordsOf(name), wanted));
+  const only = [
+    ...(when.length ? [`only where ${list.format(when)}`] : []),
+    ...(p.whose === "own" ? ["only what it made itself"] : []),
+  ];
+  const ends = `${only.length ? `, ${only.join(", ")}` : ""}${
+    apart.length
+      ? `${p.fields?.includes(all) ? `, with the ${list.format(apart.map(wordsOf))}` : ""}. ${list.format(apart.map((f) => `“${wordsOf(f)}”`))} ${apart.length === 1 ? "is" : "are"} sensitive`
+      : ""
+  }`;
+  if (p.fields?.length === 1 && p.fields[0] === published)
+    return `Publish and unpublish ${things(table)}${ends}`;
+  if (can.includes("delete")) return `Move ${things(table)} to the trash${ends}`;
+  if (can.includes("create"))
+    return `${can.includes("write") ? "Create and change" : "Create"} drafts of ${things(table)}${ends}`;
+  if (can.includes("write"))
+    return p.fields?.includes(all)
+      ? `Change drafts of ${things(table)}${ends}`
+      : `Change ${of}, as a draft${ends}`;
+  if (table === "comments" || known?.isPrivate(table)) return `Read ${of}${ends}`;
+  return live ? `Read ${of} (published)${ends}` : `Read ${of}, also in unpublished drafts${ends}`;
+}
+
+function conditionWords(name: string, wanted: unknown): string {
+  const said = (v: unknown) => (typeof v === "string" ? `“${v}”` : String(v));
+  if (wanted === true) return `“${name}” is on`;
+  if (wanted === false) return `“${name}” is off`;
+  if (isLinked(wanted)) return `${name} has ${said(wanted.slug)}`;
+  if (!isRecord(wanted)) return `${name} is ${said(wanted)}`;
+  const tests: Record<string, string> = {
+    $gt: "more than",
+    $gte: "at least",
+    $lt: "less than",
+    $lte: "at most",
+  };
+  return Object.entries(wanted)
+    .map(([test, than]) =>
+      test === "$in" && Array.isArray(than)
+        ? `${name} is ${new Intl.ListFormat("en", { type: "disjunction" }).format(than.map(said))}`
+        : test === "$exists"
+          ? `${name} is ${than ? "filled in" : "empty"}`
+          : `${name} is ${tests[test] ?? test} ${said(than)}`,
+    )
+    .join(" and ");
+}
 
 // What a plugin reacts to, and how often it runs by itself, is approved like a permission. It's worked
 // out from the plugin's `events` and `schedules`, so a plugin can't do either without it showing.
@@ -62,6 +231,15 @@ const serviceAsk = (
   scopes: readonly string[] = [],
 ) => `service:${name}:${JSON.stringify([host, why, ...reads, ...scopes.map((s) => `scope:${s}`)])}`;
 
+/** What a permission lets it get hold of: which kind of content, and whether that's also in drafts. */
+function toSend(ask: string): string[] {
+  if (ask === docAsk || /^(media:read$|readers:read$|people:read:)/.test(ask)) return [ask];
+  const p = permissionIn(ask);
+  if (!p?.fields || (p.fields.length === 1 && p.fields[0] === published)) return [];
+  const live = p.if !== true && p.if.published === true;
+  return p.tables.map((t) => `content:${live ? "read" : "readDrafts"}:${t === all ? "*" : t}`);
+}
+
 /** Everything a plugin can get hold of, and so could send to a service. */
 function canSend(info: {
   permissions: readonly string[];
@@ -75,9 +253,7 @@ function canSend(info: {
   people: Record<string, unknown>;
 }): string[] {
   return [
-    ...info.permissions
-      .filter((p) => /^(content:(read|readDrafts):|media:read$|readers:read$|people:read:)/.test(p))
-      .sort(),
+    ...new Set(info.permissions.flatMap(toSend).sort()),
     ...(Object.keys(info.actions).length ? ["forms"] : []),
     ...(Object.keys(info.webhooks).length ? ["hooks"] : []),
     ...(Object.keys(info.types).length ? ["stored"] : []),
@@ -102,11 +278,10 @@ function sentWords(what: string): string {
   if (what === "people:read:staff") return "the names of who works on your site";
   if (what === "told") return "what other plugins tell it";
   if (what === "media:read") return "your images";
+  if (what === docAsk) return "the pages it works on";
   if (what === "readers:read") return "how often your pages are read";
   const [, action, target = "*"] = what.split(":");
-  return action === "readDrafts" && !target.includes(".")
-    ? `unpublished drafts of ${things(target)}`
-    : things(target);
+  return action === "readDrafts" ? `unpublished drafts of ${things(target)}` : things(target);
 }
 
 const peopleWords: Record<string, string> = {
@@ -262,7 +437,11 @@ export function siteEvent(name: string): string {
 export function describePermission(
   p: string,
   sentBy: (plugin: string, event: string) => SentEvent | undefined = () => undefined,
+  known?: Kinds,
 ): string {
+  const content = permissionIn(p);
+  if (content) return contentWordsOf(content, known);
+  if (p === docAsk) return "Read the pages it works on (published)";
   if (p.startsWith("send:")) {
     const [when, ...data] = JSON.parse(p.slice(p.indexOf(":", 5) + 1)) as [string, ...string[]];
     return `Tell your other plugins when ${when}${including(data)}`;
@@ -342,22 +521,6 @@ export function describePermission(
     return `Count ${kind === "polls" ? "answers to " : ""}“${label.join(":")}”. Each visitor counts once, and nobody can see who it was`;
   }
   const [area, action, target = "*"] = p.split(":");
-  if (area === "content") {
-    switch (action) {
-      case "read":
-        return `Read ${things(target)} (published)`;
-      case "readDrafts":
-        return `Read ${target.includes(".") ? `${things(target)}, also in unpublished drafts` : `unpublished drafts of ${things(target)}`}`;
-      case "write":
-        return target.includes(".")
-          ? `See and change ${things(target)}, as a draft`
-          : `Create and change drafts of ${things(target)}`;
-      case "publish":
-        return `Publish and unpublish ${things(target)}`;
-      case "delete":
-        return `Move ${things(target)} to the trash`;
-    }
-  }
   if (area === "pages")
     return `Add ${several(String(action))} to your content, each with a page that anyone can read once it's published`;
   if (area === "shown")
@@ -379,45 +542,131 @@ export function describePermission(
   return p;
 }
 
-/**
- * What was approved, as a role says it. `*` is every kind of content in `types`, and nothing else on
- * the site.
- */
-export function permissionsOf(approved: readonly string[], types: readonly string[]): Permission[] {
-  const every = { whose: "any", if: true } as const;
-  return approved.map((permission): Permission => {
-    const [area, action = "", target = ""] = permission.split(":");
-    if (area === "readers") return { can: ["see"], tables: ["readers"], fields: ["all"], ...every };
-    const fields = ["all"];
-    if (area === "media")
-      return {
-        can: action === "write" ? ["see", "create", "write"] : ["see"],
-        tables: ["images"],
-        fields,
-        ...every,
-      };
-    const [type = "", field] = target.split(".");
-    const tables = type === "*" ? types : [type];
-    // One field by its name, which a sensitive one needs (D-228).
-    if (field)
-      return {
-        can: action === "write" ? ["write"] : ["see"],
-        tables,
-        fields: [field],
-        whose: "any",
-        if: action === "read" ? { published: true } : true,
-      };
-    switch (action) {
-      case "read":
-        return { can: ["see"], tables, fields, whose: "any", if: { published: true } };
-      case "write":
-        return { can: ["create", "write"], tables, fields, ...every };
-      case "publish":
-        return { can: ["write"], tables, fields: [published], ...every };
-      case "delete":
-        return { can: ["delete"], tables, ...every };
-      default:
-        return { can: ["see"], tables, fields, ...every };
-    }
+/** What the site says about its own kinds of content, to put a permission to use. */
+export interface Kinds extends AboutFields {
+  /** Every kind a plugin can be allowed at once: all but comments and what plugins collected. */
+  every: readonly string[];
+  fields(type: string): Record<string, { kind: string; to?: string }> | undefined;
+  titleOf(type: string): string;
+  /** The items of a kind at this address, by id. */
+  idsOf(type: string, slug: string): string[];
+}
+
+/** The kind that a table means here: `posts.categories` is whatever the categories of posts link to. */
+export function kindOf(table: string, kinds: Pick<Kinds, "fields">): string | null {
+  const [type = "", ...steps] = table.split(".");
+  return steps.reduce<string | null>((at, name) => {
+    const field = at === null ? undefined : kinds.fields(at)?.[name];
+    // The other way around, such as a category's posts.
+    return field?.to ?? (kinds.fields(name) ? name : null);
+  }, type);
+}
+
+/** What was approved, as a role on this site holds it. */
+export function permissionsOf(approved: readonly string[], kinds: Kinds): Permission[] {
+  const whole = { fields: [all], whose: "any", if: true } as const;
+  return approved.flatMap((ask): Permission[] => {
+    if (ask === "readers:read") return [{ can: ["see"], tables: ["readers"], ...whole }];
+    if (ask === "media:read") return [{ can: ["see"], tables: ["images"], ...whole }];
+    if (ask === "media:write")
+      return [{ can: ["see", "create", "write"], tables: ["images"], ...whole }];
+    const p = permissionIn(ask);
+    if (!p) return [];
+    const [table = ""] = p.tables;
+    const named = table === all ? kinds.every : [kindOf(table, kinds)];
+    return named.flatMap((type): Permission[] => {
+      if (type === null) return [];
+      // Nobody can tell it apart without its title, so a new one always has that.
+      const creates = (p.can as readonly Can[]).includes("create");
+      const fields = creates && p.fields ? [...p.fields, kinds.titleOf(type)] : p.fields;
+      const here = {
+        ...p,
+        tables: [type],
+        ...(fields ? { fields } : {}),
+        if: hereIf(p.if, type, kinds),
+      } as Permission;
+      // Looking for an address takes seeing the addresses of what it goes to.
+      const looksAt = Object.entries(p.if === true ? {} : p.if).flatMap(([name, wanted]) => {
+        const to = isLinked(wanted) ? kinds.fields(type)?.[name]?.to : undefined;
+        return to ? [to] : [];
+      });
+      if (!creates)
+        return [
+          here,
+          ...looksAt.map(
+            (to): Permission => ({
+              can: ["see"],
+              tables: [to],
+              fields: ["slug"],
+              whose: "any",
+              if: { published: true },
+            }),
+          ),
+        ];
+      // Making something takes writing what's in it, and what it made is open to it.
+      return [
+        here,
+        { ...here, can: ["write"], whose: "own" } as Permission,
+        { can: ["see"], tables: [type], fields: [all], whose: "own", if: true },
+      ];
+    });
   });
 }
+
+/** A condition as it is on this site: an address as the items that have it, and no word about pages where there are none. */
+function hereIf(when: If, type: string, kinds: Kinds): If {
+  if (when === true) return true;
+  const here = Object.entries(when).flatMap(([name, wanted]): [string, Plain | Test][] => {
+    if (name === published && kinds.isPrivate(type)) return [];
+    const to = isLinked(wanted) ? kinds.fields(type)?.[name]?.to : undefined;
+    return [[name, isLinked(wanted) ? { $in: to ? kinds.idsOf(to, wanted.slug) : [] } : wanted]];
+  });
+  return here.length ? Object.fromEntries(here) : true;
+}
+
+/**
+ * Whether what the owner approved already allows this, so an update that needs no more doesn't ask. A
+ * sensitive field is only allowed by its name.
+ */
+export function isAllowed(ask: string, approved: readonly string[], kinds: Kinds): boolean {
+  if (approved.includes(ask)) return true;
+  if (ask === docAsk) return approved.some((other) => opensAll(permissionIn(other)));
+  if (ask.startsWith("service:")) {
+    const [host, why, ...reads] = partsOfService(ask);
+    return approved.some((other) => {
+      if (!other.startsWith(`${ask.slice(0, ask.indexOf(":", 8))}:`)) return false;
+      const [itsHost, itsWhy, ...all] = partsOfService(other);
+      return (
+        itsHost === host &&
+        itsWhy === why &&
+        reads.every(
+          (r) =>
+            all.includes(r) ||
+            (all.includes("content:read:*") && (r === docAsk || r.startsWith("content:read:"))),
+        )
+      );
+    });
+  }
+  const p = permissionIn(ask);
+  if (!p) return false;
+  const [table = ""] = p.tables;
+  const type = kindOf(table, kinds);
+  return approved.some((other) => {
+    const held = permissionIn(other);
+    if (!held) return false;
+    const [on = ""] = held.tables;
+    const same =
+      on === all ? type !== null && kinds.every.includes(type) : kindOf(on, kinds) === type;
+    const apart = p.fields?.filter((f) => type && kinds.isSensitive(type, f)) ?? [];
+    return (
+      same &&
+      type !== null &&
+      apart.every((f) => held.fields?.includes(f)) &&
+      within({ ...p, tables: [type] }, { ...held, tables: [type] })
+    );
+  });
+}
+const partsOfService = (ask: string) => JSON.parse(ask.slice(ask.indexOf(":", 8) + 1)) as string[];
+const opensAll = (p: Permission | null) =>
+  Boolean(p?.tables.includes(all) && p.fields?.includes(all)) &&
+  (p?.if === true || Object.keys(p?.if ?? {}).join() === published);

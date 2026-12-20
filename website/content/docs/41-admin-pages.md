@@ -11,7 +11,6 @@ export default definePlugin({
   name: "tally",
   version: "1.0.0",
   description: "Shows how many posts you publish.",
-  permissions: ["content:read:posts"],
   admin: {
     counts: {
       title: "Counts",
@@ -71,5 +70,5 @@ Each has its numbers in a table too, for screen readers.
 ## Good to know
 
 - **Only show things there.** It's drawn each time someone opens it, so don't create or change anything. It can't wait for another service.
-- **Who sees it:** the owner and managers. For editors, tick **open plugins' own pages** under **Staff → Roles**. With `readers:read`, it's for the owner and managers only.
+- **Who sees it:** the owner and managers. For editors, tick **open plugins' own pages** under **Staff → Roles**. A page of a plugin that sees views or reads is for the owner and managers only.
 - **Your plugin reads with its own permissions**, so the page can show people more than their role lets them open.

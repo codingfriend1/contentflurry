@@ -14,7 +14,7 @@ it("a site tells its plugins what happened, and runs nothing as a static copy", 
     `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "herald", version: "1.0.0", description: "Notes what went live.",
-  permissions: ["content:read:posts"],
+  permissions: [{ can: ["see"], tables: ["posts"] }],
   types: { herald_note: type.collection({ fields: { text: f.text() } }) },
   events: { "posts.published": async ({ doc, content }) => { await content.herald_note.create({ text: String(doc.title) }); } },
 });`,
@@ -28,10 +28,7 @@ export default definePlugin({
     createSite(dir, env, createLogger({ sink: () => {} }), { staticSite });
   const s = await open();
   const owner = s.broker.principal(ownerPrincipal);
-  s.broker.plugins.approve(owner, "herald", [
-    "content:read:posts",
-    "event:content.published:posts",
-  ]);
+  s.broker.plugins.approve(owner, "herald", s.plugins.status("herald").plugin.info.permissions);
   const publish = (slug: string) =>
     s.broker.publish(owner, s.broker.createDraft(owner, "posts", { title: slug, slug }).id);
   publish("one");

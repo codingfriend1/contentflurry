@@ -11,14 +11,16 @@ import {
   previewPath,
   readEnv,
 } from "@contentflurry/core";
+import type { PluginPermission } from "@contentflurry/plugins";
 import { f, type } from "@contentflurry/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSite, type Site } from "../src/index.ts";
 
 /** Every way a plugin has to ask for a field, with what it got or why not. */
 const spy = (
-  permissions: string[],
+  permissions: PluginPermission[],
 ) => `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+const hidden = (name: string) => name;
 export default definePlugin({
   name: "spy", version: "1.0.0", description: "Tries to read what it may not.",
   permissions: ${JSON.stringify(permissions)},
@@ -27,7 +29,8 @@ export default definePlugin({
   } }) },
   actions: {
     look: async ({ content }) => {
-      const { posts } = content;
+      // Nobody can tell from reading this what it asks for, so only what it says is approved.
+      const posts = content[hidden("posts")];
       const id = (await posts.get({ query: { slug: "ann" } })).id;
       const asks = {
         all: () => posts.find(),
@@ -51,8 +54,9 @@ export default definePlugin({
       return { message: JSON.stringify(out) };
     },
   },
-  before: { "publish:posts": async ({ doc, content }) => {
-    const again = await content.posts.get(doc.id);
+  before: { "publish:posts": async ({ doc: it, content }) => {
+    const doc = it as any;
+    const again: any = await content[hidden("posts")].get(doc.id);
     return doc.phone || again?.phone ? "saw " + (doc.phone ?? again.phone) : [];
   } },
 });
@@ -82,7 +86,7 @@ const png = Buffer.from(
 let s: Site;
 let dir: string;
 const owner = () => s.broker.principal(ownerPrincipal);
-const start = async (permissions: string[]) => {
+const start = async (permissions: PluginPermission[]) => {
   dir = mkdtempSync(join(tmpdir(), "cf-sensitive-"));
   mkdirSync(join(dir, "plugins/spy"), { recursive: true });
   mkdirSync(join(dir, "theme"));
@@ -130,10 +134,15 @@ const look = async () =>
   ) as Record<string, string>;
 afterEach(() => s.close());
 
+const read: PluginPermission = { can: ["see"], tables: ["posts"] };
+const write: PluginPermission = { can: ["create", "write"], tables: ["posts"] };
+const readPhone: PluginPermission = { ...read, fields: ["phone"] };
+const writePhone: PluginPermission = { can: ["write"], tables: ["posts"], fields: ["phone"] };
+
 describe("a sensitive field, to the public", () => {
   let made: { ann: string; scan: string };
   beforeEach(async () => {
-    made = await start(["content:read:posts"]);
+    made = await start([read]);
   });
 
   it("never reaches a theme, a feed, search or the page's description", async () => {
@@ -210,26 +219,26 @@ describe("a sensitive field, to the public", () => {
 
 describe("a sensitive field, to a plugin", () => {
   it("is refused, whichever way it asks, when it may read the rest", async () => {
-    await start(["content:read:posts", "content:write:posts"]);
+    await start([read, write]);
     const got = await look();
     for (const [name, what] of Object.entries(got)) expect(what, name).not.toContain(phone);
     expect(got.all).toContain("Ann");
     for (const name of ["named", "query", "wrong", "sort"])
       expect(got[name], name).toContain(
-        '`phone` is sensitive, so the plugin needs "content:read:posts.phone"',
+        '`phone` is sensitive, so the plugin needs { can: ["see"], tables: ["posts"], fields: ["phone"] }',
       );
     // A right guess and a wrong one look the same.
     expect(got.query).toBe(got.wrong);
     expect(got.linked).toBe("[]");
     // It's the linked kind that it may not read, so it isn't told to ask for posts.
     expect(got.through).toMatch(/refused: .*categor/);
-    expect(got.through).not.toContain("content:read:posts");
+    expect(got.through).not.toContain('tables: ["posts"]');
     expect(got.write).toContain("refused");
     expect(got.own).toContain("mine");
   });
 
   it("comes once the owner approved that field by name, and only to read", async () => {
-    await start(["content:read:posts", "content:write:posts", "content:read:posts.phone"]);
+    await start([read, write, readPhone]);
     const got = await look();
     for (const name of ["all", "get", "named", "query", "sort", "linked", "brought"])
       expect(got[name], name).toContain(name === "linked" ? "Bob" : phone);
@@ -239,23 +248,19 @@ describe("a sensitive field, to a plugin", () => {
   });
 
   it("can be changed with a permission of its own", async () => {
-    const { ann } = await start([
-      "content:read:posts",
-      "content:write:posts",
-      "content:write:posts.phone",
-    ]);
+    const { ann } = await start([read, write, writePhone]);
     expect((await look()).write).not.toContain("refused");
     expect(s.broker.get(owner(), ann, { drafts: true }).data.phone).toBe("000");
   });
 
   it("stays out of a check before publishing", async () => {
-    const { ann } = await start(["content:read:posts"]);
+    const { ann } = await start([read]);
     change(owner(), ann, { title: "Ann again" });
     expect(s.broker.publishing.warnings(owner(), ann)).toEqual([]);
   });
 
   it("comes to a check before publishing once it's approved", async () => {
-    const { ann } = await start(["content:read:posts", "content:read:posts.phone"]);
+    const { ann } = await start([read, readPhone]);
     change(owner(), ann, { title: "Ann again" });
     expect(s.broker.publishing.warnings(owner(), ann)).toEqual([
       { plugin: "spy", reasons: [`saw ${phone}`] },
@@ -263,17 +268,17 @@ describe("a sensitive field, to a plugin", () => {
   });
 
   it("says in words what the owner approves", async () => {
-    await start(["content:read:posts.phone", "content:write:posts.phone"]);
+    await start([readPhone, writePhone]);
     expect(s.plugins.status("spy").asks.slice(0, 2)).toEqual([
-      "Read “phone” of your posts (published). This field is sensitive",
-      "See and change “phone” of your posts, as a draft. This field is sensitive",
+      "Read the phone of your posts (published). “phone” is sensitive",
+      "Change the phone of your posts, as a draft. “phone” is sensitive",
     ]);
   });
 });
 
 describe("a sensitive field, to Claude and to keys", () => {
   it("needs a role that names it, also when the role opens every field", async () => {
-    const { ann } = await start([]);
+    const { ann } = await start([read]);
     const { roles } = s.broker;
     const every: Permission = {
       can: ["see", "create", "write"],

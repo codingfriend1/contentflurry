@@ -23,14 +23,14 @@ await people.staff.find({ query: { role: "owner" } }).email({ subject: "New orde
 
 It's plain text. Nothing is sent while the site's email is off.
 
-| Who | You need | Good to know |
+| Who | In your definition | Good to know |
 |---|---|---|
 | Whoever sent the form, or an address you have | `emails` | 100 an hour, and 5 to one address |
 | People of your own kind | `emails` | Up to 1,000 at a time, sent 100 an hour, each with a link that stops them |
-| Members | `emails` and `people:email:members` | The same |
-| The owner | `people:email:owner` | If they want those from plugins |
-| Others on staff | `people:email:staff` | Only who added an address |
-| Subscribers | `people:email:subscribers` | Only about a live page: `people.subscribers.find().email({ doc: doc.id })` |
+| Members | `emails` | The same |
+| The owner | Nothing | If they want those from plugins |
+| Others on staff | Nothing | Only who added an address |
+| Subscribers | Nothing | Only about a live page: `people.subscribers.find().email({ doc: doc.id })` |
 
 ## Put someone in a group
 
@@ -92,7 +92,7 @@ const banned = await people.members.find({ query: { banned: true } }).count();
 | `.unsubscribe()` | Takes them off the email list |
 | `.remove()` | Erases them for good |
 
-- **Your own kinds need no permission.** For the site's people, ask for what you do: `people:read:members`, `people:ban:members` and [so on](/docs/permissions-and-limits).
+- **The owner approves what you do with the site's people**, such as seeing or banning members. Your own kinds need no approval. See [permissions](/docs/permissions-and-limits).
 - **Staff have names and roles, never addresses.** They can only be changed in the admin.
 - **The last three rows need a `query`** after `find`, so a mistake is never about everyone.
 

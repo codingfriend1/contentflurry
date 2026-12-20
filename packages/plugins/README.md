@@ -27,29 +27,13 @@ What a plugin's code asks the site for comes in one place, [`asks.ts`](src/host/
 
 ## What a plugin may do
 
-It names what it needs in `permissions`:
+[`infer.ts`](src/infer.ts) reads the plugin's compiled code and works out what it needs: types, fields, conditions, people and images (D-234). It's a help for authors and not a safeguard. What it misses is refused by the broker, and the message says what to add to `permissions`, which is written [as a role is](https://contentflurry.com/docs/permissions-and-limits#say-it-yourself).
 
-| | |
-| --- | --- |
-| `content:read:<type>` | Read what's live |
-| `content:readDrafts:<type>` | Read drafts too |
-| `content:write:<type>` | Create and change drafts |
-| `content:publish:<type>` | Publish and unpublish |
-| `content:delete:<type>` | Move to the trash |
-| `media:read`, `media:write` | See images, add images |
-| `people:email:owner` | Send email to the owner, and to nobody else |
-| `groups:create` | Make groups of members its definition doesn't name |
-| `people:read:members`, `…:staff`, `…:subscribers` | Find the site's people. Staff without addresses |
-| `people:create:subscribers` | Have the site ask someone to confirm they want its emails |
-| `people:email:staff`, `people:email:members`, `people:email:subscribers` | Email everyone of a kind, without their addresses. Subscribers only about a live page |
-| `people:ban:members`, `people:remove:members`, `people:remove:subscribers` | Ban, erase, or take off the list |
-| `readers:read` | What's counted about every item, in totals, with `insights` |
+[`permissions.ts`](src/permissions.ts) turns both into asks, one text for each thing the owner approves. About content, an ask holds a role's permission as JSON. `isAllowed` says whether what was approved already covers one, so an update that needs no more doesn't wait.
 
-`<type>` can be `*`, which leaves out types that hold what other plugins collected. `read`, `readDrafts` and `write` can also name one field, such as `content:read:patients.phone`. A sensitive field always needs that.
+The rest can't be left out by mistake or on purpose, because it comes from the definition itself: kinds of content that get pages, checks before publishing, events it reacts to and sends, schedules, what it lets visitors vote on, code it runs in their browsers, and services it contacts.
 
-The rest can't be left out by mistake or on purpose, because [`permissions.ts`](src/permissions.ts) works it out from the plugin itself: kinds of content that get pages, checks before publishing, events it reacts to and sends, schedules, what it lets visitors vote on, code it runs in their browsers, and services it contacts.
-
-`describePermission` writes the line the owner reads. `permissionsOf` turns what was approved into the [permissions](../core/src/access/README.md) of a role, so the broker treats a plugin like anyone else. A plugin runs once everything it asks for is approved. A new version that asks for more waits again.
+`describePermission` writes the line the owner reads. `permissionsOf` turns what was approved into the [permissions](../core/src/access/README.md) of a role, so the broker treats a plugin like anyone else. When the owner keeps it within a role, `principalOf` adds that role as a second one it has to satisfy. A plugin runs once everything it asks for is approved. A new version that asks for more waits again.
 
 ## A widget that answers
 
@@ -96,6 +80,7 @@ A plugin names a service and a path. [`services.ts`](src/services.ts) adds the a
 | [`load.ts`](src/load.ts) | Reading a plugin from its files |
 | [`handler.ts`](src/handler.ts) | What a function in a plugin gets |
 | [`host.ts`](src/host.ts), [`host/`](src/host) | Running its functions, and everything above |
+| [`infer.ts`](src/infer.ts) | What its code needs |
 | [`permissions.ts`](src/permissions.ts) | What it asks for, in words and as permissions |
 | [`services.ts`](src/services.ts) | Requests to other companies |
 | [`fragment.ts`](src/fragment.ts) | Turns what its JSX describes into safe HTML |

@@ -410,6 +410,8 @@ export interface PluginState {
   status: "pending" | "active" | "disabled";
   /** Permissions the owner approved; the plugin may use these and nothing else. */
   approved: string[];
+  /** The role it has to stay within, when the owner chose one. */
+  role: string | null;
   /** Failed calls in a row; the host turns a plugin off after a few. */
   failures: number;
   lastError: string | null;

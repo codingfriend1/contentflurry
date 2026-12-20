@@ -73,7 +73,9 @@ export class InsightsService {
     const own = !name.includes(":") && !["views", "reads", "likes"].includes(asked);
     if (!own) {
       if (!this.all && !name.startsWith(`${this.me}:`))
-        wrong(`\`${asked}\` isn't the plugin's own, so it needs the readers:read permission`);
+        wrong(
+          `\`${asked}\` isn't the plugin's own, so the plugin needs { can: ["see"], tables: ["readers"] } in its \`permissions\``,
+        );
       return asked;
     }
     const counted = this.counted().find(({ plugin }) => plugin === this.me);

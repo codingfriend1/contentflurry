@@ -50,7 +50,7 @@ export default defineTheme({
 | Key | What it is |
 |---|---|
 | `Document` | The whole HTML page around a layout |
-| `layouts` | One for each kind of content, and `home`, `notFound`, `list`, `search` and `default` |
+| `layouts` | One for each content type, and `home`, `notFound`, `list`, `search` and `default` |
 | `title` | `({ doc, settings }) => "…"`, for the browser's tab |
 | `blocks` | [How your own blocks are drawn](/docs/blocks-and-places#make-a-block) |
 

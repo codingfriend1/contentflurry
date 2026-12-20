@@ -94,7 +94,7 @@ It answers 200 unless you return `{ status }`. When your code throws, it answers
 
 ## Keep a picture
 
-Save your own copy, so pages don't send visitors to another site for it. It needs `media:write`:
+Save your own copy, so pages don't send visitors to another site for it. The owner approves that your plugin adds images:
 
 ```ts
 const { image } = await media.create({ from: "pictures", path: "/vi/abc/hq.jpg", alt: "The video" });

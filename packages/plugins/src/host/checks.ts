@@ -48,7 +48,7 @@ export class Checks {
       if (!handler) return [];
       try {
         const { id, type, path, live } = item;
-        const reader = this.host.principalOf(name);
+        const reader = this.host.principalAbout(name, type);
         const data = Object.fromEntries(
           Object.entries(item.data).filter(([field]) => this.host.broker.sees(reader, type, field)),
         );

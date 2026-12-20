@@ -11,7 +11,6 @@ export default definePlugin({
   name: "announcer",
   version: "1.0.0",
   description: "Emails you when a post goes live.",
-  permissions: ["content:read:posts", "people:email:owner"],
   events: {
     "posts.published": async ({ doc, siteUrl, people }) => {
       const owners = people.staff.find({ query: { role: "owner" } });

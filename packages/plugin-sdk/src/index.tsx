@@ -2,7 +2,7 @@
 // import are `f` and what JSX becomes.
 import type { Field, Holds, TypeDef } from "@contentflurry/schema";
 
-import type { Content, ContentOf, Item } from "@contentflurry/schema/content";
+import type { Content, ContentOf, Item, Test } from "@contentflurry/schema/content";
 import type { InsightsApi } from "@contentflurry/schema/insights";
 import type { GroupsApi, People } from "@contentflurry/schema/people";
 import type { ComponentChildren, VNode } from "preact";
@@ -57,12 +57,12 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
   // biome-ignore lint/suspicious/noExplicitAny: its fields are described where the type is
   content: Content & { [type in T]: ContentOf<any> };
   media: {
-    /** An image by its id, such as `media.get(doc.cover)`, or null. Needs `media:read`. */
+    /** An image by its id, such as `media.get(doc.cover)`, or null. */
     get(id: unknown): MediaData | null;
     /**
      * Save an image from one of your `services` to the media library, such as a video's picture, so
      * pages show your own copy: `await media.create({ from: "pictures", path: "/vi/abc/hq.jpg", alt: "…" })`.
-     * Needs `media:write`. The same picture saved again is the same image. Send `If-None-Match` with
+     * The same picture saved again is the same image. Send `If-None-Match` with
      * the last answer's `etag` header, and an unchanged picture answers 304 with no image.
      */
     create(
@@ -127,7 +127,7 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
     leaveGroup(name: string): Promise<boolean>;
     /**
      * Send an email that puts them on the list for new posts once they confirm. Without an address, it
-     * goes to the member who's signed in. Needs `people:create:subscribers`.
+     * goes to the member who's signed in.
      */
     subscribe(email?: string): Promise<void>;
     /**
@@ -138,15 +138,14 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
   };
   /**
    * Your own groups of members, such as `await groups.get("supporters").addMembers([{ email, until }])`.
-   * Name the ones you always have in `groups` in the definition. Making others, such as one for each
-   * course, needs `groups:create`. Not in a widget, and a check can only read.
+   * Name the ones you always have in `groups` in the definition, and make others, such as one for each
+   * course. Not in a widget, and a check can only read.
    */
   groups: GroupsApi;
   /**
-   * People by kind, such as `await people.members.find({ query: { email } })`. `members`, `staff` and
-   * `subscribers` need a permission for what you do, such as `people:read:members`. The kinds in your
-   * own `people` don't: `await people.customers.create({ email })`. Not in a widget, and a
-   * check can only read.
+   * People by kind, such as `await people.members.find({ query: { email } })`. The kinds
+   * in your own `people` are there too: `await people.customers.create({ email })`. Not in a widget,
+   * and a check can only read.
    */
   people: People;
   /** The address of each of your `actions`, for a form: `<form action={actions.send} method="post">`. */
@@ -175,8 +174,8 @@ export interface PluginContext<S = Record<string, SettingValue>, T extends strin
   missing: string[];
   /**
    * What's counted about the site's items: `(await insights.get(doc.id)).votes.hearts`. Your own votes,
-   * polls and tallies need no permission. Views, reads and what other plugins count need `readers:read`,
-   * and aren't there without it. In a widget those are as of the last ten minutes.
+   * polls and tallies need nothing. Views, reads and what other plugins count are there when the owner
+   * allowed that. In a widget those are as of the last ten minutes.
    */
   insights: InsightsApi;
   /**
@@ -411,6 +410,26 @@ export type SettingValues<S> = { [K in keyof S]: Holds<S[K]> };
 /** A handler in the definition below. */
 type Does<S extends Settings, T extends string, R = unknown> = Handler<SettingValues<S>, T, R>;
 
+/** What a plugin may do, as a role says it, such as `{ can: ["see"], tables: ["posts"] }`. */
+export interface PluginPermission {
+  /** `see`, `create`, `write` and `delete` are for content, and `email` and `ban` for people. */
+  can: ("see" | "create" | "write" | "delete" | "email" | "ban")[];
+  /**
+   * Kinds of content, or `all` of them. `posts.categories` is whatever the categories of posts link to.
+   * And `images`, `readers`, `groups`, `owner`, `staff`, `members` and `subscribers`.
+   */
+  tables: string[];
+  /** Default all of them but the sensitive ones, which have to be named. `published` is publishing. */
+  fields?: string[];
+  /** `own` is only what your plugin made. */
+  whose?: "any" | "own";
+  /**
+   * Only items that have this, such as `{ featured: true }` or `{ categories: { slug: "news" } }`.
+   * Left out, seeing is about what's `{ published: true }`, and `true` is drafts too.
+   */
+  if?: true | { [field: string]: string | number | boolean | Test | { slug: string } };
+}
+
 export interface PluginDefinition<
   S extends Settings = Settings,
   T extends string = string,
@@ -421,8 +440,11 @@ export interface PluginDefinition<
   version: string;
   /** One plain sentence, shown to the owner before they approve the plugin. */
   description: string;
-  /** What the plugin may do, e.g. `content:read:posts` or `people:email:owner`. Own types need none. */
-  permissions?: string[];
+  /**
+   * Leave it out: ContentFlurry works out what your plugin needs from its code, and the owner approves
+   * that. Only write what the code can't show, such as a kind of content that a setting picks.
+   */
+  permissions?: PluginPermission[];
   /**
    * Content types the plugin owns, named after it: `book` and `book_chapter` for a plugin called `book`.
    * With a `route`, such as `/books/:slug`, each item has a page that anyone can read, and people and

@@ -179,7 +179,7 @@ export class SitePlugins extends SiteExtensions {
     this.broker.plugins.approve(
       p,
       name,
-      asks.filter((x) => shown.includes(x)),
+      asks.filter((x) => this.host.allows({ approved: [...shown] }, x)),
     );
     // What people chose before, such as hearts from an old site, shows at once.
     this.broker.insights.rank();
@@ -342,9 +342,9 @@ export class SitePlugins extends SiteExtensions {
     plain: boolean,
   ): Promise<{ permission: string; asks: string }[]> {
     const loaded = await loadPluginFiles(this.updated(p, name, plain).files, name);
-    const { approved } = this.broker.plugins.state(name);
+    const state = this.broker.plugins.state(name);
     return loaded.info.permissions
-      .filter((x) => !approved.includes(x))
+      .filter((x) => !this.host.allows(state, x))
       .map((permission) => ({ permission, asks: this.host.describe(permission) }));
   }
 
@@ -355,7 +355,7 @@ export class SitePlugins extends SiteExtensions {
   override async applyUpdate(p: Principal, name: string, choice: UpdateChoice = {}): Promise<void> {
     const { status, approved } = this.broker.plugins.state(name);
     await super.applyUpdate(p, name, choice);
-    const added = choice.permissions?.filter((x) => !approved.includes(x)) ?? [];
+    const added = choice.permissions ?? [];
     if (status === "active" && added.length) this.approve(p, name, [...approved, ...added]);
   }
 

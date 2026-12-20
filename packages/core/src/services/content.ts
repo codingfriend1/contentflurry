@@ -362,7 +362,7 @@ export class ContentService {
       throw new ContentFlurryError("CF-QRY006", {
         type,
         verb: "find",
-        reason: `\`${field}\` is sensitive, so the plugin needs "content:read:${type}.${field}" in its permissions, and the owner's approval`,
+        reason: `\`${field}\` is sensitive, so the plugin needs { can: ["see"], tables: ["${type}"], fields: ["${field}"] } in its \`permissions\`, and the owner's approval`,
       });
   }
 

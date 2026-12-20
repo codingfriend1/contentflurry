@@ -137,6 +137,12 @@ export class Roles {
         name,
         `${people} ${people === 1 ? "person has" : "people have"} it; give them another role first`,
       );
+    const [plugin] = this.db.plugins.find({ role: id }).only("name").all();
+    if (plugin)
+      throw refused(
+        name,
+        `the plugin “${plugin.name}” stays within it; change that on the Plugins page first`,
+      );
     this.host.change(() => {
       this.db.roles.find({ id }).remove();
       this.host.audit(p, "role.delete", id, `Deleted the role ${name}`);

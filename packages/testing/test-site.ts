@@ -87,7 +87,7 @@ export async function fill({ site, owner }: Pick<TestSite, "site" | "owner">): P
   // As an older ContentFlurry brought it, so there's an update to look at.
   const form = readFileSync(join(repo, "plugins/contact/plugin.tsx"), "utf8")
     .replace(/version: "[\d.]+"/, 'version: "0.9.0"')
-    .replace('permissions: ["people:email:owner"]', "permissions: []");
+    .replace("people.staff", "[]");
   const { id } = broker.extensions.create(owner, "plugin", {
     name: "contact",
     files: { "plugin.tsx": form },
@@ -143,7 +143,7 @@ export default definePlugin({
   name: "opening-hours",
   version: "1.2.0",
   description: "Shows when you're open at the bottom of every page.",
-  permissions: ["people:email:owner"],
+  permissions: [{ can: ["email"], tables: ["owner"] }],
   types: { opening_hours_day: type.collection({ title: "day", fields: { day: f.text() } }) },
   widgets: { hours: { areas: ["footer"], render: () => "Open every day from 9 to 5" } },
 });

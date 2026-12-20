@@ -12,7 +12,7 @@ await insights.get(doc.id);
 //   votes: { hearts: 48 }, polls: { helped: { clear: 9 } } }
 ```
 
-- **Your own votes, polls and tallies need no permission.** The rest needs `readers:read`.
+- **Your own votes, polls and tallies need no permission.** The owner approves the rest, such as views and reads.
 - **A view** is someone who was really there for 30 seconds, once the owner [turns that on](/guides/readers). **A read** is when they got most of the way down.
 - **Another plugin's** have its name in front: `votes["reactions:hearts"]`.
 
@@ -41,7 +41,7 @@ actions: {
 
 ## Chart readers over time
 
-With `readers:read`, ask about some days, at most 400 of them:
+Ask about some days, at most 400 of them:
 
 ```tsx
 const month = { from: "2026-11-17", to: "2026-12-16" };

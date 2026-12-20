@@ -178,10 +178,11 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
       logo: true,
       pictures: true,
     });
-    await s.site.pluginVersions.add(s.owner, "related-posts", ["content:read:posts"]);
-    await s.site.pluginVersions.add(s.owner, "reactions", []);
-    const reactions = s.site.plugins.status("reactions").plugin.info.permissions;
-    s.site.broker.plugins.approve(s.owner, "reactions", reactions);
+    for (const name of ["related-posts", "reactions"]) {
+      await s.site.pluginVersions.add(s.owner, name, []);
+      const { permissions } = s.site.plugins.status(name).plugin.info;
+      s.site.broker.plugins.approve(s.owner, name, permissions);
+    }
     const garlic = s.site.broker.bySlug(s.owner, "posts", "planting-garlic");
     for (const [title, slug] of [
       ["Saving seeds", "saving-seeds"],

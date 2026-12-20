@@ -14,7 +14,7 @@ it("a plugin's admin page shows its charts to people who may see plugins, and to
     `import { Chart, definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "tally", version: "1.0.0", description: "Counts posts.",
-  permissions: ["content:read:posts"],
+  permissions: [{ can: ["see"], tables: ["posts"] }],
   admin: {
     counts: { title: "Counts", lede: "How many posts there are.", render: async ({ req, content }) => {
       if (req.query("days") === "never") throw new Error("No such range");
@@ -45,9 +45,10 @@ export default definePlugin({
   const look = (path: string) => s.app.request(path, { headers: { cookie } });
   const path = "/admin/plugins/tally/pages/counts";
 
+  const asks = s.plugins.status("tally").plugin.info.permissions;
   // Until it's approved, it isn't in the menu and its page doesn't run.
   expect(await (await look("/admin")).text()).not.toContain(path);
-  s.broker.plugins.approve(owner, "tally", ["content:read:posts"]);
+  s.broker.plugins.approve(owner, "tally", asks);
   s.broker.publish(owner, s.broker.createDraft(owner, "posts", { title: "One", slug: "one" }).id);
 
   expect(await (await look("/admin")).text()).toContain(`href="${path}"`);
@@ -99,7 +100,7 @@ export default definePlugin({
   const open = (p: Principal) => () => s.broker.plugins.checkMayOpenPage(p, "tally", "counts");
   expect(open(editor)).not.toThrow();
   expect(s.broker.plugins.mayOpenPages(editor, "tally")).toBe(true);
-  s.broker.plugins.approve(owner, "tally", ["content:read:posts", "readers:read"]);
+  s.broker.plugins.approve(owner, "tally", [...asks, "readers:read"]);
   expect(open(editor)).toThrow(/open the page/);
   expect(s.broker.plugins.mayOpenPages(editor, "tally")).toBe(false);
   expect(open(manager)).not.toThrow();

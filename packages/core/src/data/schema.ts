@@ -1,5 +1,6 @@
 import { schemaOf } from "../query/bind.ts";
 import type { Bare } from "./database.ts";
+import { approvalsAsRoles } from "./plugin-approvals.ts";
 import { freeItemWords, pluralNames } from "./plural-names.ts";
 import { tables } from "./tables.ts";
 
@@ -355,6 +356,9 @@ CREATE TABLE plugin_storage (
   `
 UPDATE extension_versions SET status = 'retired' WHERE kind = 'theme' AND status = 'active';
 `,
+  // 0.20.0: a plugin's permissions are written as a role's are, and the owner can keep it within a role.
+  "ALTER TABLE plugins ADD COLUMN role TEXT;",
+  approvalsAsRoles,
 ];
 
 /** The version of a database that has everything. */

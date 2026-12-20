@@ -14,7 +14,6 @@ export default definePlugin({
   version: "1.3.3",
   description:
     "Adds a contact form to your contact page, keeps the messages on your site and tells you about each one.",
-  permissions: ["people:email:owner"],
   types: {
     contact_message: type.collection({
       title: "email",

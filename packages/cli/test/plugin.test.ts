@@ -147,7 +147,7 @@ describe("contentflurry dev", () => {
         file,
         text.replace(
           'version: "1.0.0",',
-          'version: "1.0.0",\n  permissions: ["content:read:posts"],',
+          'version: "1.0.0",\n  permissions: [{ can: ["see"], tables: ["posts"] }],',
         ),
       );
       await vi.waitFor(() => expect(changes.at(-1)?.kind).toBe("waiting"), 10_000);

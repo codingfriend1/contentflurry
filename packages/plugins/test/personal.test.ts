@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { describePermission, testPlugin } from "../src/index.ts";
+import { describePermission, loadPlugin, testPlugin } from "../src/index.ts";
 
 // Keeps orders, each about the person who placed it, the way a shop plugin would.
 const shop = (personal = 'personal: { email: "email", days: 2555 },') => `
@@ -47,8 +47,12 @@ describe("a type about people", () => {
     );
   });
 
-  it("keeps who's signed in from a plugin that keeps nothing about people", async () => {
-    const p = await testPlugin(folder(shop("")));
+  it("asks before it sees who's signed in when it keeps nothing about people", async () => {
+    const asks = async (text: string) => (await loadPlugin(folder(text))).info.permissions;
+    expect(await asks(shop())).not.toContain("people:read:members");
+    expect(await asks(shop(""))).toContain("people:read:members");
+    const hides = shop("").replaceAll("user.me?", 'user["m" + "e"]?');
+    const p = await testPlugin(folder(hides.replace("user: { me }", 'user: { ["m" + "e"]: me }')));
     await expect(p.action("mine", {}, { email: "ann@example.com" })).rejects.toThrow(
       /only a plugin that keeps things about people/,
     );

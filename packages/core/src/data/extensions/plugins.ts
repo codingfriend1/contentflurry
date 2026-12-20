@@ -1,5 +1,6 @@
 import type { Principal } from "../../access/principal.ts";
 import type { Ask } from "../../access/role.ts";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { plus } from "../../query/query.ts";
 import type { PluginState } from "../broker/types.ts";
 import { oneLine } from "../mail.ts";
@@ -13,6 +14,7 @@ function toPluginState(r: RowOf<"plugins">): PluginState {
     name: r.name,
     status: r.status,
     approved: [...r.approved],
+    role: r.role,
     failures: r.failures,
     lastError: r.lastError,
   };
@@ -24,6 +26,7 @@ interface PluginHost extends BrokerHost {
   may(p: Principal, verb: Ask, on: string): boolean;
   confirmBefore(p: Principal, steps: readonly (readonly [Ask, string])[], action: string): void;
   changed(tags: string[]): void;
+  roleExists(id: string): boolean;
 }
 
 /** What the owner lets each plugin do, and how it's set up. */
@@ -45,7 +48,7 @@ export class Plugins {
     const row = this.host.db.plugins.find({ name }).first();
     if (row) return toPluginState(row);
     this.host.db.plugins.add({ name, status: "pending", updatedAt: this.host.now() });
-    return { name, status: "pending", approved: [], failures: 0, lastError: null };
+    return { name, status: "pending", approved: [], role: null, failures: 0, lastError: null };
   }
 
   /**
@@ -68,6 +71,29 @@ export class Plugins {
         "plugin.approve",
         `plugin:${name}`,
         `Approved plugin ${name}: ${permissions.join(", ") || "no permissions"}`,
+      );
+    });
+    this.host.changed([`plugin:${name}`]);
+  }
+
+  /**
+   * Keep a plugin within a role: with the site's content it then does only what both what it asked for
+   * and the role allow. Null is all it asked for.
+   */
+  stayWithin(p: Principal, name: string, role: string | null): void {
+    this.host.allow(p, { can: "write", table: "plugins", to: "approve plugins", confirm: true });
+    this.state(name);
+    if (role !== null && !this.host.roleExists(role))
+      throw new ContentFlurryError("CF-DOC001", { what: "role", id: role });
+    this.host.change(() => {
+      this.host.db.plugins.find({ name }).set({ role, updatedAt: this.host.now() });
+      this.host.audit(
+        p,
+        "plugin.approve",
+        `plugin:${name}`,
+        role === null
+          ? `Let plugin ${name} do all it asked for`
+          : `Kept plugin ${name} within a role`,
       );
     });
     this.host.changed([`plugin:${name}`]);

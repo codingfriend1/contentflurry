@@ -53,10 +53,10 @@ phone: f.text({ label: "Phone", sensitive: true }),
 ```
 
 - **A theme doesn't get it**, so a page can't show it by mistake.
-- **A plugin needs that field by name.** `content:read:patients` gives everything but the phone number:
+- **A plugin has to ask for that field by name.** A plain `find()` gives everything but the phone number:
 
 ```ts
-permissions: ["content:read:patients", "content:read:patients.phone"],
+content.patients.find({ fields: { name: true, phone: true } });
 ```
 
-The owner approves it on a line of its own. Without it, the field is left out, and a plugin that asks for it, filters by it or sorts by it is refused.
+The owner reads that it's sensitive before they approve it. Without that, the field is left out, and a plugin that asks for it, filters by it or sorts by it is refused.

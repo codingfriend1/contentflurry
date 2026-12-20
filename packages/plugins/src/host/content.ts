@@ -7,7 +7,7 @@ import {
   type Principal,
 } from "@contentflurry/core";
 import type { Given } from "../handler.ts";
-import { mistake, type Running } from "./running.ts";
+import { mistake, needing, type Running } from "./running.ts";
 
 /** What only looks at content. */
 export const readVerbs = ["get", "find", "related", "count", "insights", "authors"];
@@ -15,19 +15,16 @@ export const readVerbs = ["get", "find", "related", "count", "insights", "author
 /** A refusal tells the plugin's author which permission to ask for. */
 export function withPermission(err: unknown, fn: string, args: unknown): unknown {
   if (fn === "media" && isContentFlurryError(err, "CF-AUTH001"))
-    return mistake(
-      `${err.message} It needs "media:read" in its permissions, and the owner's approval.`,
-    );
+    return mistake(`${err.message} ${needing("media.get", "see", "images")}`);
   if (fn !== "content") return err;
   const verb = isRecord(args) ? String(args.verb) : "";
-  const ofVerb = verb === "publish" ? verb : verb === "remove" ? "delete" : "write";
-  const action =
-    // Changing something starts with reading what's written so far.
-    err instanceof Error && / see .*\bdrafts\b/.test(err.message)
-      ? "readDrafts"
-      : readVerbs.includes(verb)
-        ? "read"
-        : ofVerb;
+  // Changing something starts with reading what's written so far.
+  const drafts = err instanceof Error && / see .*\bdrafts\b/.test(err.message);
+  const can =
+    drafts || readVerbs.includes(verb)
+      ? "see"
+      : ({ remove: "delete", create: "create" }[verb] ?? "write");
+  const also = `${verb === "publish" ? ', fields: ["published"]' : ""}${drafts ? ", if: true" : ""} }`;
   const type = isRecord(args) ? args.type : undefined;
   // What it follows a link to may be what's refused, and the message already says which that is.
   const options = isRecord(args) && isRecord(args.ask) ? args.ask.options : {};
@@ -39,7 +36,7 @@ export function withPermission(err: unknown, fn: string, args: unknown): unknown
   if (typeof type !== "string" || !isContentFlurryError(err) || err.code !== "CF-AUTH001")
     return err;
   return mistake(
-    `${err.message} It needs "content:${action}:${type}" in its permissions, and the owner's approval.`,
+    `${err.message} ${needing(`content.${type}.${verb}`, can, type).replace(" }", also)}`,
   );
 }
 

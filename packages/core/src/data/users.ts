@@ -223,7 +223,7 @@ export class Users {
     else if (site ? !p.people?.includes(`${verb}:${kind}`) : !this.ownKind(p, kind))
       throw refused(
         site
-          ? `that needs "people:${verb}:${kind}" in the plugin's permissions, and the owner's approval`
+          ? `the plugin isn't allowed that. If its code can't show that it needs it, add { can: ["${{ read: "see", remove: "delete" }[verb as string] ?? verb}"], tables: ["${kind}"] } to its \`permissions\``
           : `the plugin has no kind of people called ${kind.split(":").at(-1)}`,
       );
   }

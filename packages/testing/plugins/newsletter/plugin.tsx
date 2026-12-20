@@ -10,7 +10,6 @@ export default definePlugin({
   version: "1.2.2",
   description:
     "Adds an email signup form to your pages, keeps the list on your site and tells you about each new subscriber.",
-  permissions: ["people:email:owner"],
   types: {
     newsletter_subscriber: type.collection({
       title: "email",

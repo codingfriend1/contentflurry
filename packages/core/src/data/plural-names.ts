@@ -116,7 +116,8 @@ export function freeItemWords(db: Bare): void {
   }
 }
 
-function rewrite(
+/** Change a column's JSON in every row. */
+export function rewrite(
   db: Bare,
   table: string,
   column: string,

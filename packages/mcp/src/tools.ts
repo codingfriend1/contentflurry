@@ -687,7 +687,8 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       "plugins_files",
       "Read the site's plugins: with no arguments, the installed plugins; with `name`, that plugin's files; with " +
         "`name` and `path`, a file's source. Read one (e.g. contact) before writing your own: plugin.tsx default-exports " +
-        "definePlugin({ name, version, description, permissions, types, widgets, actions, events, schedules }) from @contentflurry/plugin-sdk, with each function written in place. " +
+        "definePlugin({ name, version, description, types, widgets, actions, events, schedules }) from @contentflurry/plugin-sdk, with each function written in place. " +
+        "What it needs is worked out from its code and the owner approves that, so fetch only the fields and items it uses. Only when the code picks a content type while it runs, say it: permissions: [{ can: ['see'], tables: ['posts'] }]. " +
         "Every function gets one object to take what it needs from, such as async ({ doc, content, options, user, req, event }) => …: " +
         "doc is what it is about, with its fields on it (doc.title), and content.posts.find({ query, sort, limit }) reads the site. " +
         'What it shows: widgets: { form: { areas: ["footer", "*"], render: ({ actions }) => <form action={actions.send} method="post">…</form> } }, ' +

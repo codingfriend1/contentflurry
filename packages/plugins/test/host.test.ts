@@ -6,6 +6,7 @@ import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflu
 import { loadTheme, Renderer } from "@contentflurry/render";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  contentAsk,
   describePermission,
   loadPlugin,
   maxFailures,
@@ -21,6 +22,18 @@ function pluginDir(source: string, file = "plugin.ts"): string {
   return dir;
 }
 
+/** Reading posts, as the owner approves it. */
+const readPosts = contentAsk({
+  can: ["see"],
+  tables: ["posts"],
+  fields: ["all"],
+  whose: "any",
+  if: { published: true },
+});
+const asksPosts = '{ can: ["see"], tables: ["posts"] }';
+/** A name the code only gives while it runs, so nobody can tell from reading it. */
+const hidden = "const hidden = (name: string) => name as any;";
+
 const manifest = (body: string, extra = "") => `
 import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 ${extra}
@@ -28,7 +41,7 @@ export default definePlugin({
   name: "probe",
   version: "1.0.0",
   description: "Tests the sandbox.",
-  permissions: ["content:read:posts"],
+  permissions: [{ can: ["see"], tables: ["posts"] }],
   types: { probe_note: type.collection({ fields: { text: f.text() } }) },
   actions: { run: async ({ req, ...ctx }) => { const input = req.query("what"); ${body} } },
 });
@@ -41,7 +54,7 @@ async function host(body: string, extra = "") {
   const plugin = await loadPlugin(pluginDir(manifest(body, extra)));
   const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
   const h = new PluginHost({ broker, plugins: [plugin], limits: { timeoutMs: 300 } });
-  broker.plugins.approve(owner, "probe", ["content:read:posts"]);
+  broker.plugins.approve(owner, "probe", [readPosts]);
   return { broker, h };
 }
 
@@ -50,11 +63,11 @@ describe("plugin loading", () => {
     const p = await loadPlugin(pluginDir(manifest("return 1;")));
     expect(p.info).toMatchObject({
       name: "probe",
-      permissions: ["content:read:posts"],
+      permissions: [readPosts],
       actions: { run: "actions/run" },
     });
     expect(Object.keys(p.info.types)).toEqual(["probe_note"]);
-    expect(describePermission("content:read:posts")).toBe("Read your posts (published)");
+    expect(describePermission(readPosts)).toBe("Read your posts (published)");
     expect(describePermission("people:email:owner")).toBe("Send email to you, the site owner");
   });
 
@@ -70,16 +83,16 @@ describe("plugin loading", () => {
   });
 
   it("refuses permissions it can't offer yet and types outside its namespace", async () => {
-    const net = manifest("return 1;").replace('"content:read:posts"', '"net:evil.example"');
-    await expect(loadPlugin(pluginDir(net))).rejects.toThrow(/net:evil.example/);
-    // A kind of content by this name would open every table there is.
-    const all = manifest("return 1;").replace("content:read:posts", "content:publish:all");
-    await expect(loadPlugin(pluginDir(all))).rejects.toThrow(/publish:all/);
+    const net = manifest("return 1;").replace(asksPosts, '"net:evil.example"');
+    await expect(loadPlugin(pluginDir(net))).rejects.toThrow(/expected object/);
     // Comments are for people to look after.
-    const moderate = manifest("return 1;").replace("content:read:posts", "content:delete:comments");
-    await expect(loadPlugin(pluginDir(moderate))).rejects.toThrow(/delete:comments/);
-    const read = manifest("return 1;").replace("content:read:posts", "content:read:comments");
-    expect((await loadPlugin(pluginDir(read))).info.permissions).toEqual(["content:read:comments"]);
+    const moderate = manifest("return 1;").replace(
+      asksPosts,
+      '{ can: ["delete"], tables: ["comments"] }',
+    );
+    await expect(loadPlugin(pluginDir(moderate))).rejects.toThrow(/can't “delete” comments/);
+    const roles = manifest("return 1;").replace('"posts"', '"plugins"');
+    await expect(loadPlugin(pluginDir(roles))).rejects.toThrow(/nothing called “plugins”/);
     const named = manifest("return 1;")
       .replace('"probe"', '"images"')
       .replace("probe_note", "images");
@@ -101,7 +114,7 @@ describe("plugin sandbox", () => {
     await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/waiting for your approval/);
     broker.plugins.approve(owner, "probe", []);
     await expect(h.call("probe", "actions/run", {})).rejects.toThrow(/waiting for your approval/);
-    broker.plugins.approve(owner, "probe", ["content:read:posts"]);
+    broker.plugins.approve(owner, "probe", [readPosts]);
     expect(await h.call("probe", "actions/run", {})).toBe(1);
   });
 
@@ -113,13 +126,17 @@ describe("plugin sandbox", () => {
   });
 
   it("can only do what was approved, plus its own types", async () => {
-    const { broker, h } = await host(`
+    const { broker, h } = await host(
+      `
+      const posts = ctx.content[hidden("posts")];
       if (input === "own") return (await ctx.content.probe_note.create({ text: "hi" })).type;
-      if (input === "posts") return ctx.content.posts.create({ title: "Spam", slug: "spam" });
-      if (input === "drafts") return await ctx.content.posts.find({ drafts: true });
-      if (input === "email") return ctx.people.staff.find({ query: { role: "owner" } }).email({ subject: "Hi", text: "There" });
-      return (await ctx.content.posts.find()).map((p) => p.title);
-    `);
+      if (input === "posts") return posts.create({ title: "Spam", slug: "spam" });
+      if (input === "drafts") return await posts.find({ drafts: true });
+      if (input === "email") return ctx.people[hidden("staff")].find({ query: { role: "owner" } }).email({ subject: "Hi", text: "There" });
+      return (await posts.find()).map((p) => p.title);
+    `,
+      hidden,
+    );
     const post = broker.createDraft(owner, "posts", { title: "Hello", slug: "hello" });
     broker.publish(owner, post.id);
     broker.createDraft(owner, "posts", { title: "Secret", slug: "secret" });
@@ -137,8 +154,9 @@ describe("plugin sandbox", () => {
   });
 
   it("works with content by its name, with the same permissions", async () => {
-    const { broker, h } = await host(`
-      const { posts, probe_note: notes } = ctx.content;
+    const { broker, h } = await host(
+      `
+      const { [hidden("posts")]: posts, probe_note: notes } = ctx.content;
       if (input === "read") return (await posts.find()).map((p) => [p.title, p.url]);
       if (input === "drafts") return await posts.find({ query: { status: "draft" } });
       if (input === "write") return await posts.create({ title: "Spam", slug: "spam" });
@@ -146,7 +164,9 @@ describe("plugin sandbox", () => {
       const note = await notes.create({ text: "hi" });
       await notes.update(note.id, { text: "bye" });
       return [await notes.get(note.id), await notes.find().count()];
-    `);
+    `,
+      hidden,
+    );
     broker.publish(owner, broker.createDraft(owner, "posts", { title: "A", slug: "a" }).id);
     expect(await h.call("probe", "actions/run", asked("read"))).toEqual([["A", "/blog/a"]]);
     expect(await h.call("probe", "actions/run", asked("own"))).toEqual([
@@ -154,15 +174,15 @@ describe("plugin sandbox", () => {
       1,
     ]);
     await expect(h.call("probe", "actions/run", asked("drafts"))).rejects.toThrow(
-      /content:readDrafts:posts/,
+      /can: \["see"\], tables: \["posts"\], if: true }/,
     );
     // Three failures in a row would turn it off.
     await h.call("probe", "actions/run", asked("read"));
     await expect(h.call("probe", "actions/run", asked("write"))).rejects.toThrow(
-      /content:write:posts/,
+      /can: \["create"\], tables: \["posts"\] }/,
     );
     await expect(h.call("probe", "actions/run", asked("remove"))).rejects.toThrow(
-      /content:delete:posts/,
+      /can: \["delete"\], tables: \["posts"\] }/,
     );
     await h.call("probe", "actions/run", asked("read"));
     // While a page is drawn, it only reads, even what's its own.
@@ -177,10 +197,10 @@ describe("plugin sandbox", () => {
   });
 
   it("leaves other plugins' lists out of everything it may read, but not its own", async () => {
-    const all = "content:readDrafts:*";
+    const every = '{ can: ["see"], tables: ["all"], if: true }';
     const ask = (name: string, own: string) =>
       manifest("return (await ctx.content[input].find({ drafts: true })).map((d) => d.type);")
-        .replace('"content:read:posts"', `"${all}"`)
+        .replace(asksPosts, every)
         .replace('"probe"', `"${name}"`)
         .replaceAll("probe_note", own);
     const plugins = [
@@ -193,7 +213,7 @@ describe("plugin sandbox", () => {
       collectedTypes: ["probe_note", "other_note"],
     });
     const h = new PluginHost({ broker, plugins });
-    broker.plugins.approve(owner, "probe", [all]);
+    broker.plugins.approve(owner, "probe", h.status("probe").plugin.info.permissions);
     for (const type of ["posts", "probe_note", "other_note"])
       broker.createDraft(owner, type, type === "posts" ? { title: "A" } : { text: "A" });
     expect(await h.call("probe", "actions/run", asked("posts"))).toEqual(["posts"]);
@@ -203,12 +223,12 @@ describe("plugin sandbox", () => {
     );
   });
 
-  it("emails only the owner, and only with people:email:owner", async () => {
+  it("emails only the owner, and only once that's approved", async () => {
     const plugin = await loadPlugin(
       pluginDir(
         manifest(
           'await ctx.people.staff.find({ query: { role: "owner" } }).email({ subject: "New signup", text: "a@b.example" });',
-        ).replace('["content:read:posts"]', '["people:email:owner"]'),
+        ).replace(`permissions: [${asksPosts}],`, ""),
       ),
     );
     const h = new PluginHost({ broker, plugins: [plugin] });
@@ -229,8 +249,8 @@ describe("plugin sandbox", () => {
     );
   });
 
-  it("gives an item with its fields only to a plugin that may read it", async () => {
-    const { broker, h } = await host("return ctx.doc;");
+  it("gives an item with its fields only to a plugin that reads it, or may read all of its kind", async () => {
+    const { broker, h } = await host('return ctx[hidden("doc")];', hidden);
     const ids = ["posts", "pages"].map((kind) => {
       const { id } = broker.createDraft(owner, kind, { title: "Soup", slug: "soup" });
       broker.publish(owner, id);
@@ -242,6 +262,18 @@ describe("plugin sandbox", () => {
     const page = await about("pages", ids[1]);
     expect(page).toMatchObject({ id: ids[1], type: "pages" });
     expect(JSON.stringify(page)).not.toContain("Soup");
+
+    // One whose code shows that it reads the item asks for that, whichever kind it is.
+    const reads = await host("return ctx.doc.title;");
+    const { permissions } = reads.h.status("probe").plugin.info;
+    expect(permissions).toContain("doc");
+    reads.broker.plugins.approve(owner, "probe", permissions);
+    const draft = reads.broker.createDraft(owner, "pages", { title: "Soup", slug: "soup" });
+    const run = () =>
+      reads.h.call("probe", "actions/run", { doc: { type: "pages", id: draft.id } as never });
+    expect(await run()).not.toBe("Soup");
+    reads.broker.publish(owner, draft.id);
+    expect(await run()).toBe("Soup");
   });
 
   it("keeps no state between calls", async () => {
@@ -271,7 +303,7 @@ describe("plugin folders", () => {
     writeFileSync(join(dir, "lib/helper.ts"), 'export const helper = (): string => "from helper";');
     const plugin = await loadPlugin(dir);
     const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
-    broker.plugins.approve(owner, "probe", ["content:read:posts"]);
+    broker.plugins.approve(owner, "probe", [readPosts]);
     expect(
       await new PluginHost({ broker, plugins: [plugin] }).call("probe", "actions/run", {}),
     ).toBe("from helper");
@@ -335,5 +367,156 @@ export default definePlugin({
     await expect(loadPlugin(pluginDir(source(both), "plugin.tsx"))).rejects.toThrow(
       /don't go together/,
     );
+  });
+});
+
+describe("a plugin that only needs some of a kind", () => {
+  const body = `
+    if (input === "named") return (await ctx.content.posts.find({ query: { categories: { slug: "news" } }, fields: { title: true } })).map((p) => p.title);
+    const posts = ctx.content[hidden("posts")];
+    if (input === "all") return (await posts.find()).map((p) => p.title);
+    if (input === "count") return await posts.find().count();
+    if (input === "excerpt") return (await posts.find()).map((p) => p.excerpt ?? "none");
+    return (await posts.get(input))?.title ?? "not there";
+  `;
+  async function newsOnly() {
+    const plugin = await loadPlugin(
+      pluginDir(manifest(body, hidden).replace(asksPosts, '{ can: ["email"], tables: ["owner"] }')),
+    );
+    const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
+    const h = new PluginHost({ broker, plugins: [plugin] });
+    const live = (type: string, data: Record<string, unknown>) =>
+      broker.publish(owner, broker.createDraft(owner, type, data).id).id;
+    const news = live("categories", { name: "News", slug: "news" });
+    const post = (title: string, more = {}) =>
+      live("posts", { title, slug: title.toLowerCase(), excerpt: `About ${title}`, ...more });
+    const ids = { first: post("First", { categories: [news] }), other: post("Other") };
+    const ask = (what: string) => h.call("probe", "actions/run", asked(what));
+    return { broker, h, ids, ask, news, post };
+  }
+
+  it("says so in words, and is given no more than that", async () => {
+    const { broker, h, ids, ask } = await newsOnly();
+    const { asks, plugin } = h.status("probe");
+    expect(asks.slice(1)).toEqual([
+      "Read the title and categories of your posts (published), only where categories has “news”",
+    ]);
+    broker.plugins.approve(owner, "probe", plugin.info.permissions);
+    expect(await ask("named")).toEqual(["First"]);
+    expect(await ask("all")).toEqual(["First"]);
+    expect(await ask("count")).toBe(1);
+    expect(await ask("excerpt")).toEqual(["none"]);
+    expect(await ask(ids.first)).toBe("First");
+    expect(await ask(ids.other)).toBe("not there");
+  });
+
+  it("isn't asked about again when it needs no more than before", async () => {
+    const { broker, h } = await newsOnly();
+    broker.plugins.approve(owner, "probe", [readPosts]);
+    const left = h.status("probe").unapproved;
+    expect(left).toEqual(["people:email:owner"]);
+  });
+
+  it("stays within a role its owner chose, and its own data stays open", async () => {
+    const plugin = await loadPlugin(
+      pluginDir(
+        manifest(
+          `if (input === "own") return (await ctx.content.probe_note.create({ text: "hi" })).text;
+           return (await ctx.content.posts.find()).map((p) => [p.title, p.excerpt ?? "none"]);`,
+        ),
+      ),
+    );
+    const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
+    const h = new PluginHost({ broker, plugins: [plugin] });
+    const run = (what = "posts") => h.call("probe", "actions/run", asked(what));
+    broker.plugins.approve(owner, "probe", plugin.info.permissions);
+    for (const [title, featured] of [
+      ["One", true],
+      ["Two", false],
+    ] as const)
+      broker.publish(
+        owner,
+        broker.createDraft(owner, "posts", {
+          title,
+          slug: title.toLowerCase(),
+          excerpt: "E",
+          featured,
+        }).id,
+      );
+    expect(await run()).toHaveLength(2);
+
+    const { id } = broker.roles.create(owner, {
+      name: "Titles of what's featured",
+      permissions: [
+        {
+          can: ["see"],
+          tables: ["posts"],
+          fields: ["title"],
+          whose: "any",
+          if: { featured: true },
+        },
+      ],
+    });
+    broker.plugins.stayWithin(owner, "probe", id);
+    expect(await run()).toEqual([["One", "none"]]);
+    expect(await run("own")).toBe("hi");
+    expect(() => broker.roles.remove(owner, id)).toThrow(/“probe” stays within it/);
+    expect(() => broker.plugins.stayWithin(owner, "probe", "nope")).toThrow();
+    expect(() =>
+      broker.plugins.stayWithin({ ...owner, confirmed: false }, "probe", null),
+    ).toThrow();
+    broker.plugins.stayWithin(owner, "probe", null);
+    expect(await run()).toHaveLength(2);
+    broker.roles.remove(owner, id);
+  });
+});
+
+describe("a plugin that lists nothing", () => {
+  it.each([
+    ["changes a live item", 'await content.posts.update(id, { excerpt: "New" });'],
+    [
+      "changes those it finds",
+      'await content.posts.find({ query: { slug: "a" } }).update({ excerpt: "New" });',
+    ],
+    ["makes one", 'return (await content.posts.create({ title: "B", slug: "b" })).id;'],
+    [
+      "makes one live by its id",
+      'const made = await content.posts.create({ title: "B", slug: "b" }); await content.posts.publish(made.id);',
+    ],
+    ["puts an item live", "await content.posts.publish(input);", "draft"],
+    ["removes one", "await content.posts.remove(id);"],
+    ["removes those it finds", 'await content.posts.find({ query: { slug: "a" } }).remove();'],
+    ["reads drafts", 'return content.posts.find({ query: { status: "draft" } });'],
+    [
+      "reads through a link",
+      'return content.posts.find({ query: { categories: { slug: "news" } }, with: { tags: true } });',
+    ],
+    ["follows a link", 'return content.posts.related(id, "categories");'],
+    ["reads a page's comments", "return (await content.posts.get(id)).comments();"],
+    ["counts", "return content.posts.find().count();"],
+    ["reads numbers", "return (await insights.get(id)).views;"],
+    ["orders by numbers", 'return content.posts.find({ sort: { "insights.views": -1 } });'],
+    [
+      "finds people",
+      "return [await people.members.find(), await people.staff.find(), await people.subscribers.find()];",
+    ],
+    [
+      "makes a group",
+      'await groups.create({ name: "course", label: "Course", what: "people in it" });',
+    ],
+  ])("%s with only what its code showed", async (_, what, draft = "") => {
+    const plugin = await loadPlugin(
+      pluginDir(
+        manifest(
+          `const { content, people, groups, insights } = ctx; const id = input; ${what}`,
+        ).replace(`permissions: [${asksPosts}],`, ""),
+      ),
+    );
+    const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
+    const h = new PluginHost({ broker, plugins: [plugin] });
+    broker.plugins.approve(owner, "probe", plugin.info.permissions);
+    const { id } = broker.createDraft(owner, "posts", { title: "A", slug: "a" });
+    if (!draft) broker.publish(owner, id);
+    await h.call("probe", "actions/run", asked(id));
   });
 });

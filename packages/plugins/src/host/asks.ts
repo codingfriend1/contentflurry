@@ -8,6 +8,7 @@ import {
   type Asking,
   given,
   mistake,
+  needing,
   notInWidget,
   notWhileWaiting,
   type Running,
@@ -206,9 +207,7 @@ export class Asks {
   }> {
     const principal = this.host.principalOf(name);
     if (!this.host.broker.may(principal, "create", "images"))
-      throw mistake(
-        'media.create needs "media:write" in its permissions, and the owner\'s approval.',
-      );
+      throw mistake(needing("media.create", "create", "images"));
     const a = isRecord(args) ? args : {};
     const { filename, alt, ...options } = isRecord(a.options) ? a.options : {};
     const answer = await (this.host.outside as Services).fetch(

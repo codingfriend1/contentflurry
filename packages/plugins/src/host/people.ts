@@ -7,10 +7,12 @@ import {
   type Principal,
   type UserKind,
 } from "@contentflurry/core";
+import { asWritten } from "../permissions.ts";
 import {
   type Asking,
   given,
   mistake,
+  needing,
   notInWidget,
   notWhileWaiting,
   type Running,
@@ -56,7 +58,7 @@ export class PeopleAsks {
     if (!GroupService.reads.has(does)) notWhileWaiting(by, `groups.${does}`);
     if (makesGroups.has(does) && !info.permissions.includes("groups:create"))
       throw mistake(
-        `groups.${does} needs "groups:create" in its permissions, and the owner's approval. Groups you always have go in \`groups\` in the definition.`,
+        `${needing(`groups.${does}`, "create", "groups")} Groups you always have go in \`groups\` in the definition.`,
       );
     try {
       return new GroupService(this.host.broker, p).call(does, isRecord(ask) ? ask : {}) ?? null;
@@ -83,7 +85,7 @@ export class PeopleAsks {
       permissions.includes("people:read:members");
     if (!keeps)
       throw mistake(
-        "user.me: only a plugin that keeps things about people knows who's signed in. It needs a type that's `personal`, a kind in `people`, or people:read:members.",
+        `user.me: only a plugin that keeps things about people knows who's signed in. It needs a type that's \`personal\`, a kind in \`people\`, or ${asWritten("see", "members")} in its \`permissions\`.`,
       );
     return still || !member ? null : { kind: "member", ...member };
   }

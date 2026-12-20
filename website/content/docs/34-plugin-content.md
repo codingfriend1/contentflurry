@@ -2,7 +2,7 @@
 title: Content in a plugin
 section: Plugins
 order: 34
-summary: Keep what people send, or bring a whole kind of content with pages of its own.
+summary: Keep what people send, or bring a whole content type with pages of its own.
 ---
 A plugin's types are [content types](/docs/content-types) named after it. This one is private, for what visitors send:
 

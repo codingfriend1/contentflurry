@@ -18,7 +18,7 @@ test("keeps a message", async () => {
 npx contentflurry plugin test
 ```
 
-It loads each plugin the way a site does, says what it asks to do, and runs its tests. Add a name to test just one. The kinds of content in your settings file are there too.
+It loads each plugin the way a site does, says what it asks to do, and runs its tests. Add a name to test just one. The content types in your settings file are there too.
 
 ## Do something
 
@@ -64,4 +64,4 @@ await plugin.widget("ask", { page: post, name: "ada" });
 | `approved` | The permissions the owner approved. All, unless you say |
 | `connected` | Which services the owner filled in. All, unless you say |
 | `now`, `siteUrl` | The time and the address the plugin sees |
-| `types` | More kinds of content |
+| `types` | More content types |

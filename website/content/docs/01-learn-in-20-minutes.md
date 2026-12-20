@@ -8,7 +8,7 @@ You'll build a real thing: a recipe site with its own pages, a button visitors p
 
 You'll learn how to:
 
-- describe your own kind of content
+- describe your own content type
 - draw it with a theme
 - find what you want to show
 - add a feature with a plugin, and test it
@@ -253,7 +253,7 @@ That's most of ContentFlurry:
 |---|---|
 | Keep something new | A content type in `contentflurry.config.ts` |
 | Change how it looks | A layout or styles in `theme/` |
-| Show a list | `content.<kind>.find()` |
+| Show a list | `content.<type>.find()` |
 | Let visitors do something | A plugin, with a widget and an action |
 | Reach it from outside | The web API |
 

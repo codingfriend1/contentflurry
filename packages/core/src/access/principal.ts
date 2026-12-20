@@ -18,8 +18,9 @@ export interface Principal {
   /** For an agent: the person it's working for. It can never do more than they can. */
   for?: { id: string };
   /**
-   * For an agent: whose access it also has to stay within, filled in by the broker. They're checked
-   * as if they asked themselves, and one "no" is enough.
+   * Whose access it also has to stay within: for an agent the person it works for, filled in by the
+   * broker, and for a plugin the role its owner chose. They're checked as if they asked themselves,
+   * and one "no" is enough.
    */
   within?: readonly Principal[];
   /** For a key that may only propose: it can't publish, whatever its roles say. */

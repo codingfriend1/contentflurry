@@ -1046,6 +1046,7 @@ label.spaced { display:block; margin-top:.9rem; }
 .collected-foot { padding:.9rem 1.1rem; }
 .plugin-versions { margin-bottom:1rem; }
 .plugin-versions > summary { padding:.3rem 0; cursor:pointer; }
+.plugin-role { margin:0 0 .75rem; } .plugin-role > form { margin:.75rem 0 1rem; }
 .plugin-ready { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem 1rem; margin:1rem 0; padding:.85rem 1rem; border:1px solid var(--line); border-radius:8px; background:var(--soft); }
 .plugin-ready .grow { flex:1 1 14rem; min-width:0; }
 .plugin-offer { display:flex; flex-direction:column; margin:0; }

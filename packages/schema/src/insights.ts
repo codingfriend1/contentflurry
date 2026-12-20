@@ -5,7 +5,7 @@ import type { Query } from "./content.ts";
 /**
  * What's counted about one item. A plugin's own go by their names, and another plugin's with its name in
  * front: `votes["reactions:hearts"]`. A plugin only gets `views`, `reads`, `likes` and what other plugins
- * count with `readers:read`.
+ * count when the owner allowed that.
  */
 export interface Insights {
   /** Someone was there for 30 seconds. Counted once the owner turns that on. */
@@ -93,13 +93,13 @@ export interface MostOptions extends Which {
 export interface InsightsApi {
   /** One item's totals, such as `(await insights.get(doc.id)).votes.hearts`. */
   get(id: string): Promise<Insights>;
-  /** Only in these days. Needs `readers:read`, and doesn't work in a widget. */
+  /** Only in these days. It doesn't work in a widget. */
   get(id: string, days: Days): Promise<InsightsOfDays>;
   /** Several items together, such as `{ query: { type: "posts" }, from, to }`, or the whole site. */
   get(which: Which & Days): Promise<InsightsOfDays>;
   get(which: Which): Promise<Insights>;
   /**
-   * Views in groups, such as `{ from, to, by: "day" }`. Needs `readers:read`, and doesn't work in a
+   * Views in groups, such as `{ from, to, by: "day" }`. It doesn't work in a
    * widget, which would be out of date after every reader.
    */
   find<B extends GroupBy>(options: GroupOptions<B>): Promise<InsightsRow<B>[]>;

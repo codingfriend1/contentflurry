@@ -90,13 +90,14 @@ A site that's online doesn't watch its files. Restart it after you change a plug
 
 ## The owner is in charge
 
-A plugin does nothing until the owner approves it. The **Plugins** page says in plain words what it wants to do. To read posts, for example, you ask:
+A plugin does nothing until the owner approves it. ContentFlurry reads your code to see what it needs, and the **Plugins** page says that in plain words. So you don't write a list:
 
 ```ts
-permissions: ["content:read:posts"],
+content.posts.find({ fields: { title: true } });
+// “Read the title of your posts (published)”
 ```
 
-If a new version asks for more, it waits for approval again. See [all permissions](/docs/permissions-and-limits).
+If a new version needs more, it waits for approval again. See [permissions](/docs/permissions-and-limits).
 
 ## Start from one like yours
 
