@@ -238,7 +238,7 @@ export function startMail(options: {
   const post = options.sender ?? smtpSender({ log });
 
   const send = async (letter: Letter) => {
-    const account = broker.mailAccount(options.secret);
+    const account = broker.mail.account(options.secret);
     if (!account) throw new ContentFlurryError("CF-MAIL002", {});
     const problem = "password" in account ? await post(account, letter) : account.problem;
     // A mistyped invite address isn't a fault with the site's email, and whoever sent it is told at once.
@@ -246,12 +246,12 @@ export function startMail(options: {
       !timers.closing.aborted &&
       (!problem || !("password" in account) || letter.to === account.notifyTo)
     )
-      broker.recordMail(problem);
+      broker.mail.sent(problem);
     return problem;
   };
   // Notices to members go one at a time, each to one person.
   const tellMembers = async () => {
-    if (!broker.mailAccount(options.secret)) return;
+    if (!broker.mail.account(options.secret)) return;
     while (!timers.closing.aborted) {
       const mail = broker.members.takeMail();
       if (!mail) return;
@@ -263,9 +263,9 @@ export function startMail(options: {
   };
   // Emails plugins send people who gave them their address, such as receipts, one at a time (D-209).
   const tellPeople = async () => {
-    if (!broker.mailAccount(options.secret)) return;
+    if (!broker.mail.account(options.secret)) return;
     while (!timers.closing.aborted) {
-      const mail = broker.takePluginMail();
+      const mail = broker.pluginMail.take();
       if (!mail) return;
       const problem = await send(
         pluginLetter(mail, {
@@ -275,7 +275,7 @@ export function startMail(options: {
         }),
       );
       if (timers.closing.aborted) return;
-      broker.recordPluginMail(mail.id, problem);
+      broker.pluginMail.sent(mail.id, problem);
       if (problem)
         log.warn("Couldn't send a plugin's email; it's tried again later", {
           plugin: mail.plugin,
@@ -292,7 +292,7 @@ export function startMail(options: {
     subscribers.startDue();
     let failed = 0;
     for (let n = 0; n < subscribersAtOnce && !timers.closing.aborted; n++) {
-      const account = broker.mailAccount(options.secret);
+      const account = broker.mail.account(options.secret);
       if (!account) return;
       const mail = subscribers.takeMail();
       if (!mail) return;
@@ -311,14 +311,14 @@ export function startMail(options: {
       log.warn("Couldn't email a subscriber; it's tried again later", { why: problem });
       failed++;
       if (failed < failuresInARow && "password" in account) continue;
-      broker.recordMail(problem);
+      broker.mail.sent(problem);
       restUntil = Date.now() + restMs;
       return;
     }
   };
   const tellOwner = async () => {
-    const waiting = broker.takeOwnerMail();
-    const account = waiting.length ? broker.mailAccount(options.secret) : null;
+    const waiting = broker.ownerMail.take();
+    const account = waiting.length ? broker.mail.account(options.secret) : null;
     if (!account) return;
     const problem =
       "password" in account
@@ -332,7 +332,7 @@ export function startMail(options: {
         : account.problem;
     // The database may be closed by now. They're taken again after the restart.
     if (timers.closing.aborted) return;
-    broker.recordOwnerMail(
+    broker.ownerMail.sent(
       waiting.map((m) => m.id),
       problem,
     );

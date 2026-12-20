@@ -50,7 +50,7 @@ const open = (folder = mkdtempSync(join(tmpdir(), "cf-members-"))) => {
   return b;
 };
 const mailOn = (b = broker) =>
-  b.saveMail(owner, "secret", {
+  b.mail.save(owner, "secret", {
     host: "smtp.example.com",
     port: 465,
     password: "pw",
@@ -111,7 +111,7 @@ describe("turning members on", () => {
     b.members.saveSettings(owner, settings);
     expect(b.members.settings()).toEqual(settings);
     // Codes are the way in, so email can't disappear from under them.
-    expect(() => b.removeMail(owner)).toThrow(/Turn members off first/);
+    expect(() => b.mail.remove(owner)).toThrow(/Turn members off first/);
   });
 
   it("signs everyone out when it's turned off, and keeps the accounts", () => {
@@ -402,7 +402,7 @@ describe("a lost passkey", () => {
     days(1);
     expect(broker.members.askForHelp(id)?.readyAt).toBe(ready);
     expect(kinds()).toEqual([`${sam} helpAsked`]);
-    expect(broker.takeOwnerMail().map((m) => m.subject)).toContain(
+    expect(broker.ownerMail.take().map((m) => m.subject)).toContain(
       "A member needs help signing in",
     );
     expect(() => broker.members.acceptHelp(owner, id)).toThrow(/isn't over yet/);

@@ -49,7 +49,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
   const awayCard = (c: Context) => {
     const { offsite } = options;
     if (!offsite || !manages()) return "";
-    const a = broker.offsite(me());
+    const a = broker.offsite.get(me());
     if (!a)
       return html`<section class="card"><h2>Keep a copy off this server</h2>
         <p>If this server is lost, the backups on it are lost too. Your site can send each backup to storage you have an account with, such as Cloudflare R2, Backblaze B2 or Amazon S3.</p>
@@ -83,8 +83,8 @@ export function backupRoutes(app: Hono, admin: Admin): void {
   ) => {
     if (!options.offsite) return c.notFound();
     try {
-      broker.mayChangeOffsite(me());
-      const saved = broker.offsite(me());
+      broker.offsite.checkMayChange(me());
+      const saved = broker.offsite.get(me());
       const using = saved && storageProviderOf(saved.endpoint);
       const asked = again?.provider ?? c.req.query("with") ?? using ?? "";
       const id = Object.hasOwn(storageProviders, asked) ? (asked as StorageProviderId) : null;
@@ -129,7 +129,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       // A secret key that was typed before, when something else had to be put right.
       const kept = text("_kept") ? takeHeld(c, text("_kept")) : null;
       if (!text("secretKey").trim() && typeof kept === "string") body.secretKey = kept;
-      broker.mayChangeOffsite(me());
+      broker.offsite.checkMayChange(me());
       const { settings, problems } = checkStorage(
         {
           endpoint: text("endpoint"),
@@ -140,7 +140,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
         },
         provider,
       );
-      const saved = broker.offsite(me());
+      const saved = broker.offsite.get(me());
       const hasSaved =
         saved?.endpoint === settings.endpoint && saved.accessKey === settings.accessKey;
       const { labels } = storageProviders[provider];
@@ -166,13 +166,13 @@ export function backupRoutes(app: Hono, admin: Admin): void {
         });
       };
       if (Object.keys(problems).length) return again(problems);
-      const trouble = await offsite.check(broker.offsiteToTry(me(), secret, settings));
+      const trouble = await offsite.check(broker.offsite.toTry(me(), secret, settings));
       if (trouble) {
         const { field, text: why } = explainTrouble(trouble, settings, provider);
         return again(field ? { [field]: why } : {}, field ? "marked" : why);
       }
-      broker.saveOffsite(me(), secret, settings, new URL(originOf(c)).hostname);
-      if (broker.offsite(me())?.on) void offsite.send();
+      broker.offsite.save(me(), secret, settings, new URL(originOf(c)).hostname);
+      if (broker.offsite.get(me())?.on) void offsite.send();
       return c.redirect("/admin/backups", 303);
     } catch (err) {
       return fail(c, err, { hold: true });
@@ -204,14 +204,14 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     });
   app.get("/admin/backups/key/own", (c) => {
     if (!options.offsite) return c.notFound();
-    broker.mayChangeOffsite(me());
-    return broker.offsite(me()) ? ownKeyPage(c) : c.redirect("/admin/backups/storage");
+    broker.offsite.checkMayChange(me());
+    return broker.offsite.get(me()) ? ownKeyPage(c) : c.redirect("/admin/backups/storage");
   });
   app.post("/admin/backups/key/own", (c) => {
     const { offsite } = options;
     if (!offsite) return c.notFound();
     try {
-      broker.confirmRecoveryKey(
+      broker.offsite.confirmKey(
         me(),
         String(formData(c).key ?? ""),
         new URL(originOf(c)).hostname,
@@ -231,7 +231,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
   });
   app.post("/admin/backups/key", (c) => {
     if (!options.offsite) return c.notFound();
-    const key = broker.newRecoveryKey(me());
+    const key = broker.offsite.newKey(me());
     return page(c, {
       title: "Your recovery key",
       heading: "Save your recovery key",
@@ -248,7 +248,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     const { offsite } = options;
     if (!offsite) return c.notFound();
     try {
-      broker.confirmRecoveryKey(me(), String(formData(c).key ?? ""), new URL(originOf(c)).hostname);
+      broker.offsite.confirmKey(me(), String(formData(c).key ?? ""), new URL(originOf(c)).hostname);
       // A new one, so what's sent first is the site as it is now.
       broker.backups.create(me(), "daily");
       void offsite.send();
@@ -267,12 +267,12 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     }
   });
   app.post("/admin/backups/send", (c) => {
-    broker.mayChangeOffsite(me());
+    broker.offsite.checkMayChange(me());
     void options.offsite?.send();
     return c.redirect("/admin/backups", 303);
   });
   app.post("/admin/backups/away-off", (c) => {
-    broker.removeOffsite(me());
+    broker.offsite.remove(me());
     return c.redirect("/admin/backups", 303);
   });
 
@@ -282,10 +282,10 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     again?: { id: string; sure: boolean; key?: string; other?: string },
   ) => {
     if (!options.offsite) return c.notFound();
-    broker.mayChangeOffsite(me());
+    broker.offsite.checkMayChange(me());
     broker.backups.folder(me());
     const list = await options.offsite.list();
-    const mine = broker.offsite(me())?.folder.split("/")[1];
+    const mine = broker.offsite.get(me())?.folder.split("/")[1];
     const others = list.some((b) => b.site !== mine);
     const unsure = again && !again.sure;
     return page(c, {

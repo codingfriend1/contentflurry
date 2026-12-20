@@ -40,7 +40,7 @@ beforeEach(() => {
     clock: () => clock,
   });
   broker.principal(owner);
-  broker.saveMail(owner, "secret", {
+  broker.mail.save(owner, "secret", {
     host: "smtp.example.com",
     port: 465,
     password: "pw",

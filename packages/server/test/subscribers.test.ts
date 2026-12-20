@@ -47,7 +47,7 @@ beforeEach(async () => {
     },
   );
   site.broker.principal(owner);
-  site.broker.saveMail(owner, site.secret, {
+  site.broker.mail.save(owner, site.secret, {
     host: "smtp.example.com",
     port: 465,
     password: "pw",
@@ -152,7 +152,7 @@ it("rests when the mail account fails, and tells the owner only then", async () 
   letters = [];
   await pass(12);
   expect(letters).toHaveLength(3);
-  expect(site.broker.mailSettings(owner)?.problem).toBe(problem);
+  expect(site.broker.mail.get(owner)?.problem).toBe(problem);
   problem = null;
   await pass(60);
   expect(site.broker.subscribers.mailing(doc.id)).toMatchObject({ status: "sent", sent: 5 });

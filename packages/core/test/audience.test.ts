@@ -248,14 +248,14 @@ describe("a page only members can open", () => {
   });
 
   it("isn't on the site as far as webhooks know", () => {
-    const hook = broker.saveWebhook(owner, {
+    const hook = broker.webhooks.create(owner, {
       name: "Chat",
       url: "https://tool.example/in",
       events: ["content.published", "content.updated", "content.unpublished", "content.trashed"],
     });
     const told = () =>
-      broker
-        .webhookDeliveries(owner, hook)
+      broker.webhooks
+        .deliveries(owner, hook.id)
         .map((d) => d.event)
         .reverse();
     const id = live("pages", {}, true);

@@ -158,7 +158,7 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
       themeSettings: { [s.site.renderer.themeId]: { darkToo: true } },
     });
     s.site.broker.publish(s.owner, design.id);
-    s.site.broker.saveMail(s.owner, s.site.secret, {
+    s.site.broker.mail.save(s.owner, s.site.secret, {
       host: "smtp.example.com",
       port: 465,
       password: "pw",

@@ -29,18 +29,18 @@ describe("contentflurry recover", () => {
     const invite = broker.invites.create(owner, { name: "Sam", roles: ["editor"] });
     const { session } = broker.invites.accept(invite);
     expect(broker.sessions.who(session)).not.toBeNull();
-    broker.saveOffsite(
+    broker.offsite.save(
       owner,
       site.secret,
       { endpoint: "https://s3.storage.example", bucket: "bbb", accessKey: "K", secretKey: "S" },
       "old.example",
     );
-    const key = broker.newRecoveryKey(owner);
-    broker.confirmRecoveryKey(owner, key, "old.example");
+    const key = broker.offsite.newKey(owner);
+    broker.offsite.confirmKey(owner, key, "old.example");
     const backup = broker.backups.create(owner);
     const { startOffsite } = await import("../../server/src/offsite.ts");
     await startOffsite({ broker, secret: site.secret, log, s3: storage.options }).send();
-    expect(broker.offsite(owner)?.sentName).toBe(backup.name);
+    expect(broker.offsite.get(owner)?.sentName).toBe(backup.name);
 
     const fresh = mkdtempSync(join(tmpdir(), "cf-fresh-"));
     const env = { CONTENTFLURRY_DATA_DIR: fresh };
@@ -68,7 +68,7 @@ describe("contentflurry recover", () => {
     expect(back.get(owner, doc.id, { drafts: true }).data.title).toBe("Saved");
     expect(back.staff.find(owner).map((p) => p.name)).toContain("Sam");
     expect(back.sessions.who(session)).toBeNull();
-    expect(back.offsite(owner)).toBeNull();
+    expect(back.offsite.get(owner)).toBeNull();
     expect(readFileSync(join(fresh, "media", image.id, "a.png"))[8]).toBe(7);
 
     // Never over a site that has something in it.

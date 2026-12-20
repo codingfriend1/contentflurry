@@ -88,7 +88,10 @@ broker.roles.update(me, id, { name: "Assistant" });   // as it is now. What isn'
 broker.roles.remove(me, id);
 ```
 
-A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "books", "posts")`.
+A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "books", "posts")`. Two kinds work alike everywhere:
+
+- **A setting there's one of**, such as `mail` or `cdn`, has `get` (null while it's off), `save` and `remove`.
+- **A queue**, such as `webhooks` or `pluginJobs`, has `take` for the next thing to do, and `sent` or `finish` to say how it went. Only the server uses these.
 
 | Subject | What it is |
 | --- | --- |
@@ -99,7 +102,10 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`agents`](staff/agents.ts), [`keys`](staff/keys.ts) | What Claude may do, and keys for outside tools |
 | [`savedViews`](staff/saved-views.ts) | Views of a list that staff keep |
 | [`images`](images/images.ts) | The image library: describing, sorting, replacing and deleting them |
-| [`backups`](backups/backups.ts), [`updates`](updates.ts) | Copies of the whole site, and new versions of ContentFlurry |
+| [`backups`](backups/backups.ts), [`offsite`](offsite.ts), [`updates`](updates.ts) | Copies of the whole site, where they're also sent, and new versions of ContentFlurry |
+| [`mail`](mail.ts), [`ownerMail`](owner-mail.ts), [`pluginMail`](plugin-mail.ts) | The account email goes through, and what waits to be sent |
+| [`webhooks`](webhooks.ts), [`pluginJobs`](plugin-jobs.ts) | Tools and plugins that are told when something happens |
+| [`cdn`](cdn.ts) | Letting Cloudflare keep copies of pages |
 | [`members`](members.ts), [`users`](users.ts), [`groups`](groups.ts) | People who use the public site, and the groups they're in |
 | [`subscribers`](subscribers.ts) | Who gets an email about something new |
 | [`comments`](comments.ts), [`votes`](votes.ts) | What visitors leave on a page |
@@ -116,7 +122,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | --- | --- |
 | [`store`](broker/store.ts) | Transactions, the activity log, checking fields, telling others about changes |
 | [`access`](broker/access.ts) | Who is asking, `allow`, `may`, fields, actions that ask for a passkey |
-| [`notices`](broker/notices.ts) | Email settings, webhooks, events and jobs for plugins |
+| [`notices`](broker/notices.ts) | `mail`, `webhooks`, `pluginJobs`, and telling all of them about a change |
 | [`people`](broker/people.ts) | Checking what someone can do with an item, and everything in [`staff/`](staff/) |
 | [`reading`](broker/reading.ts) | Getting, finding and listing content, history, sharing |
 | [`search`](broker/search.ts) | Full-text search |
@@ -128,9 +134,8 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`images`](broker/images.ts) | `images`, which changes pages too, and emptying the trash of both |
 | [`leaving`](broker/leaving.ts) | `staff`, which needs what they made here |
 | [`extensions`](broker/extensions.ts) | Versions of themes and plugins, what plugins may do |
-| [`backups`](broker/backups.ts) | `backups` and `updates`, and bringing content in line when its type changes |
+| [`backups`](broker/backups.ts) | `backups`, `offsite` and `updates`, and bringing content in line when its type changes |
 | [`moving-types`](broker/moving-types.ts) | Renaming a kind of content, moving what's in it to another one, and removing it |
-| [`services`](broker/services.ts) | Cloudflare, and where backups are sent |
 
 ## The database
 

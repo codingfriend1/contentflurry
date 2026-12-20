@@ -30,7 +30,7 @@ beforeEach(async () => {
   );
   const { broker } = site;
   broker.principal(owner);
-  broker.saveMail(owner, site.secret, {
+  broker.mail.save(owner, site.secret, {
     host: "smtp.example.com",
     port: 465,
     password: "pw",

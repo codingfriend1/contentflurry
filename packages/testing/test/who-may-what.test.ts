@@ -58,11 +58,11 @@ beforeAll(async () => {
     ?.id as string;
   broker.addType(owner, "Case study");
   ids.field = broker.addField(owner, "posts", { kind: "text", label: "In short" });
-  ids.webhook = broker.saveWebhook(owner, {
+  ids.webhook = broker.webhooks.create(owner, {
     name: "Hook",
     url: "https://example.com/hook",
     events: ["content.published"],
-  });
+  }).id;
   const garlic = broker.find(owner, "posts", { query: { slug: "planting-garlic" } })[0];
   ids.post = garlic?.id as string;
   ids.version = broker.history(owner, ids.post).at(-1)?.id as string;

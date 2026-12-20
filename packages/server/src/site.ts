@@ -999,7 +999,7 @@ export async function createSite(
     "Publishing on schedule",
     () => {
       // With pages kept elsewhere, nobody may ask for one, which is when this is noticed otherwise.
-      if (broker.cdnOn()) renderer.checkOutside();
+      if (broker.cdn.isOn()) renderer.checkOutside();
       for (const r of broker.publishDue()) {
         if (r.published) log.info("Published on schedule", { id: r.id });
         else if (r.error)

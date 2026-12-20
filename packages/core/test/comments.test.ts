@@ -53,7 +53,7 @@ const open = () => {
     backupDir: join(dir, "backups"),
   });
   for (const p of [owner, editor, author]) b.principal(p);
-  b.saveMail(owner, "secret", {
+  b.mail.save(owner, "secret", {
     host: "smtp.example.com",
     port: 465,
     password: "pw",
@@ -120,10 +120,10 @@ describe("turning comments on", () => {
   });
 
   it("has the owner hear about the first one that waits, and not about each", () => {
-    expect(broker.mailSettings(owner)?.topics).toEqual(["access", "comment"]);
+    expect(broker.mail.get(owner)?.topics).toEqual(["access", "comment"]);
     say(join_("a@example.com"), "One");
     say(join_("b@example.com"), "Two");
-    expect(broker.takeOwnerMail().map((m) => m.subject)).toEqual(["A comment is waiting for you"]);
+    expect(broker.ownerMail.take().map((m) => m.subject)).toEqual(["A comment is waiting for you"]);
   });
 
   it("keeps comments when it's turned off, and shows them again when it's back", () => {

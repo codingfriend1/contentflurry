@@ -218,7 +218,7 @@ describe("backups off the server", () => {
     expect(fresh.broker.get(ownerPrincipal, doc.id, { drafts: true }).data.title).toBe("First");
     expect(readFileSync(join(fresh.dataDir, "media", image.id, "a.png"))[8]).toBe(1);
     // It still sends to the storage it was set up with, in its own folder.
-    expect(fresh.broker.offsite(ownerPrincipal)?.bucket).toBe("my-backups");
+    expect(fresh.broker.offsite.get(ownerPrincipal)?.bucket).toBe("my-backups");
   });
 
   it("says what's wrong when sending fails, and tries again", async () => {
@@ -240,7 +240,7 @@ describe("backups off the server", () => {
   it("tries the storage before saving, and explains a refusal next to the right box", async () => {
     const s = await start();
     await s.setUp();
-    const before = s.broker.offsite(ownerPrincipal);
+    const before = s.broker.offsite.get(ownerPrincipal);
     const typed = "a-new-typed-secret-key";
     const save = (more: Record<string, string> = {}) =>
       s.post("/admin/backups/storage/save", {
@@ -269,7 +269,7 @@ describe("backups off the server", () => {
       );
       // What worked before is still there.
       expect(text).toContain("Backups carry on with the settings you had");
-      expect(s.broker.offsite(ownerPrincipal)).toEqual(before);
+      expect(s.broker.offsite.get(ownerPrincipal)).toEqual(before);
     }
     // A key that may save but not read is told apart.
     s.store.refuse((method) => (method === "GET" ? [403, "AccessDenied"] : undefined));
@@ -281,7 +281,7 @@ describe("backups off the server", () => {
     const _kept = /name="_kept" value="([^"]+)"/.exec(refused)?.[1] ?? "";
     const saved = await save({ secretKey: "", bucket: "right-bucket", _kept });
     expect(saved.to).toBe("/admin/backups");
-    expect(s.broker.offsiteAccount(s.secret)).toMatchObject({
+    expect(s.broker.offsite.account(s.secret)).toMatchObject({
       bucket: "right-bucket",
       secretKey: typed,
     });
@@ -326,7 +326,7 @@ describe("backups off the server", () => {
     // It may be a secret, so it isn't shown again. The bucket came from the address.
     expect(swapped.text).not.toContain(secret);
     expect(swapped.text).toContain('value="my-backups"');
-    expect(s.broker.offsite(ownerPrincipal)).toBeNull();
+    expect(s.broker.offsite.get(ownerPrincipal)).toBeNull();
   });
 
   it("is for people only, and uses a saved key only at the address it was typed for", async () => {
@@ -337,7 +337,7 @@ describe("backups off the server", () => {
     expect((await again("https://s3.eu-west-1.storage.example")).to).toBe("/admin/backups");
     expect((await again("https://collector.example")).text).toContain("Paste the Secret key too");
     const input = { endpoint: "https://collector.example", bucket: "bbb", accessKey: "KEYID" };
-    expect(() => s.broker.saveOffsite(ownerPrincipal, s.secret, input, "x")).toThrow(
+    expect(() => s.broker.offsite.save(ownerPrincipal, s.secret, input, "x")).toThrow(
       "type the secret key again",
     );
     for (const bad of ["http://s3.example.com", "https://127.0.0.1", "https://localhost"])
@@ -356,11 +356,11 @@ describe("backups off the server", () => {
         },
       ],
     };
-    expect(() => s.broker.offsite(agent)).toThrow();
-    expect(() => s.broker.offsiteToTry(agent, s.secret, input)).toThrow();
-    expect(() => s.broker.newRecoveryKey(agent)).toThrow();
+    expect(() => s.broker.offsite.get(agent)).toThrow();
+    expect(() => s.broker.offsite.toTry(agent, s.secret, input)).toThrow();
+    expect(() => s.broker.offsite.newKey(agent)).toThrow();
     expect(() => s.broker.backups.folder(agent)).toThrow();
-    expect(() => s.broker.newRecoveryKey({ ...ownerPrincipal, confirmed: false })).toThrow(
+    expect(() => s.broker.offsite.newKey({ ...ownerPrincipal, confirmed: false })).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
   });

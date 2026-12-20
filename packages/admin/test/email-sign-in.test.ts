@@ -15,7 +15,7 @@ let owner: Principal;
 let letters: { to: string; paragraphs: string[]; link?: { label: string; url: string } }[];
 
 const mail = (signIn: boolean) =>
-  broker.saveMail(owner, "s", {
+  broker.mail.save(owner, "s", {
     host: "smtp.example.com",
     port: 465,
     password: "p",
@@ -218,7 +218,7 @@ describe("signing in to the admin by email", () => {
     mail(true);
     later(60);
     await addAddress();
-    broker.removeMail(owner);
+    broker.mail.remove(owner);
     expect(broker.emailSignIn.address(owner)).toBeNull();
     expect(JSON.stringify(broker.activity(owner, {}))).not.toContain(sam);
   });

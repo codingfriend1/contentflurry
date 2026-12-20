@@ -55,7 +55,7 @@ beforeEach(() => {
     confirmChanges: false,
   });
   for (const p of [owner, editor, claude]) broker.principal(p);
-  broker.saveMail(owner, "secret", {
+  broker.mail.save(owner, "secret", {
     host: "smtp.example.com",
     port: 465,
     password: "pw",
@@ -402,7 +402,7 @@ describe("a new page", () => {
 
   it("goes nowhere while subscribers are off, and email can't be turned off under them", () => {
     publish("Hello");
-    expect(() => broker.removeMail(owner)).toThrow(/Turn subscribers off first/);
+    expect(() => broker.mail.remove(owner)).toThrow(/Turn subscribers off first/);
     broker.subscribers.turnOff(owner);
     expect(() => broker.subscribers.ask("kim@example.com")).toThrow(refused);
     minutes(11);

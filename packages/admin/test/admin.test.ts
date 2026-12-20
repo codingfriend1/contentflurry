@@ -1694,7 +1694,7 @@ describe("seeing what someone can do", () => {
     expect(made.headers.get("cache-control")).toBe("no-store");
     const secret = /value="(whsec_[^"]+)"/.exec(await made.text())?.[1] as string;
     expect(secret).toBeTruthy();
-    const hook = broker.webhooks(ownerPrincipal)[0];
+    const hook = broker.webhooks.find(ownerPrincipal)[0];
     const at = `/admin/webhooks/${hook?.id}`;
     const shown = (await get(at)).text;
     expect(shown).toContain("Team chat");

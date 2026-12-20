@@ -78,7 +78,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
               <p>They look after their own account: they can change their address, add passkeys, download their data and delete it all. They can never open this admin.</p></section>`
       }
         ${
-          broker.mailSettings(me())
+          broker.mail.get(me())
             ? settingsForm(c, s, error)
             : html`<section class="card"><h2>Set up email first</h2><p>Members can sign in by email, so your site needs a mail account to send from.</p>
               <div class="actions"><a class="button primary" href="/admin/email">Set up email</a></div></section>`

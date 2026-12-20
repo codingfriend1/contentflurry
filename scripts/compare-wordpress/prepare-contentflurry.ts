@@ -14,7 +14,7 @@ const dir = resolve(process.argv[2] ?? ".");
 const env = readEnv({ ...process.env, CONTENTFLURRY_DATA_DIR: resolve(dir, "data") });
 const site = await createSite(dir, env, createLogger({ level: "warn" }));
 const owner = site.broker.principal(ownerPrincipal);
-site.broker.saveMail(owner, site.secret, {
+site.broker.mail.save(owner, site.secret, {
   host: "smtp.seed.example",
   port: 587,
   password: "not-used",

@@ -1009,7 +1009,7 @@ export class PluginHost {
         ),
         tallies: Object.keys(info.insights),
       }));
-    this.broker.setPluginsHearing((event, type) =>
+    this.broker.pluginJobs.listen((event, type) =>
       [...this.plugins.values()]
         .filter(({ info }) => handlerFor(info, event, type) && this.isActive(info.name))
         .map(({ info }) => info.name),
@@ -1352,7 +1352,7 @@ export class PluginHost {
     if (status !== 200 || !bytes) return { status, headers, image: null };
     const named = typeof filename === "string" && filename.trim() ? filename : String(a.path);
     try {
-      const media = this.broker.causedBy(name, depth, () =>
+      const media = this.broker.pluginJobs.causedBy(name, depth, () =>
         this.broker.images.create(principal, {
           bytes,
           filename: (named.split(/[?#]/)[0] ?? "").split("/").filter(Boolean).at(-1) ?? "image",
@@ -1444,7 +1444,7 @@ export class PluginHost {
               ) ?? false
             );
           }
-          return this.broker.causedBy(name, job?.depth ?? 0, () => {
+          return this.broker.pluginJobs.causedBy(name, job?.depth ?? 0, () => {
             if (fn === "content")
               return this.content(
                 principal,
@@ -1694,7 +1694,7 @@ export class PluginHost {
           continue;
         }
         notes.push(...found.data.notes);
-        if (info.notes.prepare) this.broker.prepareNotes(principal, found.data.missing);
+        if (info.notes.prepare) this.broker.pluginJobs.prepareNotes(principal, found.data.missing);
       } catch {
         // Already logged and counted by `call`.
         tags.add(unfinished);
@@ -2071,7 +2071,7 @@ export class PluginHost {
       subject: str(subject).slice(0, 200),
       text: str(text).slice(0, 10_000),
     };
-    const queued = this.broker.mailFromPluginTo(
+    const queued = this.broker.pluginMail.create(
       p,
       message.to,
       message.subject,
@@ -2252,7 +2252,7 @@ export class PluginHost {
     if (JSON.stringify(said).length > 10_000)
       return stop(`events.send: "${event}" has too much in it.`);
     this.onSend?.(event, said);
-    this.broker.pluginSays(p, event, said);
+    this.broker.pluginJobs.say(p, event, said);
     return null;
   }
 

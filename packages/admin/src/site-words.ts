@@ -44,7 +44,7 @@ export function siteWords(admin: Session & Areas & Frame) {
   // Email: the mail account the site sends through, and what it tells the owner.
   const siteTitle = () => String(broker.find(me(), "site", { limit: 1 })[0]?.data.title ?? "");
   const siteName = (c: Context) => siteTitle() || new URL(originOf(c)).host;
-  const mailOn = () => (options.sendMail && manages() ? broker.mailSettings(me()) : null);
+  const mailOn = () => (options.sendMail && manages() ? broker.mail.get(me()) : null);
 
   const pluginLabel = (name: string) => options.pluginShelf?.entry(name)?.label ?? name;
 

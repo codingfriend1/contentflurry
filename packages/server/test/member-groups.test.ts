@@ -104,7 +104,7 @@ beforeEach(async () => {
     "donations",
     site.plugins.status("donations").plugin.info.permissions,
   );
-  site.broker.saveMail(owner(), site.secret, {
+  site.broker.mail.save(owner(), site.secret, {
     host: "smtp.example.com",
     port: 465,
     password: "pw",

@@ -49,7 +49,7 @@ export function emailRoutes(app: Hono, admin: Admin): void {
     admin;
 
   const mailForm = (c: Context) => {
-    const m = broker.mailSettings(me());
+    const m = broker.mail.get(me());
     const known = m && mailProviders.find((p) => p.host === m.host && p.port === m.port);
     const chosen = m ? (known?.id ?? "other") : "";
     const topics = m?.topics ?? (Object.keys(mailTopics) as string[]);
@@ -102,7 +102,7 @@ export function emailRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/email", (c) => {
     if (!options.sendMail) return c.notFound();
-    const m = broker.mailSettings(me());
+    const m = broker.mail.get(me());
     if (!m)
       return page(c, {
         title: "Email",
@@ -144,8 +144,8 @@ export function emailRoutes(app: Hono, admin: Admin): void {
   // Confirming comes before the form. If it runs out while someone fills it in, `hold` keeps it.
   const editMail = (c: Context) => {
     if (!options.sendMail) return c.notFound();
-    broker.mayChangeMail(me());
-    const m = broker.mailSettings(me());
+    broker.mail.checkMayChange(me());
+    const m = broker.mail.get(me());
     return page(c, {
       title: "Set up email",
       heading: m ? "Change email" : "Set up email",
@@ -162,7 +162,7 @@ export function emailRoutes(app: Hono, admin: Admin): void {
     const text = (name: string) => (typeof body[name] === "string" ? (body[name] as string) : "");
     const known = mailProviders.find((p) => p.id === text("provider"));
     try {
-      broker.saveMail(me(), secret, {
+      broker.mail.save(me(), secret, {
         host: known?.host ?? text("host"),
         port: known?.port ?? Number(text("port")),
         username: known ? "" : text("username"),
@@ -173,7 +173,7 @@ export function emailRoutes(app: Hono, admin: Admin): void {
         topics: listOf(body.topic),
         signIn: body.signIn === "on",
       });
-      await testMail(c, broker.mailSettings(me())?.notifyTo ?? "");
+      await testMail(c, broker.mail.get(me())?.notifyTo ?? "");
       return c.redirect("/admin/email?tested", 303);
     } catch (err) {
       return fail(c, err, { hold: true });
@@ -182,10 +182,10 @@ export function emailRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/email/:action", async (c) => {
     if (!options.sendMail) return c.notFound();
-    const m = broker.mailSettings(me());
+    const m = broker.mail.get(me());
     if (!m) return c.redirect("/admin/email", 303);
     if (c.req.param("action") === "off") {
-      broker.removeMail(me());
+      broker.mail.remove(me());
       return c.redirect("/admin/email", 303);
     }
     if (c.req.param("action") !== "test") return c.notFound();

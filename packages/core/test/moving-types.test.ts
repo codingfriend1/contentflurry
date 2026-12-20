@@ -260,7 +260,7 @@ describe("removing a content type with everything in it", () => {
     expect(why(() => broker.removeType(owner, "books"))).toContain("2 books are still here");
     expect(() => broker.removeType(editor, "books", { everything: true })).toThrow();
     broker.principal(owner);
-    broker.saveWebhook(owner, {
+    broker.webhooks.create(owner, {
       name: "Elsewhere",
       url: "https://example.com/hook",
       events: ["content.trashed"],
