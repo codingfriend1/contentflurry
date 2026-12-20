@@ -14,32 +14,39 @@ Everything runs in one Node.js process. There's no database server, queue or cac
 
 ## Opening a site
 
-[`createSite`](src/site.ts) reads the settings file, loads the plugins and theme, opens the database and gives every part what it needs. If a content type changed since last time, it backs up and brings what's saved in line with it. Then it starts the timers.
+[`createSite`](src/site.ts) reads the settings file, loads the plugins and theme, opens the database and gives every part what it needs. If a content type changed since last time, it backs up and brings what's saved in line with it. Then it starts the timers. [`folder-plugins.ts`](src/folder-plugins.ts) loads the plugins in the site's folder, and [`shelf.ts`](src/shelf.ts) lists the themes and plugins that come with ContentFlurry.
 
 The address, secret and data folder come from the environment, listed in [`env.ts`](../core/src/config/env.ts). `contentflurry start` refuses to run with a missing or weak secret, and says how to fix it.
 
 ## A request
 
-Each step answers, or hands it on:
+[`answerRequests`](src/requests.ts) lists who answers, in order. Each step answers, or hands it on:
 
 1. **The visitor's address** is worked out, passing over only the proxies the owner named.
 2. **The log** gets one line, with the address shortened and no query.
 3. **Compression** of what goes back, in [`compress.ts`](src/compress.ts), for a browser that takes it and nobody signed in (D-195).
 4. **Size limits** apply: 64 KB, or 110 MB for someone signed in to the admin.
-5. **Previews**, at `/_preview`, for whoever has a signed link.
+5. **Previews**, at `/_preview` ([`previews.ts`](src/previews.ts)), for whoever has a signed link.
 6. **The admin**, from [its own package](../admin/README.md).
 7. **Members** signing in, their account and comments.
 8. **The web API** at `/api/v1`, and **AI agents** at `/mcp`. Both take the same keys.
 9. **Forms of plugins**, at `/_p/<plugin>/<route>`, ten a minute for each visitor.
-10. **Files**: the theme's styles, fonts and scripts, and images. An image nothing live uses answers 404.
-11. **Feeds**, the sitemap, `robots.txt`, `llms.txt` and search.
-12. **Pages**, from the [renderer](../render/README.md).
+10. **Files** ([`site-files.ts`](src/site-files.ts)): the theme's styles, fonts and scripts, and images. An image nothing live uses answers 404.
+11. **Feeds**, the sitemap, `robots.txt` and `llms.txt` ([`feeds.ts`](src/feeds.ts)).
+12. **Search and pages** ([`pages.ts`](src/pages.ts)), from the [renderer](../render/README.md).
+
+Each is a function that takes the app and what it needs, such as `siteFeeds(app, { renderer, answers })`. Two things they share:
+
+| | |
+| --- | --- |
+| [`who`](src/who-asks.ts) | Who a request is from: `member`, `groups`, `visitor` or someone on the `team` |
+| [`answers`](src/answers.ts) | How a page goes out: its address, who may keep a copy, and the headers |
 
 Anything thrown on the way ends up in [`errors.ts`](src/errors.ts). Scripts get [Problem Details](https://www.rfc-editor.org/rfc/rfc9457), and people get a page. An error nobody expected shows only a reference. What happened is in the log under it, with secrets and addresses removed.
 
 ## What it does by itself
 
-Each is one line with `timers.every(wait, name, run)`, which never runs the same thing twice at once and tries again next time when it fails.
+Most are in [`chores.ts`](src/chores.ts). Each is one line with `timers.every(wait, name, run)`, which never runs the same thing twice at once and tries again next time when it fails.
 
 | | |
 | --- | --- |
