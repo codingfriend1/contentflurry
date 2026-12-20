@@ -142,7 +142,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
   };
 
   app.get("/admin/rules", (c) => {
-    const all = broker.rules(me());
+    const all = broker.rules.find(me());
     const ideas = all.filter((r) => r.level === "waiting");
     const rules = all.filter((r) => r.level !== "waiting");
     // Kinds that are gone are listed too, so a rule about one can still be deleted.
@@ -236,7 +236,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
   };
   app.get("/admin/rules/one", (c) => {
     const id = c.req.query("id");
-    const saved = broker.rules(me()).find((r) => r.id === id && !r.ready);
+    const saved = broker.rules.find(me()).find((r) => r.id === id && !r.ready);
     if (id && !saved) return c.notFound();
     const type = saved?.type ?? c.req.query("type") ?? "";
     // One about something that's gone can't be changed, but it can be deleted.
@@ -245,7 +245,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
     return rulePage(c, saved ?? { type, when: [], must: [] }, level, saved?.id);
   });
   app.post("/admin/rules/one/preview", (c) => {
-    broker.rules(me());
+    broker.rules.find(me());
     const rule = ruleFrom(formData(c));
     return c.html(html`<div data-access-preview><p>${sayRule(rule)}</p></div>`, 200, {
       "Cache-Control": "no-store",
@@ -258,7 +258,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
     const rule = ruleFrom(body);
     const level = levelFrom(body.level) ?? "stop";
     try {
-      broker.saveRule(me(), rule, level, id);
+      broker.rules.save(me(), rule, level, id);
     } catch (err) {
       // Stay on the page, with everything as it was chosen.
       if (isContentFlurryError(err, "CF-DOC013") && broker.types[rule.type])
@@ -268,7 +268,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
     return c.redirect("/admin/rules?done=1", 303);
   });
   app.post("/admin/rules/remove", (c) => {
-    broker.removeRule(me(), c.req.query("id") ?? "");
+    broker.rules.remove(me(), c.req.query("id") ?? "");
     return c.redirect("/admin/rules?done=1", 303);
   });
   app.post("/admin/rules", (c) => {
@@ -276,7 +276,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
       const level = levelFrom(value);
       return level ? [[id, level] as const] : [];
     });
-    broker.setRules(me(), Object.fromEntries(levels));
+    broker.rules.set(me(), Object.fromEntries(levels));
     return c.redirect("/admin/rules?done=1", 303);
   });
 }

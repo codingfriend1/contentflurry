@@ -251,13 +251,13 @@ describe("a sensitive field, to a plugin", () => {
   it("stays out of a check before publishing", async () => {
     const { ann } = await start(["content:read:posts"]);
     change(owner(), ann, { title: "Ann again" });
-    expect(s.broker.publishWarnings(owner(), ann)).toEqual([]);
+    expect(s.broker.publishing.warnings(owner(), ann)).toEqual([]);
   });
 
   it("comes to a check before publishing once it's approved", async () => {
     const { ann } = await start(["content:read:posts", "content:read:posts.phone"]);
     change(owner(), ann, { title: "Ann again" });
-    expect(s.broker.publishWarnings(owner(), ann)).toEqual([
+    expect(s.broker.publishing.warnings(owner(), ann)).toEqual([
       { plugin: "spy", reasons: [`saw ${phone}`] },
     ]);
   });

@@ -992,10 +992,10 @@ export class PluginHost {
     this.outside =
       options.outside &&
       new Services(options.broker, options.outside.secret, options.outside.request);
-    this.broker.setPublishCheck((item, ahead) => this.checkPublish(item, ahead));
+    this.broker.publishing.setCheck((item, ahead) => this.checkPublish(item, ahead));
     this.broker.groups.declared = () => this.groups();
     this.broker.users.kinds = () => this.peopleKinds();
-    this.broker.setRuleIdeas(() =>
+    this.broker.rules.setIdeas(() =>
       this.active().flatMap(({ info }) =>
         Object.entries(info.suggests).map(([name, rule]) => ({ plugin: info.name, name, rule })),
       ),

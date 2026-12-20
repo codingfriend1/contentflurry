@@ -108,6 +108,7 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`extensions`](extensions/versions.ts), [`npm`](extensions/npm.ts) | The versions of the theme and the plugins, and what npm has |
 | [`plugins`](extensions/plugins.ts), [`widgets`](extensions/widgets.ts) | What the owner lets each plugin do, how it's set up, and where it shows |
 | [`pluginServices`, `pluginCalls`](extensions/plugin-services.ts) | The outside services plugins contact, and the requests they made |
+| [`rules`](rules/rules.ts), [`publishing`](rules/publishing.ts) | What has to be right before something goes live, and what plugins say about it |
 | [`cdn`](cdn.ts) | Letting Cloudflare keep copies of pages |
 | [`members`](members.ts), [`users`](users.ts), [`groups`](groups.ts) | People who use the public site, and the groups they're in |
 | [`subscribers`](subscribers.ts) | Who gets an email about something new |
@@ -129,7 +130,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`people`](broker/people.ts) | Checking what someone can do with an item, and everything in [`staff/`](staff/) |
 | [`reading`](broker/reading.ts) | Getting, finding and listing content, history, sharing |
 | [`search`](broker/search.ts) | Full-text search |
-| [`rules`](broker/rules.ts) | What has to be right before publishing |
+| [`rules`](broker/rules.ts) | `rules` and `publishing` |
 | [`custom-types`](broker/custom-types.ts) | Kinds of content the site makes, such as books |
 | [`custom-fields`](broker/custom-fields.ts) | Fields the site adds to its content |
 | [`documents`](broker/documents.ts) | Drafts, publishing, scheduling, the trash |

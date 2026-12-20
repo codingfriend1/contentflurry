@@ -778,8 +778,8 @@ export function editorRoutes(app: Hono, admin: Admin): void {
           );
       }
     };
-    const warnings = broker.publishWarnings(me(), doc.id);
-    const unmet = broker.unmetRules(me(), doc.id);
+    const warnings = broker.publishing.warnings(me(), doc.id);
+    const unmet = broker.rules.unmet(me(), doc.id);
     // The same thing isn't said twice when there's already a place to fix it here.
     const same = (k: ContentCheck, u: Unmet) =>
       u.check ? u.check === checkOf(k) : k.what === "no-cover" && u.field === k.field;
