@@ -33,7 +33,7 @@ const keeping: Principal = {
 
 import { Groups } from "./groups.ts";
 import { Insights } from "./insights.ts";
-import { type BrokerHost, type MemberHost, Members } from "./members.ts";
+import { type MemberHost, Members } from "./members.ts";
 import { PluginStorage } from "./plugin-storage.ts";
 import { prefixProblem } from "./prefix.ts";
 import { Remembered } from "./remembered.ts";
@@ -49,8 +49,9 @@ import { Votes } from "./votes.ts";
  * It's one class, written in layers: each file in `broker/` covers one area and builds on the ones
  * before it, from the database up (`store`, `access`, `notices`, `accounts`, `people`, `images`,
  * `reading`, `search`, `rules`, `custom-types`, `custom-fields`, `documents`, `image-changes`, `leaving`, `extensions`, `backups`,
- * `services`). A layer can only use what's under it, so there are no circles to follow. Members,
- * comments, subscribers, votes and views stand on their own, and get only what they need from here.
+ * `services`). A layer can only use what's under it, so there are no circles to follow. What isn't
+ * content is grouped by subject, such as `roles` and `comments`: classes that stand on their own and
+ * get only what they need from here (D-229).
  */
 export class Broker extends Services {
   constructor(options: BrokerOptions) {
@@ -159,17 +160,6 @@ export class Broker extends Services {
     return Object.entries(this.types).flatMap(([type, def]) =>
       def.route && !this.collectedTypes.has(type) ? [type] : [],
     );
-  }
-
-  private lent(): BrokerHost {
-    return {
-      db: this.db,
-      now: () => this.now(),
-      allow: (p, action) => this.allow(p, action),
-      change: (run) => this.change(run),
-      tx: (fn) => this.tx(fn),
-      audit: (p, action, target, summary) => this.audit(p, action, target, summary),
-    };
   }
 
   private commentHost(): CommentHost {

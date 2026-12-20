@@ -6,6 +6,7 @@ import {
   configSchema,
   createLogger,
   markdownToDoc,
+  type Permission,
   type Principal,
   previewPath,
   readEnv,
@@ -273,21 +274,15 @@ describe("a sensitive field, to a plugin", () => {
 describe("a sensitive field, to Claude and to keys", () => {
   it("needs a role that names it, also when the role opens every field", async () => {
     const { ann } = await start([]);
-    const role = (permissions: unknown, id?: string) =>
-      s.broker.saveRole(owner(), {
-        ...(id ? { id } : {}),
-        name: "Helper",
-        description: "",
-        permissions: permissions as never,
-      });
-    const every = {
+    const { roles } = s.broker;
+    const every: Permission = {
       can: ["see", "create", "write"],
       tables: ["posts"],
       fields: ["all"],
       whose: "any",
       if: true,
     };
-    const helper = role([every]);
+    const helper = roles.create(owner(), { name: "Helper", permissions: [every] }).id;
     const token = s.broker.createApiKey(owner(), { name: "Tool", roles: [helper], days: 30 });
     const call = async (path: string) =>
       (
@@ -307,7 +302,8 @@ describe("a sensitive field, to Claude and to keys", () => {
     s.broker.principal(claude());
     expect(s.broker.get(claude(), ann).data).not.toHaveProperty("phone");
     expect(() => change(claude(), ann, { phone: "1" })).toThrow(/doesn't open/);
-    role([every, { ...every, can: ["see"], fields: ["phone"] }], helper);
+    const phones: Permission = { ...every, can: ["see"], fields: ["phone"] };
+    roles.update(owner(), helper, { permissions: [every, phones] });
     for (const path of [...paths, "/content/posts?filter[phone]=555-0199"])
       expect(await call(path), path).toContain(phone);
     expect(await call(paths[0] as string)).not.toContain("scan");

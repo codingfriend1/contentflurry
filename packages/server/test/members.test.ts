@@ -591,7 +591,7 @@ describe("managing members in the admin", () => {
     for (const path of ["/admin/members", "/admin/members/add", at])
       expect((await editor.get(path)).status).toBe(403);
 
-    const role = site.broker.saveRole(owner, {
+    const role = site.broker.roles.create(owner, {
       name: "Account manager",
       permissions: [
         {
@@ -602,7 +602,7 @@ describe("managing members in the admin", () => {
           if: true,
         },
       ],
-    });
+    }).id;
     const manager = await staff([role]);
     const home = await manager.text("/admin");
     expect(home).toContain('href="/admin/members"');

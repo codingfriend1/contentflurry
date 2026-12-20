@@ -31,7 +31,7 @@ export abstract class Accounts extends Notices {
   /** What visitors see on someone's posts: their public name, or else their first role. "" once they've left without one. */
   byline(principalId: string): string {
     const [role] = this.rolesOf(principalId);
-    return this.publicName(principalId) || (role ? this.roleLabel(role) : "");
+    return this.publicName(principalId) || (role ? this.roles.label(role) : "");
   }
 
   /** Choose your own. Anything goes, also an email address: it's theirs to show. Empty shows none. */
@@ -287,8 +287,8 @@ export abstract class Accounts extends Notices {
       // Whoever opens it isn't signed in yet, so they can't look the roles up themselves.
       roles: held.map((id) => ({
         id,
-        name: this.roleLabel(id),
-        description: this.roleAbout(id),
+        name: this.roles.label(id),
+        description: this.roles.about(id),
       })),
       teams: given.teams.map((g) => this.teamName(g)),
       existing: Boolean(row.principalId),
@@ -594,7 +594,7 @@ export abstract class Accounts extends Notices {
   }
 
   protected checkRole(p: Principal, role: string, name: string): void {
-    const known = role !== "owner" && this.roleExists(role);
+    const known = role !== "owner" && this.roles.exists(role);
     if (!known || (role === "manager" && !isOwner(p)))
       throw new ContentFlurryError("CF-AUTH003", {
         name,
@@ -609,7 +609,7 @@ export abstract class Accounts extends Notices {
     const all = [...new Set(roles)];
     const stop = (reason: string) => new ContentFlurryError("CF-AUTH003", { name, reason });
     if (!all.length) throw stop("it needs at least one role");
-    if (all.some((role) => isFixed(role) || !this.roleExists(role)))
+    if (all.some((role) => isFixed(role) || !this.roles.exists(role)))
       throw stop("that isn't a role it can be given");
     return all;
   }

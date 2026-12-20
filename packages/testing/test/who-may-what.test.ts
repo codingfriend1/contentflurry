@@ -84,15 +84,15 @@ beforeAll(async () => {
   broker.removePerson(owner, ids.former);
   broker.groups.create(owner, "vip", { label: "VIPs" });
   broker.groups.create(owner, "old", { label: "Old friends" });
-  ids.team = broker.saveTeam(owner, { name: "Empty", roles: ["writer"], members: [] });
-  ids.partRole = broker.saveRole(owner, {
+  ids.team = broker.teams.create(owner, { name: "Empty", roles: ["writer"], members: [] }).id;
+  ids.partRole = broker.roles.create(owner, {
     name: "Parts",
     permissions: [
       { can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true },
       { can: ["create", "write"], tables: ["posts"], fields: ["excerpt"], whose: "any", if: true },
     ],
-  });
-  ids.role = broker.saveRole(owner, { name: "Helper", permissions: [] });
+  }).id;
+  ids.role = broker.roles.create(owner, { name: "Helper", permissions: [] }).id;
   ids.rule = broker.saveRule(owner, {
     type: "posts",
     when: [],

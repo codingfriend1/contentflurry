@@ -35,7 +35,7 @@ const edit = (p: Principal, id: string, patch: Record<string, unknown>) =>
     baseVersionId: broker.get(owner, id, { drafts: true }).versionId,
   });
 const role = (...permissions: Permission[]) =>
-  broker.saveRole(owner, { name: `For Claude ${++n}`, permissions });
+  broker.roles.create(owner, { name: `For Claude ${++n}`, permissions }).id;
 
 describe("Claude stays within what the person asking can do", () => {
   it("can't open a draft the person can't, and can open one they can", () => {
@@ -250,7 +250,7 @@ describe("Claude's own limits hold even when the owner asks", () => {
     expect(() => broker.pauseAgent(claudeFor(owner), claudeId, false)).toThrow(limited);
     const used = role({ can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true });
     limit(used);
-    expect(() => broker.removeRole(owner, used)).toThrow(/Claude/);
+    expect(() => broker.roles.remove(owner, used)).toThrow(/Claude/);
   });
 
   it("says in Check access whether it's Claude's role or the person", () => {

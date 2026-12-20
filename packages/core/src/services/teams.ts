@@ -24,21 +24,18 @@ export class TeamService {
     const { broker, p } = this;
     if (p.kind === "plugin") throw refused("teams are for the admin, and not for plugins");
     const name = String(ask.name ?? "");
-    const find = () => broker.teams(p).find((t) => t.id === prefix + name);
+    const id = prefix + name;
+    const find = () => broker.teams.get(p, id);
     const known = (): Team => {
       const team = find();
       if (!team) throw new ContentFlurryError("CF-DOC001", { what: "team", id: name });
       return team;
     };
-    const save = (team: Team, changes: Ask) => {
-      broker.saveTeam(p, { ...asSaved(team), ...said(changes), id: team.id });
-      return shown(known());
-    };
     const members = (change: (ids: Set<string>, asked: string[]) => void) => {
       const team = known();
       const ids = new Set(team.members.map((m) => m.id));
       change(ids, idsOf(ask.people));
-      broker.saveTeam(p, { ...asSaved(team), members: [...ids] });
+      broker.teams.update(p, id, { members: [...ids] });
       return null;
     };
     switch (verb) {
@@ -47,14 +44,14 @@ export class TeamService {
         return team ? shown(team) : null;
       }
       case "find":
-        return broker.teams(p).map(shown);
+        return broker.teams.find(p).map(shown);
       case "create":
-        broker.saveTeam(p, { name: "", roles: [], members: [], ...said(ask), named: name });
-        return shown(known());
+        return shown(broker.teams.create(p, { name: "", ...said(ask), named: name }));
       case "update":
-        return save(known(), (ask.changes ?? {}) as Ask);
+        known();
+        return shown(broker.teams.update(p, id, said((ask.changes ?? {}) as Ask)));
       case "remove":
-        broker.removeTeam(p, prefix + name);
+        broker.teams.remove(p, id);
         return null;
       case "findMembers":
         return known().members;
@@ -79,8 +76,6 @@ const shown = ({ id, name, kind, description, roles }: Team) => ({
   what: description,
   roles,
 });
-
-const asSaved = (team: Team) => ({ ...team, members: team.members.map((m) => m.id) });
 
 /** Only what was said, so a change leaves the rest as it is. */
 function said({ label, kind, what, roles, members }: Ask) {

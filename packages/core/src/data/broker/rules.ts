@@ -132,7 +132,7 @@ export abstract class Rules extends Search {
       ready: row.id.startsWith("ready:"),
       from: row.origin?.startsWith("plugin:") ? (row.origin.split(":")[1] ?? null) : row.origin,
       // A rule about something that's gone could never be met, so it counts for nothing and says so.
-      broken: ruleProblem(row.rule, this.types, this.roleTypes()),
+      broken: ruleProblem(row.rule, this.types, this.roles.types()),
     }));
   }
 
@@ -144,7 +144,7 @@ export abstract class Rules extends Search {
   rules(p: Principal): SavedRule[] {
     this.allowRules(p);
     const saved = this.savedRules();
-    const allowed = this.roleTypes();
+    const allowed = this.roles.types();
     const ready = allowed.flatMap((type) =>
       checksFor(this.typeDef(type)).map((check): SavedRule => {
         const { id, rule } = readyRule(type, check);
@@ -190,7 +190,7 @@ export abstract class Rules extends Search {
     const ready = id && this.oneRule(p, id).ready;
     const reason =
       (ready ? "a ready-made one can only be turned on or off" : null) ??
-      ruleProblem(rule, this.types, this.roleTypes()) ??
+      ruleProblem(rule, this.types, this.roles.types()) ??
       (!id && this.savedRules().filter((r) => !r.ready).length >= 100
         ? "a site can have 100 of these"
         : null);
@@ -253,7 +253,7 @@ export abstract class Rules extends Search {
    * The answer is the rule in our words, so the agent can check it says what was meant.
    */
   suggestRule(p: Principal, rule: Rule): { id: string; says: string; level: SavedRule["level"] } {
-    const reason = ruleProblem(rule, this.types, this.roleTypes(), true);
+    const reason = ruleProblem(rule, this.types, this.roles.types(), true);
     if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
     this.allow(p, { can: "write", table: rule.type, to: `suggest a rule for every ${rule.type}` });
     const clean = cleanRule(rule);

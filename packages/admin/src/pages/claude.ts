@@ -16,7 +16,7 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
     });
     const roles = agent.roles ?? [];
     const opens = broker.opensAdmin(options.agentId);
-    const publishes = broker.roleTypes().some((t) => broker.may(agent, "publish", t));
+    const publishes = broker.roles.types().some((t) => broker.may(agent, "publish", t));
     return page(c, {
       title: "Claude",
       heading: "What Claude can do",
@@ -36,7 +36,7 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
             }
             <button class="primary">Save</button>
           </form>
-          <p>${roles.map((r) => html`<a class="button" href="/admin/roles?edit=${encodeURIComponent(r)}">Change the ${broker.roleLabel(r)} role</a> `)}</p>
+          <p>${roles.map((r) => html`<a class="button" href="/admin/roles?edit=${encodeURIComponent(r)}">Change the ${broker.roles.label(r)} role</a> `)}</p>
           <p class="muted">Whatever its roles say, Claude can never delete anything, manage people or roles, choose the theme or plugins that run, or do anything that asks for a passkey.</p>
         </section>
         <section class="card">

@@ -93,7 +93,7 @@ describe("scheduled publishing", () => {
         { can: ["write"], tables: ["posts"], fields: ["published"], whose: "any", if: true },
       ],
     } as const;
-    const id = broker.saveRole(owner, role);
+    const id = broker.roles.create(owner, role).id;
     broker.setAgentRoles(owner, "agent:claude", ["claude", id]);
     const draft = (slug: string) => broker.createDraft(owner, "posts", { title: slug, slug });
     const [a, b] = [draft("a"), draft("b")];
@@ -101,9 +101,8 @@ describe("scheduled publishing", () => {
     broker.schedulePublish(claude(), b.id, new Date(start.getTime() + 120_000));
     tick(60_000);
     expect(broker.publishDue()).toMatchObject([{ id: a.id, published: true }]);
-    broker.saveRole(owner, {
+    broker.roles.update(owner, id, {
       ...role,
-      id,
       permissions: [{ can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true }],
     });
     tick(60_000);

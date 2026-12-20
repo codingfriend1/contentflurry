@@ -1083,7 +1083,7 @@ export class PluginHost {
       permissions: [
         ...permissionsOf(
           approved.filter((p) => !people.includes(p)),
-          this.broker.roleTypes().filter((t) => !this.broker.isCollected(t)),
+          this.broker.roles.types().filter((t) => !this.broker.isCollected(t)),
         ),
         {
           can: ["see", "create", "write", "delete"],

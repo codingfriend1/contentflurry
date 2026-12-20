@@ -714,10 +714,10 @@ describe("admin", () => {
     expect(await cell("Bare")).toContain("Rivers &amp; lakes");
     // Someone who can't see a draft category is told there's something there, not its name.
     broker.publish(ownerPrincipal, cat.id);
-    const role = broker.saveRole(ownerPrincipal, {
+    const role = broker.roles.create(ownerPrincipal, {
       name: "Post helper",
       permissions: [{ can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true }],
-    });
+    }).id;
     const invite = broker.createInvite(ownerPrincipal, { name: "Kit", roles: [role] });
     const kit = broker.acceptInvite(invite, { name: "Kit" });
     const res = await app.request("/admin/content/posts", {
@@ -1488,7 +1488,7 @@ describe("admin", () => {
 describe("roles page", () => {
   const permit = (role: string, fields: Record<string, string | string[]>) =>
     post("/admin/roles/permission", { role, whose: "any", ...fields });
-  const named = (name: string) => broker.roles(ownerPrincipal).find((r) => r.name === name);
+  const named = (name: string) => broker.roles.find(ownerPrincipal).find((r) => r.name === name);
 
   it("makes a role, opens content a permission at a time, and offers it when inviting", async () => {
     const made = await post("/admin/roles/save", { name: "Book editor", description: "" });
@@ -1579,8 +1579,8 @@ describe("roles page", () => {
   });
 
   it("opens what a team made, and shows it the same way when it's changed", async () => {
-    broker.saveTeam(ownerPrincipal, { name: "News", kind: "team", roles: [], members: [] });
-    broker.saveTeam(ownerPrincipal, { name: "South", kind: "region", roles: [], members: [] });
+    broker.teams.create(ownerPrincipal, { name: "News", kind: "team", roles: [], members: [] });
+    broker.teams.create(ownerPrincipal, { name: "South", kind: "region", roles: [], members: [] });
     await post("/admin/roles/save", { name: "Team lead" });
     const id = named("Team lead")?.id ?? "";
     const fields = {
@@ -1803,7 +1803,7 @@ describe("privacy page", () => {
 describe("sharing", () => {
   it("opens shared items, offering only what they can do", async () => {
     const doc = broker.createDraft(ownerPrincipal, "posts", { title: "Joint", slug: "joint" });
-    const author = broker.saveRole(ownerPrincipal, {
+    const author = broker.roles.create(ownerPrincipal, {
       name: "Author",
       permissions: [
         {
@@ -1814,8 +1814,8 @@ describe("sharing", () => {
           if: true,
         },
       ],
-    });
-    const publisher = broker.saveRole(ownerPrincipal, {
+    }).id;
+    const publisher = broker.roles.create(ownerPrincipal, {
       name: "Publisher",
       permissions: [
         {
@@ -1826,7 +1826,7 @@ describe("sharing", () => {
           if: true,
         },
       ],
-    });
+    }).id;
     for (const role of [publisher, "writer"]) {
       const invite = broker.createInvite(ownerPrincipal, { name: role, roles: [author, role] });
       const who = broker.acceptInvite(invite, { name: role });
@@ -1846,12 +1846,12 @@ describe("sharing", () => {
   });
 
   it("lets a role open shared items, and the owner share one from its page", async () => {
-    const role = broker.saveRole(ownerPrincipal, {
+    const role = broker.roles.create(ownerPrincipal, {
       name: "Helper",
       permissions: [
         { can: ["create", "write"], tables: ["posts"], fields: ["all"], whose: "shared", if: true },
       ],
-    });
+    }).id;
 
     const invite = broker.createInvite(ownerPrincipal, { name: "Finn", roles: [role] });
     const finn = broker.acceptInvite(invite, { name: "Finn" });
@@ -2050,7 +2050,7 @@ describe("a new kind of content", () => {
 
 describe("a role that opens some fields", () => {
   it("is made a field at a time, and the edit page shows only what it opens", async () => {
-    const role = broker.saveRole(ownerPrincipal, { name: "Organizer", permissions: [] });
+    const role = broker.roles.create(ownerPrincipal, { name: "Organizer", permissions: [] }).id;
     const tag = broker.createDraft(ownerPrincipal, "tags", { name: "Harbor", slug: "harbor-some" });
     broker.publish(ownerPrincipal, tag.id);
     const some = `/admin/roles/permission?role=${encodeURIComponent(role)}`;
@@ -2071,7 +2071,7 @@ describe("a role that opens some fields", () => {
     const where = {
       publishedAt: { $gte: "2026-01-01T00:00:00.000Z", $lte: "2026-12-31T00:00:00.000Z" },
     };
-    expect(broker.roles(ownerPrincipal).find((r) => r.id === role)?.permissions).toEqual([
+    expect(broker.roles.find(ownerPrincipal).find((r) => r.id === role)?.permissions).toEqual([
       {
         can: ["see"],
         tables: ["posts"],

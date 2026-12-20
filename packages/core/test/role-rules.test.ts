@@ -54,7 +54,7 @@ const rule = ({
   ];
 };
 const holder = (...lines: Permission[][]): Principal => {
-  const role = broker.saveRole(owner, { name: `Role ${++n}`, permissions: lines.flat() });
+  const role = broker.roles.create(owner, { name: `Role ${++n}`, permissions: lines.flat() }).id;
   const token = broker.createInvite(owner, { name: `P${n}`, roles: [role] });
   return broker.principal(broker.acceptInvite(token, { name: `P${n}` }).principal);
 };
@@ -252,7 +252,7 @@ describe("publishing with some fields", () => {
 describe("a role's rules", () => {
   it("are checked when saved", () => {
     const save = (...lines: Permission[]) =>
-      broker.saveRole(owner, { name: "Good", permissions: lines });
+      broker.roles.create(owner, { name: "Good", permissions: lines }).id;
     const refused = expect.objectContaining({ code: "CF-AUTH004" });
     expect(() =>
       save({ can: ["see"], tables: ["site"], fields: ["all"], whose: "any", if: true }),
@@ -260,16 +260,16 @@ describe("a role's rules", () => {
     expect(() => save(...rule({ see: ["nope"] }))).toThrow(refused);
     expect(() => save(...rule({ if: { stage: "gone" }, see: "all" }))).toThrow(refused);
     save(...rule({ see: "all" }));
-    expect(broker.roles(owner).find((r) => r.name === "Good")?.permissions).toEqual([
+    expect(broker.roles.find(owner).find((r) => r.name === "Good")?.permissions).toEqual([
       { can: ["see"], tables: ["book"], fields: ["all"], whose: "any", if: true },
     ]);
   });
 
   it("can't be changed by someone who can't manage roles", () => {
     const p = holder(rule({ see: "all", write: "all" }));
-    expect(() => broker.saveRole(p, { name: "Mine", permissions: rule({ see: "all" }) })).toThrow(
-      denied,
-    );
+    expect(
+      () => broker.roles.create(p, { name: "Mine", permissions: rule({ see: "all" }) }).id,
+    ).toThrow(denied);
   });
 
   it("reach shared items only while they're shared", () => {
@@ -352,10 +352,10 @@ describe("checking access with rules", () => {
 
   it("checks a role, and says which permission applies", () => {
     const when = { stage: "idea" };
-    const id = broker.saveRole(owner, {
+    const id = broker.roles.create(owner, {
       name: "Ideas",
       permissions: rule({ if: when, write: ["price"] }),
-    });
+    }).id;
     const check = (stage: string) => broker.checkAccess(owner, { role: id }, book({ stage }).id);
     const write = (stage: string) => check(stage).can.find((c) => c.verb === "write");
     expect(write("idea")).toMatchObject({ allowed: true, permissions: [{ applies: true }] });

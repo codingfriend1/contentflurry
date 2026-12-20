@@ -1,59 +1,33 @@
-import { isOwner, type Principal } from "../../access/principal.ts";
-import {
-  all,
-  type Can,
-  covers,
-  type Permission,
-  problem,
-  published,
-  reserved,
-  withTeam,
-} from "../../access/role.ts";
-import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
+import type { Principal } from "../../access/principal.ts";
+import { type Can, covers, type Permission, published } from "../../access/role.ts";
+import { isFixed } from "../../access/starting-roles.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { dropViews, endKeys, keysMadeBy } from "../erase.ts";
+import { Teams } from "../teams.ts";
 import { EmailSignIn } from "./email-sign-in.ts";
 import { fixedFirst, owns, uuidv7 } from "./helpers.ts";
-import type {
-  AccessCheck,
-  AccessSummary,
-  Person,
-  ReviewedPerson,
-  SavedRole,
-  SavedView,
-  Team,
-} from "./types.ts";
+import type { AccessCheck, AccessSummary, Person, ReviewedPerson, SavedView } from "./types.ts";
 
 /** For one list and one person, so the row above it stays readable. */
 const mostViews = 20;
 
-/** A line for the activity log. It names the fields compared, never the values, which can be private. */
-function summary({ can, tables, fields, whose, if: conditions }: Permission): string {
-  const who =
-    typeof whose === "string"
-      ? whose
-      : Object.entries(whose)
-          .map(
-            ([kind, names]) =>
-              `${kind} ${typeof names === "string" ? names : names.$in.join(" or ")}`,
-          )
-          .join(" and ");
-  return [
-    `${can.join(", ")} ${tables.join(", ")}`,
-    fields && `fields ${fields.join(", ")}`,
-    `whose ${who}`,
-    conditions !== true && `if ${Object.keys(conditions).join(" and ")}`,
-  ]
-    .filter(Boolean)
-    .join("; ");
-}
-
-/** What teams can stand for: a short word, such as `team` or `sales region`. */
-const kindPattern = /^[a-z][a-z0-9 _-]{0,29}$/;
-
-/** Roles, teams and what they add up to, for people and for one item. */
+/** Who works here, their teams, and what roles add up to, for people and for one item. */
 export abstract class People extends EmailSignIn {
+  /** Staff who hold the same roles. */
+  readonly teams = new Teams({
+    ...this.roleHost(),
+    roles: this.roles,
+    rolesOf: (team) => this.rolesHeldBy(team),
+    hold: (team, roles) => this.holdRoles(team, roles),
+    join: (team, person) => this.joinTeam(team, person),
+    leave: (team, person) => this.leaveTeam(team, person),
+    person: (id) => this.userRow(id),
+    guard: (p, person) => this.guardOwner(p, person, person.name),
+    mayGive: (p, role, name) => this.checkRole(p, role, name),
+    inWords: (roles) => this.describeAccess(roles, []),
+  });
+
   /** What a key with these choices could do, to look at before it's made. */
   apiKeySummary(
     p: Principal,
@@ -86,161 +60,6 @@ export abstract class People extends EmailSignIn {
         return [...same.values()].map((one) => ({ role, permission: one }));
       }),
     };
-  }
-
-  /** Every role, with who holds each: the Owner and Manager, then the site's own by name. */
-  roles(p: Principal): SavedRole[] {
-    this.allow(p, { can: "see", table: "people", to: "see the site's roles" });
-    const rows = this.db.ask<{ role: string; people: number; teams: number }>(
-      `SELECT h.role, count(DISTINCT p.id) AS people, count(DISTINCT g.id) AS "teams" FROM role_holders h
-         LEFT JOIN "teams" g ON g.id = h.holder LEFT JOIN team_members m ON m.team_id = h.holder
-         LEFT JOIN principals p ON p.id = COALESCE(m.principal_id, h.holder) AND p.kind = 'user'
-         GROUP BY h.role`,
-    );
-    const holders = new Map(rows.map(({ role, ...count }) => [role, count]));
-    const agents = this.db.ask<{ role: string; id: string; name: string }>(
-      "SELECT h.role, p.id, p.name FROM role_holders h JOIN principals p ON p.id = h.holder WHERE p.kind = 'agent' ORDER BY p.name",
-    );
-    return [
-      ...Object.entries(fixedRoles).map(([id, role]) => ({ id, ...role, fixed: true })),
-      ...this.db.roles
-        .oldest("name")
-        .only("id", "name", "description", "permissions")
-        .all()
-        .map((r) => ({ ...r, fixed: false })),
-    ].map((r) => ({
-      ...r,
-      ...(holders.get(r.id) ?? { people: 0, teams: 0 }),
-      agents: agents.filter((a) => a.role === r.id).map(({ id, name }) => ({ id, name })),
-    }));
-  }
-
-  /**
-   * Make or change a role. People, settings and backups stay with the Owner and Manager, so nobody
-   * can give themselves more. People holding the role get the change at their next request.
-   */
-  saveRole(
-    p: Principal,
-    input: {
-      id?: string;
-      name: string;
-      description?: string;
-      permissions: readonly Permission[];
-    },
-  ): string {
-    this.allow(p, { can: "write", table: "people", to: "make or change roles", confirm: true });
-    const name = input.name.trim().slice(0, 60);
-    const stop = (reason: string) =>
-      new ContentFlurryError("CF-AUTH004", { name: name || "(unnamed)", reason });
-    if (!name) throw stop("it needs a name");
-    if (input.id && isFixed(input.id)) throw stop("this role always opens everything");
-    const before = this.roles(p).find((r) => r.id === input.id)?.permissions ?? [];
-    const world = {
-      types: this.types,
-      teams: this.db.teams.only("kind", "name").all(),
-      had: before.flatMap((s) => s.tables),
-    };
-    const wrong = input.permissions.map((s) => problem(s, world)).find(Boolean);
-    if (wrong) throw stop(wrong);
-    if (input.permissions.length > 100) throw stop("it has more than 100 permissions");
-    const clash = this.roles(p).some(
-      (r) => r.id !== input.id && r.name.toLowerCase() === name.toLowerCase(),
-    );
-    if (clash) throw stop("another role already has that name");
-    const id = input.id ?? `role:${uuidv7()}`;
-    if (input.id && !this.roleExists(input.id))
-      throw new ContentFlurryError("CF-DOC001", { what: "role", id: input.id });
-    this.change(() => this.writeRole(p, { ...input, id, name }, !input.id));
-    return id;
-  }
-
-  private writeRole(
-    p: Principal,
-    role: { id: string; name: string; description?: string; permissions: readonly Permission[] },
-    isNew = false,
-  ): void {
-    const { id, name, permissions } = role;
-    const description = (role.description ?? "").trim().slice(0, 200);
-    const at = this.now();
-    const said = { name, description, permissions: [...permissions], updatedAt: at };
-    if (isNew) this.db.roles.add({ id, ...said, createdAt: at });
-    else this.db.roles.find({ id }).set(said);
-    this.emitTags(["names"]);
-    this.audit(
-      p,
-      isNew ? "role.create" : "role.update",
-      id,
-      `${isNew ? "Made" : "Changed"} the role ${name}: ${permissions.map(summary).join("; ") || "nothing yet"}`,
-    );
-  }
-
-  /** The kinds of content no role opens, so only the Owner and Managers work with them. */
-  unopened(p: Principal): string[] {
-    const named = new Set(this.roles(p).flatMap((r) => r.permissions.flatMap((s) => s.tables)));
-    return this.roleTypes().filter((type) => !named.has(type));
-  }
-
-  /** Let everyone who works with one kind of content do the same with another. */
-  openLike(p: Principal, type: string, like: string): void {
-    this.allow(p, { can: "write", table: "people", to: "make or change roles", confirm: true });
-    this.typeDef(type);
-    if ((reserved as readonly string[]).includes(type))
-      throw new ContentFlurryError("CF-AUTH004", {
-        name: type,
-        reason: "only the Owner and Manager can have it",
-      });
-    this.change(() => {
-      for (const role of this.roles(p)) {
-        if (role.fixed) continue;
-        // One about some fields or items of the other kind doesn't say anything about this one.
-        const whole = (s: Permission) => s.if === true && (!s.fields || s.fields.includes(all));
-        this.rewriteRole(p, role, (s) =>
-          s.tables.includes(like) && !s.tables.includes(type) && whole(s)
-            ? { ...s, tables: [...s.tables, type] }
-            : s,
-        );
-      }
-    });
-  }
-
-  /** Change a role's permissions one by one, or drop one (`null`). One that stays the same isn't saved. */
-  private rewriteRole(
-    p: Principal,
-    role: SavedRole,
-    change: (permission: Permission) => Permission | null,
-  ): void {
-    const next = role.permissions.map(change);
-    if (next.some((s, i) => s !== role.permissions[i]))
-      this.writeRole(p, { ...role, permissions: next.filter((s) => s !== null) });
-  }
-
-  /** Delete a role nobody holds. */
-  removeRole(p: Principal, id: string): void {
-    this.allow(p, { can: "write", table: "people", to: "delete roles", confirm: true });
-    const role = this.roles(p).find((r) => r.id === id && !r.fixed);
-    if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
-    const [agent] = role.agents;
-    if (agent)
-      throw new ContentFlurryError("CF-AUTH004", {
-        name: role.name,
-        reason: agent.id.startsWith(keyIdPrefix)
-          ? `the key “${agent.name}” uses it; end that key on the Outside tools page first`
-          : "Claude has it; give Claude another role on the Claude page first",
-      });
-    if (role.teams)
-      throw new ContentFlurryError("CF-AUTH004", {
-        name: role.name,
-        reason: `${role.teams} ${role.teams === 1 ? "team has" : "teams have"} it; take it out of ${role.teams === 1 ? "that team" : "those teams"} first`,
-      });
-    if (role.people)
-      throw new ContentFlurryError("CF-AUTH004", {
-        name: role.name,
-        reason: `${role.people} ${role.people === 1 ? "person has" : "people have"} it; give them another role first`,
-      });
-    this.change(() => {
-      this.db.roles.find({ id }).remove();
-      this.audit(p, "role.delete", id, `Deleted the role ${role.name}`);
-    });
   }
 
   // Tokens are random and only their SHA-256 is stored, so a copy of the database (or a backup)
@@ -309,155 +128,6 @@ export abstract class People extends EmailSignIn {
   recordAccessReview(p: Principal): void {
     this.allow(p, { can: "see", table: "people", to: "review who has access" });
     this.audit(p, "access.review", "", "Reviewed who has access");
-  }
-
-  /** The site's teams, with their roles and who's in them. */
-  teams(p: Principal): Team[] {
-    this.allow(p, { can: "see", table: "people", to: "see the site's teams" });
-    const rows = this.db.teams.oldest("name").all();
-    return rows.map((g) => ({
-      ...g,
-      roles: this.rolesHeldBy(g.id),
-      members: this.db.ask<{ id: string; name: string }>(
-        "SELECT p.id, p.name FROM team_members m JOIN principals p ON p.id = m.principal_id WHERE m.team_id = ? ORDER BY p.name",
-        g.id,
-      ),
-    }));
-  }
-
-  /** Only the owner decides who is a manager, so a team that has that role is the owner's to change. */
-  private guardTeam(p: Principal, roles: readonly string[], name: string): void {
-    if (roles.includes("manager") && !isOwner(p))
-      throw new ContentFlurryError("CF-AUTH010", {
-        name,
-        reason: "only the owner can change a team of managers",
-      });
-  }
-
-  /** Make or change a team. Its members get its roles, on top of their own, at their next request. */
-  saveTeam(
-    p: Principal,
-    input: {
-      id?: string;
-      /** What code calls a new one, such as `editors`. */
-      named?: string;
-      /** What it stands for. Roles can be about what its members made, such as `{ team: "Sales" }`. */
-      kind?: string;
-      name: string;
-      description?: string;
-      roles: readonly string[];
-      members: readonly string[];
-    },
-  ): string {
-    this.allow(p, { can: "write", table: "people", to: "make or change teams", confirm: true });
-    const name = input.name.trim().slice(0, 60);
-    const stop = (reason: string) =>
-      new ContentFlurryError("CF-AUTH010", { name: name || "(unnamed)", reason });
-    if (!name) throw stop("it needs a name");
-    const before = input.id ? this.teams(p).find((g) => g.id === input.id) : undefined;
-    if (input.id && !before)
-      throw new ContentFlurryError("CF-DOC001", { what: "team", id: input.id });
-    const { named } = input;
-    if (!before && named !== undefined) {
-      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(named))
-        throw stop("its name in code has to be lowercase letters, digits and dashes");
-      if (this.db.teams.find({ id: `team:${named}` }).any())
-        throw stop(`another team is already called ${named} in code`);
-    }
-    const id = input.id ?? `team:${named ?? uuidv7()}`;
-    if (
-      this.db.ask<object>(
-        "SELECT 1 FROM teams WHERE lower(name) = lower(?) AND id != ?",
-        name,
-        id,
-      )[0]
-    )
-      throw stop("another team already has that name");
-    const kind = input.kind?.trim().toLowerCase() ?? before?.kind ?? "team";
-    if (!kindPattern.test(kind))
-      throw stop("its kind has to be a short word, such as team or region");
-    const naming = before ? this.rolesNaming(p, before) : [];
-    if (before && kind !== before.kind && naming[0])
-      throw stop(
-        `the role ${naming[0].name} is about what this ${before.kind} made. Take it out of that role before you change its kind`,
-      );
-    const roles = [...new Set(input.roles)];
-    this.guardTeam(p, [...roles, ...(before?.roles ?? [])], name);
-    for (const role of roles) this.checkRole(p, role, name);
-    const had = new Set(before?.members.map((m) => m.id));
-    const members = new Set(input.members);
-    const joining = [...members].filter((m) => !had.has(m)).map((m) => this.userRow(m));
-    const leaving = [...had].filter((m) => !members.has(m)).map((m) => this.userRow(m));
-    for (const person of [...joining, ...leaving]) this.guardOwner(p, person, person.name);
-    const owner = joining.find((m) => m.roles.includes("owner"));
-    if (owner) throw stop(`${owner.name} owns the site and can already do everything`);
-    this.change(() => {
-      const at = this.now();
-      const said = {
-        kind,
-        name,
-        description: (input.description ?? "").trim().slice(0, 200),
-        updatedAt: at,
-      };
-      if (before) this.db.teams.find({ id }).set(said);
-      else this.db.teams.add({ id, ...said, createdAt: at });
-      this.holdRoles(id, roles);
-      if (before && name !== before.name)
-        for (const role of naming) this.rewriteRole(p, role, (s) => withTeam(s, before, name));
-      this.audit(
-        p,
-        before ? "team.update" : "team.create",
-        id,
-        `${before ? "Changed" : "Made"} the team ${name}, with ${this.describeAccess(roles, [])}`,
-      );
-      // Logged on each person, so it shows in their history and goes when they're erased.
-      for (const person of joining) {
-        this.joinTeam(id, person.id);
-        this.audit(
-          p,
-          "person.role",
-          person.id,
-          `Added ${person.name} to the team ${name}`,
-          `Added someone to the team ${name}`,
-        );
-      }
-      for (const person of leaving) {
-        this.leaveTeam(id, person.id);
-        this.audit(
-          p,
-          "person.role",
-          person.id,
-          `Took ${person.name} out of the team ${name}`,
-          `Took someone out of the team ${name}`,
-        );
-      }
-    });
-    return id;
-  }
-
-  /** The roles with a permission about what the members of a team made. */
-  rolesNaming(p: Principal, team: { kind: string; name: string }): SavedRole[] {
-    return this.roles(p).filter((r) => r.permissions.some((s) => withTeam(s, team, null) !== s));
-  }
-
-  /**
-   * Delete a team. Its members lose the roles it gave them, and keep their own. What roles opened
-   * because its members made it closes.
-   */
-  removeTeam(p: Principal, id: string): void {
-    this.allow(p, { can: "write", table: "people", to: "delete teams", confirm: true });
-    const team = this.teams(p).find((g) => g.id === id);
-    if (!team) throw new ContentFlurryError("CF-DOC001", { what: "team", id });
-    this.guardTeam(p, team.roles, team.name);
-    const naming = this.rolesNaming(p, team);
-    this.change(() => {
-      for (const role of naming) this.rewriteRole(p, role, (s) => withTeam(s, team, null));
-      this.holdRoles(id, []);
-      this.db.teamMembers.find({ teamId: id }).remove();
-      this.emitTags(["names"]);
-      this.db.teams.find({ id }).remove();
-      this.audit(p, "team.delete", id, `Deleted the team ${team.name}`);
-    });
   }
 
   /**
@@ -649,9 +319,9 @@ export abstract class People extends EmailSignIn {
     const subject = "id" in who ? this.accessSubjects(p).find((s) => s.id === who.id) : undefined;
     if ("id" in who && !subject)
       throw new ContentFlurryError("CF-DOC001", { what: "person", id: who.id });
-    if ("role" in who && !this.roleExists(who.role))
+    if ("role" in who && !this.roles.exists(who.role))
       throw new ContentFlurryError("CF-DOC001", { what: "role", id: who.role });
-    const team = "team" in who ? this.teams(p).find((g) => g.id === who.team) : undefined;
+    const team = "team" in who ? this.teams.get(p, who.team) : undefined;
     if ("team" in who && !team)
       throw new ContentFlurryError("CF-DOC001", { what: "team", id: who.team });
     // A role or team is checked as someone who holds it and hasn't made or been given this item.
@@ -744,7 +414,9 @@ export abstract class People extends EmailSignIn {
     choice: { roles: readonly string[]; teams?: readonly string[] },
   ): AccessSummary {
     this.allow(p, { can: "see", table: "people", to: "check what people can do" });
-    const fromTeams = this.teams(p).flatMap((g) => (choice.teams?.includes(g.id) ? g.roles : []));
+    const fromTeams = this.teams
+      .find(p)
+      .flatMap((g) => (choice.teams?.includes(g.id) ? g.roles : []));
     const roles = fixedFirst([...new Set([...choice.roles, ...fromTeams])]);
     return {
       roles,

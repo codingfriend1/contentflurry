@@ -46,7 +46,7 @@ const as = (token: string): Principal => {
 };
 const post = (p: Principal, slug: string) => broker.createDraft(p, "posts", { title: slug, slug });
 const role = (...permissions: Permission[]) =>
-  broker.saveRole(owner, { name: "For a tool", permissions });
+  broker.roles.create(owner, { name: "For a tool", permissions }).id;
 
 describe("a key for an outside tool", () => {
   it("drafts within its roles, and what it makes belongs to whoever made the key", () => {
@@ -207,7 +207,7 @@ describe("a key for an outside tool", () => {
       if: true,
     });
     make(owner, [only]);
-    expect(() => broker.removeRole(owner, only)).toThrow(/the key “Zapier” uses it/);
+    expect(() => broker.roles.remove(owner, only)).toThrow(/the key “Zapier” uses it/);
   });
 
   it("shows beforehand what it could do", () => {

@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 const person = (name: string, ...permissions: Permission[]): Principal => {
-  const role = broker.saveRole(owner, { name: `Role of ${name}`, permissions });
+  const role = broker.roles.create(owner, { name: `Role of ${name}`, permissions }).id;
   const token = broker.createInvite(owner, { name, roles: [role] });
   return broker.principal(broker.acceptInvite(token, { name }).principal);
 };
@@ -78,7 +78,7 @@ describe("whose: a team", () => {
   beforeEach(() => {
     [ann, ben, cleo] = [person("Ann", writes), person("Ben", writes), person("Cleo", writes)];
     const team = (kind: string, name: string, members: Principal[]) =>
-      broker.saveTeam(owner, { kind, name, roles: [], members: members.map((m) => m.id) });
+      broker.teams.create(owner, { kind, name, roles: [], members: members.map((m) => m.id) }).id;
     teamA = team("team", "Team A", [ann, ben]);
     team("team", "Team B", [cleo]);
     team("region", "South", [ben, cleo]);
@@ -95,35 +95,29 @@ describe("whose: a team", () => {
 
   it("follows who is in it, and a new name", () => {
     const dee = person("Dee", read({ team: "Team A" }));
-    broker.saveTeam(owner, { id: teamA, name: "Team Z", roles: [], members: [ben.id] });
+    broker.teams.update(owner, teamA, { name: "Team Z", roles: [], members: [ben.id] });
     expect(seen(broker.principal(dee), books)).toBe("B");
-    const role = broker.roles(owner).find((r) => r.name === "Role of Dee");
+    const role = broker.roles.find(owner).find((r) => r.name === "Role of Dee");
     expect(role?.permissions).toEqual([read({ team: "Team Z" })]);
   });
 
   it("opens nothing once the team is gone, not even to a new one with its name", () => {
     const dee = person("Dee", read({ team: "Team A" }), read("own"));
-    broker.removeTeam(owner, teamA);
-    broker.saveTeam(owner, { name: "Team A", roles: [], members: [ann.id] });
+    broker.teams.remove(owner, teamA);
+    broker.teams.create(owner, { name: "Team A", roles: [], members: [ann.id] });
     expect(seen(broker.principal(dee), books)).toBe("");
-    const role = broker.roles(owner).find((r) => r.name === "Role of Dee");
+    const role = broker.roles.find(owner).find((r) => r.name === "Role of Dee");
     expect(role?.permissions).toEqual([read("own")]);
   });
 
   it("has to exist, and keeps its kind while a role names it", () => {
     for (const whose of [{ team: "Team C" }, { region: "Team A" }, { team: "" }])
-      expect(() => broker.saveRole(owner, { name: "X", permissions: [read(whose)] })).toThrow(
-        badRole,
-      );
+      expect(
+        () => broker.roles.create(owner, { name: "X", permissions: [read(whose)] }).id,
+      ).toThrow(badRole);
     person("Dee", read({ team: "Team A" }));
     expect(() =>
-      broker.saveTeam(owner, {
-        id: teamA,
-        kind: "region",
-        name: "Team A",
-        roles: [],
-        members: [],
-      }),
+      broker.teams.update(owner, teamA, { kind: "region", name: "Team A", roles: [], members: [] }),
     ).toThrow();
   });
 });

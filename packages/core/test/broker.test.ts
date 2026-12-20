@@ -305,7 +305,7 @@ describe("permissions (checked in the broker)", () => {
 
   it("people keep to their own items when their role says so; writers can't publish", () => {
     broker.principal(owner);
-    const id = broker.saveRole(owner, {
+    const id = broker.roles.create(owner, {
       name: "Author",
       permissions: [
         {
@@ -316,7 +316,7 @@ describe("permissions (checked in the broker)", () => {
           if: true,
         },
       ],
-    });
+    }).id;
     const author: Principal = { id: "u-own", kind: "user", name: "Author", roles: [id] };
     const mine = broker.createDraft(author, "posts", { title: "Mine", slug: "mine" });
     broker.publish(author, mine.id);
@@ -344,7 +344,7 @@ describe("permissions (checked in the broker)", () => {
   it("starts with roles that open this much of other people's posts", () => {
     const { id } = broker.createDraft(owner, "posts", { title: "Theirs", slug: "theirs" });
     const opened = Object.fromEntries(
-      broker.roles(owner).map((role) => {
+      broker.roles.find(owner).map((role) => {
         const p: Principal = {
           id: `u-${role.id}`,
           kind: "user",
@@ -375,7 +375,7 @@ describe("stored principals", () => {
     const claude = () => broker.principal({ id: "a-claude", kind: "agent", name: "Claude" });
     broker.principal(owner);
     expect(claude().roles).toEqual(["claude"]);
-    const id = broker.saveRole(owner, {
+    const id = broker.roles.create(owner, {
       name: "Publishes posts",
       permissions: [
         {
@@ -386,7 +386,7 @@ describe("stored principals", () => {
           if: true,
         },
       ],
-    });
+    }).id;
     expect(() => broker.setAgentRoles(author, "a-claude", [id])).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );

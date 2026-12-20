@@ -76,6 +76,32 @@ Each line has a seal that only fits if nothing else changed the log. [`activity-
 
 In `allow`, `record` names the item, `confirm` asks for a passkey used in the last five minutes, and `person` keeps agents, keys and plugins out whatever they were given.
 
+## The other subjects
+
+What isn't content is grouped by subject, and each one uses the same verbs (D-229):
+
+```ts
+broker.roles.find(me);                                // all of them
+broker.roles.get(me, id);                             // one, or null
+broker.roles.create(me, { name: "Helper" });          // the new one
+broker.roles.update(me, id, { name: "Assistant" });   // as it is now. What isn't said stays
+broker.roles.remove(me, id);
+```
+
+A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "books", "posts")`.
+
+| Subject | What it is |
+| --- | --- |
+| [`roles`](roles.ts) | What people, teams, Claude and keys can be given |
+| [`teams`](teams.ts) | Staff who hold the same roles |
+| [`members`](members.ts), [`users`](users.ts), [`groups`](groups.ts) | People who use the public site, and the groups they're in |
+| [`subscribers`](subscribers.ts) | Who gets an email about something new |
+| [`comments`](comments.ts), [`votes`](votes.ts) | What visitors leave on a page |
+| [`views`](views.ts), [`insights`](insights.ts) | How often pages are read, and totals about an item |
+| [`counts`](counts.ts), [`storage`](plugin-storage.ts), [`remembered`](remembered.ts) | What plugins keep |
+
+Each is a class in a file of its own. It gets a `host` with only what it needs from the broker, so it can be read without knowing the rest.
+
 ## Where things are
 
 `Broker` is one class written in layers. Each file in [`broker/`](broker/) builds on the ones above it in this table, and a method goes in the first layer that has what it needs.
@@ -87,7 +113,7 @@ In `allow`, `record` names the item, `confirm` asks for a passkey used in the la
 | [`notices`](broker/notices.ts) | Email settings, webhooks, events and jobs for plugins |
 | [`accounts`](broker/accounts.ts) | Invites, sign-ins, passkeys, keys, names visitors see, what Claude is kept to |
 | [`email-sign-in`](broker/email-sign-in.ts) | Signing in by email |
-| [`people`](broker/people.ts) | Roles, teams, the access summary, saved list views |
+| [`people`](broker/people.ts) | Who works here, checking what they can do, saved list views |
 | [`images`](broker/images.ts) | The image library |
 | [`reading`](broker/reading.ts) | Getting, finding and listing content, history, sharing |
 | [`search`](broker/search.ts) | Full-text search |
@@ -102,8 +128,6 @@ In `allow`, `record` names the item, `confirm` asks for a passkey used in the la
 | [`backups`](broker/backups.ts) | Backing up, restoring, changed content types |
 | [`moving-types`](broker/moving-types.ts) | Renaming a kind of content, moving what's in it to another one, and removing it |
 | [`services`](broker/services.ts) | Cloudflare, and where backups are sent |
-
-[`members.ts`](members.ts), [`comments.ts`](comments.ts), [`subscribers.ts`](subscribers.ts), [`votes.ts`](votes.ts) and [`views.ts`](views.ts) stand on their own, as `broker.members`, `broker.comments`, `broker.subscribers`, `broker.votes` and `broker.views`. They're given only what they need.
 
 ## The database
 

@@ -201,14 +201,14 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
   const { broker, me } = admin;
   const { plural } = typeWords(broker);
 
-  const roleName = (r: string) => broker.roleLabel(r);
+  const roleName = (r: string) => broker.roles.label(r);
   /** The roles that can be given to a person, a team, Claude or a key: all but the fixed two. */
-  const savedRoles = () => broker.roles(me()).filter((r) => !r.fixed);
+  const savedRoles = () => broker.roles.find(me()).filter((r) => !r.fixed);
 
   // Types a role can be given, in the order they appear in the admin; plugin data stays out.
   const roleTypes = () =>
-    broker
-      .roleTypes()
+    broker.roles
+      .types()
       .map((t) => [t, broker.types[t]] as const)
       .filter((e): e is readonly [string, NonNullable<(typeof e)[1]>] => Boolean(e[1]))
       .map(([t]) => [t, plural(t)] as const);

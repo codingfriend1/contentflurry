@@ -80,7 +80,9 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
 
   // Only the owner can give out the manager role, alone or through a team.
   const givableRoles = () =>
-    broker.roles(me()).filter((r) => r.id !== "owner" && (r.id !== "manager" || isOwner(me())));
+    broker.roles
+      .find(me())
+      .filter((r) => r.id !== "owner" && (r.id !== "manager" || isOwner(me())));
   const roleChecks = (held: readonly string[]) =>
     html`<fieldset class="checks described choices"><legend>Roles</legend>
       ${givableRoles().map(
@@ -90,7 +92,9 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
       <p class="muted">Someone with several roles can do everything any of them allows. <a href="/admin/roles">Compare the roles, or make your own</a></p>
     </fieldset>`;
   const accessFields = (now: { roles: readonly string[]; teams: readonly string[] }) => {
-    const teams = broker.teams(me()).filter((g) => isOwner(me()) || !g.roles.includes("manager"));
+    const teams = broker.teams
+      .find(me())
+      .filter((g) => isOwner(me()) || !g.roles.includes("manager"));
     return html`${roleChecks(now.roles)}
       ${
         teams.length
@@ -120,7 +124,7 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
   });
 
   app.get("/admin/teams", (c) => {
-    const teams = broker.teams(me());
+    const teams = broker.teams.find(me());
     const editing = teams.find((g) => codeName(g) === c.req.query("edit"));
     const owner = isOwner(me());
     // A team of managers, like a manager, is only the owner's to change.
@@ -134,7 +138,7 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
       );
     const shown = new Set(people.map((p) => p.id));
     const form = !editing || open(editing);
-    const about = editing ? broker.rolesNaming(me(), editing) : [];
+    const about = editing ? broker.roles.naming(me(), editing) : [];
     const closes = about.length
       ? ` ${andList(about.map((r) => r.name))} ${about.length === 1 ? "loses its permission" : "lose their permissions"} for what this ${editing?.kind} made.`
       : "";
@@ -382,7 +386,9 @@ ${accessPreview("What they'll be able to do", start)}
       !self && (person.held.includes("owner") || (person.held.includes("manager") && !owner));
     const fixed = self || locked || person.held.includes("owner");
     const keys = broker.passkeys(me(), id).length;
-    const teamRoles = broker.teams(me()).filter((g) => person.teams.some((x) => x.id === g.id));
+    const teamRoles = broker.teams
+      .find(me())
+      .filter((g) => person.teams.some((x) => x.id === g.id));
     // Where their access comes from, once there's more than one place.
     const sources = [
       ...person.roles.map((r) => roleName(r)),

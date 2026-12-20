@@ -369,12 +369,13 @@ describe("views in groups", () => {
     expect(() => broker.views.group(owner, { from: "2026-99-99", to: "2026-99-99" })).toThrow(
       /400 days/,
     );
-    expect(() =>
-      broker.saveRole(owner, {
-        name: "Stats",
-        description: "",
-        permissions: plugin.permissions ?? [],
-      }),
+    expect(
+      () =>
+        broker.roles.create(owner, {
+          name: "Stats",
+          description: "",
+          permissions: plugin.permissions ?? [],
+        }).id,
     ).toThrow(/Owner and Manager/);
   });
 });
