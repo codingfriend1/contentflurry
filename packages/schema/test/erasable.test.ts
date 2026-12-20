@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { erasableFields, erasableProblem, f } from "../src/index.ts";
+import { erasableFields, erasableProblem, f, settings, type TaxRecordDays } from "../src/index.ts";
 
-const days = (autoEraseAfterDays: number, preserveDays: number | "asTaxLawRequires" = 0) => ({
-  eraseOnRequest: { preserveDays },
+const days = (
+  autoEraseAfterDays: number,
+  requiredPreservationDays: number | TaxRecordDays = 0,
+) => ({
+  eraseOnRequest: true,
+  requiredPreservationDays: requiredPreservationDays,
   autoEraseAfterDays,
 });
 
@@ -11,16 +15,20 @@ describe("fields that are erased when someone asks", () => {
     const fields = {
       name: f.text(days(30, 30)),
       item: f.text(),
-      company: f.text(days(30, "asTaxLawRequires")),
+      company: f.text(days(30, settings.site.taxRecordPreservationDays)),
       email: f.email(days(90)),
     };
     expect(erasableProblem(fields)).toBeNull();
     expect(erasableFields({ fields })).toEqual({
       emailField: "email",
       fields: [
-        { name: "email", autoEraseAfterDays: 90, preserveDays: 0 },
-        { name: "name", autoEraseAfterDays: 30, preserveDays: 30 },
-        { name: "company", autoEraseAfterDays: 30, preserveDays: "asTaxLawRequires" },
+        { name: "email", autoEraseAfterDays: 90, requiredPreservationDays: 0 },
+        { name: "name", autoEraseAfterDays: 30, requiredPreservationDays: 30 },
+        {
+          name: "company",
+          autoEraseAfterDays: 30,
+          requiredPreservationDays: settings.site.taxRecordPreservationDays,
+        },
       ],
     });
     expect(erasableFields({ fields: { email: f.email() } })).toBeNull();
@@ -41,27 +49,21 @@ describe("fields that are erased when someone asks", () => {
       "name",
       /longer/,
     ],
-    [
-      "no end",
-      { email: f.email({ eraseOnRequest: { preserveDays: 0 } }) },
-      "email",
-      /if nobody asks/,
-    ],
-    [
-      "only true",
-      { email: f.email({ ...days(30), eraseOnRequest: true as never }) },
-      "email",
-      /how long/,
-    ],
+    ["no end", { email: f.email({ eraseOnRequest: true }) }, "email", /if nobody asks/],
     ["too many days", { email: f.email(days(4000)) }, "email", /1 to 3650/],
-    ["only days", { email: f.email({ autoEraseAfterDays: 30 }) }, "email", /when the person asks/],
+    ["only days", { email: f.email({ autoEraseAfterDays: 30 }) }, "email", /add `eraseOnRequest/],
     [
       "preserving past the end",
       { email: f.email(days(30, 31)) },
       "email",
       /preserved for 31 days and erased after 30/,
     ],
-    ["another word", { email: f.email(days(30, "forever" as never)) }, "email", /asTaxLawRequires/],
+    [
+      "another word",
+      { email: f.email(days(30, "forever" as never)) },
+      "email",
+      /taxRecordPreservationDays/,
+    ],
   ])("refuses %s", (_, fields, field, message) => {
     expect(erasableProblem(fields)).toEqual({ field, message: expect.stringMatching(message) });
   });

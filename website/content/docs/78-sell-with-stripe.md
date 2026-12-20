@@ -39,7 +39,7 @@ export default definePlugin({
         what: f.text(),
         total: f.money({ currency: "USD" }),
         // Emptied when the buyer asks. The sale itself stays.
-        email: f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 3650 }),
+        email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 3650 }),
         paid: f.boolean({ indexed: true }),
       },
     }),

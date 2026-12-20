@@ -15,7 +15,7 @@ import {
   unjoinedDays,
   viewDays,
 } from "@contentflurry/core";
-import { erasableFields } from "@contentflurry/schema";
+import { erasableFields, settings } from "@contentflurry/schema";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { typeWords } from "../html.ts";
@@ -67,8 +67,8 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
           : kept.fields.map(({ name }) => ({
               name,
               autoEraseAfterDays: Number(form[`most:${name}`]),
-              preserveDays: form[`tax:${name}`]
-                ? "asTaxLawRequires"
+              requiredPreservationDays: form[`tax:${name}`]
+                ? settings.site.taxRecordPreservationDays
                 : Number(form[`least:${name}`] ?? 0),
             })),
       );
@@ -133,12 +133,12 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         return html`<details class="plugin-asks"><summary>${plural(type)}${from ? `, from ${pluginLabel(from)}` : ""}${changed ? ", changed by you" : ""}</summary>
           <form method="post" action="/admin/privacy/keep">${hidden(c)}
             <input type="hidden" name="type" value="${type}" />
-            ${fields.map(({ name, autoEraseAfterDays, preserveDays }) => {
-              const tax = preserveDays === "asTaxLawRequires";
+            ${fields.map(({ name, autoEraseAfterDays, requiredPreservationDays }) => {
+              const tax = requiredPreservationDays === settings.site.taxRecordPreservationDays;
               const id = `keep-${type}-${name}`;
               return html`<fieldset><legend>${broker.types[type]?.fields[name]?.label ?? label(name)}</legend>
                 <label class="field" for="${id}-least">Keep at least this many days, even when they ask
-                  <input id="${id}-least" type="number" name="least:${name}" min="0" max="3650" step="1" value="${tax ? 0 : preserveDays}" /></label>
+                  <input id="${id}-least" type="number" name="least:${name}" min="0" max="3650" step="1" value="${tax ? 0 : requiredPreservationDays}" /></label>
                 <label class="check"><input type="checkbox" name="tax:${name}" value="1" ${tax ? "checked" : ""} /> <span>Keep it as long as tax law requires instead</span></label>
                 <label class="field" for="${id}-most">Erase after this many days, when nobody asks
                   <input id="${id}-most" type="number" name="most:${name}" min="1" max="3650" step="1" required value="${autoEraseAfterDays}" /></label>

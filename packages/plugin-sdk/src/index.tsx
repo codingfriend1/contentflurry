@@ -10,7 +10,7 @@ import { jsx } from "preact/jsx-runtime";
 
 export type { Field, FieldDef, TypeDef } from "@contentflurry/schema";
 export type { Content, ContentOf, Fields, FindOptions, Item } from "@contentflurry/schema/content";
-export { f } from "@contentflurry/schema/f";
+export { f, settings } from "@contentflurry/schema/f";
 export type {
   Days,
   GroupBy,

@@ -25,8 +25,8 @@ export default definePlugin({
     class_guest: type.collection({
       title: "name",
       fields: {
-        name: f.text({ required: true, eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 365 }),
-        email: f.email({ indexed: true, eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 365 }),
+        name: f.text({ required: true, eraseOnRequest: true, autoEraseAfterDays: 365 }),
+        email: f.email({ indexed: true, eraseOnRequest: true, autoEraseAfterDays: 365 }),
       },
     }),
   },

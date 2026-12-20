@@ -5,10 +5,7 @@ import { describe, expect, it } from "vitest";
 import { describePermission, loadPlugin, testPlugin } from "../src/index.ts";
 
 // Keeps orders, each about the person who placed it, the way a shop plugin would.
-const shop = (
-  email = "f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 2555 })",
-  more = "",
-) => `
+const shop = (email = "f.email({ eraseOnRequest: true, autoEraseAfterDays: 2555 })", more = "") => `
 import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
@@ -66,9 +63,7 @@ describe("a type about people", () => {
 
   it("says what to write when a field can't be personal that way", async () => {
     await expect(
-      testPlugin(
-        folder(shop("f.text({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 30 })")),
-      ),
+      testPlugin(folder(shop("f.text({ eraseOnRequest: true, autoEraseAfterDays: 30 })"))),
     ).rejects.toThrow(/by their address/);
     await expect(
       testPlugin(folder(shop(undefined, 'personal: { emailField: "email", deleteAfterDays: 30 }'))),

@@ -69,7 +69,7 @@ export const configSchema = z.strictObject({
             ctx.addIssue({
               code: "custom",
               message:
-                "mark each field instead, such as `name: f.text({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 365 })`",
+                "mark each field instead, such as `name: f.text({ eraseOnRequest: true, autoEraseAfterDays: 365 })`",
               path: ["personal"],
             });
         })

@@ -60,10 +60,11 @@ types: {
     title: "number",
     fields: {
       number: f.text(),
-      email: f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 3650 }),
-      name: f.text({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 3650 }),
+      email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 3650 }),
+      name: f.text({ eraseOnRequest: true, autoEraseAfterDays: 3650 }),
       company: f.text({
-        eraseOnRequest: { preserveDays: "asTaxLawRequires" },
+        eraseOnRequest: true,
+        requiredPreservationDays: settings.site.taxRecordPreservationDays,
         autoEraseAfterDays: 3650,
       }),
       total: f.money({ currency: "USD" }),

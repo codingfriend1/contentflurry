@@ -1,4 +1,4 @@
-import { f, type } from "@contentflurry/schema";
+import { f, settings, type } from "@contentflurry/schema";
 import { beforeEach, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
@@ -7,12 +7,13 @@ const orders = type.collection({
   title: "item",
   fields: {
     item: f.text(),
-    email: f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 30 }),
-    name: f.text({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 30 }),
-    address: f.text({ eraseOnRequest: { preserveDays: 14 }, autoEraseAfterDays: 30 }),
-    phone: f.text({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 7 }),
+    email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 30 }),
+    name: f.text({ eraseOnRequest: true, autoEraseAfterDays: 30 }),
+    address: f.text({ eraseOnRequest: true, requiredPreservationDays: 14, autoEraseAfterDays: 30 }),
+    phone: f.text({ eraseOnRequest: true, autoEraseAfterDays: 7 }),
     company: f.text({
-      eraseOnRequest: { preserveDays: "asTaxLawRequires" },
+      eraseOnRequest: true,
+      requiredPreservationDays: settings.site.taxRecordPreservationDays,
       autoEraseAfterDays: 30,
     }),
   },
@@ -147,12 +148,12 @@ it("remembers who asked, and erases what's preserved once its days are over", ()
 
 it("lets the owner change how long each field is kept, and go back", () => {
   const kept = () => broker.records.kept()[0];
-  const save = (name: string, autoEraseAfterDays: number, preserveDays = 0) =>
+  const save = (name: string, autoEraseAfterDays: number, requiredPreservationDays = 0) =>
     broker.records.keep(
       owner,
       "order",
       (kept()?.fields ?? []).map((f) =>
-        f.name === name ? { name, autoEraseAfterDays, preserveDays } : f,
+        f.name === name ? { name, autoEraseAfterDays, requiredPreservationDays } : f,
       ),
     );
   expect(kept()).toMatchObject({ type: "order", changed: false });
@@ -171,12 +172,16 @@ it("lets the owner change how long each field is kept, and go back", () => {
   expect(() => save("name", 31)).toThrow(/kept longer than `email`/);
   expect(() => save("name", 10, 11)).toThrow(/preserved for 11 days/);
   expect(() => save("name", Number.NaN)).toThrow(/1 to 3650/);
-  const item = { name: "item", autoEraseAfterDays: 5, preserveDays: 0 };
+  const item = { name: "item", autoEraseAfterDays: 5, requiredPreservationDays: 0 };
   expect(() => broker.records.keep(owner, "order", [item])).toThrow(/isn't about a person/);
   const author: Principal = { id: "user:b", kind: "user", name: "B", roles: ["author"] };
   expect(() => broker.records.keep(author, "order", null)).toThrow();
 
   broker.records.keep(owner, "order", null);
   expect(kept()?.changed).toBe(false);
-  expect(kept()?.fields).toContainEqual({ name: "phone", autoEraseAfterDays: 7, preserveDays: 0 });
+  expect(kept()?.fields).toContainEqual({
+    name: "phone",
+    autoEraseAfterDays: 7,
+    requiredPreservationDays: 0,
+  });
 });

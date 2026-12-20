@@ -56,7 +56,7 @@ ${plugin(
   people: { customers: { label: "Customers", one: "Customer", days: 30 } },
   emails: { what: "you bought something here" },
   groups: { vip: { label: "VIP", what: "our best customers" } },
-  types: { shop_orders: type.collection({ title: "title", fields: { title: f.text(), email: f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 90 }) } }) },`,
+  types: { shop_orders: type.collection({ title: "title", fields: { title: f.text(), email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 90 }) } }) },`,
 )}`;
 const desk = `
 const hidden = (name) => name;

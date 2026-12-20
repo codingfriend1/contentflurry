@@ -3,6 +3,18 @@
  * setting of a theme. Plugins load this file inside their sandbox, so it imports nothing.
  */
 
+/**
+ * Settings of the site that a field can point at. They aren't numbers: the site looks up what the owner
+ * chose each time, so a change there reaches every plugin.
+ */
+export const settings = {
+  site: {
+    /** As long as tax law needs the record, which the owner sets on the Privacy page (D-213). */
+    taxRecordPreservationDays: "settings.site.taxRecordPreservationDays",
+  },
+} as const;
+export type TaxRecordDays = typeof settings.site.taxRecordPreservationDays;
+
 interface Common {
   label?: string;
   help?: string;
@@ -19,14 +31,17 @@ interface Common {
   /**
    * It says who the item is about, such as a buyer's name on an order. It's emptied when that person asks
    * to be erased, and the rest of the item stays (D-211). One such field is an `f.email`.
-   *
-   * `preserveDays` is how long after the item last changed it stays even when they ask: 0 for not at
-   * all, or as long as tax law requires (D-213). It's emptied by itself after that.
    */
-  eraseOnRequest?: { preserveDays: number | "asTaxLawRequires" };
+  eraseOnRequest?: boolean;
+  /**
+   * When something requires it to be kept even when they ask: for this many days after the item last
+   * changed, or `settings.site.taxRecordPreservationDays` for what tax law needs (D-213). It's emptied
+   * by itself after that. Left out, it goes as soon as they ask.
+   */
+  requiredPreservationDays?: number | TaxRecordDays;
   /** It's also emptied this many days after the item last changed, when nobody asks. */
   autoEraseAfterDays?: number;
-  // Both are what the site starts with. The owner can change them (D-236).
+  // The days are what the site starts with. The owner can change them (D-236).
   /** A heading the admin shows this field under, with others of the same group. */
   group?: string;
   /** What this field was called before, so what's already saved moves along to the new name. */

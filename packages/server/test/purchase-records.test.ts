@@ -3,16 +3,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
+import { settings } from "@contentflurry/schema";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createSite, type Site } from "../src/index.ts";
 
 // Keeps orders, with the buyer's company on the record for tax.
-const shop = `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+const shop = `import { definePlugin, f, settings, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
   types: { shop_order: type.collection({ title: "item", fields: { item: f.text(),
-    email: f.email({ eraseOnRequest: { preserveDays: 0 }, autoEraseAfterDays: 3650 }),
-    company: f.text({ eraseOnRequest: { preserveDays: "asTaxLawRequires" }, autoEraseAfterDays: 3650 }) } }) },
+    email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 3650 }),
+    company: f.text({ eraseOnRequest: true, requiredPreservationDays: settings.site.taxRecordPreservationDays, autoEraseAfterDays: 3650 }) } }) },
   actions: { order: async ({ req, content }) => { const { item, email, company } = req.form(); await content.shop_order.create({ item, email, company }); } },
 });
 `;
@@ -102,8 +103,8 @@ it("lets the owner change the days a plugin starts with, and refuses ones that c
       type: "shop_order",
       changed: true,
       fields: [
-        { name: "email", autoEraseAfterDays: 900, preserveDays: 0 },
-        { name: "company", autoEraseAfterDays: 800, preserveDays: 30 },
+        { name: "email", autoEraseAfterDays: 900, requiredPreservationDays: 0 },
+        { name: "company", autoEraseAfterDays: 800, requiredPreservationDays: 30 },
       ],
     },
   ]);
@@ -112,6 +113,12 @@ it("lets the owner change the days a plugin starts with, and refuses ones that c
   expect(await (await send("/admin/privacy")).text()).toContain("changed by you");
   await save({ reset: "1" });
   expect(site.broker.records.kept()).toMatchObject([
-    { changed: false, fields: [{}, { name: "company", preserveDays: "asTaxLawRequires" }] },
+    {
+      changed: false,
+      fields: [
+        {},
+        { name: "company", requiredPreservationDays: settings.site.taxRecordPreservationDays },
+      ],
+    },
   ]);
 });

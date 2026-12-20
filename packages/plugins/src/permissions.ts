@@ -15,7 +15,7 @@ import {
   settingValues,
   within,
 } from "@contentflurry/core";
-import { erasableFields, type TypeDef } from "@contentflurry/schema";
+import { erasableFields, settings, type TypeDef } from "@contentflurry/schema";
 import type { Test } from "@contentflurry/schema/content";
 
 type Plain = string | number | boolean;
@@ -500,11 +500,13 @@ export function asksOf(info: {
     ...Object.entries(info.types).flatMap(([type, t]) => {
       const { fields = [] } = erasableFields(t) ?? {};
       const names = (some: typeof fields) => some.map((f) => f.name).join(",");
-      const least = fields.filter((f) => typeof f.preserveDays === "number" && f.preserveDays > 0);
+      const least = fields.filter(
+        (f) => typeof f.requiredPreservationDays === "number" && f.requiredPreservationDays > 0,
+      );
       // The address is kept the longest.
       return fields[0]
         ? [
-            `personal:${type}:${fields[0].autoEraseAfterDays}:${names(fields)}:${names(fields.filter((f) => f.preserveDays === "asTaxLawRequires"))}${least.length ? `:${least.map((f) => `${f.name}=${f.preserveDays}`).join(",")}` : ""}`,
+            `personal:${type}:${fields[0].autoEraseAfterDays}:${names(fields)}:${names(fields.filter((f) => f.requiredPreservationDays === settings.site.taxRecordPreservationDays))}${least.length ? `:${least.map((f) => `${f.name}=${f.requiredPreservationDays}`).join(",")}` : ""}`,
           ]
         : [];
     }),

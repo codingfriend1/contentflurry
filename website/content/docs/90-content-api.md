@@ -106,4 +106,4 @@ A comment has `doc`, `replyTo`, `name`, `text`, `role` and `publishedAt`.
 | `f.reference(type)` | `many` |
 | `f.json()` | For your code only. People can't edit it |
 
-All take `label`, `help`, `required`, `default`, `unique`, `indexed`, `sensitive`, `eraseOnRequest` and `autoEraseAfterDays`, where they make sense. See [Fields](/docs/fields).
+All take `label`, `help`, `required`, `default`, `unique`, `indexed`, `sensitive`, `eraseOnRequest`, `requiredPreservationDays` and `autoEraseAfterDays`, where they make sense. See [Fields](/docs/fields).

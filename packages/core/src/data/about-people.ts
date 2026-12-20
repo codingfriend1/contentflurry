@@ -1,4 +1,4 @@
-import { type ErasableField, erasableFields, type TypeDef } from "@contentflurry/schema";
+import { type ErasableField, erasableFields, settings, type TypeDef } from "@contentflurry/schema";
 import type { Database } from "./database.ts";
 
 /**
@@ -41,13 +41,14 @@ export function keptFields(db: Database, type: string, def: TypeDef): ErasableFi
   let longest = Number.POSITIVE_INFINITY;
   return (erasableFields(def)?.fields ?? []).map((start, i) => {
     const own = chosen.get(start.name);
-    const least = own?.preserveDays ?? start.preserveDays;
+    const least = own?.requiredPreservationDays ?? start.requiredPreservationDays;
     const most = Math.min(longest, own?.autoEraseAfterDays ?? start.autoEraseAfterDays);
     if (i === 0) longest = most;
     return {
       name: start.name,
       autoEraseAfterDays: most,
-      preserveDays: least === "asTaxLawRequires" ? least : Math.min(Number(least), most),
+      requiredPreservationDays:
+        least === settings.site.taxRecordPreservationDays ? least : Math.min(Number(least), most),
     };
   });
 }
@@ -100,10 +101,15 @@ const daysBefore = (now: string, days: number) =>
   new Date(Date.parse(now) - days * 86_400_000).toISOString();
 
 /** Whether a field was kept for as long as it has to be, even when someone asks to be erased. */
-const mayGo = ({ preserveDays }: ErasableField, item: Ages, now: string, taxYears: number) =>
-  preserveDays === "asTaxLawRequires"
+const mayGo = (
+  { requiredPreservationDays }: ErasableField,
+  item: Ages,
+  now: string,
+  taxYears: number,
+) =>
+  requiredPreservationDays === settings.site.taxRecordPreservationDays
     ? keptUntil(item.createdAt, taxYears) <= now
-    : preserveDays === 0 || item.updatedAt < daysBefore(now, preserveDays);
+    : requiredPreservationDays === 0 || item.updatedAt < daysBefore(now, requiredPreservationDays);
 
 /**
  * Items with something to erase: its days are over, or the person asked, and it no longer has to be
