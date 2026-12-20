@@ -58,7 +58,7 @@ beforeEach(async () => {
       },
     },
   );
-  site.broker.approvePlugin(owner(), "shop", site.plugins.status("shop").plugin.info.permissions);
+  site.broker.plugins.approve(owner(), "shop", site.plugins.status("shop").plugin.info.permissions);
   site.broker.mail.save(owner(), site.secret, {
     host: "smtp.example.com",
     port: 465,

@@ -101,7 +101,7 @@ const start = async (permissions: string[]) => {
   s.broker.addField(owner(), "posts", f.text({ label: "Phone", sensitive: true }));
   s.broker.addField(owner(), "posts", { ...f.media({ label: "Scan" }), sensitive: true });
   s.broker.addField(owner(), "posts", f.reference("posts", { label: "Friend" }));
-  s.broker.approvePlugin(owner(), "spy", s.plugins.status("spy").plugin.info.permissions);
+  s.broker.plugins.approve(owner(), "spy", s.plugins.status("spy").plugin.info.permissions);
   const scan = s.broker.images.create(owner(), { filename: "scan.png", bytes: png, alt: "" });
   const ann = s.broker.createDraft(owner(), "posts", {
     title: "Ann",

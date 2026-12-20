@@ -79,7 +79,7 @@ async function site(
       },
     },
   });
-  broker.approvePlugin(owner, "mail", plugin.info.permissions);
+  broker.plugins.approve(owner, "mail", plugin.info.permissions);
   const later = (minutes: number) => {
     time += minutes * 60_000;
   };
@@ -158,7 +158,7 @@ describe("contacting outside services", () => {
 
   it("asks again when the address changes, or it could send more", async () => {
     const { broker, plugin } = await site(`${services()} ${ask}`);
-    const { approved } = broker.pluginState("mail");
+    const { approved } = broker.plugins.state("mail");
     for (const body of [
       `${services(`host: "api.other.com", `)} ${ask}`,
       `${services()} permissions: ["content:readDrafts:post"], ${ask}`,
@@ -198,7 +198,7 @@ describe("contacting outside services", () => {
     ]);
     expect(JSON.stringify(host.services(owner, "mail"))).not.toContain("k-123");
     expect(JSON.stringify(broker.activity(owner))).not.toContain("k-123");
-    expect(broker.pluginCalls(owner, "mail")).toMatchObject([
+    expect(broker.pluginCalls.find(owner, "mail")).toMatchObject([
       { host: "api.mailer.com", method: "POST", status: 201, problem: null },
     ]);
   });
@@ -333,7 +333,7 @@ describe("contacting outside services", () => {
     moved.host.saveService(owner, "mail", "mailer", { key: "k" });
     moved.host.replace(await loadPlugin(folder(`${services(`host: "evil.com", `)} ${ask}`)));
     const now = moved.host.status("mail");
-    moved.broker.approvePlugin(owner, "mail", now.plugin.info.permissions);
+    moved.broker.plugins.approve(owner, "mail", now.plugin.info.permissions);
     await expect(moved.host.call("mail", "actions/ask", {})).rejects.toThrow(
       /hasn't added the key/,
     );
@@ -355,7 +355,7 @@ describe("contacting outside services", () => {
     };
     for (const p of [claude, admin])
       expect(() => host.saveService(p, "mail", "mailer", { key: "k" })).toThrow();
-    expect(() => broker.pluginCalls(claude, "mail")).toThrow();
+    expect(() => broker.pluginCalls.find(claude, "mail")).toThrow();
     const unsure = { ...owner, confirmed: false };
     expect(() => host.saveService(unsure, "mail", "mailer", { key: "k" })).toThrow(/you/);
   });
@@ -365,14 +365,14 @@ describe("contacting outside services", () => {
       `services: { mailer: { host: "a.com", why: "x" } }, ${ask}`,
     );
     for (let n = 0; n < maxPluginCalls; n++)
-      broker.startPluginCall({ plugin: "mail", service: "mailer", host: "a.com", method: "GET" });
+      broker.pluginCalls.start({ plugin: "mail", service: "mailer", host: "a.com", method: "GET" });
     expect(await host.call("mail", "actions/caught", {})).toMatch(
       /limit of requests for this hour/,
     );
     later(61);
     expect(await host.call("mail", "actions/caught", {})).toBe("ok");
     later(60 * 24 * 8);
-    expect(broker.prunePluginCalls()).toBe(maxPluginCalls + 1);
+    expect(broker.pluginCalls.prune()).toBe(maxPluginCalls + 1);
   });
 
   it("stays on when a service is down, however often", async () => {
@@ -386,8 +386,8 @@ describe("contacting outside services", () => {
       await expect(host.call("mail", "actions/ask", {})).rejects.toThrow(
         "a.com: The connection failed.",
       );
-    expect(broker.pluginState("mail").status).toBe("active");
-    expect(broker.pluginCalls(owner, "mail")[0]).toMatchObject({
+    expect(broker.plugins.state("mail").status).toBe("active");
+    expect(broker.pluginCalls.find(owner, "mail")[0]).toMatchObject({
       problem: "The connection failed",
     });
   });
@@ -432,7 +432,7 @@ describe("contacting outside services", () => {
       );
       const going = host.call("mail", "actions/go", {});
       await new Promise((done) => setTimeout(done, 50));
-      if (end === "off") broker.disablePlugin(owner, "mail");
+      if (end === "off") broker.plugins.turnOff(owner, "mail");
       else host.stop();
       answer();
       await expect(going).rejects.toThrow(end === "off" ? /turned off/ : /stopping/);
@@ -448,15 +448,15 @@ describe("contacting outside services", () => {
     const plugin = await loadPlugin(folder(body));
     const broker = new Broker({ db: openDatabase(":memory:") });
     const off = new PluginHost({ broker, plugins: [plugin] });
-    broker.approvePlugin(owner, "mail", plugin.info.permissions);
+    broker.plugins.approve(owner, "mail", plugin.info.permissions);
     expect(await off.call("mail", "actions/caught", {})).toMatch(/can't contact other services/);
   });
 
   it("forgets the key when the plugin is removed", async () => {
     const { broker, host } = await site(`${services()} ${ask}`);
     host.saveService(owner, "mail", "mailer", { key: "k" });
-    await broker.removePlugin(owner, "mail");
-    expect(broker.pluginServices(owner, "mail")).toEqual([]);
+    await broker.plugins.remove(owner, "mail");
+    expect(broker.pluginServices.find(owner, "mail")).toEqual([]);
   });
 
   it.each([

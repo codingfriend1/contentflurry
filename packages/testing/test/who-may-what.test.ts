@@ -53,8 +53,8 @@ beforeAll(async () => {
   ids.trashed = broker.trashed(owner)[0]?.id as string;
   ids.person = person("Someone", "writer").principal.id;
   ids.key = broker.keys.find(owner)[0]?.id as string;
-  ids.theme = broker.extensionVersions(owner, "theme")[0]?.id as string;
-  ids.plugin = broker.extensionVersions(owner, "plugin").find((v) => v.name === "contact")
+  ids.theme = broker.extensions.find(owner, "theme")[0]?.id as string;
+  ids.plugin = broker.extensions.find(owner, "plugin").find((v) => v.name === "contact")
     ?.id as string;
   broker.addType(owner, "Case study");
   ids.field = broker.addField(owner, "posts", { kind: "text", label: "In short" });

@@ -99,7 +99,7 @@ beforeEach(async () => {
       },
     },
   );
-  site.broker.approvePlugin(
+  site.broker.plugins.approve(
     owner(),
     "donations",
     site.plugins.status("donations").plugin.info.permissions,

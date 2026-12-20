@@ -34,7 +34,7 @@ beforeEach(async () => {
   site = await createSite(dir, env, createLogger({ sink: () => {} }));
   const { permissions } = site.plugins.status("helpful").plugin.info;
   expect(permissions).toEqual(["votes:helped:People it helped", "polls:why:What did you like?"]);
-  site.broker.approvePlugin(owner(), "helpful", permissions);
+  site.broker.plugins.approve(owner(), "helpful", permissions);
   const draft = site.broker.createDraft(owner(), "posts", { title: "Soup", slug: "soup" });
   site.broker.publish(owner(), draft.id);
 });

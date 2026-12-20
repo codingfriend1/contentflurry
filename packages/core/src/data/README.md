@@ -105,6 +105,9 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`backups`](backups/backups.ts), [`offsite`](offsite.ts), [`updates`](updates.ts) | Copies of the whole site, where they're also sent, and new versions of ContentFlurry |
 | [`mail`](mail.ts), [`ownerMail`](owner-mail.ts), [`pluginMail`](plugin-mail.ts) | The account email goes through, and what waits to be sent |
 | [`webhooks`](webhooks.ts), [`pluginJobs`](plugin-jobs.ts) | Tools and plugins that are told when something happens |
+| [`extensions`](extensions/versions.ts), [`npm`](extensions/npm.ts) | The versions of the theme and the plugins, and what npm has |
+| [`plugins`](extensions/plugins.ts), [`widgets`](extensions/widgets.ts) | What the owner lets each plugin do, how it's set up, and where it shows |
+| [`pluginServices`, `pluginCalls`](extensions/plugin-services.ts) | The outside services plugins contact, and the requests they made |
 | [`cdn`](cdn.ts) | Letting Cloudflare keep copies of pages |
 | [`members`](members.ts), [`users`](users.ts), [`groups`](groups.ts) | People who use the public site, and the groups they're in |
 | [`subscribers`](subscribers.ts) | Who gets an email about something new |
@@ -133,7 +136,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`linked-choices`](broker/linked-choices.ts) | Turning the choices of a field into items of their own |
 | [`images`](broker/images.ts) | `images`, which changes pages too, and emptying the trash of both |
 | [`leaving`](broker/leaving.ts) | `staff`, which needs what they made here |
-| [`extensions`](broker/extensions.ts) | Versions of themes and plugins, what plugins may do |
+| [`extensions`](broker/extensions.ts) | Everything in [`extensions/`](extensions/), and the kinds of content plugins bring |
 | [`backups`](broker/backups.ts) | `backups`, `offsite` and `updates`, and bringing content in line when its type changes |
 | [`moving-types`](broker/moving-types.ts) | Renaming a kind of content, moving what's in it to another one, and removing it |
 

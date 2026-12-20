@@ -137,13 +137,13 @@ export class SiteThemes extends SiteExtensions {
 
   /** The themes that come with ContentFlurry, then the ones this site has from npm. */
   private get entries(): Offered[] {
-    return [...this.builtIn, ...this.broker.npmThemes().map(fromNpm)];
+    return [...this.builtIn, ...this.broker.npm.themes().map(fromNpm)];
   }
 
   /** A theme's own fonts: the package's for one from npm, else the folders'. */
   private fontsOf(source: PackageVersion | null | undefined): Record<string, Buffer> {
     if (!source) return this.fonts;
-    const fonts = this.broker.npmPackage("theme", source.package, source.version)?.fonts ?? {};
+    const fonts = this.broker.npm.get("theme", source.package, source.version)?.fonts ?? {};
     return Object.fromEntries(
       Object.entries(fonts).map(([name, text]) => [name, Buffer.from(text, "base64")]),
     );
@@ -164,8 +164,8 @@ export class SiteThemes extends SiteExtensions {
     settingsId: string;
     npm?: PackageVersion;
   })[] {
-    this.broker.extensionVersions(p, "theme");
-    const active = this.broker.activeVersion("theme");
+    this.broker.extensions.find(p, "theme");
+    const active = this.broker.extensions.active("theme");
     // A theme nobody changed stays "in use" when ContentFlurry brings a newer version of it.
     const unchanged = (id: string) =>
       active?.base?.name === id && sameFiles(active.files, active.base.files);
@@ -190,7 +190,7 @@ export class SiteThemes extends SiteExtensions {
   /** Switch the site to a theme from the gallery. Kept as a version, so switching back is one click. */
   async switchTo(p: Principal, id: string): Promise<void> {
     if (id === "original") {
-      await this.broker.useVersion(p, "theme", siteTheme, null);
+      await this.broker.extensions.use(p, "theme", siteTheme, null);
       return;
     }
     await this.switch(p, this.entry(id));
@@ -215,7 +215,7 @@ export class SiteThemes extends SiteExtensions {
     if (badId) throw cant(badId);
     if (id === "site") throw cant("its theme.json doesn't give it an id of its own");
     // Its settings are kept under its id, so a new one would lose what the owner chose.
-    const had = this.broker.npmThemes().find((t) => t.package === found.package);
+    const had = this.broker.npm.themes().find((t) => t.package === found.package);
     const hadId = had && parseThemeId(had.files["theme.json"]);
     if (hadId && hadId !== id)
       throw cant(
@@ -237,15 +237,15 @@ export class SiteThemes extends SiteExtensions {
   }
 
   private fromNpm(name: string, version: string): NpmPackage {
-    const found = this.broker.npmPackage("theme", name, version);
+    const found = this.broker.npm.get("theme", name, version);
     if (!found) throw this.changed(name);
     return found;
   }
 
   /** A theme someone looked up. Null when nobody did, or a while ago. */
   npmOffer(p: Principal, name: string, version: string): NpmThemeOffer | null {
-    this.broker.mayLookOnNpm(p, "theme");
-    const found = this.broker.npmPackage("theme", name, version);
+    this.broker.npm.checkMayLook(p, "theme");
+    const found = this.broker.npm.get("theme", name, version);
     if (!found) return null;
     const { id, name: called, blurb } = fromNpm(found);
     const taken =
@@ -258,7 +258,7 @@ export class SiteThemes extends SiteExtensions {
       name: called,
       description: blurb,
       about: found.about,
-      inUse: this.broker.activeVersion("theme")?.source?.package === name,
+      inUse: this.broker.extensions.active("theme")?.source?.package === name,
       problem: taken ? `it has the same id, “${id}”, as ${taken}, which your site has` : null,
     };
   }
@@ -277,24 +277,24 @@ export class SiteThemes extends SiteExtensions {
     version: string,
     path: string,
   ): Promise<RenderResult> {
-    this.broker.mayLookOnNpm(p, "theme");
+    this.broker.npm.checkMayLook(p, "theme");
     const { files } = this.fromNpm(name, version);
     return this.draw(files, path, { package: name, version });
   }
 
   npmCss(p: Principal, name: string, version: string): string {
-    this.broker.mayLookOnNpm(p, "theme");
+    this.broker.npm.checkMayLook(p, "theme");
     const { files } = this.fromNpm(name, version);
     return previewCss(files["styles.css"] ?? "", { package: name, version });
   }
 
   removeNpm(p: Principal, name: string): void {
-    this.broker.removeNpmTheme(p, name);
+    this.broker.npm.removeTheme(p, name);
   }
 
   /** A font for a preview: the theme on show may not be the one whose fonts visitors get. */
   previewFont(p: Principal, from: string, name: string): Buffer | undefined {
-    this.broker.extensionVersions(p, "theme");
+    this.broker.extensions.find(p, "theme");
     const at = from.lastIndexOf("@");
     const fonts = this.fontsOf(
       at > 0 ? { package: from.slice(0, at), version: from.slice(at + 1) } : null,
@@ -312,7 +312,7 @@ export class SiteThemes extends SiteExtensions {
 
   protected newest({ base, source }: ExtensionVersion & { base: ExtensionBase }): Newest | null {
     // One from npm is compared with what npm had when someone last looked.
-    const found = source ? this.broker.npmPackage("theme", source.package) : null;
+    const found = source ? this.broker.npm.get("theme", source.package) : null;
     const now = source
       ? found && { name: nameOf(found), files: found.files }
       : this.source(base.name);
@@ -344,7 +344,7 @@ export class SiteThemes extends SiteExtensions {
 
   /** A page rendered with a gallery theme, before switching to it. */
   async previewEntry(p: Principal, id: string, path: string): Promise<RenderResult> {
-    this.broker.extensionVersions(p, "theme");
+    this.broker.extensions.find(p, "theme");
     if (id === "original") return this.draw(this.ownFiles(), path, null);
     const e = this.entry(id);
     return this.draw(e.files(), path, e.source);
@@ -362,7 +362,7 @@ export class SiteThemes extends SiteExtensions {
   }
 
   entryCss(p: Principal, id: string): string {
-    this.broker.extensionVersions(p, "theme");
+    this.broker.extensions.find(p, "theme");
     const e = id === "original" ? null : this.entry(id);
     const files = e ? e.files() : this.ownFiles();
     return previewCss(files["styles.css"] ?? "", e?.source);
@@ -370,7 +370,7 @@ export class SiteThemes extends SiteExtensions {
 
   /** The theme folder changed. "version": the site shows one chosen in the admin instead. */
   reload(): "theme" | "themeVersion" {
-    if (this.broker.activeVersion("theme")) return "themeVersion";
+    if (this.broker.extensions.active("theme")) return "themeVersion";
     this.attached.useTheme(this.ownTheme());
     return "theme";
   }
@@ -378,7 +378,7 @@ export class SiteThemes extends SiteExtensions {
   /** Connect the site's renderer, made with `live()`, so switching versions reaches it. */
   attach(renderer: Renderer): void {
     this.renderer = renderer;
-    this.broker.onVersionChange("theme", () => renderer.useTheme(this.live()));
+    this.broker.extensions.onChange("theme", () => renderer.useTheme(this.live()));
   }
 
   private get attached(): Renderer {
@@ -388,7 +388,7 @@ export class SiteThemes extends SiteExtensions {
 
   /** The theme the site should serve: the owner's chosen version, or the folder if it can't be used. */
   live(): LoadedTheme {
-    const version = this.broker.activeVersion("theme");
+    const version = this.broker.extensions.active("theme");
     // Only said here, since a theme that's already in use has to keep working.
     const problem = themeIdProblem(this.sources()["theme.json"]);
     if (problem) this.log.warn("The theme's id can't be used", { problem });
@@ -406,7 +406,7 @@ export class SiteThemes extends SiteExtensions {
   }
 
   sources(): Record<string, string> {
-    return this.broker.activeVersion("theme")?.files ?? this.ownFiles();
+    return this.broker.extensions.active("theme")?.files ?? this.ownFiles();
   }
 
   private compile(files: Files, source: PackageVersion | null | undefined): LoadedTheme {
@@ -430,14 +430,20 @@ export class SiteThemes extends SiteExtensions {
     return [];
   }
 
+  private version(p: Principal, id: string): ExtensionVersion {
+    const version = this.broker.extensions.get(p, "theme", id);
+    if (!version) throw new ContentFlurryError("CF-DOC001", { what: "theme version", id });
+    return version;
+  }
+
   /** A page rendered with a version that may not be live, for the owner to look at before switching. */
   async preview(p: Principal, id: string, path: string): Promise<RenderResult> {
-    const { files, source } = this.broker.extensionVersion(p, "theme", id);
+    const { files, source } = this.version(p, id);
     return this.draw(files, path, source);
   }
 
   css(p: Principal, id: string): string {
-    const { files, source } = this.broker.extensionVersion(p, "theme", id);
+    const { files, source } = this.version(p, id);
     return previewCss(files["styles.css"] ?? "", source);
   }
 }

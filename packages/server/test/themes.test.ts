@@ -56,7 +56,7 @@ describe("theme versions", () => {
     );
     // Proposed is not live.
     expect(await (await app.request("/")).text()).toContain("No posts yet.");
-    await expect(broker.useVersion(agent, "theme", siteTheme, id)).rejects.toThrow(
+    await expect(broker.extensions.use(agent, "theme", siteTheme, id)).rejects.toThrow(
       /not allowed|role doesn't open/,
     );
 
@@ -75,7 +75,7 @@ describe("theme versions", () => {
 
     expect((await post("/admin/theme/original")).status).toBe(302);
     expect(await (await app.request("/")).text()).toContain("No posts yet.");
-    expect(broker.extensionVersions(agent, "theme").map((v) => v.status)).toEqual(["retired"]);
+    expect(broker.extensions.find(agent, "theme").map((v) => v.status)).toEqual(["retired"]);
   });
 
   it("refuses theme code that doesn't compile or render, and paths outside the theme", async () => {
@@ -105,7 +105,7 @@ describe("theme versions", () => {
     await expect(
       themes.propose(agent, siteTheme, { "theme.json": '{"id":"my-theme"}' }, "Hyphen"),
     ).rejects.toThrow('"my-theme" can\'t be used');
-    expect(broker.extensionVersions(agent, "theme")).toEqual([]);
+    expect(broker.extensions.find(agent, "theme")).toEqual([]);
   });
 
   it("switches to a theme that ships with ContentFlurry from the admin, and back", async () => {
@@ -214,13 +214,13 @@ describe("updating a theme", () => {
     const { app, broker, themes, cookie, post } = await site();
     const look = async (path: string) => (await app.request(path, { headers: { cookie } })).text();
     expect(themes.update(ownerPrincipal, siteTheme)).toBeNull();
-    const before = broker.proposeVersion(ownerPrincipal, "theme", {
+    const before = broker.extensions.create(ownerPrincipal, "theme", {
       name: siteTheme,
       files: old(),
       note: "Switched to Editorial",
       base: { name: "editorial", files: old() },
     });
-    await broker.useVersion(ownerPrincipal, "theme", siteTheme, before.id);
+    await broker.extensions.use(ownerPrincipal, "theme", siteTheme, before.id);
 
     expect(themes.update(ownerPrincipal, siteTheme)).toMatchObject({
       label: "Editorial",
@@ -262,20 +262,20 @@ describe("updating a theme", () => {
 
   it("keeps Claude's changes when they're somewhere else", async () => {
     const { app, broker, themes, cookie, post } = await site();
-    const start = broker.proposeVersion(ownerPrincipal, "theme", {
+    const start = broker.extensions.create(ownerPrincipal, "theme", {
       name: siteTheme,
       files: old(),
       note: "Switched to Editorial",
       base: { name: "editorial", files: old() },
     });
-    await broker.useVersion(ownerPrincipal, "theme", siteTheme, start.id);
+    await broker.extensions.use(ownerPrincipal, "theme", siteTheme, start.id);
     const { id } = await themes.propose(
       agent,
       siteTheme,
       { "styles.css": `.claude { color: red; }\n${old()["styles.css"]}` },
       "Red",
     );
-    await broker.useVersion(ownerPrincipal, "theme", siteTheme, id);
+    await broker.extensions.use(ownerPrincipal, "theme", siteTheme, id);
     expect(themes.update(ownerPrincipal, siteTheme)).toMatchObject({ changed: true, clashes: [] });
     await post("/admin/theme/update");
     const live = unversioned(await (await app.request("/_theme/styles.css")).text());
@@ -287,25 +287,25 @@ describe("updating a theme", () => {
 
   it("doesn't guess when both changed the same place: Claude combines them, or they're left out", async () => {
     const { app, broker, themes, cookie, post } = await site();
-    const start = broker.proposeVersion(ownerPrincipal, "theme", {
+    const start = broker.extensions.create(ownerPrincipal, "theme", {
       name: siteTheme,
       files: old(),
       note: "Switched to Editorial",
       base: { name: "editorial", files: old() },
     });
-    await broker.useVersion(ownerPrincipal, "theme", siteTheme, start.id);
+    await broker.extensions.use(ownerPrincipal, "theme", siteTheme, start.id);
     const { id } = await themes.propose(
       agent,
       siteTheme,
       { "styles.css": `${old()["styles.css"]}.claude { color: red; }\n` },
       "Red at the end",
     );
-    await broker.useVersion(ownerPrincipal, "theme", siteTheme, id);
+    await broker.extensions.use(ownerPrincipal, "theme", siteTheme, id);
     expect(themes.update(ownerPrincipal, siteTheme)?.clashes).toEqual(["styles.css"]);
     const page = await (await app.request("/admin/theme/update", { headers: { cookie } })).text();
     expect(page).toContain("Claude's changes need a hand");
     expect((await post("/admin/theme/update")).status).toBe(409);
-    expect(broker.activeVersion("theme")?.id).toBe(id);
+    expect(broker.extensions.active("theme")?.id).toBe(id);
 
     await expect(themes.propose(agent, siteTheme, {}, "Update", true)).rejects.toThrow(
       /styles\.css/,
@@ -313,12 +313,12 @@ describe("updating a theme", () => {
     const combined = `${themes.newSources(agent, siteTheme)["styles.css"]}.claude { color: red; }\n`;
     const made = await themes.propose(agent, siteTheme, { "styles.css": combined }, "Update", true);
     // Still the owner's choice.
-    expect(broker.activeVersion("theme")?.id).toBe(id);
-    await broker.useVersion(ownerPrincipal, "theme", siteTheme, made.id);
+    expect(broker.extensions.active("theme")?.id).toBe(id);
+    await broker.extensions.use(ownerPrincipal, "theme", siteTheme, made.id);
     expect(themes.update(ownerPrincipal, siteTheme)).toBeNull();
     expect(themes.sources()["theme.json"]).toBe(now["theme.json"]);
 
-    await broker.useVersion(ownerPrincipal, "theme", siteTheme, id);
+    await broker.extensions.use(ownerPrincipal, "theme", siteTheme, id);
     await post("/admin/theme/update", { plain: "1" });
     expect(unversioned(await (await app.request("/_theme/styles.css")).text())).toBe(
       css + addedCss,

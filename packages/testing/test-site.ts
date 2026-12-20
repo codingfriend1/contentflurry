@@ -88,16 +88,16 @@ export async function fill({ site, owner }: Pick<TestSite, "site" | "owner">): P
   const form = readFileSync(join(repo, "plugins/contact/plugin.tsx"), "utf8")
     .replace(/version: "[\d.]+"/, 'version: "0.9.0"')
     .replace('permissions: ["people:email:owner"]', "permissions: []");
-  const { id } = broker.proposeVersion(owner, "plugin", {
+  const { id } = broker.extensions.create(owner, "plugin", {
     name: "contact",
     files: { "plugin.tsx": form },
     note: "Added Contact form",
     base: { name: "contact", files: { "plugin.tsx": form } },
   });
-  await broker.useVersion(owner, "plugin", "contact", id);
-  broker.approvePlugin(owner, "contact", []);
+  await broker.extensions.use(owner, "plugin", "contact", id);
+  broker.plugins.approve(owner, "contact", []);
   // One that does things by itself, and couldn't finish something.
-  const digest = broker.proposeVersion(owner, "plugin", {
+  const digest = broker.extensions.create(owner, "plugin", {
     name: "digest",
     note: "Added Digest",
     files: {
@@ -127,14 +127,14 @@ export default definePlugin({
 `,
     },
   });
-  await broker.useVersion(owner, "plugin", "digest", digest.id);
-  broker.approvePlugin(owner, "digest", site.plugins.status("digest").plugin.info.permissions);
+  await broker.extensions.use(owner, "plugin", "digest", digest.id);
+  broker.plugins.approve(owner, "digest", site.plugins.status("digest").plugin.info.permissions);
   broker.pluginJobs.causedBy("contact", maxChain, () =>
     publish("posts", { title: "Loop", slug: "loop" }),
   );
   await site.runPluginJobs?.();
   // As if someone had looked it up, because nothing here asks npm.
-  broker.keepPackage("plugin", {
+  broker.npm.keep("plugin", {
     package: npmPlugin,
     version: "1.2.0",
     files: {
@@ -162,7 +162,7 @@ export default definePlugin({
   // A theme from npm the site used for a while, so it's one to switch to.
   const files = site.themes.sources();
   const json = JSON.parse(files["theme.json"] ?? "") as object;
-  broker.keepPackage("theme", {
+  broker.npm.keep("theme", {
     package: npmTheme,
     version: "1.0.0",
     files: {
@@ -180,7 +180,7 @@ export default definePlugin({
     },
   });
   await site.themes.useFromNpm(owner, npmTheme, "1.0.0");
-  await broker.useVersion(owner, "theme", siteTheme, null);
+  await broker.extensions.use(owner, "theme", siteTheme, null);
   broker.createDraft(site.plugins.principalOf("contact"), "contact_message", {
     email: "someone.with.a.rather.long.address@example.com",
     message: "Do you sell seeds?",

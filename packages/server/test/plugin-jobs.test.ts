@@ -28,7 +28,10 @@ export default definePlugin({
     createSite(dir, env, createLogger({ sink: () => {} }), { staticSite });
   const s = await open();
   const owner = s.broker.principal(ownerPrincipal);
-  s.broker.approvePlugin(owner, "herald", ["content:read:posts", "event:content.published:posts"]);
+  s.broker.plugins.approve(owner, "herald", [
+    "content:read:posts",
+    "event:content.published:posts",
+  ]);
   const publish = (slug: string) =>
     s.broker.publish(owner, s.broker.createDraft(owner, "posts", { title: slug, slug }).id);
   publish("one");

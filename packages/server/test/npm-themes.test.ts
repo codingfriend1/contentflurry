@@ -128,7 +128,7 @@ describe("themes from npm", () => {
       { "index.tsx": index.replace("Boats", "Ships") },
       "Ships",
     );
-    await s.broker.useVersion(s.owner, "theme", siteTheme, id);
+    await s.broker.extensions.use(s.owner, "theme", siteTheme, id);
     s.publish("1.1.0", { text: "Land ahoy", changes: ["A louder welcome."] });
     expect(await check()).toContain("Harbor 1.1.0 is ready");
     expect(await s.look("/admin/theme/update")).toContain("A louder welcome.");
@@ -141,7 +141,7 @@ describe("themes from npm", () => {
     await s.post("/admin/theme/update", { version: "1.1.0" });
     expect(await s.home()).toMatch(/Land ahoy.*Ships/);
     expect((await s.app.request("http://localhost/_theme/fonts/harbor.woff2")).status).toBe(200);
-    await s.broker.useVersion(s.owner, "theme", siteTheme, id);
+    await s.broker.extensions.use(s.owner, "theme", siteTheme, id);
     expect(await s.home()).toMatch(/Ahoy.*Ships/);
   });
 
@@ -196,7 +196,7 @@ describe("themes from npm", () => {
     const page = await s.text(res);
     expect(page).toMatch(says);
     expect(page).toContain(`value="${pkg}"`);
-    expect(s.broker.npmPackage("theme", pkg)).toBeNull();
+    expect(s.broker.npm.get("theme", pkg)).toBeNull();
   });
 
   it("can't take the settings of another theme", async () => {
@@ -223,12 +223,14 @@ describe("themes from npm", () => {
     const s = await open();
     s.publish("1.0.0");
     await s.ask();
-    expect(() => s.broker.mayLookOnNpm(claude, "theme")).toThrow(/not allowed|role doesn't open/);
+    expect(() => s.broker.npm.checkMayLook(claude, "theme")).toThrow(
+      /not allowed|role doesn't open/,
+    );
     const stale = { ...s.owner, confirmed: false };
     await expect(s.themes.useFromNpm(stale, pkg, "1.0.0")).rejects.toThrow(/CF-AUTH008|it's you/);
-    const before = s.broker.extensionVersions(s.owner, "theme").length;
+    const before = s.broker.extensions.find(s.owner, "theme").length;
     await expect(s.themes.useFromNpm(stale, pkg, "1.0.0")).rejects.toThrow();
-    expect(s.broker.extensionVersions(s.owner, "theme")).toHaveLength(before);
+    expect(s.broker.extensions.find(s.owner, "theme")).toHaveLength(before);
 
     const designer = {
       ...claude,
@@ -259,8 +261,8 @@ describe("themes from npm", () => {
       "Mix",
       true,
     );
-    await expect(s.broker.useVersion(stale, "theme", siteTheme, id)).rejects.toThrow();
-    await s.broker.useVersion(s.owner, "theme", siteTheme, id);
+    await expect(s.broker.extensions.use(stale, "theme", siteTheme, id)).rejects.toThrow();
+    await s.broker.extensions.use(s.owner, "theme", siteTheme, id);
     expect(await s.home()).toContain("Mix");
   });
 

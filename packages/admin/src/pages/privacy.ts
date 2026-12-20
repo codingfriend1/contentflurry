@@ -121,8 +121,8 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             comments: broker.comments.settings() !== null,
             votes:
               broker.may(me(), "write", "settings") &&
-              broker
-                .plugins(me())
+              broker.plugins
+                .find(me())
                 .some(
                   (p) =>
                     p.status === "active" &&
@@ -131,8 +131,8 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             subscribers: broker.subscribers.settings() !== null,
             viewDays: broker.views.since() ? viewDays : null,
             plugins: broker.may(me(), "write", "settings")
-              ? broker
-                  .plugins(me())
+              ? broker.plugins
+                  .find(me())
                   .filter((p) => p.status === "active")
                   .map(({ name }) => ({
                     name,

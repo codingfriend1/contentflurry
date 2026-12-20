@@ -51,14 +51,14 @@ it.each([
   const s = await open();
   const owner = s.broker.principal(ownerPrincipal);
   const files = { "plugin.ts": source("shop", "Added") };
-  const { id } = s.broker.proposeVersion(owner, "plugin", {
+  const { id } = s.broker.extensions.create(owner, "plugin", {
     name: "shop",
     files,
     note: "Added",
     base: { name: "shop", files },
     ...(npm ? { source: npm } : {}),
   });
-  await s.broker.useVersion(owner, "plugin", "shop", id);
+  await s.broker.extensions.use(owner, "plugin", "shop", id);
   s.close();
   const again = await open();
   expect(inUse(again)).toEqual(["shop: Added"]);
@@ -102,8 +102,12 @@ it("still uses a new version of a folder's own plugin", async () => {
   const s = await open();
   const owner = s.broker.principal(ownerPrincipal);
   const files = { "plugin.ts": source("shop", "Changed") };
-  const { id } = s.broker.proposeVersion(owner, "plugin", { name: "shop", files, note: "Changed" });
-  await s.broker.useVersion(owner, "plugin", "shop", id);
+  const { id } = s.broker.extensions.create(owner, "plugin", {
+    name: "shop",
+    files,
+    note: "Changed",
+  });
+  await s.broker.extensions.use(owner, "plugin", "shop", id);
   s.close();
   const again = await open();
   expect(inUse(again)).toEqual(["shop: Changed"]);

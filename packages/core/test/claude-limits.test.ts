@@ -188,21 +188,21 @@ describe("Claude's own limits hold even when the owner asks", () => {
     const made = post(claude, "made");
     expect(broker.publish(claude, made.id).status).toBe("published");
     expect(() => broker.trash(claude, made.id)).toThrow(limited);
-    await expect(broker.useVersion(claude, "theme", siteTheme, null)).rejects.toThrow(limited);
+    await expect(broker.extensions.use(claude, "theme", siteTheme, null)).rejects.toThrow(limited);
     expect(() => broker.staff.find(claude)).toThrow(limited);
   });
 
   it("suggests themes only while a role says so, and opens the admin while the owner lets it", () => {
     const files = { "x.ts": "" };
     expect(broker.agents.mayOpenAdmin(claudeFor(owner))).toBe(true);
-    broker.proposeVersion(claudeFor(owner), "theme", {
+    broker.extensions.create(claudeFor(owner), "theme", {
       name: siteTheme,
       files: files,
       note: "one",
     });
     limit("editor");
     expect(() =>
-      broker.proposeVersion(claudeFor(owner), "theme", {
+      broker.extensions.create(claudeFor(owner), "theme", {
         name: siteTheme,
         files: files,
         note: "two",
@@ -233,7 +233,11 @@ describe("Claude's own limits hold even when the owner asks", () => {
     expect(() => broker.get(paused, item.id, { drafts: true })).toThrow(/paused/);
     expect(() => broker.createDraft(paused, "posts", { title: "New" })).toThrow(/paused/);
     expect(() =>
-      broker.proposeVersion(paused, "theme", { name: siteTheme, files: { "x.ts": "" }, note: "x" }),
+      broker.extensions.create(paused, "theme", {
+        name: siteTheme,
+        files: { "x.ts": "" },
+        note: "x",
+      }),
     ).toThrow(/paused/);
     expect(broker.agents.mayOpenAdmin(paused)).toBe(false);
     expect(() => broker.agents.resume({ ...owner, confirmed: false }, claudeId)).toThrow(

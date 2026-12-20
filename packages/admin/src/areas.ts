@@ -114,7 +114,7 @@ export function adminAreas(admin: Session) {
       .filter(({ state, unapproved }) => state.status === "active" && !unapproved.length)
       .filter(({ plugin }) => {
         const p = signedIn.getStore();
-        return !p || broker.mayOpenPluginPages(p, plugin.info.name);
+        return !p || broker.plugins.mayOpenPages(p, plugin.info.name);
       })
       .flatMap(({ plugin }) =>
         Object.entries(plugin.info.admin ?? {}).map(([name, page]) => ({

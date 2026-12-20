@@ -35,7 +35,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
   const versionList = (
     c: Context,
     name: string,
-    list: ReturnType<typeof broker.extensionVersions>,
+    list: ReturnType<typeof broker.extensions.find>,
     canGoBack: boolean,
   ) =>
     list.length || canGoBack
@@ -54,7 +54,8 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       : "";
 
   app.get("/admin/plugins/versions/:id", (c) => {
-    const version = broker.extensionVersion(me(), "plugin", c.req.param("id"));
+    const version = broker.extensions.get(me(), "plugin", c.req.param("id"));
+    if (!version) return c.notFound();
     return page(c, {
       title: `Plugin ${version.name}`,
       heading: html`${version.name}: ${version.note}`,
@@ -65,7 +66,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/plugins/:name/use", async (c) => {
     const choice = String(formData(c).version ?? "");
-    await broker.useVersion(
+    await broker.extensions.use(
       me(),
       "plugin",
       c.req.param("name"),
@@ -91,7 +92,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const shelf = options.pluginShelf;
     const list = options.plugins?.list() ?? [];
     const errors = options.pluginErrors?.() ?? [];
-    const versions = broker.extensionVersions(me(), "plugin");
+    const versions = broker.extensions.find(me(), "plugin");
     const offers = (await shelf?.offers(me())) ?? [];
     const installed = new Set(list.map((p) => p.plugin.info.name));
     // A built-in plugin that was removed is offered again below instead.
@@ -348,7 +349,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     if (!host || !hasServices(name)) return "";
     if (!host.reachesOut)
       return html`<section class="card" id="services"><h2>Outside services</h2><p>This plugin contacts outside services, which is turned off on this site.</p></section>`;
-    const calls = broker.pluginCalls(me(), name);
+    const calls = broker.pluginCalls.find(me(), name);
     return html`<section class="card" id="services"><h2>Outside services</h2>
       <p class="muted">The plugin can contact these and nothing else. It never sees your keys: ContentFlurry adds them, and only for the address they belong to.</p>
       ${host.services(me(), name).map((s) => {
@@ -397,10 +398,10 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     } = {},
   ) => {
     // Asks the broker first: only people who manage plugins see this.
-    broker.extensionVersions(me(), "plugin");
+    broker.extensions.find(me(), "plugin");
     const { plugin } = (options.plugins as PluginHost).status(name);
     const declared = plugin.info.settings;
-    const saved = broker.pluginSettings(name);
+    const saved = broker.plugins.settings(name);
     const label = pluginLabel(name);
     const done = problems.length || service ? undefined : c.req.query("done");
     const action = `/admin/plugins/${name}/settings`;
@@ -477,7 +478,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const { name, page: pageName } = c.req.param();
     const info = options.plugins?.has(name) ? options.plugins.status(name).plugin.info : null;
     if (!options.plugins || !info || !Object.hasOwn(info.admin, pageName)) return c.notFound();
-    broker.openPluginPage(me(), name, pageName);
+    broker.plugins.checkMayOpenPage(me(), name, pageName);
     const asked = Object.fromEntries(new URL(c.req.url).searchParams);
     try {
       const drawn = await options.plugins.adminPage(name, pageName, asked);
@@ -548,11 +549,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const status = options.plugins.status(name);
     const action = String(formData(c).action ?? "");
     if (action === "approve") {
-      broker.approvePlugin(me(), status.plugin.info.name, status.plugin.info.permissions);
+      broker.plugins.approve(me(), status.plugin.info.name, status.plugin.info.permissions);
       // What people chose before, such as hearts from an old site, shows at once.
       broker.insights.rank();
     } else if (action === "off") {
-      broker.disablePlugin(me(), status.plugin.info.name);
+      broker.plugins.turnOff(me(), status.plugin.info.name);
       broker.insights.rank();
     }
     return c.redirect("/admin/plugins");

@@ -94,7 +94,7 @@ describe("notes on words in the text", () => {
       },
     );
     const owner = s.broker.principal(ownerPrincipal);
-    s.broker.approvePlugin(owner, "terms", s.plugins.status("terms").plugin.info.permissions);
+    s.broker.plugins.approve(owner, "terms", s.plugins.status("terms").plugin.info.permissions);
     const publish = (slug: string, text: string, more = {}) =>
       s.broker.publish(
         owner,

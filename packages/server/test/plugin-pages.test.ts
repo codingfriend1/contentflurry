@@ -47,7 +47,7 @@ export default definePlugin({
 
   // Until it's approved, it isn't in the menu and its page doesn't run.
   expect(await (await look("/admin")).text()).not.toContain(path);
-  s.broker.approvePlugin(owner, "tally", ["content:read:posts"]);
+  s.broker.plugins.approve(owner, "tally", ["content:read:posts"]);
   s.broker.publish(owner, s.broker.createDraft(owner, "posts", { title: "One", slug: "one" }).id);
 
   expect(await (await look("/admin")).text()).toContain(`href="${path}"`);
@@ -75,7 +75,9 @@ export default definePlugin({
   expect(await (await s.app.request(path)).text()).not.toContain("How many posts");
 
   const reviewer = { id: "user:r", kind: "user", name: "R", roles: ["reviewer"] } as const;
-  expect(() => s.broker.openPluginPage(reviewer, "tally", "counts")).toThrow(/open the page/);
+  expect(() => s.broker.plugins.checkMayOpenPage(reviewer, "tally", "counts")).toThrow(
+    /open the page/,
+  );
 
   // Someone whose role opens these pages sees this one, until it can show how often pages are read.
   // Only the Owner and Managers may see that, so a plugin isn't a way around it.
@@ -94,12 +96,12 @@ export default definePlugin({
     permissions: [opens],
   } as const;
   const manager = { id: "user:m", kind: "user", name: "M", roles: ["manager"] } as const;
-  const open = (p: Principal) => () => s.broker.openPluginPage(p, "tally", "counts");
+  const open = (p: Principal) => () => s.broker.plugins.checkMayOpenPage(p, "tally", "counts");
   expect(open(editor)).not.toThrow();
-  expect(s.broker.mayOpenPluginPages(editor, "tally")).toBe(true);
-  s.broker.approvePlugin(owner, "tally", ["content:read:posts", "readers:read"]);
+  expect(s.broker.plugins.mayOpenPages(editor, "tally")).toBe(true);
+  s.broker.plugins.approve(owner, "tally", ["content:read:posts", "readers:read"]);
   expect(open(editor)).toThrow(/open the page/);
-  expect(s.broker.mayOpenPluginPages(editor, "tally")).toBe(false);
+  expect(s.broker.plugins.mayOpenPages(editor, "tally")).toBe(false);
   expect(open(manager)).not.toThrow();
   expect(open(owner)).not.toThrow();
   s.close();

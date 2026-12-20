@@ -246,7 +246,11 @@ export default definePlugin({
       });
     expect((await post({ email: "a@b.example" })).status).toBe(404);
 
-    broker.approvePlugin(owner, "newsletter", plugins.status("newsletter").plugin.info.permissions);
+    broker.plugins.approve(
+      owner,
+      "newsletter",
+      plugins.status("newsletter").plugin.info.permissions,
+    );
     const home = await (await app.request("/")).text();
     expect(home).toContain('<form action="/_p/newsletter/subscribe" method="post">');
     expect(home).not.toContain("cf-slot");
@@ -263,7 +267,7 @@ export default definePlugin({
     expect(plugins.outbox).toHaveLength(1);
     expect(subs[0]?.createdBy).toBe("plugin:newsletter");
 
-    broker.disablePlugin(owner, "newsletter");
+    broker.plugins.turnOff(owner, "newsletter");
     expect(await (await app.request("/")).text()).not.toContain("cf-newsletter");
   });
 

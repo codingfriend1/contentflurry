@@ -179,12 +179,12 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   };
 
   app.get("/admin/theme", async (c) => {
-    const versions = broker.extensionVersions(me(), "theme");
+    const versions = broker.extensions.find(me(), "theme");
     const live = versions.find((v) => v.status === "active");
     const gallery = options.themes?.gallery(me()) ?? [];
     const current = gallery.find((t) => t.inUse);
     const custom = Boolean(live) && !current;
-    const fromNpm = Boolean(broker.activeVersion("theme")?.source);
+    const fromNpm = Boolean(broker.extensions.active("theme")?.source);
     const newer = options.themes?.update(me(), siteTheme) ?? null;
     // Versions with nothing of Claude's in them are the theme as it comes, which is in the gallery.
     const asItComes = (v: (typeof versions)[number]) =>
@@ -482,12 +482,12 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/theme/original", async (c) => {
-    await broker.useVersion(me(), "theme", siteTheme, null);
+    await broker.extensions.use(me(), "theme", siteTheme, null);
     return c.redirect("/admin/theme?done=theme");
   });
 
   app.post("/admin/theme/:id", async (c) => {
-    await broker.useVersion(me(), "theme", siteTheme, c.req.param("id"));
+    await broker.extensions.use(me(), "theme", siteTheme, c.req.param("id"));
     return c.redirect("/admin/theme?done=theme");
   });
 

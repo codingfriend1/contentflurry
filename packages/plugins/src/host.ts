@@ -1019,7 +1019,7 @@ export class PluginHost {
   status(name: string): PluginStatus {
     const plugin = this.plugins.get(name);
     if (!plugin) throw new ContentFlurryError("CF-PLG002", { name, reason: "it isn't installed" });
-    const state = this.broker.pluginState(name);
+    const state = this.broker.plugins.state(name);
     // A token Google gave it outlives nothing: not turning it off, nor a new version or key.
     if (state.status !== "active") this.outside?.forget(name);
     return {
@@ -1105,13 +1105,16 @@ export class PluginHost {
 
   /** A plugin's settings as it sees them: the owner's choices, and its defaults for the rest. */
   settings(name: string): ReturnType<typeof settingValues> {
-    return settingValues(this.status(name).plugin.info.settings, this.broker.pluginSettings(name));
+    return settingValues(
+      this.status(name).plugin.info.settings,
+      this.broker.plugins.settings(name),
+    );
   }
 
   /** Save what the owner sent. Returns what's wrong instead, and saves nothing, when something is. */
   saveSettings(p: Principal, name: string, sent: Record<string, unknown>): string[] {
     const { changed, problems } = checkSettings(this.status(name).plugin.info.settings, sent);
-    if (!problems.length) this.broker.setPluginSettings(p, name, changed);
+    if (!problems.length) this.broker.plugins.saveSettings(p, name, changed);
     return problems;
   }
 
@@ -1122,7 +1125,7 @@ export class PluginHost {
 
   /** The services a plugin contacts, and what the owner still has to fill in. */
   services(p: Principal, name: string): ServiceStatus[] {
-    const saved = this.broker.pluginServices(p, name);
+    const saved = this.broker.pluginServices.find(p, name);
     return Object.entries(this.status(name).plugin.info.services).map(([service, declared]) => {
       const mine = saved.find((s) => s.service === service);
       const host = declared.host ?? mine?.host ?? null;
@@ -1523,14 +1526,14 @@ export class PluginHost {
             }),
       });
       if (signal.aborted) throw new SandboxError("error", "The site is stopping.");
-      if (!job) this.broker.recordPluginSuccess(name);
+      if (!job) this.broker.plugins.worked(name);
       return (JSON.parse(out) as { value: unknown }).value;
     } catch (err) {
       if (signal.aborted) throw err;
       const message = explain(err, plugin.sources);
       // A service that's down isn't a reason to turn the plugin off.
       const failures =
-        job || visitor || budget.failed ? 0 : this.broker.recordPluginFailure(name, message);
+        job || visitor || budget.failed ? 0 : this.broker.plugins.failed(name, message);
       this.log?.warn("Plugin call failed", {
         plugin: name,
         handler,
@@ -1539,7 +1542,7 @@ export class PluginHost {
         problem: message,
       });
       if (failures >= maxFailures && !this.keepOn) {
-        this.broker.disablePlugin(
+        this.broker.plugins.turnOff(
           systemPrincipal,
           name,
           `it failed ${failures} times in a row (${message})`,
@@ -1748,7 +1751,7 @@ export class PluginHost {
 
   /** Every widget the plugins here show, in the order they show, with where the owner wants each. */
   placements(): PlacedWidget[] {
-    const saved = this.broker.placedWidgets();
+    const saved = this.broker.widgets.find();
     return [...this.plugins]
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .flatMap(([plugin, { info }]) =>
@@ -1810,7 +1813,7 @@ export class PluginHost {
       position,
       options,
     }));
-    this.broker.placeWidgets(p, { put }, summary);
+    this.broker.widgets.place(p, { put }, summary);
   }
 
   /**
@@ -1834,7 +1837,7 @@ export class PluginHost {
       });
     if (area === null && it.id !== it.name) {
       const remove = { plugin: it.plugin, id: it.id };
-      this.broker.placeWidgets(p, { remove }, `Took away a widget of ${it.plugin}`);
+      this.broker.widgets.place(p, { remove }, `Took away a widget of ${it.plugin}`);
       return;
     }
     const before = this.placements().filter((x) => x.area === area);

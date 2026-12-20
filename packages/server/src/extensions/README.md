@@ -16,9 +16,9 @@ await plugins.applyUpdate(me, "guestbook", { version: "1.2.0" });
 Whatever is in use is a version, kept in the broker. Nothing is ever overwritten, so undoing is using an earlier one.
 
 ```ts
-broker.proposeVersion(p, "plugin", { name: "guestbook", files, note: "Added a greeting" });
+broker.extensions.create(p, "plugin", { name: "guestbook", files, note: "Added a greeting" });
 broker.extensionVersions(p, "plugin");                  // newest first
-await broker.useVersion(me, "plugin", "guestbook", id); // `null` goes back to its folder
+await broker.extensions.use(me, "plugin", "guestbook", id); // `null` goes back to its folder
 ```
 
 | | |
