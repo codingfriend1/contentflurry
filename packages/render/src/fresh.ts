@@ -59,3 +59,6 @@ export class FreshParts {
     return html.replace(marker, (_, n: string) => drawn[Number(n)] ?? "");
   }
 }
+
+/** Where a fresh part goes in what plugins draw for a place, by its number in `fresh` (see `SlotFiller`). */
+export const freshAt = (n: number): string => `<cf-fresh-here n="${n}"></cf-fresh-here>`;

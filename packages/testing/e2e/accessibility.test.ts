@@ -155,7 +155,7 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
     await fill(s);
     // Editorial's dark colors are a setting; themes without it ignore this.
     const design = s.site.broker.createDraft(s.owner, "design", {
-      themeSettings: { [s.site.renderer.themeId]: { darkToo: true } },
+      themeSettings: { [s.site.renderer.theme.id]: { darkToo: true } },
     });
     s.site.broker.publish(s.owner, design.id);
     s.site.broker.mail.save(s.owner, s.site.secret, {

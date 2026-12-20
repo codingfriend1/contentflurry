@@ -28,9 +28,9 @@ export function siteFiles(
   app.get("/_theme/styles.css", (c) =>
     // Pages name the styles with their fingerprint, so that address never changes and can be kept.
     c.body(
-      renderer.css,
+      renderer.theme.css,
       200,
-      c.req.query("v") === renderer.cssVersion
+      c.req.query("v") === renderer.theme.cssVersion
         ? {
             "Content-Type": "text/css; charset=utf-8",
             "Cache-Control": "public, max-age=31536000, immutable",
@@ -52,7 +52,7 @@ export function siteFiles(
   );
   app.get("/_interactive/:name", (c) => {
     const name = c.req.param("name");
-    const file = renderer.interactiveFile(name) ?? plugins.interactiveFile(name);
+    const file = renderer.theme.interactiveFile(name) ?? plugins.interactiveFile(name);
     if (!file) return c.notFound();
     return c.body(file.body, 200, {
       "Content-Type": file.type,
@@ -64,10 +64,10 @@ export function siteFiles(
   });
   app.get("/_theme/fonts/:name", (c) => {
     const name = c.req.param("name");
-    const font = renderer.font(name);
+    const font = renderer.theme.font(name);
     if (!font) return c.notFound();
     // Pages and styles name each font with its fingerprint, so that address never changes.
-    const current = c.req.query("v") === renderer.fontVersion(name);
+    const current = c.req.query("v") === renderer.theme.fontVersion(name);
     return c.body(new Uint8Array(font), 200, {
       "Content-Type": "font/woff2",
       // Interactive parts count as another website, and browsers ask for this for fonts.

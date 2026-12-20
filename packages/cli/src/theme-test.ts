@@ -185,7 +185,7 @@ function leftOut(dir: string): string[] {
 
 /** Colors that start out too close to read. */
 function faintColors({ renderer }: Site): string[] {
-  const { options } = renderer;
+  const { options } = renderer.theme;
   return Object.values(options).flatMap((o) => {
     const other = o.kind === "color" && o.contrastWith ? options[o.contrastWith] : undefined;
     if (o.kind !== "color" || other?.kind !== "color") return [];
@@ -240,7 +240,7 @@ export async function testTheme(siteDir: string, out: Out): Promise<number> {
     };
     const at = (path: string) => () => renderer.render(path);
     await draw(t("themeEmptyHome"), "/", at("/"));
-    const pages = addSamples(broker, owner, renderer.blocks);
+    const pages = addSamples(broker, owner, renderer.theme.blocks);
     await draw(t("themeHome"), "/", at("/"));
     for (const { name, path } of pages) await draw(name, path, at(path));
     await draw(t("themeSearch"), "/search", () => renderer.renderSearch("sample"));
@@ -248,9 +248,9 @@ export async function testTheme(siteDir: string, out: Out): Promise<number> {
     await draw(t("themeNotFound"), "/not-here", at("/not-here"), 404);
 
     try {
-      const ids = renderer.newest(["posts"], 2);
+      const ids = renderer.emails.newest(["posts"], 2);
       const words = { opening: "Hello", footer: "Goodbye", stopUrl: "/subscribe/stop" };
-      if ((await renderer.email(ids, words)) !== null) say("checkPassed", t("themeEmail"));
+      if ((await renderer.emails.draw(ids, words)) !== null) say("checkPassed", t("themeEmail"));
     } catch (err) {
       say("checkFailed", `${t("themeEmail")}\n    ${err instanceof Error ? err.message : err}`);
     }
@@ -260,9 +260,9 @@ export async function testTheme(siteDir: string, out: Out): Promise<number> {
     const warn = (line: string) => say("checkWarned", line);
     for (const line of faintColors(site)) warn(line);
     for (const file of leftOut(dir)) warn(t("themeLeftOut", { file }));
-    const has = new Set(renderer.places.map((p) => p.id));
+    const has = new Set(renderer.theme.places.map((p) => p.id));
     for (const p of sharedPlaces) if (!has.has(p.id)) warn(t("themeNoPlace", { place: p.id }));
-    if (!renderer.showsComments) warn(t("themeNoComments"));
+    if (!renderer.theme.showsComments) warn(t("themeNoComments"));
   } catch (err) {
     if (!isContentFlurryError(err)) throw err;
     say("checkFailed", `${err.code}: ${err.message}\n    ${t("fixLabel")}: ${err.fix}`);

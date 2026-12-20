@@ -75,7 +75,7 @@ export class FolderPlugins {
           const kind = site.pluginVersions.reload(plugin, this.names.get(entry));
           this.names.set(entry, name);
           this.problems.delete(entry);
-          site.renderer.purge(["*"]);
+          site.renderer.kept.purge(["*"]);
           return kind;
         },
         failed: (entry, problem) => this.problems.set(entry, problem),

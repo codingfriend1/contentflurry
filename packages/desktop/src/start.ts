@@ -95,7 +95,7 @@ export async function startDesktop(
     secret: site.secret,
     agent,
     themes: site.themes,
-    blocks: () => site.renderer.blocks,
+    blocks: () => site.renderer.theme.blocks,
     plugins: site.pluginVersions,
     readPicture,
     log,

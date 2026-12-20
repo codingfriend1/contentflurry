@@ -73,7 +73,7 @@ export class News {
 
   /** The newest pages they'd hear about, for a preview and a test. */
   private newest(settings: SubscriberSettings): string[] {
-    return this.options.renderer.newest(settings.types, 2);
+    return this.options.renderer.emails.newest(settings.types, 2);
   }
 
   /** How an email looks now, with images from `origin`. Null when there's nothing to show in it. */
@@ -92,16 +92,16 @@ export class News {
   }
 
   private items(ids: readonly string[]): NewsItem[] {
-    return ids.flatMap((id) => this.options.renderer.newsAbout(id) ?? []);
+    return ids.flatMap((id) => this.options.renderer.emails.get(id) ?? []);
   }
 
   private async html(items: NewsItem[], s: SubscriberSettings, site: Site): Promise<string> {
     const { renderer, log } = this.options;
-    const key = JSON.stringify([renderer.changes, items, s, site]);
+    const key = JSON.stringify([renderer.kept.changes, items, s, site]);
     if (this.last?.key === key) return this.last.html;
     let html: string | null = null;
     try {
-      html = await renderer.email(
+      html = await renderer.emails.draw(
         items.map((i) => i.id),
         { opening: s.opening, footer: s.footer, stopUrl: stopHere },
       );
@@ -109,7 +109,7 @@ export class News {
       // They still hear about it, in the site's own look.
       log.error("The theme couldn't draw an email", errorFields(err));
     }
-    html = html === null ? ownLook(items, s, site, renderer.logo()) : whole(html, site);
+    html = html === null ? ownLook(items, s, site, renderer.site.logo()) : whole(html, site);
     this.last = { key, html };
     return html;
   }

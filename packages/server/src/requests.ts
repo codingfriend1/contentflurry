@@ -92,7 +92,7 @@ export function answerRequests(site: OpenSite): Hono {
   const { siteName, publicUrl, cdn, offsite, webhooks, updates, log, showErrors } = site;
   const chosenDesign = () => {
     const design = broker.find(designPrincipal, "design", { limit: 1 })[0];
-    return designCss(themeSettingsFor(design?.data, renderer.themeId), renderer.options);
+    return designCss(themeSettingsFor(design?.data, renderer.theme.id), renderer.theme.options);
   };
   const app = new Hono();
   noteVisitors(app, site.proxies);
@@ -131,7 +131,7 @@ export function answerRequests(site: OpenSite): Hono {
               const letter = await news.test(to);
               return letter && { problem: await mail.send(letter) };
             },
-            color: () => renderer.accent(chosenDesign()),
+            color: () => renderer.theme.accent(chosenDesign()),
           },
         }
       : {}),
@@ -143,15 +143,15 @@ export function answerRequests(site: OpenSite): Hono {
     themes,
     site: {
       render: (path) => renderer.render(path),
-      css: () => renderer.css,
-      options: () => renderer.options,
-      themeId: () => renderer.themeId,
-      recommends: () => renderer.recommends,
-      places: () => renderer.places,
-      showsComments: () => renderer.showsComments,
-      showsMostRead: () => renderer.showsMostRead,
-      blocks: () => renderer.blocks,
-      brand: () => ({ title: renderer.siteInfo().title, logo: renderer.logo() }),
+      css: () => renderer.theme.css,
+      options: () => renderer.theme.options,
+      themeId: () => renderer.theme.id,
+      recommends: () => renderer.theme.recommends,
+      places: () => renderer.theme.places,
+      showsComments: () => renderer.theme.showsComments,
+      showsMostRead: () => renderer.theme.showsMostRead,
+      blocks: () => renderer.theme.blocks,
+      brand: () => ({ title: renderer.site.words().title, logo: renderer.site.logo() }),
       renderWithDesign: (path, data) => renderer.renderWithDesign(path, data),
     },
     publicUrl,
@@ -162,9 +162,9 @@ export function answerRequests(site: OpenSite): Hono {
       broker,
       secret,
       siteName,
-      css: () => memberCss(renderer.css, chosenDesign()),
+      css: () => memberCss(renderer.theme.css, chosenDesign()),
       flush: () => void mail.flush(),
-      hasPage: (path) => renderer.pageAt(path, true) !== null,
+      hasPage: (path) => renderer.pages.at(path, true) !== null,
     });
   if (mail)
     memberPages(app, {
@@ -172,7 +172,7 @@ export function answerRequests(site: OpenSite): Hono {
       secret,
       publicUrl,
       siteName,
-      css: () => memberCss(renderer.css, chosenDesign()),
+      css: () => memberCss(renderer.theme.css, chosenDesign()),
       send: (letter) => mail.send(letter),
       letter: letterTo,
       flush: () => void mail.flush(),
@@ -189,7 +189,7 @@ export function answerRequests(site: OpenSite): Hono {
         siteUrl: (c) => answers.origin(c),
         version: site.version,
         log,
-        blocks: () => renderer.blocks,
+        blocks: () => renderer.theme.blocks,
       }),
     );
   readingCounts(app, {
@@ -201,7 +201,7 @@ export function answerRequests(site: OpenSite): Hono {
   pluginHooks(app, plugins);
   pluginForms(app, {
     plugins,
-    pageAt: (path, c) => renderer.pageAt(path, who.groups(c)),
+    pageAt: (path, c) => renderer.pages.at(path, who.groups(c)),
     visitor: (c) => who.visitor(c),
     member: (c) => who.member(c),
     secure: publicUrl?.startsWith("https:") ?? false,
