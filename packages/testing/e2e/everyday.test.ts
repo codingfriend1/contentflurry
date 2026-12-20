@@ -1381,6 +1381,38 @@ describe("on a phone", () => {
     await page.getByRole("button", { name: /^(Save and )?publish/i }).tap();
     await expect.poll(async () => (await visit("/blog/from-the-bus")).status).toBe(200);
   });
+
+  it("opens the menu over everything else on the page", async () => {
+    const page = await (
+      await s.signedIn({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true })
+    ).newPage();
+    /** What's drawn over the open menu, looked at every few pixels. */
+    const over = async () => {
+      await page.locator(".hamburger").tap();
+      const menu = page.getByRole("navigation", { name: "Admin" });
+      await expect.poll(async () => (await menu.boundingBox())?.x).toBe(0);
+      return menu.evaluate((nav) => {
+        const { width, height } = nav.getBoundingClientRect();
+        const found = new Set<string>();
+        for (let x = 5; x < width; x += 20)
+          for (let y = 5; y < height; y += 10) {
+            const at = document.elementFromPoint(x, y);
+            if (at && !nav.contains(at)) found.add(at.className || at.tagName);
+          }
+        return [...found];
+      });
+    };
+    const { id } = s.site.broker.createDraft(s.owner, "posts", { title: "Menu", slug: "menu" });
+    await page.goto(`/admin/edit/${id}`);
+    await page.locator(".rt-content").tap();
+    expect(await over()).toEqual([]);
+    await shot(page, "menu-over-editor-phone");
+
+    // A list with something selected has buttons that stay at the bottom.
+    await page.goto("/admin/content/posts");
+    await page.getByRole("checkbox", { name: /Menu/ }).last().check();
+    expect(await over()).toEqual([]);
+  });
 });
 
 describe("a series", () => {
