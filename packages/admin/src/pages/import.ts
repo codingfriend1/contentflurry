@@ -421,7 +421,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const { posts, pages, ...rest } = counts;
     const rows = [
       ...Object.entries({ posts, pages }),
-      ...Object.entries(others).map(([type, n]) => [broker.called(type).many, n] as const),
+      ...Object.entries(others).map(([type, n]) => [broker.kinds.called(type).many, n] as const),
       ...Object.entries(rest),
     ].map(([k, n]) => {
       return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;

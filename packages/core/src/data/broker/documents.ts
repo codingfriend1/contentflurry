@@ -8,8 +8,8 @@ import { oneLine } from "../mail.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
 import { stoppedPerson } from "../staff/checks.ts";
 import { announce } from "../subscribers.ts";
-import { CustomFields } from "./custom-fields.ts";
 import { dateField, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
+import { RuleLayer } from "./rules.ts";
 import type { Audience, Data, Doc, DocRow, Schedule } from "./types.ts";
 
 /** The message on versions the admin saves on its own while someone writes. */
@@ -28,7 +28,7 @@ export function buildPath(pattern: string, data: Data): string {
 }
 
 /** Writing content: drafts, versions, publishing now or later, who can open it, and the trash. */
-export abstract class Documents extends CustomFields {
+export abstract class Documents extends RuleLayer {
   createDraft(
     p: Principal,
     type: string,
@@ -135,7 +135,7 @@ export abstract class Documents extends CustomFields {
     const current = this.known(row.type, saved);
     const removed = this.removedFields.get(row.type);
     const left = Object.entries(saved).filter(([k]) =>
-      this.ownTypes.includes(row.type) || this.isMade(row.type)
+      this.ownTypes.includes(row.type) || this.made.has(row.type) || this.adopted.has(row.type)
         ? !Object.hasOwn(fields, k)
         : removed?.has(k),
     );

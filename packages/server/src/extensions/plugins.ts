@@ -105,8 +105,8 @@ export class SitePlugins extends SiteExtensions {
       if (this.folders.has(name)) continue;
       try {
         const types = pluginTypes([await this.load(name, files)]);
-        this.broker.setPluginTypes(types);
-        this.broker.pluginGone(Object.keys(types));
+        this.broker.pluginKinds.set(types);
+        this.broker.pluginKinds.gone(Object.keys(types));
       } catch (err) {
         this.log.error("A removed plugin's data can't be shown", {
           plugin: name,
@@ -168,7 +168,9 @@ export class SitePlugins extends SiteExtensions {
 
   /** The content types the site made itself that a plugin would describe from then on (D-188). */
   private takesOver(types: LoadedPlugin["info"]["types"]): string[] {
-    return Object.keys(types).filter((type) => types[type]?.route && this.broker.isMade(type));
+    return Object.keys(types).filter(
+      (type) => types[type]?.route && this.broker.kinds.isMade(type),
+    );
   }
 
   /** Allow what it asks for, as far as the person was shown it. */
@@ -210,7 +212,8 @@ export class SitePlugins extends SiteExtensions {
     for (const type of Object.keys(info.types)) {
       if (own.includes(type) || takesOver.includes(type)) continue;
       if (this.broker.types[type]) return `your site already has a content type called “${type}”`;
-      if (this.broker.holdsAny(type)) return `your site still holds “${type}” from another plugin`;
+      if (this.broker.pluginKinds.holdsAny(type))
+        return `your site still holds “${type}” from another plugin`;
     }
     return null;
   }
@@ -388,7 +391,7 @@ export class SitePlugins extends SiteExtensions {
   }
 
   private useTypes(plugin: LoadedPlugin): void {
-    for (const type of this.broker.setPluginTypes(pluginTypes([plugin])))
+    for (const type of this.broker.pluginKinds.set(pluginTypes([plugin])))
       this.log.warn("A plugin's content stays private: some was stored before it had pages", {
         plugin: plugin.info.name,
         type,
@@ -436,7 +439,7 @@ export class SitePlugins extends SiteExtensions {
       const plugin = files ? await this.load(name, files, version) : this.folders.get(name);
       if (!plugin) {
         if (this.host.has(name))
-          this.broker.pluginGone(Object.keys(this.host.status(name).plugin.info.types));
+          this.broker.pluginKinds.gone(Object.keys(this.host.status(name).plugin.info.types));
         this.host.remove(name);
         return;
       }

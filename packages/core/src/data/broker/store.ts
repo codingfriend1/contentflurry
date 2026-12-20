@@ -63,6 +63,10 @@ export interface BrokerOptions {
 export abstract class Store {
   readonly types: Record<string, TypeDef>;
   protected readonly collectedTypes: Set<string>;
+  /** The types this site made (D-165). */
+  protected readonly made = new Set<string>();
+  /** Types this site made that a plugin describes now (D-188). */
+  protected readonly adopted = new Set<string>();
   /** The types plugins own, as they describe them. */
   protected readonly pluginDefs = new Map<string, TypeDef>();
   readonly defaultLocale: string;

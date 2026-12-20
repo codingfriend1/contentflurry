@@ -9,8 +9,8 @@ export const previewCsp = `${pagePolicy("'none'")}; frame-ancestors 'self'`;
 export const singular = (s: string) => label(s).toLowerCase();
 /** What this site calls its kinds of content: `singular` in the middle of a sentence, `plural` as a title. */
 export const typeWords = (broker: Broker) => ({
-  singular: (type: string) => broker.called(type).one.toLowerCase(),
-  plural: (type: string) => broker.called(type).many,
+  singular: (type: string) => broker.kinds.called(type).one.toLowerCase(),
+  plural: (type: string) => broker.kinds.called(type).many,
   /** What to call one item: its title, or its address when it has none. */
   titleOf: (item: { type: string; slug: string | null; [field: string]: unknown }) =>
     String(item[broker.types[item.type]?.title ?? "title"] ?? item.name ?? item.slug ?? "") ||

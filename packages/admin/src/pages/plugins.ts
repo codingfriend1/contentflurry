@@ -101,7 +101,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
         !installed.has(n) &&
         (!shelf?.entry(n) || versions.some((v) => v.name === n && v.status === "proposed")),
     );
-    const adopted = broker.adoptedTypes(me());
+    const adopted = broker.pluginKinds.adopted(me());
     const name = c.req.query("plugin") ?? "";
     const label = pluginLabel(name);
     const done = c.req.query("done");

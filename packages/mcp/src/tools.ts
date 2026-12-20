@@ -285,7 +285,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
             name,
             {
               kind: def.kind,
-              called: broker.called(name).many,
+              called: broker.kinds.called(name).many,
               route: def.route ?? null,
               fields: Object.fromEntries(
                 Object.entries(def.fields).map(([f, d]) => [

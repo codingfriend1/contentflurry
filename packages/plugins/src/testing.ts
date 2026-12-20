@@ -151,7 +151,7 @@ export async function testPlugin(
   // Images a plugin saves go in a folder that's thrown away with the system's other temporary files.
   const mediaDir = mkdtempSync(join(tmpdir(), "cf-plugin-test-"));
   const broker = new Broker({ db, types: options.types ?? {}, mediaDir, ...clock });
-  broker.setPluginTypes(pluginTypes([plugin]));
+  broker.pluginKinds.set(pluginTypes([plugin]));
   // A test may fail a handler on purpose, more often than a site would put up with.
   const requests: SentRequest[] = [];
   const host = new PluginHost({

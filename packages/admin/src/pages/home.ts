@@ -82,7 +82,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
           problem,
           items: n,
           example,
-        }) => html`<li><strong>${broker.called(type).one}${field ? html`: <code>${field}</code>` : ""}</strong><br />
+        }) => html`<li><strong>${broker.kinds.called(type).one}${field ? html`: <code>${field}</code>` : ""}</strong><br />
           ${
             problem === "no type"
               ? html`${n === 1 ? "1 item is" : `${n} items are`} of a type the site doesn't have. To get ${n === 1 ? "it" : "them"} back, add the type <code>${type}</code> again, or turn on the plugin it belongs to.`

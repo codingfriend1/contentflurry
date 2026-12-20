@@ -175,12 +175,12 @@ export async function importWordPress(
       if (
         kind.items.some((item) => item[name]?.length) &&
         !Object.hasOwn(broker.types[type]?.fields ?? {}, name) &&
-        broker.takesFields(type)
+        broker.fields.takes(type)
       )
-        broker.addField(
+        broker.fields.create(
           p,
           type,
-          f.reference(to, { label: broker.called(to).many, many: true }),
+          f.reference(to, { label: broker.kinds.called(to).many, many: true }),
           name,
         );
     // A type from a plugin may have no place for some of it.
@@ -192,18 +192,18 @@ export async function importWordPress(
     ] as [string, FieldDef & { label: string }, (item: WpItem) => string | 0 | undefined][]) {
       if (Object.hasOwn(broker.types[type]?.fields ?? {}, name)) continue;
       if (!kind.items.some((item) => String(has(item) || "").trim())) continue;
-      if (!broker.takesFields(type)) {
+      if (!broker.fields.takes(type)) {
         notes.add(
-          `${broker.called(type).many} have no place for the ${field.label.toLowerCase()} of “${kind.label}”, so it stayed behind.`,
+          `${broker.kinds.called(type).many} have no place for the ${field.label.toLowerCase()} of “${kind.label}”, so it stayed behind.`,
         );
         continue;
       }
-      broker.addField(p, type, field, name);
+      broker.fields.create(p, type, field, name);
       added.push(`“${field.label}”`);
     }
     if (added.length)
       notes.add(
-        `${broker.called(type).many} had no place for everything in “${kind.label}”, so they have ${added.length === 1 ? "a new field" : "new fields"}: ${added.join(", ")}. Your theme decides whether it shows.`,
+        `${broker.kinds.called(type).many} had no place for everything in “${kind.label}”, so they have ${added.length === 1 ? "a new field" : "new fields"}: ${added.join(", ")}. Your theme decides whether it shows.`,
       );
     return [{ ...kind, to: type }];
   });
@@ -226,11 +226,11 @@ export async function importWordPress(
     const same = Object.keys(broker.types).find(
       (t) =>
         canHold(broker, t) &&
-        broker.called(t).one.toLowerCase() === choice.add.trim().toLowerCase(),
+        broker.kinds.called(t).one.toLowerCase() === choice.add.trim().toLowerCase(),
     );
     if (same) return same;
     try {
-      return broker.addType(p, choice.add);
+      return broker.kinds.create(p, choice.add);
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
       notes.add(`“${label}” stayed behind. ${err.message}`);
@@ -378,12 +378,12 @@ export async function importWordPress(
     }
   };
   keep("posts", posts.filter(isPublic), "Posts");
-  for (const { to, items } of kinds) keep(to, items.filter(isPublic), broker.called(to).many);
+  for (const { to, items } of kinds) keep(to, items.filter(isPublic), broker.kinds.called(to).many);
   for (const { to, items } of links.values())
     keep(
       to,
       items.filter((item) => item.link),
-      broker.called(to).many,
+      broker.kinds.called(to).many,
     );
   // A category inside another one has its parent's name in its address too.
   keep(
@@ -765,7 +765,7 @@ export async function importWordPress(
         const add = "add" in choice ? here(choice.add) : link && !name && linkTo(link.to, field);
         if (add)
           try {
-            name = broker.addField(p, type, add, key);
+            name = broker.fields.create(p, type, add, key);
           } catch (err) {
             if (!isContentFlurryError(err)) throw err;
             notes.add(`The field “${field.label}” couldn't be added: ${err.message}`);
@@ -802,7 +802,7 @@ export async function importWordPress(
     function linkTo(to: string, { kind, ...was }: FieldDef): FieldDef {
       const many = "many" in was && Boolean(was.many);
       return f.reference(to, {
-        label: many ? broker.called(to).many : broker.called(to).one,
+        label: many ? broker.kinds.called(to).many : broker.kinds.called(to).one,
         ...(many ? { many: true } : {}),
       });
     }

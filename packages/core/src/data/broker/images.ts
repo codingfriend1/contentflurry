@@ -1,10 +1,10 @@
 import { Images } from "../images/images.ts";
 import { ShownImages } from "../images/shown-images.ts";
+import { Documents } from "./documents.ts";
 import { trashCutoff, trashJob } from "./helpers.ts";
-import { LinkedChoices } from "./linked-choices.ts";
 
 /** The image library, which changes pages too, and emptying the trash of both. */
-export abstract class ImageLayer extends LinkedChoices {
+export abstract class ImageLayer extends Documents {
   readonly images = new Images({
     ...this.lent(),
     dir: this.mediaDir,

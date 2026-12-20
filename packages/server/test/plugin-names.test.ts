@@ -76,7 +76,7 @@ it("gives a plugin a content type the site made before it, with what's in it", a
   const { open, write, problems } = siteWith({ film: source("film", "Nothing yet") });
   const s = await open();
   const owner = s.broker.principal(ownerPrincipal);
-  s.broker.addType(owner, "Film");
+  s.broker.kinds.create(owner, "Film");
   const { id } = s.broker.createDraft(owner, "films", { title: "Heat", slug: "heat" });
   s.broker.publish(owner, id);
   s.close();
@@ -86,7 +86,7 @@ it("gives a plugin a content type the site made before it, with what's in it", a
   const refused = await open();
   expect(refused.plugins.has("film")).toBe(false);
   expect(problems.join()).toContain("already has one with that name");
-  expect(refused.broker.customTypes(owner)).toEqual(["films"]);
+  expect(refused.broker.kinds.find(owner)).toEqual(["films"]);
   refused.close();
 
   write("film", films('route: "/movies/:slug",'));

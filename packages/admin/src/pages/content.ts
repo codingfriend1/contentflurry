@@ -650,7 +650,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
           for (const doc of await content.of(t).find({ search: q, drafts: true, sort, limit: 5 })) {
             docs.push({
               label: titleOf(doc),
-              hint: broker.called(t).one,
+              hint: broker.kinds.called(t).one,
               url: `/admin/edit/${doc.id}`,
               group: "Content",
             });
@@ -668,7 +668,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         if (docs.some((d) => d.url === url) || !broker.may(me(), "see", doc.type)) continue;
         docs.push({
           label: titleOf({ ...doc.data, type: doc.type, slug: doc.slug }),
-          hint: `${broker.called(doc.type).one}, in the text`,
+          hint: `${broker.kinds.called(doc.type).one}, in the text`,
           url,
           group: "Content",
         });

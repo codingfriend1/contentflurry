@@ -16,7 +16,7 @@ import {
 } from "./about-people.ts";
 import type { SealCheck } from "./activity-seal.ts";
 import { endedKeyDays } from "./api-keys.ts";
-import { MovingTypes } from "./broker/moving-types.ts";
+import { KindLayer } from "./broker/kinds.ts";
 import type { BrokerOptions } from "./broker/store.ts";
 import type { ActivityEntry } from "./broker/types.ts";
 import { Cdn } from "./cdn.ts";
@@ -35,6 +35,7 @@ const keeping: Principal = {
 import { Groups } from "./groups.ts";
 import { Insights } from "./insights.ts";
 import { type MemberHost, Members } from "./members.ts";
+import { moveRoutes } from "./move-routes.ts";
 import { PluginStorage } from "./plugin-storage.ts";
 import { prefixProblem } from "./prefix.ts";
 import { Remembered } from "./remembered.ts";
@@ -52,11 +53,11 @@ import { Votes } from "./votes.ts";
  * circles to follow. What isn't content is grouped by subject, such as `roles` and `images`: classes
  * that stand on their own and get only what they need from here (D-229).
  */
-export class Broker extends MovingTypes {
+export class Broker extends KindLayer {
   constructor(options: BrokerOptions) {
     super(options);
-    this.applyTypes();
-    this.applyFields();
+    this.kinds.apply();
+    this.fields.apply();
     if (!this.db.ask("SELECT 1 FROM search LIMIT 1").length) this.indexAll();
     // A new site starts with some roles. They're the site's own from then on.
     if (!this.db.principals.any() && !this.db.roles.any()) {
@@ -264,7 +265,7 @@ export class Broker extends MovingTypes {
         }
         this.db.addresses.put({ type, prefix });
       }
-      this.moveRoutes(moves);
+      moveRoutes(this.db, moves);
       for (const { type, prefix } of changes)
         this.audit(
           p,

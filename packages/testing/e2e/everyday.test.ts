@@ -871,7 +871,7 @@ describe("custom fields from WordPress", () => {
     const { broker } = s.site;
     const pie = broker.find(s.owner, "posts", { query: { slug: "pie" }, drafts: true })[0];
     expect(pie?.data).toMatchObject({ excerpt: "Sweet and quick", baking_minutes: 40 });
-    broker.removeField(s.owner, "posts", "baking_minutes");
+    broker.fields.remove(s.owner, "posts", "baking_minutes");
     const dessert = broker.find(s.owner, "courses", {})[0];
     expect(dessert?.data.title).toBe("Dessert");
     expect(pie?.data.course).toEqual([dessert?.id]);

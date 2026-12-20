@@ -323,7 +323,7 @@ export async function createSite(
     try {
       refuseTaken(entry, name, added());
       // Plugin data (e.g. messages from a form) stays away from AI agents unless the owner allows it.
-      broker.setPluginTypes(pluginTypes(loaded.filter((plugin) => plugin.info.name === name)));
+      broker.pluginKinds.set(pluginTypes(loaded.filter((plugin) => plugin.info.name === name)));
     } catch (err) {
       notLoaded(entry, err);
       folderNames.delete(entry);
