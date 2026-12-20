@@ -202,6 +202,8 @@ export default definePlugin({
 
 A plugin can do nothing until you say so. Open **Plugins** in the admin, read what it asks for and approve it. Then open a recipe and press the button.
 
+The plugin doesn't describe recipes, because your settings file already does. It only adds to them.
+
 Three words are all there is to it:
 
 - A **widget** shows something.

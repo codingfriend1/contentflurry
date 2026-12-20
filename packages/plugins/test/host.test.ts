@@ -100,7 +100,7 @@ describe("plugin loading", () => {
       .replace("probe_note", "images");
     await expect(loadPlugin(pluginDir(named))).rejects.toThrow(/already the name of a part/);
     const type = manifest("return 1;").replace("probe_note", "posts");
-    await expect(loadPlugin(pluginDir(type))).rejects.toThrow(/must start with "probe_"/);
+    await expect(loadPlugin(pluginDir(type))).rejects.toThrow(/call it "probe_posts"/);
   });
 });
 
