@@ -11,12 +11,12 @@ function folder(files: Record<string, string>): string {
 }
 
 const plugin = (form: string, more = "", head = "") => `${head}
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "probe",
   version: "1.0.0",
   description: "For tests.",${more}
-  types: { probe_note: type.collection({ fields: { text: f.text() } }) },
+  content: { probe_note: { fields: { text: f.text() } } },
   widgets: {
     form: { areas: ["footer"], render: async (ctx: any) => {
       ${form}
@@ -32,6 +32,51 @@ export default definePlugin({
   },
 });
 `;
+
+describe("what a plugin brings", () => {
+  const of = (content: string, imports = "definePlugin, f") =>
+    folder({
+      "plugin.ts": `import { ${imports} } from "@contentflurry/plugin-sdk";
+export default definePlugin({ name: "shelf", version: "1.0.0", description: "For tests.", ${content} });`,
+    });
+  const slug = 'title: f.text(), slug: f.slug({ from: "title", unique: true, required: true })';
+
+  it("is described as in the settings file", async () => {
+    const { info } = await loadPlugin(
+      of(`content: {
+        shelf: { label: "Books", one: "Book", url: "/books/:slug", titleField: "title", fields: { ${slug} } },
+        shelf_quote: { public: true, fields: { text: f.text() } },
+      }`),
+    );
+    expect(info.types.shelf).toMatchObject({
+      kind: "collection",
+      label: "Books",
+      one: "Book",
+      route: "/books/:slug",
+      title: "title",
+    });
+    expect(info.types.shelf_quote).toMatchObject({ shown: true });
+  });
+
+  it("says what to write instead of the old way, and what a page needs", async () => {
+    const old = "types: { shelf: type.collection({ fields: {} }) }";
+    for (const dir of [of(old, "definePlugin, f, type"), of("types: { shelf: { fields: {} } }")])
+      await expect(loadPlugin(dir)).rejects.toThrow(/called `content` now/);
+    await expect(
+      loadPlugin(of('content: { shelf: { url: "/books/:slug", fields: { title: f.text() } } }')),
+    ).rejects.toThrow(/has a `url`, so it needs slug/);
+    await expect(loadPlugin(of("content: { recipe: { fields: {} } }"))).rejects.toThrow(
+      /can't be in `content`.*"shelf_recipe"/,
+    );
+  });
+
+  it("can be tested beside other content", async () => {
+    const site = await testPlugin(of(""), {
+      content: { recipes: { url: "/recipes/:slug", titleField: "title", fields: {} } },
+    });
+    expect(site).toBeTruthy();
+  });
+});
 
 describe("testPlugin", () => {
   it("runs a plugin on a site in memory, with what it stores and sends", async () => {
@@ -58,12 +103,12 @@ describe("testPlugin", () => {
   it("answers with an image for media.create, and shows the headers sent", async () => {
     const site = await testPlugin(
       folder({
-        "plugin.ts": `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+        "plugin.ts": `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "pics", version: "1.0.0", description: "For tests.",
   permissions: [{ can: ["create"], tables: ["images"] }],
   services: { pictures: { host: "img.example.com", why: "keep pictures" } },
-  types: { pics_kept: type.collection({ fields: { picture: f.media() } }) },
+  content: { pics_kept: { fields: { picture: f.media() } } },
   actions: {
     keep: async ({ media, content }: any) => {
       const r = await media.create({ from: "pictures", path: "/a.jpg", headers: { "If-None-Match": "x" } });
@@ -97,12 +142,12 @@ export default definePlugin({
 describe("a type shown without pages", () => {
   it("is asked for, and the plugin keeps its items up to date", async () => {
     const dir = folder({
-      "plugin.ts": `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+      "plugin.ts": `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "probe",
   version: "1.0.0",
   description: "For tests.",
-  types: { probe_video: type.collection({ title: "title", shown: true, fields: { title: f.text() } }) },
+  content: { probe_video: { titleField: "title", public: true, fields: { title: f.text() } } },
   actions: {
     add: async ({ content: { probe_video } }: any) => {
       const { id } = await probe_video.create({ title: "Old" });

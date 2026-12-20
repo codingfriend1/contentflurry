@@ -64,4 +64,4 @@ await plugin.widget("ask", { page: post, name: "ada" });
 | `approved` | The permissions the owner approved. All, unless you say |
 | `connected` | Which services the owner filled in. All, unless you say |
 | `now`, `siteUrl` | The time and the address the plugin sees |
-| `types` | More content types |
+| `content` | More content types, described as in `contentflurry.config.ts` |

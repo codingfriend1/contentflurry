@@ -8,16 +8,16 @@ import { describe, expect, it, vi } from "vitest";
 import { createSite } from "../src/index.ts";
 
 /** Explains cooking terms, with what a dictionary says. It's the one in the guide to plugins. */
-const terms = `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+const terms = `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "terms", version: "1.0.0", description: "Explains cooking terms.",
   permissions: [{ can: ["see"], tables: ["posts"] }],
   services: { dictionary: { host: "words.example.com", why: "look up what a term means" } },
-  types: { terms_word: type.collection({ title: "title", fields: {
+  content: { terms_word: { titleField: "title", fields: {
     title: f.text({ required: true }),
     slug: f.slug({ from: "title", unique: true, required: true }),
     meaning: f.text({ required: true }),
-  } }) },
+  } } },
   notes: {
     find: async ({ texts, content }) => {
       const notes = [];

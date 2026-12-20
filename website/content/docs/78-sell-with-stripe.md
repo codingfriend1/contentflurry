@@ -7,7 +7,7 @@ summary: A small shop with a cart, Stripe's own payment page, and a receipt by e
 **You'll use:** a cart, an action, a service, a webhook, an email and an event for other plugins. [How it fits together](/docs/how-it-fits-together#all-of-it-together-paying-with-stripe) has a picture of who talks to whom.
 
 ```tsx plugins/shop/plugin.tsx
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 // Prices are in cents, and live here. A price in the form could be changed by whoever sends it.
 const products: Record<string, { name: string; price: number }> = {
@@ -32,9 +32,9 @@ export default definePlugin({
     },
   },
 
-  types: {
-    shop_order: type.collection({
-      title: "what",
+  content: {
+    shop_order: {
+      titleField: "what",
       fields: {
         what: f.text(),
         total: f.money({ currency: "USD" }),
@@ -42,7 +42,7 @@ export default definePlugin({
         email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 3650 }),
         paid: f.boolean({ indexed: true }),
       },
-    }),
+    },
   },
 
   sends: {

@@ -1,10 +1,4 @@
-import {
-  definePlugin,
-  f,
-  type PluginContext,
-  type ServiceAnswer,
-  type,
-} from "@contentflurry/plugin-sdk";
+import { definePlugin, f, type PluginContext, type ServiceAnswer } from "@contentflurry/plugin-sdk";
 
 // Signs people up to the owner's Mailchimp audience, and makes an email there for each new post. The
 // list is only in Mailchimp: this plugin keeps no addresses, and can't see the site's own subscribers.
@@ -40,7 +34,7 @@ const audience = (ctx: PluginContext<{ audience: string }>) => {
 
 export default definePlugin({
   name: "mailchimp",
-  version: "1.0.3",
+  version: "1.0.4",
   description:
     "Adds a signup form for your Mailchimp audience, and makes an email in Mailchimp for each new post.",
   services: {
@@ -50,16 +44,16 @@ export default definePlugin({
       key: { label: "API key", url: "https://admin.mailchimp.com/account/api/" },
     },
   },
-  types: {
+  content: {
     // So a post never has a second email, even when it goes live again or Mailchimp answered late.
-    mailchimp_email: type.collection({
-      title: "title",
+    mailchimp_email: {
+      titleField: "title",
       fields: {
         title: f.text({ required: true, label: "Post" }),
         post: f.text({ required: true, indexed: true, label: "Post's ID" }),
         campaign: f.text({ required: true, label: "Campaign in Mailchimp" }),
       },
-    }),
+    },
   },
   settings: {
     audience: f.text({

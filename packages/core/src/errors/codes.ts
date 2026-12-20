@@ -486,7 +486,7 @@ export const errorCodes = {
   "CF-PLG017": {
     message:
       "A plugin can't have the content type “{type}”, because your site already has one with that name.",
-    fix: "Rename the type in the plugin. A plugin can only take over a type made under Content → Content types, and only if it gives the type a `route`.",
+    fix: "Rename the type in the plugin. A plugin can only take over a type made under Content → Content types, and only if it gives the type a `url`.",
   },
   "CF-PLG018": {
     message: "A plugin's count can't be changed like that: {reason}",

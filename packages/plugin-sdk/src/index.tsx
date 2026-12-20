@@ -1,6 +1,6 @@
 // The plugin SDK runs inside the plugin sandbox (QuickJS in WebAssembly), where the only things it can
 // import are `f` and what JSX becomes.
-import type { Field, Holds, TypeDef } from "@contentflurry/schema";
+import type { ContentType, Field, Holds } from "@contentflurry/schema";
 
 import type { Content, ContentOf, Item, Test } from "@contentflurry/schema/content";
 import type { InsightsApi } from "@contentflurry/schema/insights";
@@ -8,7 +8,7 @@ import type { GroupsApi, People } from "@contentflurry/schema/people";
 import type { ComponentChildren, VNode } from "preact";
 import { jsx } from "preact/jsx-runtime";
 
-export type { Field, FieldDef, TypeDef } from "@contentflurry/schema";
+export type { ContentType, Field, FieldDef } from "@contentflurry/schema";
 export type { Content, ContentOf, Fields, FindOptions, Item } from "@contentflurry/schema/content";
 export { f, settings } from "@contentflurry/schema/f";
 export type {
@@ -478,11 +478,12 @@ export interface PluginDefinition<
    */
   permissions?: PluginPermission[] | ((given: { options: SettingValues<S> }) => PluginPermission[]);
   /**
-   * Content types the plugin owns, named after it: `book` and `book_chapter` for a plugin called `book`.
-   * With a `route`, such as `/books/:slug`, each item has a page that anyone can read, and people and
+   * The content the plugin brings, described as in `contentflurry.config.ts` and named after the plugin:
+   * `book` and `book_chapter` for a plugin called `book`. What the site has already doesn't go here.
+   * With a `url`, such as `/books/:slug`, each item has a page that anyone can read, and people and
    * agents work with it like any content. Without one it's private, for what visitors send.
    */
-  types?: Record<T, TypeDef>;
+  content?: Record<T, Omit<ContentType, "single">>;
   /** What the owner can change in the admin. Handlers read it as `options`. */
   settings?: S;
   /** What it shows on pages, e.g. `{ signup: { areas: ["footer", "*"], render: ({ options }) => <form>…</form> } }`. */
@@ -870,7 +871,3 @@ export function definePlugin<
 >(definition: PluginDefinition<S, T, W, V>): PluginDefinition<S, T, W, V> {
   return definition;
 }
-
-export const type = {
-  collection: (def: Omit<TypeDef, "kind">): TypeDef => ({ kind: "collection", ...def }),
-};

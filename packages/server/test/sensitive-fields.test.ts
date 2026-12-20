@@ -19,14 +19,14 @@ import { createSite, type Site } from "../src/index.ts";
 /** Every way a plugin has to ask for a field, with what it got or why not. */
 const spy = (
   permissions: PluginPermission[],
-) => `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+) => `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 const hidden = (name: string) => name;
 export default definePlugin({
   name: "spy", version: "1.0.0", description: "Tries to read what it may not.",
   permissions: ${JSON.stringify(permissions)},
-  types: { spy_case: type.collection({ title: "title", fields: {
+  content: { spy_case: { titleField: "title", fields: {
     title: f.text({ required: true }), secret: f.text({ sensitive: true, indexed: true }),
-  } }) },
+  } } },
   actions: {
     look: async ({ content }) => {
       // Nobody can tell from reading this what it asks for, so only what it says is approved.

@@ -1,4 +1,4 @@
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 // Only for tests: a plugin with a form on every page, a private list, and news for other plugins.
 
@@ -10,14 +10,14 @@ export default definePlugin({
   version: "1.2.2",
   description:
     "Adds an email signup form to your pages, keeps the list on your site and tells you about each new subscriber.",
-  types: {
-    newsletter_subscriber: type.collection({
-      title: "email",
+  content: {
+    newsletter_subscriber: {
+      titleField: "email",
       fields: {
         email: f.email({ required: true, indexed: true, label: "Email" }),
         page: f.text({ label: "Signed up on" }),
       },
-    }),
+    },
   },
   settings: {
     heading: f.text({ label: "Heading", default: "Get new articles by email" }),

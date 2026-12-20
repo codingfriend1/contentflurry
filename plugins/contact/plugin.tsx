@@ -1,4 +1,4 @@
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 // A contact form on the page whose address ends in /contact or /contact-us, or wherever someone
 // puts it in the text of a page. Messages are stored on
@@ -11,18 +11,18 @@ const maxMessage = 2000;
 
 export default definePlugin({
   name: "contact",
-  version: "1.3.4",
+  version: "1.3.5",
   description:
     "Adds a contact form to your contact page, keeps the messages on your site and tells you about each one.",
-  types: {
-    contact_message: type.collection({
-      title: "email",
+  content: {
+    contact_message: {
+      titleField: "email",
       fields: {
         email: f.email({ required: true, indexed: true, label: "Email" }),
         name: f.text({ label: "Name" }),
         message: f.text({ required: true, multiline: true, label: "Message" }),
       },
-    }),
+    },
   },
   settings: {
     heading: f.text({ label: "Heading", default: "Send a message" }),

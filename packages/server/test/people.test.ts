@@ -9,7 +9,7 @@ import type { Letter } from "../src/mail.ts";
 
 // A handler that does what each test says, so the tests read like a plugin would.
 const plugin = (name: string, more = "") => `
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "${name}", version: "1.0.0", description: "Tries things.",
   ${more}
@@ -56,7 +56,7 @@ ${plugin(
   people: { customers: { label: "Customers", one: "Customer", days: 30 } },
   emails: { what: "you bought something here" },
   groups: { vip: { label: "VIP", what: "our best customers" } },
-  types: { shop_orders: type.collection({ title: "title", fields: { title: f.text(), email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 90 }) } }) },`,
+  content: { shop_orders: { titleField: "title", fields: { title: f.text(), email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 90 }) } } },`,
 )}`;
 const desk = `
 const hidden = (name) => name;

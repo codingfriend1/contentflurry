@@ -35,14 +35,14 @@ const asksPosts = '{ can: ["see"], tables: ["posts"] }';
 const hidden = "const hidden = (name: string) => name as any;";
 
 const manifest = (body: string, extra = "") => `
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 ${extra}
 export default definePlugin({
   name: "probe",
   version: "1.0.0",
   description: "Tests the sandbox.",
   permissions: [{ can: ["see"], tables: ["posts"] }],
-  types: { probe_note: type.collection({ fields: { text: f.text() } }) },
+  content: { probe_note: { fields: { text: f.text() } } },
   actions: { run: async ({ req, ...ctx }) => { const input = req.query("what"); ${body} } },
 });
 `;

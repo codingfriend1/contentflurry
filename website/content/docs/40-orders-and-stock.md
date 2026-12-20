@@ -55,9 +55,9 @@ It's up to 10,000 characters, for at most 90 days after the last change. Keep id
 An order says who bought something. Say on each field that tells who it is when to erase it:
 
 ```ts
-types: {
-  shop_order: type.collection({
-    title: "number",
+content: {
+  shop_order: {
+    titleField: "number",
     fields: {
       number: f.text(),
       email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 3650 }),
@@ -69,7 +69,7 @@ types: {
       }),
       total: f.money({ currency: "USD" }),
     },
-  }),
+  },
 },
 ```
 

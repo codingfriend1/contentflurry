@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.2.4",
+      "changes": [
+        "It describes what it keeps the new way. Nothing works differently."
+      ]
+    },
+    {
       "version": "1.2.3",
       "changes": [
         "It calls Google the new way. Nothing looks different."

@@ -21,7 +21,7 @@ export async function testPlugin(
 ): Promise<TestPlugin> {
   const site = process.cwd();
   const own = existsSync(`${site}/${configFileName}`) ? (await loadConfig(site)).content : {};
-  return testAlone(dir, { ...options, types: { ...own, ...options.types } });
+  return testAlone(dir, options, own);
 }
 
 declare global {

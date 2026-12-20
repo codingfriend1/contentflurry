@@ -7,7 +7,6 @@ import {
   grouped,
   type InsightsRow,
   Layout,
-  type,
 } from "@contentflurry/plugin-sdk";
 import { type Ctx, copySearch, Numbers, SearchSection, searchType } from "./search.tsx";
 
@@ -325,7 +324,7 @@ async function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: strin
 
 export default definePlugin({
   name: "insights",
-  version: "1.2.3",
+  version: "1.2.4",
   description:
     "Adds a page of charts to the admin: what's read, where readers came from, how far they got and on what, and how people find you in Google if you connect Search Console.",
   settings: {
@@ -334,9 +333,9 @@ export default definePlugin({
       help: "Leave it empty for your site's address. For a domain property, type sc-domain: and the domain, such as sc-domain:example.com.",
     }),
   },
-  types: {
-    [searchType]: type.collection({
-      title: "title",
+  content: {
+    [searchType]: {
+      titleField: "title",
       fields: {
         title: f.text({ required: true }),
         slug: f.slug({ from: "title", unique: true, required: true }),
@@ -349,7 +348,7 @@ export default definePlugin({
         queries: f.json(),
         pages: f.json(),
       },
-    }),
+    },
   },
   services: {
     google: {

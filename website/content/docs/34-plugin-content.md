@@ -4,28 +4,28 @@ section: Plugins
 order: 34
 summary: Keep what people send, or bring a whole content type with pages of its own.
 ---
-Each one in `types` adds a [content type](/docs/content-types) to the site. Its name starts with your plugin's, so two plugins can't clash. This one is private, for what visitors send:
+`content` describes what your plugin brings, the same way as in [`contentflurry.config.ts`](/docs/content-types). Each name starts with your plugin's, so two plugins can't clash. This one is private, for what visitors send:
 
 ```ts
-types: {
-  guestbook_entry: type.collection({
-    title: "message",
+content: {
+  guestbook_entry: {
+    titleField: "message",
     fields: { message: f.text({ required: true, multiline: true }) },
-  }),
+  },
 },
 ```
 
-**Only for content your plugin brings itself.** To work with what the site has already, such as its posts, leave `types` out and [read it](/docs/reading-and-writing).
+**Only for content your plugin brings itself.** To work with what the site has already, such as its posts, leave `content` out and [read it](/docs/reading-and-writing).
 
-Use it as `content.guestbook_entry`. Your plugin can read, create, change and delete everything in its own types, with no permission needed. While a page is drawn it can only read. Themes, Claude and other plugins can't read it unless the owner says so.
+Use it as `content.guestbook_entry`. Your plugin can read, create, change and delete everything that it brings itself, with no permission needed. While a page is drawn it can only read. Themes, Claude and other plugins can't read it unless the owner says so.
 
-**In the admin** it has its own page under **Plugins**, here called “Guestbook entries”. The owner can read, search, trash and download what's there, but not edit it, since it's what visitors sent. A type with a `route` is under **Content** instead, and is written and published like a post.
+**In the admin** it has its own page under **Plugins**, here called “Guestbook entries”. The owner can read, search, trash and download what's there, but not edit it, since it's what visitors sent. What has a `url` or is `public` is under **Content** instead, and is written and published like a post.
 
 ## When the plugin is off or removed
 
 What people sent is never deleted with a plugin:
 
-| Your plugin is | What's in its types |
+| Your plugin is | What's in its content |
 |---|---|
 | Turned off | Stays. The owner can read it, and your code doesn't run |
 | Removed in the admin | Stays, and the owner still finds it under **Plugins**. A type with nothing in it goes |
@@ -37,24 +37,24 @@ What people sent is never deleted with a plugin:
 | Write | And you get |
 |---|---|
 | *nothing* | Private |
-| `route: "/recipes/:slug"` | A page for each one, in search, the sitemap and the web API |
-| `shown: true` | No pages, but anyone can read it once it's published, such as testimonials |
+| `url: "/recipes/:slug"` | A page for each one, in search, the sitemap and the web API |
+| `public: true` | No pages, but anyone can read it once it's published, such as testimonials |
 
 **Decide before anyone uses it.** A type that kept things in private stays private, even if a later version changes this, since what's there may be about people.
 
 ## Bring content with pages
 
 ```tsx plugins/recipe/plugin.tsx
-import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "recipe",
   version: "1.0.0",
   description: "Adds recipes, each with a page that says how long it takes.",
-  types: {
-    recipe: type.collection({
-      route: "/recipes/:slug",
-      title: "title",
+  content: {
+    recipe: {
+      url: "/recipes/:slug",
+      titleField: "title",
       fields: {
         title: f.text({ required: true }),
         slug: f.slug({ from: "title", unique: true, required: true }),
@@ -63,7 +63,7 @@ export default definePlugin({
         minutes: f.int({ min: 1, label: "Minutes it takes" }),
         body: f.richText(),
       },
-    }),
+    },
   },
   widgets: {
     time: {

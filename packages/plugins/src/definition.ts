@@ -19,7 +19,13 @@ import {
   weekdays,
 } from "@contentflurry/core";
 import { freshSeconds, type InteractiveParts } from "@contentflurry/render";
-import { currencyProblem, erasableProblem, type TypeDef } from "@contentflurry/schema";
+import {
+  type ContentType,
+  currencyProblem,
+  erasableProblem,
+  type TypeDef,
+  toTypeDef,
+} from "@contentflurry/schema";
 import { z } from "zod";
 import { type SentEvent, siteEvent } from "./permissions.ts";
 import { type PluginService, servicesSchema } from "./services.ts";
@@ -183,23 +189,25 @@ export const manifestSchema = z.strictObject({
       }),
     )
     .default([]),
-  types: z
+  /** The same shape as in a site's settings file (D-214). */
+  content: z
     .record(
       z.string().refine((type) => !kindNameProblem(type), {
         error: (issue) => kindNameProblem(String(issue.input)) ?? "use another name",
       }),
       z
         .strictObject({
-          kind: z.literal("collection"),
+          label: z.string().min(1).max(60).optional(),
+          one: z.string().min(1).max(60).optional(),
+          titleField: z.string().optional(),
           fields: z.record(
             z.string().refine((name) => !fieldNameProblem(name), {
               error: (issue) => fieldNameProblem(String(issue.input)) ?? "use another name",
             }),
             field,
           ),
-          title: z.string().optional(),
           /** Gives each item a page anyone can read, such as `/books/:slug`. Without it, the type is private. */
-          route: z
+          url: z
             .string()
             .regex(/^\/[^:]+\/:slug$/, 'end it with "/:slug", like "/books/:slug"')
             .refine((r) => !prefixProblem(r.slice(1, -"/:slug".length)), {
@@ -209,10 +217,10 @@ export const manifestSchema = z.strictObject({
             })
             .optional(),
           /** What's live is for anyone to read and for themes to show, without pages, such as videos from another site. */
-          shown: z.boolean().optional(),
+          public: z.boolean().optional(),
         })
         .superRefine((t, ctx) => {
-          const message = sensitiveProblem(t as Pick<TypeDef, "fields" | "title">);
+          const message = sensitiveProblem(toTypeDef(t as ContentType));
           if (message) ctx.addIssue({ code: "custom", message, path: ["fields"] });
           const problem = erasableProblem(t.fields as TypeDef["fields"]);
           if (problem)
@@ -221,7 +229,8 @@ export const manifestSchema = z.strictObject({
               message: problem.message,
               path: ["fields", problem.field],
             });
-        }),
+        })
+        .transform((t): TypeDef => toTypeDef(t as ContentType)),
     )
     .default({}),
   /** What the owner can change in the admin; handlers read it as `options`. */
@@ -407,6 +416,7 @@ export const manifestSchema = z.strictObject({
 /** The definition as the site uses it: each handler by where it is, and events as the site calls them. */
 export function infoOf(
   {
+    content,
     widgets,
     notes,
     actions,
@@ -423,6 +433,7 @@ export function infoOf(
     Object.fromEntries(Object.entries(all).map(([name, it]) => [name, to(it, name)]));
   return {
     ...(rest as unknown as PluginInfo),
+    types: content,
     parts,
     widgets: each(widgets, ({ render: _, areas, ...widget }, name) => ({
       ...widget,
