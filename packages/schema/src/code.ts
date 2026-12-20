@@ -7,31 +7,32 @@
 export type CodeKind =
   "comment" | "string" | "keyword" | "number" | "function" | "property" | "tag" | "text";
 
-const string = /"(?:\\.|[^"\\\n])*"|(?<!\w)'(?:\\.|[^'\\\n])*'/;
+// Each pattern has a limit, so text without spaces, such as an image inside CSS, is read once.
+const string = /"(?:\\.|[^"\\\n]){0,2000}"|(?<!\w)'(?:\\.|[^'\\\n]){0,2000}'/;
 const script: [CodeKind, RegExp][] = [
   ["comment", /(?<!:)\/\/[^\n]*|\/\*[\s\S]*?\*\//],
   // Words between two tags are read by people, so `for` in them is only a word.
   ["text", /(?<=[\w"'}/]>)[^<>{}=;]+(?=[<{])|(?<=\})[^<>{}()=;,]+(?=<\/)/],
   ["string", string],
-  ["string", /`(?:\\[\s\S]|[^`\\])*`/],
+  ["string", /`(?:\\[\s\S]|[^`\\]){0,5000}`/],
   ["tag", /(?:<\/|(?<![\w)\]])<)(?:[A-Za-z][\w.-]*)?|\/>/],
-  ["property", /\b[\w-]+(?==["{])|\b[A-Za-z_$][\w$]*(?=\??:\s)/],
+  ["property", /(?<![\w-])[\w-]{1,80}(?==["{])|\b[A-Za-z_$][\w$]{0,80}(?=\??:\s)/],
   [
     "keyword",
     /(?<![.\w$])(?:import|export|default|const|let|if|else|return|async|await|function|for|new|null|true|false|undefined|interface|extends|try|catch|throw|typeof|from(?= ["'])|type(?= \w)|(?:of|in|as)(?= ))(?![\w$])/,
   ],
-  ["function", /\b[A-Za-z_$][\w$]*(?=\()/],
+  ["function", /\b[A-Za-z_$][\w$]{0,80}(?=\()/],
   ["number", /\b\d[\d_.]*\b/],
 ];
 const shell: [CodeKind, RegExp][] = [
   ["comment", /(?<=^|\s)#[^\n]*/m],
-  ["string", /"(?:\\.|[^"\\])*"|'[^']*'/],
+  ["string", /"(?:\\.|[^"\\]){0,2000}"|'[^']*'/],
   ["function", /(?<=^|[|&] )[a-z][\w-]*/m],
   ["property", /(?<=\s)--?[A-Za-z][\w-]*/],
 ];
 const json: [CodeKind, RegExp][] = [
-  ["property", /"(?:\\.|[^"\\\n])*"(?=\s*:)/],
-  ["string", /"(?:\\.|[^"\\\n])*"/],
+  ["property", /"(?:\\.|[^"\\\n]){0,2000}"(?=\s*:)/],
+  ["string", /"(?:\\.|[^"\\\n]){0,2000}"/],
   ["keyword", /\b(?:true|false|null)\b/],
   ["number", /-?\b\d[\d.]*\b/],
 ];
@@ -39,8 +40,8 @@ const css: [CodeKind, RegExp][] = [
   ["comment", /\/\*[\s\S]*?\*\//],
   ["string", /"[^"\n]*"|'[^'\n]*'/],
   ["keyword", /@[\w-]+/],
-  ["property", /[\w-]+(?=:\s)/],
-  ["function", /[\w-]+(?=\()/],
+  ["property", /(?<![\w-])[\w-]{1,80}(?=:\s)/],
+  ["function", /(?<![\w-])[\w-]{1,80}(?=\()/],
   ["number", /(?<![\w-])\d[\d.]*[a-z%]*/],
 ];
 

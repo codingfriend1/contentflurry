@@ -77,4 +77,12 @@ describe("codeParts", () => {
       codeParts(code, "tsx");
     expect(performance.now() - start).toBeLessThan(1500);
   });
+
+  it("reads text without spaces quickly, such as an image inside CSS", () => {
+    const started = performance.now();
+    for (const language of ["css", "ts", "json", "bash"])
+      for (const piece of ["a", "a-", "/*"])
+        codeParts(piece.repeat(19_000 / piece.length), language);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });
