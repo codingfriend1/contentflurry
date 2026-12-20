@@ -30,6 +30,7 @@ import { t } from "./messages.ts";
 import { newPlugin, testPlugins } from "./plugin.ts";
 import { runRecover } from "./recover.ts";
 import { editorSettings } from "./site-files.ts";
+import { stopMs, stopServing } from "./stopping.ts";
 import { copyThemeFile, newTheme } from "./theme.ts";
 import { testTheme } from "./theme-test.ts";
 import { leftOut, typesName, writeTypes } from "./types.ts";
@@ -211,7 +212,12 @@ export async function main(
           level: parsed.logLevel,
           ...logFormatFor(env, process.stderr.isTTY === true),
         });
-        const { site, fetch } = await keepSite({ siteDir, env: parsed, log, version });
+        const { site, fetch, finish, close } = await keepSite({
+          siteDir,
+          env: parsed,
+          log,
+          version,
+        });
         const server = await new Promise<ReturnType<typeof serve>>((ready) => {
           const s = serve({ fetch, port: parsed.port, hostname: parsed.host }, () => ready(s));
         });
@@ -221,12 +227,13 @@ export async function main(
             url: site.publicUrl ?? t("startNoUrl"),
           }),
         );
-        // Hosts stop apps with SIGTERM when they redeploy: finish open requests, then exit.
-        await new Promise<void>((stopped) => {
-          const stop = () => server.close(() => stopped());
-          process.once("SIGTERM", stop);
-          process.once("SIGINT", stop);
+        // Hosts stop apps with SIGTERM when they redeploy. A second signal stops it at once.
+        await new Promise<void>((stop) => {
+          process.once("SIGTERM", () => stop());
+          process.once("SIGINT", () => stop());
         });
+        await Promise.all([stopServing(server), finish(stopMs)]);
+        close();
         return 0;
       }
       case "setup-link": {

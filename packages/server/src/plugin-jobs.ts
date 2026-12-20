@@ -27,7 +27,7 @@ export function startPluginJobs(options: {
         })),
       ),
     );
-    while (!timers.closing.aborted) {
+    while (!timers.ending.aborted) {
       // Asked each time, since one can be turned off meanwhile.
       const job = broker.pluginJobs.take(active().map((info) => info.name));
       if (!job) return;

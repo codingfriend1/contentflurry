@@ -30,6 +30,8 @@ export interface OpenSite {
   fetch: Handler;
   /** The backup an update can go back to. */
   backup(p: Principal): Pick<BackupInfo, "name">;
+  /** Starts no more jobs and waits for the ones under way. Versions before 0.17.1 have none. */
+  finish?(limitMs: number): Promise<void>;
   close(): void;
 }
 
@@ -38,6 +40,7 @@ type OpenOptions = Pick<SiteOptions, "showErrors" | "onFolderChange" | "updater"
 const openedBy = (site: Site): OpenSite => ({
   fetch: (request, env) => site.app.fetch(request, env as object),
   backup: (p) => site.broker.backups.create(p, "before-update"),
+  finish: site.finish,
   close: site.close,
 });
 
@@ -71,11 +74,20 @@ const openInstalled = async (dir: string) =>
 const finishMs = 10_000;
 const answerMs = 20_000;
 
+export interface KeptSite {
+  site: Site;
+  fetch: Handler;
+  /** Finishes the jobs under way, for this long at most. */
+  finish(limitMs: number): Promise<void>;
+  /** Closes the site, whichever version runs it now. */
+  close(): void;
+}
+
 /**
  * Runs a site, and can swap the version of ContentFlurry under it without stopping the web server
  * (D-099). Doing it in one process works on every host: nothing has to be there to start it again.
  */
-export async function keepSite(options: KeeperOptions): Promise<{ site: Site; fetch: Handler }> {
+export async function keepSite(options: KeeperOptions): Promise<KeptSite> {
   const { siteDir, env, log } = options;
   const dataDir = resolve(siteDir, env.dataDir);
   let running = options.version;
@@ -151,7 +163,10 @@ export async function keepSite(options: KeeperOptions): Promise<{ site: Site; fe
       });
       try {
         const until = Date.now() + finishMs;
+        // Before the backup, so what they did is in it.
+        const jobs = current.finish?.(finishMs);
         while (open > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+        await jobs;
         const before = await lookAround(current.fetch, env.publicUrl);
         const backup = current.backup(p).name;
         writeState(dataDir, {
@@ -202,6 +217,11 @@ export async function keepSite(options: KeeperOptions): Promise<{ site: Site; fe
       } finally {
         open--;
       }
+    },
+    finish: async (limitMs) => current.finish?.(limitMs),
+    close() {
+      // In the middle of an update, the next start finishes it or goes back.
+      if (!gate) current.close();
     },
   };
 }
