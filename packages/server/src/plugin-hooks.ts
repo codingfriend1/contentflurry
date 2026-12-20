@@ -22,12 +22,12 @@ export function pluginHooks(app: Hono, plugins: PluginHost): void {
     async (c) => {
       const name = c.req.param("plugin");
       const hook = c.req.param("hook");
-      const it = plugins.hookOf(name, hook);
+      const it = plugins.hooks.get(name, hook);
       if (!it || !plugins.isActive(name)) return c.notFound();
       if (heard.full(name)) return sendProblem(c, problemFor(429));
       heard.add(name);
       const body = await c.req.text();
-      const signed = plugins.hookSigned(name, hook, body, (h) => c.req.header(h));
+      const signed = plugins.hooks.signed(name, hook, body, (h) => c.req.header(h));
       if (signed === false)
         return c.json({ problem: "The signature is missing or doesn't match." }, 401);
       const headers: Record<string, string> = {};

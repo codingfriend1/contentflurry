@@ -130,8 +130,8 @@ describe("notes on words in the text", () => {
     expect(await look("/blog/busy")).toContain("What roux means");
     // A draft, and a page for members only, aren't the plugin's to read.
     const draft = s.broker.createDraft(owner, "posts", { title: "Draft", slug: "draft" });
-    expect((await s.plugins.notes(draft, ["roux"], true)).notes).toEqual([]);
-    expect((await s.plugins.notes(draft, ["roux"])).notes).toEqual([]);
+    expect((await s.plugins.notes.find(draft, ["roux"], true)).notes).toEqual([]);
+    expect((await s.plugins.notes.find(draft, ["roux"])).notes).toEqual([]);
     s.close();
   });
 });

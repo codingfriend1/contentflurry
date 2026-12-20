@@ -305,8 +305,8 @@ export default definePlugin({
       broker,
       clock,
       theme: loadTheme(fileURLToPath(new URL("../../../themes/starter", import.meta.url))),
-      slots: (...args) => plugins.renderSlot(...args),
-      pieces: (...args) => plugins.renderInText(...args),
+      slots: (...args) => plugins.widgets.draw(...args),
+      pieces: (...args) => plugins.widgets.drawInText(...args),
     });
     broker.plugins.approve(owner, "hours", []);
     const home = async () => (await renderer.render("/")).html;

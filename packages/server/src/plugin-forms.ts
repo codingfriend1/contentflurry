@@ -48,14 +48,14 @@ export function pluginForms(
     const visitor = visitorOf(c);
     if (asked.full(visitor)) return sendProblem(c, problemFor(429));
     asked.add(visitor);
-    const html = await plugins.answer(name, widget, at, { key }).catch(() => null);
+    const html = await plugins.widgets.answer(name, widget, at, { key }).catch(() => null);
     return html === null ? c.notFound() : c.json({ html }, 200, privately);
   });
 
   app.post("/_p/:plugin/:action", async (c) => {
     const name = c.req.param("plugin");
     const action = c.req.param("action");
-    const handler = plugins.actionHandler(name, action);
+    const handler = plugins.forms.get(name, action);
     if (!handler || !plugins.isActive(name)) return c.notFound();
     const inPlace = c.req.header("accept") === "application/json";
     const refuse = (status: 403 | 429, why?: string) => {
@@ -87,7 +87,7 @@ export function pluginForms(
         { visitor: true, voter, member: options.member?.(c) ?? null },
       )) ?? {}) as typeof answer;
       if (widget && !answer.message && !answer.redirect)
-        html = await plugins.answer(name, widget, at, voter, answer.show);
+        html = await plugins.widgets.answer(name, widget, at, voter, answer.show);
     } catch {
       const problem = "Sorry, that didn't work. Please try again later.";
       return inPlace
@@ -105,7 +105,7 @@ export function pluginForms(
         maxAge: 365 * 86_400,
       });
     // A path on this site, or a page of one of the plugin's services that the owner approved.
-    if (isPath(answer.redirect) || plugins.redirectsTo(name, answer.redirect))
+    if (isPath(answer.redirect) || plugins.forms.mayRedirect(name, answer.redirect))
       return inPlace
         ? c.json({ go: answer.redirect }, 200, privately)
         : c.redirect(answer.redirect, 303);

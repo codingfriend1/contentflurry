@@ -31,7 +31,7 @@ export function startPluginJobs(options: {
       // Asked each time, since one can be turned off meanwhile.
       const job = broker.pluginJobs.take(active().map((info) => info.name));
       if (!job) return;
-      const problem = await plugins.runJob(job);
+      const problem = await plugins.jobs.run(job);
       // The database may be closed by now. The job is taken again after the restart.
       if (timers.closing.aborted) return;
       if (broker.pluginJobs.finish(job.id, problem))

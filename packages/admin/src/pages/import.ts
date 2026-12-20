@@ -54,11 +54,11 @@ export function importRoutes(app: Hono, admin: Admin): void {
 
   /** What old hearts and likes can be added to. */
   const presses = () =>
-    likeAnswers((options.plugins?.list() ?? []).map(({ plugin }) => plugin.info));
+    likeAnswers((options.plugins?.find() ?? []).map(({ plugin }) => plugin.info));
 
   /** Plugins with content types or hearts that old content could go to, once the owner approves them. */
   const waiting = () =>
-    (options.plugins?.list() ?? []).flatMap(({ plugin: { info }, state, unapproved }) => {
+    (options.plugins?.find() ?? []).flatMap(({ plugin: { info }, state, unapproved }) => {
       if (state.status === "disabled" || (state.status === "active" && !unapproved.length))
         return [];
       const brings = [

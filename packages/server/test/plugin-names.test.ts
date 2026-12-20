@@ -33,7 +33,7 @@ function siteWith(folders: Record<string, string>) {
   return { open, write, problems };
 }
 const inUse = (s: Awaited<ReturnType<typeof createSite>>) =>
-  s.plugins.list().map((x) => `${x.plugin.info.name}: ${x.plugin.info.description}`);
+  s.plugins.find().map((x) => `${x.plugin.info.name}: ${x.plugin.info.description}`);
 
 it("keeps the first of two plugin folders with the same name, and says why", async () => {
   const { open, problems } = siteWith({ a: source("shop", "First"), b: source("shop", "Second") });

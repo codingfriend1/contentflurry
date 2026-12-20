@@ -59,7 +59,7 @@ async function site(...plugins: Awaited<ReturnType<typeof load>>[]) {
     for (;;) {
       const job = broker.pluginJobs.take(host.active().map((x) => x.info.name));
       if (!job) return ran;
-      broker.pluginJobs.finish(job.id, await host.runJob(job));
+      broker.pluginJobs.finish(job.id, await host.jobs.run(job));
       if (++ran > 50) throw new Error("It never ends");
     }
   };
@@ -252,7 +252,7 @@ describe("telling other plugins", () => {
       await shop(`{ total: "what they paid" }`, `"order-paid", { total: 1 }`),
     );
     expect(host.isActive("shop")).toBe(true);
-    host.replace(await shop());
+    host.save(await shop());
     expect(host.isActive("shop")).toBe(false);
     broker.plugins.approve(owner, "shop", host.status("shop").plugin.info.permissions);
     expect(host.isActive("shop")).toBe(true);

@@ -151,7 +151,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
   const contacts = () =>
     broker.may(me(), "write", "settings") && options.plugins?.reachesOut
       ? options.plugins.active().flatMap(({ info }) => {
-          const hosts = (options.plugins?.services(me(), info.name) ?? []).flatMap(
+          const hosts = (options.plugins?.services.find(me(), info.name) ?? []).flatMap(
             (s) => s.host ?? [],
           );
           return hosts.length ? [{ plugin: pluginLabel(info.name), hosts }] : [];

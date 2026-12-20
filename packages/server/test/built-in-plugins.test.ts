@@ -412,14 +412,14 @@ describe("the related posts plugin", () => {
     broker.setAudience(owner, soup.id, "members");
     expect(list(await s.publicPage("/stories/planting"))).toEqual([]);
     // What it read is noted, so a saved page never outlives a change to it.
-    const { tags } = await s.plugins.renderSlot("article.end", "/stories/planting", {
+    const { tags } = await s.plugins.widgets.draw("article.end", "/stories/planting", {
       id: soup.id,
       type: "posts",
     });
     expect(tags).toContain(`doc:${soup.id}`);
     // A page only members can open isn't an error that turns the plugin off.
     for (let i = 0; i < 4; i++)
-      await s.plugins.renderSlot("article.end", "/stories/soup", { id: soup.id, type: "posts" });
+      await s.plugins.widgets.draw("article.end", "/stories/soup", { id: soup.id, type: "posts" });
     expect(s.plugins.isActive("related-posts")).toBe(true);
   });
 });
@@ -622,7 +622,7 @@ describe("where plugins show", () => {
   it("keeps a widget with options in its place when the text has it too", async () => {
     const s = await filled();
     await addOurs(s, "latest");
-    s.plugins.saveWidgetOptions(s.owner, { plugin: "latest", id: "list" }, { heading: "Below" });
+    s.plugins.widgets.saveOptions(s.owner, { plugin: "latest", id: "list" }, { heading: "Below" });
     const { id } = s.broker.createDraft(s.owner, "pages", {
       title: "All",
       slug: "all",
@@ -638,8 +638,8 @@ describe("where plugins show", () => {
     expect(await (await s.move("contact", "form", "again")).text()).toContain("CF-PLG021");
     expect(await s.look("/admin/places/contact/form")).toContain("404");
     const list = { plugin: "latest", id: "list" };
-    expect(() => s.plugins.placeAgain(agent, list)).toThrow(/not allowed|role doesn't open/);
-    expect(() => s.plugins.saveWidgetOptions(agent, list, { count: 1 })).toThrow(
+    expect(() => s.plugins.widgets.copy(agent, list)).toThrow(/not allowed|role doesn't open/);
+    expect(() => s.plugins.widgets.saveOptions(agent, list, { count: 1 })).toThrow(
       /not allowed|role doesn't open/,
     );
   });
@@ -653,7 +653,7 @@ describe("where plugins show", () => {
     for (const place of ["article.end", "sidebar"])
       expect(await (await s.move("contact", "form", "move", place)).text()).toContain("CF-PLG016");
     expect(() =>
-      s.plugins.moveWidget(agent, { plugin: "newsletter", id: "form" }, { area: null }, []),
+      s.plugins.widgets.move(agent, { plugin: "newsletter", id: "form" }, { area: null }, []),
     ).toThrow(/not allowed|role doesn't open/);
     expect(await s.order("/contact")).toEqual(["header", "contact", "newsletter", "footer"]);
   });
@@ -868,7 +868,7 @@ describe("the contact form", () => {
     expect(await s.publicPage("/contact")).toContain(">Join</button>");
     await s.press(path, path, { reset: "1" });
     expect(await s.publicPage("/contact")).toContain("Send a message");
-    expect(() => s.plugins.saveSettings(s.broker.principal(agent), "contact", words)).toThrow(
+    expect(() => s.plugins.settings.save(s.broker.principal(agent), "contact", words)).toThrow(
       /not allowed|role doesn't open/,
     );
     s.close();

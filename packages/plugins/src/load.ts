@@ -1,0 +1,195 @@
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { basename, dirname, join } from "node:path";
+import { ContentFlurryError, pluralOf } from "@contentflurry/core";
+import {
+  compileModule,
+  type InteractiveParts,
+  interactiveFiles,
+  readSources,
+  runInSandbox,
+} from "@contentflurry/render";
+import type { TypeDef } from "@contentflurry/schema";
+import { infoOf, type LoadedPlugin, manifestSchema } from "./definition.ts";
+import { asksOf, eventProblem, isSupportedPermission } from "./permissions.ts";
+import { explain, explainSyntax } from "./where.ts";
+
+const require = createRequire(import.meta.url);
+
+/** The file a plugin starts in. With JSX in it, it's a `.tsx`. */
+const starts = ["plugin.ts", "plugin.tsx"];
+/** Which of a plugin's files it starts in, if it has one. */
+export const pluginStart = (files: Record<string, unknown>) => starts.find((file) => files[file]);
+export const startOf = (modules: Record<string, string>) =>
+  starts.find((file) => `plugin:${file}` in modules) ?? "plugin.ts";
+
+const describeEntry = (start: string) => `
+import plugin from "plugin:${start}";
+globalThis.__cf_result = JSON.stringify(plugin ?? {}, (_, it) => (typeof it === "function" ? true : it));
+`;
+
+// What a plugin imports. Source in development; the desktop extension ships it already compiled to .js.
+let sdk: Record<string, string> | undefined;
+function sdkModules(): Record<string, string> {
+  const read = (pkg: string, name: string) => {
+    const root = join(dirname(require.resolve(`${pkg}/package.json`)), "src");
+    const file =
+      [`${name}.ts`, `${name}.tsx`].find((f) => existsSync(join(root, f))) ?? `${name}.js`;
+    return compileModule(readFileSync(join(root, file), "utf8"), file);
+  };
+  sdk ??= {
+    "@contentflurry/plugin-sdk": read("@contentflurry/plugin-sdk", "index"),
+    "preact/jsx-runtime": read("@contentflurry/plugin-sdk", "jsx-runtime"),
+    "@contentflurry/schema/f": read("@contentflurry/schema", "f"),
+    "@contentflurry/schema/content": read("@contentflurry/schema", "content"),
+    "@contentflurry/schema/insights": read("@contentflurry/schema", "insights"),
+    "@contentflurry/schema/people": read("@contentflurry/schema", "people"),
+  };
+  return sdk;
+}
+
+const noHost = () => {
+  throw new Error("Plugins can't call the site while they are being loaded.");
+};
+
+function fail(dir: string, reason: string): never {
+  throw new ContentFlurryError("CF-PLG001", { dir: basename(dir), reason });
+}
+
+/** Whether a path may be part of a plugin's source: code, no tests, nothing outside it. */
+export function isPluginSource(path: string): boolean {
+  return (
+    /^(?:[\w-]+\/)*[\w.-]+\.[jt]sx?$/.test(path) &&
+    !path.split("/").includes("..") &&
+    !/\.test\./.test(path)
+  );
+}
+
+/** A plugin folder's source files. */
+export const readPluginSources = (dir: string) => readSources(dir, isPluginSource);
+
+/** Read, compile and describe a plugin folder. Runs the plugin once, in the sandbox, to read its manifest. */
+export async function loadPlugin(dir: string): Promise<LoadedPlugin> {
+  let sources: Record<string, string> = {};
+  try {
+    sources = readPluginSources(dir);
+  } catch (err) {
+    fail(dir, (err as Error).message);
+  }
+  return loadPluginFiles(sources, dir);
+}
+
+/**
+ * Compile plugin source and read its manifest in the sandbox. `label` names it in errors: the
+ * folder, or the version an agent proposed.
+ */
+export async function loadPluginFiles(
+  sources: Record<string, string>,
+  label: string,
+  version?: string,
+): Promise<LoadedPlugin> {
+  const dir = label;
+  const modules: Record<string, string> = {};
+  for (const [rel, text] of Object.entries(sources)) {
+    if (!isPluginSource(rel)) continue;
+    try {
+      modules[`plugin:${rel}`] = compileModule(text, rel);
+    } catch (err) {
+      fail(dir, explainSyntax(err, rel, sources));
+    }
+  }
+  const begins = starts.filter((file) => `plugin:${file}` in modules);
+  if (!begins.length) fail(dir, "there is no plugin.ts or plugin.tsx");
+  if (begins.length > 1) fail(dir, "it has both a plugin.ts and a plugin.tsx. Keep one of them");
+  Object.assign(modules, sdkModules());
+  let interactive: InteractiveParts;
+  try {
+    interactive = interactiveFiles("plugin", modules);
+  } catch (err) {
+    fail(dir, `interactive: ${(err as Error).message}`);
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(
+      await runInSandbox({
+        entry: describeEntry(startOf(modules)),
+        modules,
+        host: noHost,
+        input: null,
+        kind: "plugin",
+      }),
+    );
+  } catch (err) {
+    fail(dir, explain(err, sources));
+  }
+  const parsed = manifestSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    // For a name that can't be used, what's wrong with it is one level down.
+    const why = (issue?.code === "invalid_key" && issue.issues[0]?.message) || issue?.message;
+    fail(dir, `${issue?.path.join(".") || "manifest"}: ${why ?? "is not valid"}`);
+  }
+  const badEvent = Object.keys(parsed.data.events).map(eventProblem).find(Boolean);
+  if (badEvent) fail(dir, `events: ${badEvent}`);
+  const info = infoOf(parsed.data, [...interactive.parts.keys()]);
+  // The address is how a person's items are found, by the site and by the plugin.
+  for (const t of Object.values(info.types))
+    if (t.personal) Object.assign(t.fields[t.personal.email] ?? {}, { indexed: true });
+  const unsupported = info.permissions.find((p) => !isSupportedPermission(p));
+  if (unsupported)
+    fail(
+      dir,
+      `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:posts", "content:write:posts", "media:read" or "people:email:owner"`,
+    );
+  const both = Object.keys(info.votes).find((name) => Object.hasOwn(info.polls, name));
+  if (both) fail(dir, `"${both}" is in both \`votes\` and \`polls\`. Give one another name`);
+  const strange = Object.entries(info.webhooks).find(
+    ([, h]) => !Object.hasOwn(info.services, h.from),
+  );
+  if (strange)
+    fail(
+      dir,
+      `webhooks.${strange[0]}: "${strange[1].from}" isn't one of the plugin's \`services\``,
+    );
+  const prefix = `${info.name.replaceAll("-", "_")}_`;
+  const several = pluralOf(prefix.slice(0, -1));
+  const badType = Object.keys(info.types).find(
+    (t) => !t.startsWith(prefix) && `${t}_` !== prefix && t !== several,
+  );
+  if (badType) fail(dir, `the type "${badType}" must start with "${prefix}", or be "${several}"`);
+  const noSlug = Object.entries(info.types).find(
+    ([, t]) =>
+      t.route &&
+      (t.fields.slug?.kind !== "slug" || !t.fields.slug.required || !t.fields.slug.unique),
+  )?.[0];
+  if (noSlug)
+    fail(
+      dir,
+      `the type "${noSlug}" has a route, so it needs slug: f.slug({ from: "title", unique: true, required: true })`,
+    );
+  if (Object.keys(info.events).some((e) => e.startsWith(`${info.name}:`)))
+    fail(dir, "events: a plugin isn't told about its own events");
+  const own = Object.keys(parsed.data.events).find((e) =>
+    Object.hasOwn(info.types, e.split(".")[0] ?? ""),
+  );
+  if (own)
+    fail(
+      dir,
+      `events: "${own}" is about the plugin's own data, which isn't announced to any plugin`,
+    );
+  info.permissions.push(...asksOf(info));
+  return {
+    dir,
+    info,
+    modules,
+    sources,
+    interactive,
+    ...(version ? { version } : {}),
+  };
+}
+
+/** Content types the plugins bring, to add to the site's own. */
+export function pluginTypes(plugins: readonly LoadedPlugin[]): Record<string, TypeDef> {
+  return Object.assign({}, ...plugins.map((p) => p.info.types));
+}

@@ -46,7 +46,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
 
   /** What plugins can show in the text of a page, for the editor. `name` is how the text says it. */
   const textWidgets = () => {
-    const all = options.plugins?.textWidgets() ?? [];
+    const all = options.plugins?.widgets.inText() ?? [];
     return all.map((x) => ({
       name: textWidgetName(x, all),
       label: [pluginLabel(x.plugin), x.widget.label].filter(Boolean).join(": "),
