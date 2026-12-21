@@ -71,7 +71,7 @@ What ContentFlurry does since **0.27.2**, and what comes next.
 - **Signing in for agents that can't use a key**
 - **The admin in other languages**
 - **Docker**
-- **Less memory**: a site takes 170 to 190 MB in [our comparison](../scripts/compare-wordpress/README.md). Keeping drawn pages compressed and loading the admin when someone signs in could save more
+- **Less memory**: a site takes 150 to 170 MB in [our comparison](../scripts/compare-wordpress/README.md). Keeping drawn pages compressed and loading the admin when someone signs in could save more
 - **Versions in the web API**
 - **Tests**: other browsers, comparing how pages look, and limits on speed
 

@@ -14,7 +14,7 @@ summary: What each does better, as each one comes.
 | **Visitors' privacy** | Depends on your plugins and theme | No tracking or outside requests unless you add them |
 | **Hosting** | PHP and a MySQL or MariaDB database | Node.js and one folder |
 
-This is how we see it in December 2026. Plugins can change much of what WordPress does.
+This is how we see it in December 2026. Plugins can change much of what WordPress does. See also [how fast each is, and how much memory and disk space it takes](/guides/speed).
 
 ## Stay with WordPress if
 
