@@ -1,6 +1,8 @@
 import type { Content, Doc } from "@contentflurry/theme-sdk";
 
 export const repo = "https://github.com/codingfriend1/contentflurry";
+/** A sample site where each visitor gets a private copy of the admin for an hour. */
+export const demo = "https://demo.contentflurry.com/try";
 
 export interface Section {
   name: string;

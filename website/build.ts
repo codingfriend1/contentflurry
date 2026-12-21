@@ -209,6 +209,10 @@ site.broker.redirects.save(owner, "/developers", "/docs");
 
 const report = await exportSite(here, join(here, "dist"), publicUrl, env, log);
 copyFileSync(join(here, "favicon.svg"), join(report.outDir, "favicon.svg"));
+// The video on the home page, as it is: it's no image of the site, so the library doesn't keep it.
+mkdirSync(join(report.outDir, "video"), { recursive: true });
+for (const file of readdirSync(join(here, "content", "video")))
+  copyFileSync(join(here, "content", "video", file), join(report.outDir, "video", file));
 
 // A theme can't put a script on a page, and this website's theme is no exception. Its one script is
 // added to the finished files instead, and they're told to allow scripts from this address.

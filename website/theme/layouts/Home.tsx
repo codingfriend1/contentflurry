@@ -1,6 +1,6 @@
 import { type LayoutProps, type MediaData, RichText } from "@contentflurry/theme-sdk";
 import type { ComponentChildren } from "preact";
-import { repo } from "../components/data.ts";
+import { demo, repo } from "../components/data.ts";
 import { code, reasons } from "../components/pitch.ts";
 
 /** One of a few things to look at. Radio buttons switch between them, so it needs no script. */
@@ -76,6 +76,9 @@ export function Home({ options, media }: LayoutProps) {
           <pre class="command">
             <code>npx create-contentflurry my-site</code>
           </pre>
+          <p class="muted">
+            Or <a href={demo}>try the admin first</a>, with no install.
+          </p>
         </div>
         <Views
           name="code"
@@ -112,6 +115,7 @@ export function Home({ options, media }: LayoutProps) {
             </a>
           </p>
           <p class="muted">
+            <a href={demo}>Try the admin</a> in a private copy of a sample site, with no sign-up.
             Have a WordPress site? <a href="/guides/import-from-wordpress">Bring it with you</a>.
           </p>
         </div>
@@ -119,6 +123,24 @@ export function Home({ options, media }: LayoutProps) {
           name="claude"
           label="Pictures"
           views={[
+            {
+              tab: "Watch",
+              says: "Writing a post and publishing it, in the demo. 28 seconds, no sound.",
+              body: (
+                <video
+                  src="/video/write-and-publish.mp4"
+                  poster="/video/write-and-publish.jpg"
+                  width={1280}
+                  height={800}
+                  controls
+                  muted
+                  playsinline
+                  preload="none"
+                >
+                  <a href="/video/write-and-publish.mp4">Watch the video</a>
+                </video>
+              ),
+            },
             {
               tab: "Your site",
               says: "A made-up blog that Claude built by following our guide.",
