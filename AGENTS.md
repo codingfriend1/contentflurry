@@ -28,7 +28,7 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 11. **Locale-aware from day one.** Documents have a locale; queries and routes take it into account even with one locale.
 12. **All user-facing strings go through i18n.**
 13. **Every error has a code, a plain message and a fix.**
-14. **Runs on one small server.** No required external services (Redis, Postgres, cloud APIs) in MVP.
+14. **Runs on one small server.** No required external services (Redis, Postgres, cloud APIs).
 
 ## Conventions
 
@@ -65,6 +65,17 @@ pnpm build:npm         # build the two npm packages; `node scripts/check-npm.ts`
 pnpm website:build     # build contentflurry.com into website/dist
 pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a WordPress site in
 ```
+
+## Versions and releases
+
+- **What worked before keeps working** (D-240). 0.26.0 was the last version allowed to break plugins, themes, the web API, Claude's tools or the command without a warning. Adding is always fine.
+- **The version is in three places**: `packages/cli/package.json`, `packages/create-contentflurry/package.json` and `packages/desktop/extension/manifest.json`. The first also has the release notes, newest first, in `releases`. They show in the admin, so write them for the person who owns the site.
+- **A database change is one entry in `upgrades`** in `schema.ts` for everything between two releases. Never change one that's been released.
+- **Before a release**: `pnpm build:npm`, `node scripts/check-npm.ts` and `node scripts/check-update.ts`. A person publishes to npm.
+
+## This repository is public
+
+Never commit names, email addresses, keys, paths of someone's computer, or the content or theme of a real site. Use made-up data in tests, docs and screenshots.
 
 ## How to do a task
 

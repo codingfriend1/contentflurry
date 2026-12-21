@@ -22,6 +22,6 @@ site.broker.mail.save(owner, site.secret, {
   topics: [],
 });
 site.broker.members.saveSettings(owner, { join: "anyone", helpAddress: "", waitDays: 7 });
-site.broker.comments.saveSettings(owner, { types: ["post"], approve: "first" });
+site.broker.comments.saveSettings(owner, { types: ["posts"], approve: "first" });
 process.stdout.write("Members and comments are on.\n");
 process.exit(0);

@@ -1,11 +1,11 @@
 # ContentFlurry
 
-An open-source publishing platform that keeps what people like about WordPress (you own it, it installs in minutes, it runs on cheap hosting, non-developers can run a site) with a new design underneath:
+**A WordPress alternative built with security in mind.** Open source, on Node.js and SQLite. It keeps what people like about WordPress: you own it, it runs on cheap hosting, and you don't need to code to run a site.
 
 - **Structured content** stored as typed data, not HTML blobs
 - **Sandboxed plugins and themes** with permissions you can read before installing
 - **Fast pages**, cached until their content changes
-- **A calm admin** with drafts, and previews on the real site
+- **An admin for everyone**, with drafts, and previews on the real site
 - **AI agents as accountable users** that propose changes for human approval through MCP
 - **Runs on one small server** with SQLite; a CDN is optional
 
@@ -96,14 +96,17 @@ curl -H "Authorization: Bearer YOUR_KEY" https://example.com/api/v1/content/reci
 
 [Download the extension](https://contentflurry.com/downloads/contentflurry.mcpb), open it, and choose a site folder. There's nothing else to install. Ask Claude something like "What can you do with my ContentFlurry site?" or "Draft a blog post about our opening hours". Claude replies with a private preview link; nothing goes live until it's published.
 
-Have a WordPress site? Ask Claude to "import my WordPress site". It opens the admin's Import page, which copies in your posts, pages, categories, tags and images through WordPress's public API. Old addresses redirect to the new ones. From a terminal, run `npx contentflurry import https://example.com` in your site's folder.
+Have a WordPress site? Ask Claude to "import my WordPress site". It opens the admin's Import page, which copies in your posts, pages, categories, tags and images, from the site's address or its export file. Old addresses redirect to the new ones. From a terminal, run `npx contentflurry import https://example.com` in your site's folder. You can [take your site back to WordPress](https://contentflurry.com/guides/export-to-wordpress) later.
 
 ## Develop
 
 ```bash
-pnpm dev    # serves the fixture site at http://localhost:4321
+pnpm i
+pnpm dev    # serves an example site at http://localhost:4321
 pnpm test
 ```
+
+You need Node.js 24.11 or newer and pnpm. [Contribute](https://contentflurry.com/guides/contribute) says where things are and where to start.
 
 ## How it works inside
 

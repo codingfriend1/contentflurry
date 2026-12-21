@@ -1,22 +1,26 @@
 # Compare with WordPress
 
-Builds the same made-up blog in WordPress and in ContentFlurry, then measures how fast each serves it. The numbers on contentflurry.com come from here, and anyone can run it again.
+Builds the same made-up blog in WordPress and in ContentFlurry, then measures how fast each serves it and how much memory it takes. The numbers on contentflurry.com come from here, and anyone can run it again.
 
 ```bash
 scripts/compare-wordpress/run.sh /tmp/cf-compare
 ```
 
-It needs Linux with 4 CPU cores, Node.js 24, Docker with Compose and `taskset`. It takes about three minutes and prints a table like this one, from December 19, 2026:
+It needs Linux with 4 CPU cores, Node.js 24, Docker with Compose and `taskset`. It takes about three minutes and prints a table like this one, from December 21, 2026, on a GitHub Actions machine:
 
 | | WordPress | ContentFlurry |
 | --- | --- | --- |
-| First view of an article | 73 ms | 43 ms |
-| Home, typical (median) | 68 ms | 1.7 ms |
-| Article, typical (median) | 136 ms | 3.2 ms |
-| Article, slowest 5% | 169 ms | 11 ms |
-| Category, typical (median) | 59 ms | 1.5 ms |
-| Article pages per second, 10 at once | 7 | 428 |
+| First view of an article | 66 ms | 50 ms |
+| Home, typical (median) | 67 ms | 1.4 ms |
+| Article, typical (median) | 129 ms | 2.9 ms |
+| Article, slowest 5% | 168 ms | 5.8 ms |
+| Category, typical (median) | 59 ms | 0.9 ms |
+| Article pages per second, 10 at once | 7 | 360 |
 | Article HTML | 252 KB | 64 KB |
+| Memory, after one page | 76 MB + MySQL 479 MB | 214 MB |
+| Memory, after the test | 149 MB + MySQL 486 MB | 326 MB |
+
+The [speed guide](https://contentflurry.com/guides/speed) has the numbers of a run on December 19, 2026. They differ a little each time.
 
 ## What it does
 
@@ -26,6 +30,8 @@ It needs Linux with 4 CPU cores, Node.js 24, Docker with Compose and `taskset`. 
 4. Each site gets one CPU core: ContentFlurry core 0, WordPress and MySQL together core 1. `measure.ts` runs from cores 2 and 3.
 
 `measure.ts` asks both sites for the same pages: 30 articles nobody has opened yet (the first view, which ContentFlurry has to draw), then the home page, the article with the most comments and a category page 100 times each, then that article from 10 visitors at once for 10 seconds.
+
+Memory is what each keeps for itself, with shared memory split between the programs that share it (Pss). Reading it needs `sudo`.
 
 ## Page weight and Lighthouse
 
@@ -41,3 +47,5 @@ On December 19, 2026, the article with the most comments scored 83 for performan
 ## What it doesn't show
 
 WordPress sites often add a page cache plugin, which brings repeat views much closer. The comparison leaves it out because a stock install has none and because the first view, and every signed-in view, is drawn either way. Adding one is a fair next step.
+
+MySQL has its standard settings, and can be tuned to take less memory. On shared hosting it usually runs outside what a site may use, and WordPress alone takes less memory than ContentFlurry, whose database is part of the site.

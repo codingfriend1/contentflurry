@@ -43,7 +43,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [AI tools](../packages/mcp/README.md) | What Claude and other agents can do |
 | [Desktop extension](../packages/desktop/README.md) | A site inside the Claude app |
 | [The command](../packages/cli/src/README.md) | `contentflurry`, and updating a running site |
-| [WordPress import](../packages/import-wordpress/README.md) | Reading an old site |
+| [WordPress](../packages/import-wordpress/README.md) | Bringing a site in, and taking one back |
 | [Tests](../packages/testing/README.md) | Running and writing them |
 
 What themes and plugins import is in `packages/theme-sdk` and `packages/plugin-sdk`. The built-in ones are in `themes/` and `plugins/`, and are meant to be copied.

@@ -103,7 +103,10 @@ writeFileSync(
       releases: cli.releases,
       // So a site can say before an update whether what it stores changes (D-240).
       database: latestVersion,
-      description: "An open-source publishing system made to be built and run with AI.",
+      description:
+        "A WordPress alternative built with security in mind: an open-source CMS on Node.js and SQLite, with sandboxed plugins and themes.",
+      // The same for both packages: what people search npm for.
+      keywords: installer.keywords,
       license: cli.license,
       type: "module",
       bin: { contentflurry: "src/bin.js" },

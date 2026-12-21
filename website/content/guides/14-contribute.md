@@ -29,7 +29,7 @@ pnpm dev
 | `packages/admin` | The admin pages and editor |
 | `packages/plugins` | The plugin host |
 | `packages/mcp`, `packages/desktop` | Claude's tools and the desktop extension |
-| `packages/import-wordpress` | The WordPress importer |
+| `packages/import-wordpress` | Bringing a site in from WordPress, and taking one back |
 | `packages/cli`, `packages/create-contentflurry` | The `contentflurry` command and the installer |
 | `themes/`, `plugins/` | Built-in themes and plugins |
 | `website/` | contentflurry.com, including these guides |

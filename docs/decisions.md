@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-241**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-243**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -15,7 +15,7 @@ Add a decision to the subject it belongs to, with the next number: **D-241**. Wh
 - **D-231. The docs teach first, and everything in them is run.** Docs for developers are apart from the guides for people with a site: a tour, pages about one thing that start with an example, whole features to copy, and a reference. A test puts every example in a site, checks its types and runs its tests, and fails when the reference leaves something out. The web API's page and `openapi.json` come from what the server says about itself. The search runs in the reader's browser, so nobody is told what they look for.
 - **D-146. Each table is described once, and asked in code.** The database, the Privacy page and restoring all read the same description. The query library is our own and small: it fits how versions and permissions work here, and adds no package.
 - **D-149. One way to do work later.** A table made with `queue` is a waiting list, and `timers.every` does something every so often. Retrying, giving up and tidying up are the same for all of them. When the server stops, what's under way gets 8 seconds and nothing new starts, so an email that went out is also written down as sent. It's 8 because Docker ends a program after 10.
-- **D-143. Nothing is kept for older sites yet, except their data.** Until people rely on a release, a change replaces what was there. The database is described as it is now, and sites since 0.6.0 are brought up to date when they start. One made before that isn't opened.
+- **D-143. The database is described as it is now, and older sites are brought up to date when they start.** That reaches back to 0.6.0; a site made before that isn't opened. So the code only ever knows one shape of the data. What plugins and themes are written against keeps working for longer (D-240).
 - **D-015. MIT for everything.** One short license that people already know, for the core, the SDKs, the themes and the plugins. Agencies and businesses can use it without asking a lawyer. The price: someone can sell a closed version and give nothing back.
 - **D-035. What one site needs stays in that site.** The core and the built-in themes only get what most sites would use.
 
