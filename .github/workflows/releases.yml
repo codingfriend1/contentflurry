@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # The script needs nothing installed, so there is no pnpm here to cache for.
+          package-manager-cache: false
       - run: node scripts/github-releases.ts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
