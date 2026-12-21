@@ -1,31 +1,39 @@
 ---
 title: What is ContentFlurry?
-section: Introduction
+section: Concepts
 order: 1
-summary: An open-source alternative to WordPress, built for sites that people and AI work on together.
+summary: A place for your website's posts, pages and pictures, like WordPress, made for people and AI working together.
 ---
-ContentFlurry is a publishing platform you install and own, like WordPress. You write posts and pages in a calm admin, pick a theme, add plugins, and publish to your own address. It's open source, and it runs on one small server or straight from the Claude desktop app.
+You write in an editor, pick a theme, add plugins and publish to your own address. It's open source, and it runs on one small server.
 
-What's different is underneath.
+![The editor with a post about planting garlic, and buttons to preview, save and update it.](../images/write-a-post.png)
 
-## Structured content
+## With Claude
 
-A post isn't a blob of HTML. Every type of content (posts, pages, categories, or your own types like *events* or *recipes*) has named fields, and rich text is stored as structured data. That makes content easy to move, search, translate and change safely, by people and by AI.
+Say what you want. Claude builds it, and you check it before it goes live.
 
-## Nothing goes live by accident
+> Make a website about my vegetable garden, with a blog and a contact form.
 
-Editing a live page creates a draft. You preview the draft on your real site, then publish it, schedule it for later, or throw it away. The last 30 versions are kept, so you can compare and restore them.
+[Build my site](/guides/build-with-claude)
 
-## AI that proposes
+## With code
 
-Claude connects to your site as its own account, with its own permissions. By default it can read your content and write drafts, and you publish. What it does is in the activity log, and you can bring earlier versions back.
+Say what your site holds. You get an editor, pages and an API for it.
 
-## Plugins and themes in a sandbox
+```ts
+recipes: {
+  url: "/recipes/:slug",
+  titleField: "title",
+  fields: {
+    title: f.text({ required: true }),
+    slug: f.slug({ from: "title", unique: true, required: true }),
+    minutes: f.int({ indexed: true }),
+  },
+},
+```
 
-Plugins and themes run inside a WebAssembly sandbox with no access to your files, network or passwords. A plugin asks for permissions in plain words (for example "read your published posts"), and nothing runs until you approve them.
+[Learn it in 20 minutes](/docs/learn-in-20-minutes)
 
-## Yours, and portable
+## Is it ready?
 
-Your whole site is one folder: a settings file, a SQLite database and your images. Back it up by copying the folder. Move in from WordPress with the importer, and export your site as plain files whenever you like.
-
-> ContentFlurry is an early build. It's ready to try and to contribute to, but not yet for important production sites. It comes [as is](/disclaimer), without warranty.
+It's an early build. Try it and build on it, but don't use it yet for an important site. It comes [as is](/disclaimer), without warranty.

@@ -6,23 +6,36 @@ export interface Section {
   name: string;
   pages: Doc[];
 }
+export interface Part {
+  name: string;
+  sections: Section[];
+}
 
-/** Guides or docs in reading order, grouped by their section, sections in the order they first appear. */
-export async function sectionsOf(content: Content, type: "guides" | "docs"): Promise<Section[]> {
-  const pages = await content[type].find({
-    sort: { order: 1 },
+/** The menu beside every page: its parts, and the sections in each. A page says its section itself. */
+const parts: [name: string, sections: string[]][] = [
+  ["Start here", ["Concepts", "Getting started", "Work with AI"]],
+  ["Build with code", ["API", "Themes", "Plugins", "More for plugins", "Examples", "Reference"]],
+  ["Run your site", ["Write and publish", "Manage your site", "Ready-made plugins"]],
+];
+
+/** Every guide and every page of the docs, in the order of the menu. */
+export async function menuOf(content: Content): Promise<Part[]> {
+  const options = {
+    sort: { order: 1 as const },
     limit: 200,
-    fields: { title: true, section: true, summary: true },
-  });
-  const sections: Section[] = [];
-  for (const page of pages) {
-    const name = page.section;
-    let section = sections.find((s) => s.name === name);
-    if (!section) {
-      section = { name, pages: [] };
-      sections.push(section);
-    }
-    section.pages.push(page);
-  }
-  return sections;
+    fields: { title: true, section: true, summary: true, order: true } as const,
+  };
+  const pages: Doc[] = [
+    ...(await content.guides.find(options)),
+    ...(await content.docs.find(options)),
+  ].sort((a, b) => a.order - b.order);
+  const lost = pages.find((page) => !parts.some(([, names]) => names.includes(page.section)));
+  if (lost) throw new Error(`The menu has no section "${lost.section}", for "${lost.title}"`);
+  return parts.map(([name, names]) => ({
+    name,
+    sections: names.map((section) => ({
+      name: section,
+      pages: pages.filter((page) => page.section === section),
+    })),
+  }));
 }

@@ -1,7 +1,7 @@
 ---
 title: Insights
-section: Plugins
-order: 29
+section: Ready-made plugins
+order: 3
 summary: Charts of what's read, how readers found you and what they searched for.
 ---
 ## See what's read

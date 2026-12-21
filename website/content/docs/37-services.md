@@ -1,6 +1,6 @@
 ---
 title: Other services
-section: Plugins
+section: More for plugins
 order: 37
 summary: Call another company's API, and hear back from it. The owner keeps the keys.
 ---

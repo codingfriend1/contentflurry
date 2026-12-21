@@ -1,72 +1,77 @@
-import { type LayoutProps, RichText } from "@contentflurry/theme-sdk";
-import { DocsSearch } from "../components/DocsSearch.tsx";
-import { sectionsOf } from "../components/data.ts";
-import { SectionLists } from "./Guides.tsx";
+import type { LayoutProps } from "@contentflurry/theme-sdk";
+import { menuOf } from "../components/data.ts";
 
-const starts = [
-  {
-    title: "Keep something new",
-    text: "Events, books or products, each with an editor, pages and an API.",
-    link: "/docs/content-types",
-  },
-  {
-    title: "Change how it looks",
-    text: "Start from a theme that works, and change one file at a time.",
-    link: "/docs/first-theme",
-  },
-  {
-    title: "Add a feature",
-    text: "A form, a vote, an email or a payment. One file is a plugin.",
-    link: "/docs/first-plugin",
-  },
-  {
-    title: "Connect an app",
-    text: "Read and write content from any language, with OpenAPI.",
-    link: "/docs/web-api",
-  },
+const starts: Card[] = [
+  ["I write code", "Build a small site, and meet every part of it.", "/docs/learn-in-20-minutes"],
+  [
+    "I work with Claude",
+    "It builds your site and helps put it online.",
+    "/guides/build-with-claude",
+  ],
+  ["I have a WordPress site", "Copy in your posts and pictures.", "/guides/import-from-wordpress"],
 ];
 
-/** The front page of the docs for developers, at /docs. Its text is the code sample. */
+/** What each section of the menu is for, in a few words. */
+const about: Record<string, string> = {
+  Concepts: "What it does, who it's for, and why it's made this way.",
+  "Getting started": "Make a site and put it online.",
+  "Work with AI": "Claude and other agents, with limits you choose.",
+  API: "Your own content, from code or another app.",
+  Themes: "Change how it all looks.",
+  Plugins: "Add a feature, in one file.",
+  "More for plugins": "Payments, email, charts and other services.",
+  Examples: "Finished features to copy.",
+  Reference: "Every function, command and error.",
+  "Write and publish": "Posts, pictures and drafts.",
+  "Manage your site": "People, comments, email and backups.",
+  "Ready-made plugins": "Hearts, insights, Mailchimp and more.",
+};
+
+type Card = [title: string, text: string, url: string];
+
+const Cards = ({ cards }: { cards: Card[] }) => (
+  <ul class="cards">
+    {cards.map(([title, text, url]) => (
+      <li key={url}>
+        <a href={url}>
+          <strong>{title}</strong>
+          <span>{text}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+);
+
+/** Where to begin, at /docs. At /guides, only what's for people who don't write code. */
 export async function Docs({ doc, content }: LayoutProps) {
-  const sections = await sectionsOf(content, "docs");
+  const guides = doc?.slug === "guides";
+  const parts = (await menuOf(content)).filter((p) => !guides || p.name !== "Build with code");
   return (
-    <div class="wrap docs-home">
-      <section class="docs-intro" aria-labelledby="docs-title">
-        <div>
-          <h1 id="docs-title">Build with ContentFlurry</h1>
-          <p class="lede">
-            Plain TypeScript, a few ideas, and the same words everywhere. Build a small site in 20
-            minutes, and you'll have met all of it.
-          </p>
-          <p class="actions">
-            <a class="button primary" href="/docs/learn-in-20-minutes">
-              Learn it in 20 minutes
-            </a>
-            <a class="button" href="/docs/building-blocks">
-              See the building blocks
-            </a>
-          </p>
+    <div class="wrap index">
+      <h1>{guides ? "Guides" : "Docs"}</h1>
+      <p class="lede">What describes you?</p>
+      <Cards cards={starts} />
+      {parts.map(({ name, sections }) => (
+        <div key={name}>
+          <h2>{name}</h2>
+          <Cards
+            cards={sections.map((s) => [s.name, about[s.name] ?? "", s.pages[0]?.url ?? "/docs"])}
+          />
         </div>
-        <div class="prose">
-          <RichText value={doc?.body} />
-        </div>
-      </section>
-      <DocsSearch />
-      <section aria-labelledby="starts-title">
-        <h2 id="starts-title">What do you want to do?</h2>
-        <div class="belief-links">
-          {starts.map((s) => (
-            <a key={s.link} href={s.link}>
-              <strong>{s.title}</strong>
-              <span>{s.text}</span>
-            </a>
-          ))}
-        </div>
-      </section>
-      <section class="all-docs" aria-labelledby="all-title">
-        <h2 id="all-title">Everything in the docs</h2>
-        <SectionLists sections={sections} />
-      </section>
+      ))}
+    </div>
+  );
+}
+
+/** What people build most, each with all of its code, at /examples. */
+export async function Examples({ content }: LayoutProps) {
+  const sections = (await menuOf(content)).flatMap((part) => part.sections);
+  const pages = sections.find(({ name }) => name === "Examples")?.pages ?? [];
+  return (
+    <div class="wrap index">
+      <h1>Examples</h1>
+      <p class="lede">Finished features to copy.</p>
+      <Cards cards={pages.map((page) => [page.title, page.summary, page.url])} />
     </div>
   );
 }

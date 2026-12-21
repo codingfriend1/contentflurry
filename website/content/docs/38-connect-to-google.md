@@ -1,6 +1,6 @@
 ---
 title: Connect to Google
-section: Plugins
+section: More for plugins
 order: 38
 summary: Google's APIs want a sign-in, not a key. The site does it for you with a service account.
 ---

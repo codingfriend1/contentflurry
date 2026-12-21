@@ -1,7 +1,7 @@
 ---
 title: How it fits together
-section: Learn
-order: 3
+section: API
+order: 2
 summary: What the core, your theme and your plugins each do, and what events, services and webhooks are.
 ---
 Your site has one core. Everything else asks it for what it needs.

@@ -1,6 +1,6 @@
 ---
 title: Use the web API
-section: Connect
+section: API
 order: 50
 summary: Read and write your content from any app, script or language, with a key that has its own limits.
 ---

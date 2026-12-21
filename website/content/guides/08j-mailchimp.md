@@ -1,7 +1,7 @@
 ---
 title: Mailchimp
-section: Plugins
-order: 30
+section: Ready-made plugins
+order: 4
 summary: Keep your list in Mailchimp, and get an email there for each new post.
 ---
 ContentFlurry can [email new posts to subscribers](/guides/subscribers) by itself. Use this plugin instead if you want your list and emails to stay in [Mailchimp](https://mailchimp.com), a service that sends newsletters. With both on, your pages have two forms, and someone on both lists gets two emails.

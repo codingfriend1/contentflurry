@@ -1,41 +1,52 @@
 ---
 title: How it works
-section: Why ContentFlurry
-order: 3
-summary: One trusted core, sandboxes for everything else, and content as data.
+section: Concepts
+order: 7
+summary: A small core you can trust, and everything else in a sandbox.
 ---
-ContentFlurry is built around one idea: **keep the trusted part small, and put everything else in a box.**
+```text
+ Visitors     You and staff    Claude, apps
+    │               │               │
+┌───┴───────────────┴───────────────┴───┐
+│   The core: content and permissions   │
+└───────┬───────────────────────┬───────┘
+        │                       │
+   Your theme              Your plugins
+  (in a sandbox)          (in a sandbox)
+```
 
-## One path to your data
+## One way to your content
 
-A single component, the *data broker*, is the only code that talks to the database. Every reader and writer goes through it: the admin, Claude, themes, plugins and the importer. Each one is a *principal* with its own permissions, and the broker checks them on every call.
+Only one part of the core, the *data broker*, talks to the database. Everyone goes through it, and it checks permissions on every call.
 
-It's there so that a plugin, a forgotten admin page or a clever prompt can't skip the permissions.
+## Content is data
 
-## Content as data
+Text is kept as a structured document, not HTML. That makes it safe to search, move and change, for people and for AI.
 
-Every type of content has named, typed fields. Rich text is stored as a structured document (ProseMirror JSON), not HTML. Every save is a new version, and a live document and its draft are separate versions. That's what makes previews exact, rollback instant, search accurate and imports lossless.
+```json
+{ "title": "Tomato soup", "minutes": 20, "body": { "type": "doc", "content": [] } }
+```
 
-## Themes and plugins in a sandbox
+## Code in a sandbox
 
-Themes and plugins are TypeScript, compiled and run inside QuickJS, a JavaScript engine compiled to WebAssembly. Inside the sandbox there is no file system, no network, no environment variables and no clock, and every call has a time and memory limit. A fresh sandbox is used for each plugin call, so nothing leaks between requests.
+Themes and plugins are TypeScript, run by QuickJS in WebAssembly. They have no files, network or clock, and limits on time and memory. All they can use is what the core hands them.
 
-The only things code in the sandbox can do are the functions the site hands it, and each of those goes through the broker with the plugin's own permissions.
+## Pages kept ready
 
-## Rendering and caching
+The core remembers what each page used. Change a post, and it clears the pages that show that post.
 
-A page is rendered by the theme in the sandbox. Every read it makes is recorded as a *cache tag* ("this page used post 12 and the main menu"). When something changes, the pages that used it are cleared. A cached page should be identical to a fresh one, and the tests check that.
+## Claude
 
-Pages are server-rendered HTML with no JavaScript by default.
-
-## AI through MCP
-
-Claude connects through the Model Context Protocol (MCP) as its own principal. Its tools (list, read, search, draft, schedule, propose a theme change) are thin wrappers over the same broker calls the admin uses. Anything it reads from the site is marked as untrusted, so text on a page can't pose as instructions.
+Claude connects through MCP, an open standard for AI tools, with an account of its own. Its tools make the same calls as the admin.
 
 ## One folder, one process
 
-A site is a folder: a settings file, a SQLite database, images and backups. It runs as one Node.js process. No database server, no queue, no cache server.
+```text
+my-site/
+  contentflurry.config.ts   what your site holds
+  theme/                    how it looks
+  plugins/                  what it can do
+  data/                     the database, pictures and backups
+```
 
-## The stack
-
-TypeScript run directly by Node.js, SQLite (built into Node.js), Hono for the web server, Preact for theme components, QuickJS in WebAssembly for the sandbox, Tiptap for the editor, and `@simplewebauthn/server` for passkeys. Every runtime dependency needs a written reason.
+There's no database server, queue or cloud account. For how the code fits together, see [How it fits together](/docs/how-it-fits-together).

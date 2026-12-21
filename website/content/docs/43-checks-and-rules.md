@@ -1,6 +1,6 @@
 ---
 title: Checks and rules
-section: Plugins
+section: More for plugins
 order: 43
 summary: Warn about something before it's published, or suggest a rule the owner can turn on.
 ---

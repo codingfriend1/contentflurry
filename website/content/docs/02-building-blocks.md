@@ -1,7 +1,7 @@
 ---
 title: Building blocks
-section: Learn
-order: 2
+section: API
+order: 1
 summary: Every part you can build with, each in a few lines. Skim it once, then come back when you need one.
 ---
 There are three places to put code. Start with the question on the left.

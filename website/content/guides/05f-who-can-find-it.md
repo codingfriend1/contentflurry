@@ -1,7 +1,7 @@
 ---
 title: Who can find your pages
 section: Write and publish
-order: 16
+order: 6
 summary: Keep a page private, choose what search engines show, and let people follow your site.
 ---
 ## Choose who can open a page

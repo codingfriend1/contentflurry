@@ -1,7 +1,7 @@
 ---
 title: Check before you publish
 section: Write and publish
-order: 15
+order: 5
 summary: See what could get in a reader's way, and stop it from going live.
 ---
 ## See what's worth a look

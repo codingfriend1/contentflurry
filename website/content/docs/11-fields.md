@@ -1,6 +1,6 @@
 ---
 title: Fields
-section: Content
+section: API
 order: 11
 summary: Every kind of field, and the few options they share. The same ones describe content, plugin settings and widget options.
 ---

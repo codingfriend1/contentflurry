@@ -1,7 +1,7 @@
 ---
 title: Use it with Claude
-section: Get started
-order: 9
+section: Work with AI
+order: 1
 summary: Connect Claude to your site and run it by asking.
 ---
 Claude can write drafts, find things and suggest changes on your site when you ask. How you connect it depends on where your site is:

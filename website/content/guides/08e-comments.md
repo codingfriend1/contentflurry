@@ -1,7 +1,7 @@
 ---
 title: Comments
-section: Use your site
-order: 22
+section: Manage your site
+order: 4
 summary: Let readers talk with you under your posts, without spam taking over and without collecting more about them than you need.
 ---
 Readers can write under your posts and answer each other. Comments are off until you turn them on.

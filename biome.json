@@ -34,7 +34,6 @@
         "**/vitest.config.ts",
         "themes/*/index.tsx",
         "website/theme/index.tsx",
-        "website/theme/interactive/*.tsx",
         "**/plugin.ts",
         "**/plugin.tsx",
         "**/*.d.ts"

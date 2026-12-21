@@ -1,7 +1,7 @@
 ---
 title: Your own site, built by Claude
-section: Get started
-order: 6
+section: Getting started
+order: 1
 summary: No code and no experience needed. You describe the site, Claude builds it, and Hostinger puts it online.
 ---
 You don't need to know how websites work. You'll set up three things once, then paste one message, and Claude does the technical part. Take it one step at a time. Your site stays on your computer until step 6.

@@ -1,7 +1,7 @@
 ---
 title: Images
 section: Write and publish
-order: 13
+order: 3
 summary: Add pictures, keep them tidy, choose how they are cropped, and replace one everywhere.
 ---
 **Content → Images** shows every picture, newest first. Drop files anywhere on that page, paste one, or choose **Add images**. Each can be up to 25 MB. If one can't be added, it says why and the others still arrive.

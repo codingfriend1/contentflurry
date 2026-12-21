@@ -1,7 +1,7 @@
 ---
 title: The editor
 section: Write and publish
-order: 12
+order: 2
 summary: Put pictures beside the text, and add videos, boxes, buttons and forms.
 ---
 Press **Focus** next to the text to hide everything else while you write. Prefer Markdown? Choose **Edit as Markdown instead** below the text.

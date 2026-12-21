@@ -1,6 +1,6 @@
 ---
 title: Notes in the text
-section: Plugins
+section: More for plugins
 order: 44
 summary: Give words a note that opens when someone presses them, such as what a term means.
 ---

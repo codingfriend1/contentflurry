@@ -1,6 +1,6 @@
 ---
 title: Insights
-section: Plugins
+section: More for plugins
 order: 42
 summary: How often something was read, liked or shared. Only ever totals, never who.
 ---
