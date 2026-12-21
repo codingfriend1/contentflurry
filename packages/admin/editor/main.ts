@@ -211,7 +211,12 @@ function mount(box: HTMLTextAreaElement): void {
     b.type = "button";
     b.textContent = t.label;
     b.title = t.title;
-    b.addEventListener("click", () => t.run(editor));
+    b.addEventListener("click", () => {
+      // The editor's own focus waits for the next frame, so a letter typed right after a click
+      // went to the button and was lost. Taking the focus back now keeps it, as in addBlock.
+      editor.view.focus();
+      t.run(editor);
+    });
     toolbar.append(b);
   }
   const bar = sectionBar(editor);

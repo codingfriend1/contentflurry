@@ -220,8 +220,6 @@ describe("writing", () => {
     await page.getByRole("textbox", { name: "Body" }).click();
     await page.keyboard.type("The garden is ");
     await page.getByRole("button", { name: "B", exact: true }).click();
-    // The text gets the focus back a moment later: sooner than any hand, but not than a test.
-    await page.locator(".ProseMirror-focused").waitFor();
     await page.keyboard.type("white");
     await page.getByRole("button", { name: "Save draft" }).click();
     await page.waitForURL(/\/admin\/edit\//);
