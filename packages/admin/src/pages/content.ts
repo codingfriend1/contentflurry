@@ -12,7 +12,7 @@ import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
 import { loadMore } from "../frame.ts";
 import { type Html, icon, statusLabel, typeWords } from "../html.ts";
-import { readFields } from "../read-form.ts";
+import { readFields, readPostOrder } from "../read-form.ts";
 import { formData, json, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
@@ -64,6 +64,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     fieldInput,
     notFor,
     postOrderInput,
+    typeOrderInput,
   } = admin;
   const { plural, singular, titleOf } = typeWords(broker);
 
@@ -176,14 +177,17 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     return c.redirect(`/admin/content/${c.req.param("type")}?${view}`, 303);
   });
 
-  // One order for all posts, kept with the site's settings, so it's saved, published and undone with
-  // them (D-197). Themes ask for it with `sort: { postOrder: 1 }`.
-  const arrangingAll = async (): Promise<AdminItem | null> => {
-    if (!broker.types.posts) return null;
+  // One order for all of a type, kept with the site's settings, so it's saved, published and undone
+  // with them (D-197). Posts keep theirs in `postOrder`, the rest in `orders` by type. Themes ask
+  // for it with `sort: { order: 1 }`.
+  const orderField = (type: string) => (type === "posts" ? "postOrder" : "orders");
+  const arrangingAll = async (type: string): Promise<AdminItem | null> => {
+    if (!contentTypes().some(([t]) => t === type) || !broker.types.site?.fields[orderField(type)])
+      return null;
     try {
       const site = await content.site.get({ query: {}, drafts: true });
       return site &&
-        covers(broker.fieldAccess(me(), { id: site.id }).edit, "postOrder") &&
+        covers(broker.fieldAccess(me(), { id: site.id }).edit, orderField(type)) &&
         broker.may(me(), "publish", { id: site.id })
         ? site
         : null;
@@ -192,35 +196,51 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       throw err;
     }
   };
+  const ordersOf = (site: AdminItem) =>
+    site.orders && typeof site.orders === "object" && !Array.isArray(site.orders)
+      ? (site.orders as Record<string, unknown>)
+      : {};
 
-  app.get("/admin/content/posts/order", async (c) => {
-    const site = await arrangingAll();
+  app.get("/admin/content/:type/order", async (c) => {
+    const type = c.req.param("type");
+    const site = await arrangingAll(type);
     if (!site) return c.notFound();
+    const many = plural(type).toLowerCase();
     return page(c, {
-      title: "Order of all posts",
-      back: ["Posts", "/admin/content/posts"],
-      lede: "Put your posts in the order your site lists them. It's live when you save.",
-      body: html`<form method="post" action="/admin/content/posts/order" class="card">
+      title: `Order of all ${many}`,
+      back: [plural(type), `/admin/content/${type}`],
+      lede: `Put your ${many} in the order your site lists them. It's live when you save.`,
+      body: html`<form method="post" action="/admin/content/${type}/order" class="card">
         ${hidden(c)}<input type="hidden" name="_version" value="${site.saved.version}" />
-        ${postOrderInput(site, site.postOrder)}
+        ${type === "posts" ? postOrderInput(site, site.postOrder) : typeOrderInput(type, ordersOf(site)[type])}
         <div class="actions"><button class="primary">Save</button></div>
       </form>`,
     });
   });
 
-  app.post("/admin/content/posts/order", async (c) => {
-    const site = await arrangingAll();
-    const def = broker.types.site;
-    if (!site || !def) return c.notFound();
+  app.post("/admin/content/:type/order", async (c) => {
+    const type = c.req.param("type");
+    const site = await arrangingAll(type);
+    if (!site) return c.notFound();
     const body = formData(c);
-    const { postOrder } = readFields(def, body);
+    const order = readPostOrder(body);
+    // Every other type keeps its order. One that's gone keeps it too, should it come back.
+    const { [type]: _, ...others } = ordersOf(site);
     await content.site.update(
       site.id,
-      { postOrder: postOrder ?? null },
-      { version: String(body._version), message: "Put the posts in order" },
+      type === "posts"
+        ? { postOrder: order }
+        : {
+            orders: order
+              ? { ...others, [type]: order }
+              : Object.keys(others).length
+                ? others
+                : null,
+          },
+      { version: String(body._version), message: `Put the ${plural(type).toLowerCase()} in order` },
     );
     await content.site.publish(site.id);
-    return c.redirect("/admin/content/posts/order?done=updated", 303);
+    return c.redirect(`/admin/content/${type}/order?done=updated`, 303);
   });
 
   app.get("/admin/content/:type", async (c) => {
@@ -307,7 +327,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       broker.types[arrange.to]?.fields.postOrder &&
       covers(broker.fieldAccess(me(), { id: arrange.value }).edit, "postOrder");
     const mayArrangeAll =
-      type === "posts" && !filters.some((f) => f.value) && !q && !author && (await arrangingAll());
+      !filters.some((f) => f.value) && !q && !author && (await arrangingAll(type));
     const filtered = Boolean(q || status || author || Object.keys(linked).length);
     // One can be changed right here in the list.
     const editing = docs.find((d) => d.id === c.req.query("edit") && quickFields(d));
@@ -371,7 +391,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
           </form>
           <div data-results>
           ${mayArrange ? html`<p><a class="button small" href="/admin/edit/${arrange.value}#order">Put these in order</a></p>` : ""}
-          ${mayArrangeAll ? html`<p><a class="button small" href="/admin/content/posts/order">Put all posts in order</a></p>` : ""}
+          ${mayArrangeAll ? html`<p><a class="button small" href="/admin/content/${type}/order">Put all ${plural(type).toLowerCase()} in order</a></p>` : ""}
           ${views(c, type, link({ shown: step }).split("?")[1] ?? "")}
           <nav class="chips" aria-label="Show">
             ${statuses

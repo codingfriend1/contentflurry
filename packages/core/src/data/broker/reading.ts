@@ -9,7 +9,7 @@ import { isTest, type Plain, signs } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { Images } from "../images/images.ts";
 import { orderSql } from "../insights.ts";
-import { dateField, originOf, sitePostOrder, trashDays } from "./helpers.ts";
+import { dateField, originOf, siteOrder, sitePostOrder, trashDays } from "./helpers.ts";
 import { People } from "./people.ts";
 import type {
   Data,
@@ -239,16 +239,22 @@ export abstract class Reading extends People {
           ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
           : "d.created_at";
       order = `${orderSql(options.most)} DESC, ${newest} DESC, d.id DESC`;
-    } else if (field === sitePostOrder && type === "posts" && options.after === undefined) {
-      // The order the site gives all its posts (D-197). What has no place yet comes first, newest
-      // first, so a new post leads until someone places it.
-      const back = way === "ASC" ? "DESC" : "ASC";
+    } else if (this.ordersBySite(type, field) && options.after === undefined) {
+      // The order the site gives all of a type (D-197). What has no place yet comes first and newest
+      // first among posts, so a new post leads until someone places it, and last and oldest first
+      // in everything else, so a new page joins the end.
+      const posts = type === "posts";
       const site = this.may(p, "read", "site")
         ? this.find(p, "site", { limit: 1, fields: [] })[0]
         : null;
-      params.push(JSON.stringify(site ? this.arranged(p, site.id) : []));
-      const date = `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`;
-      order = `COALESCE((SELECT min(key) FROM json_each(?) WHERE value = d.id), -1) ${way}, ${date} ${back}, d.id ${back}`;
+      params.push(JSON.stringify(site ? this.arranged(p, site.id, posts ? undefined : type) : []));
+      const back = way === "ASC" ? "DESC" : "ASC";
+      const date = def.fields[dateField]
+        ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
+        : "d.created_at";
+      order = posts
+        ? `COALESCE((SELECT min(key) FROM json_each(?) WHERE value = d.id), -1) ${way}, ${date} ${back}, d.id ${back}`
+        : `COALESCE((SELECT min(key) FROM json_each(?) WHERE value = d.id), 1e9) ${way}, ${date} ${way}, d.id ${way}`;
     } else if (field && options.after === undefined && this.sees(p, type, field, !options.drafts)) {
       // Not fields, so a list of drafts can go by them too. A plugin names the title of its own types,
       // so only letters, digits and _ of that get into the query.
@@ -323,11 +329,23 @@ export abstract class Reading extends People {
     });
   }
 
-  /** The order someone gave what's filed under this item, such as a category's posts. */
-  private arranged(p: Principal, id: string): string[] {
+  /** Whether `sort: { [field]: 1 }` on `type` follows the order the site gives all of it. */
+  private ordersBySite(type: string, field: string | undefined): boolean {
+    if (field === sitePostOrder) return type === "posts";
+    return field === siteOrder && !this.typeDef(type).fields[siteOrder];
+  }
+
+  /**
+   * The order someone gave what's filed under this item, such as a category's posts, or with `type`,
+   * the order the site keeps for all of that type.
+   */
+  private arranged(p: Principal, id: string, type?: string): string[] {
     try {
-      const { postOrder } = this.get(p, id).data;
-      return Array.isArray(postOrder) ? postOrder.filter((x) => typeof x === "string") : [];
+      const { data } = this.get(p, id);
+      const kept = type
+        ? (data.orders as Record<string, unknown> | undefined)?.[type]
+        : data.postOrder;
+      return Array.isArray(kept) ? kept.filter((x) => typeof x === "string") : [];
     } catch (err) {
       // One that isn't there, or isn't for them, has no order.
       if (isContentFlurryError(err)) return [];
@@ -447,7 +465,7 @@ export abstract class Reading extends People {
   /** The types a query looks at: its own, and those it looks through. A page is drawn again when one changes. */
   typesIn(type: string, query?: Query | null, sort?: FindOptions["sort"]): string[] {
     const [field = ""] = Object.keys(sort ?? {});
-    if (field === sitePostOrder && type === "posts")
+    if (this.types[type] && this.ordersBySite(type, field))
       return [...new Set([...this.typesIn(type, query), "site"])];
     const by = this.types[type]?.fields[field];
     const through = Object.entries(query ?? {}).flatMap(([name, value]) => {

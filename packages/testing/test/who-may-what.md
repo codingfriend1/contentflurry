@@ -72,8 +72,8 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/comments/settings | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/compare | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/content/:type | yes | yes | yes | yes | no | no | yes | sign in |
-| GET /admin/content/posts/order | yes | yes | not there | not there | not there | not there | not there | sign in |
-| POST /admin/content/posts/order | asks | asks | not there | not there | not there | not there | not there | sign in |
+| GET /admin/content/:type/order | yes | yes | not there | not there | not there | not there | not there | sign in |
+| POST /admin/content/:type/order | asks | asks | not there | not there | not there | not there | not there | sign in |
 | GET /admin/design/preview | yes | yes | yes | yes | yes | yes | yes | sign in |
 | GET /admin/design/tokens.css | yes | yes | yes | yes | yes | yes | yes | sign in |
 | POST /admin/discard/:id | yes | yes | yes | no | no | no | no | sign in |

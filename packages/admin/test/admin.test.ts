@@ -546,6 +546,53 @@ describe("admin", () => {
     expect(order()).toEqual([older, newer]);
   });
 
+  it("puts all pages in order too, keeping each type's order apart", async () => {
+    const live = (type: string, data: Record<string, unknown>) =>
+      broker.publish(ownerPrincipal, broker.createDraft(ownerPrincipal, type, data).id).id;
+    const site =
+      broker.find(ownerPrincipal, "site", { limit: 1 })[0]?.id ?? live("site", { title: "Bakery" });
+    const first = live("pages", { title: "First page", slug: "first-page" });
+    const second = live("pages", { title: "Second page", slug: "second-page" });
+    const tag = live("tags", { name: "Rye", slug: "rye" });
+    const orders = () => broker.get(ownerPrincipal, site).data.orders;
+    const version = () => broker.get(ownerPrincipal, site, { drafts: true }).versionId;
+    const arrange = (type: string, ids: string[]) =>
+      post(`/admin/content/${type}/order`, {
+        _version: version(),
+        post_order: "1",
+        order_on: "1",
+        order_id: ids,
+        order_place: ids.map((_, i) => String(ids.length - i)),
+      });
+
+    expect((await get("/admin/content/pages")).text).toContain("/admin/content/pages/order");
+    const before = (await get("/admin/content/pages/order")).text;
+    // Not placed yet: oldest first, so a new page joins the end.
+    expect(before.indexOf("First page")).toBeLessThan(before.indexOf("Second page"));
+    await arrange("pages", [first, second]);
+    await arrange("tags", [tag]);
+    expect(orders()).toEqual({ pages: [second, first], tags: [tag] });
+    expect(broker.find(ownerPrincipal, "pages", { sort: { order: 1 } })[0]?.id).toBe(second);
+    // The settings don't show it, and saving them keeps it.
+    expect((await get(`/admin/edit/${site}`)).text).not.toContain("Order of all pages");
+    await post("/admin/save/site", {
+      _id: site,
+      _version: version(),
+      title: "Bakery",
+      _then: "publish",
+    });
+    expect(orders()).toEqual({ pages: [second, first], tags: [tag] });
+    // Going by date again forgets only that type's order.
+    await post("/admin/content/tags/order", {
+      _version: version(),
+      post_order: "1",
+      order_id: [tag],
+      order_place: ["1"],
+    });
+    expect(orders()).toEqual({ pages: [second, first] });
+    expect((await get("/admin/content/menus/order")).status).toBe(404);
+  });
+
   it("gives Claude other roles, keeps every ticked box, and pauses it", async () => {
     const claude = () => stored(agent);
     await post("/admin/claude", { role: ["writer", "claude"] });

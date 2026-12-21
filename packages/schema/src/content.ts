@@ -71,8 +71,8 @@ export interface FindOptions<K extends Kind = AnyKind, W extends With = With>
   /**
    * By an indexed field: 1 is A to Z and oldest first, -1 the other way around. `{ "insights.reads": -1 }`
    * is what's read most, and `views`, `likes` and an event such as `"insights.hearts"` work too.
-   * `{ postOrder: 1 }` is the order the owner gave all posts, and `{ categories: 1 }` the one they gave
-   * the posts of the category in `query`.
+   * `{ order: 1 }` is the order the owner gave all of a type (`postOrder` for posts too), unless it has
+   * a field called `order`, and `{ categories: 1 }` the one they gave the posts of the category in `query`.
    */
   sort?: Record<string, 1 | -1> & Named<K, 1 | -1>;
   /** Default 50, and at most 500. After `find`, `update`, `publish` and `remove` act on every match without one. */

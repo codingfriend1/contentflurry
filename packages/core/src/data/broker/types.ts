@@ -202,8 +202,9 @@ export interface FindOptions {
   after?: string;
   /**
    * By an indexed field, or by a field that `query` gives an id for, such as `categories`: then in the
-   * order its posts were put in, and in their dates' order where nobody did. Posts by `postOrder` go in
-   * the order the site gives all of them, with those it doesn't place yet first, newest first. With
+   * order its posts were put in, and in their dates' order where nobody did. By `order`, the order the
+   * site gives all of a type, unless it has a field of that name: posts it doesn't place yet go first,
+   * newest first, and anything else last, oldest first. `postOrder` is the same for posts. With
    * `drafts`, the title, `createdAt` and `updatedAt` work too.
    */
   sort?: Record<string, 1 | -1>;
