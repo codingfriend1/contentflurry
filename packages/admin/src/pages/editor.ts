@@ -576,13 +576,14 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const slug = typeof value("slug") === "string" ? String(value("slug")) : "";
     // Under the title, where it's seen while writing, and once more before publishing.
     const site = (options.publicUrl ?? "").replace(/^https?:\/\//, "");
-    const before = def.route ? `${site}${def.route.split(":slug")[0]}` : "";
+    const path = def.route?.split(":slug")[0] ?? "";
+    const before = path && `${site}${path}`;
     const addressLine = slugField
-      ? html`<div class="address-line"><label for="f-slug">${def.route ? "Address" : (slugField[1].label ?? label("slug"))}</label><span class="address"><span class="muted">${before}</span>${
+      ? html`<div class="address-line"><label for="f-slug">${def.route ? "Address" : (slugField[1].label ?? label("slug"))}</label>${
           covers(access.edit, "slug")
-            ? html`<input id="f-slug" name="slug" value="${slug}" autocomplete="off" spellcheck="false" autocapitalize="none" ${live ? "" : html`data-follows="f-${titleName}"`} placeholder="made-from-the-title" />`
-            : html`<span id="f-slug">${slug}</span>`
-        }</span>${live?.slug && def.route ? html`<a href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View</a>` : ""}</div>`
+            ? html`<span class="address-box">${path ? html`<span id="f-slug-before">${path}</span>` : ""}<input id="f-slug" name="slug" ${path ? html`aria-describedby="f-slug-before"` : ""} value="${slug}" autocomplete="off" spellcheck="false" autocapitalize="none" ${live ? "" : html`data-follows="f-${titleName}"`} placeholder="made-from-the-title" /></span>`
+            : html`<span class="address"><span class="muted">${path}</span><span id="f-slug">${slug}</span></span>`
+        }${live?.slug && def.route ? html`<a href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View</a>` : ""}</div>`
       : "";
     const addressShown =
       slugField && def.route

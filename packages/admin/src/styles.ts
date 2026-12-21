@@ -606,7 +606,12 @@ main:has(> .writer) { max-width:none; padding-top:0; }
 .address { display:flex; align-items:center; min-width:0; margin:0; }
 .address-line .address { flex:1; }
 .address > .muted { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.address input { flex:1; min-width:8rem; margin-left:.2rem; }
+/* One box with a shaded start: what always comes first, then the part to type. */
+.address-box { flex:1; display:flex; min-width:0; border:1px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--card); overflow:hidden; transition:border-color .15s, box-shadow .15s; }
+.address-box:hover { border-color:var(--muted); }
+.address-box:focus-within { border-color:var(--accent); box-shadow:var(--ring); }
+.address-box > span { display:flex; align-items:center; max-width:50%; padding:0 .7rem; border-right:1px solid var(--line-strong); background:var(--side); color:var(--muted); white-space:nowrap; }
+.address-box > input:not([type=checkbox]):not([type=radio]):not([type=color]):is(input, :hover, :focus) { flex:1; min-width:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
 .address strong { overflow-wrap:anywhere; }
 .address-shown { display:flex; align-items:center; justify-content:space-between; gap:1rem; font-size:1.05rem; }
 #tab-publish:checked ~ .writer-bar .to-publish { display:none; }
