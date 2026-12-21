@@ -43,13 +43,13 @@ WordPress sends no newsletters by itself, so your list goes into an email plugin
 
 3. Turn off subscribers here, so nobody gets two emails.
 
-Everyone in the file agreed to your emails, so they don't have to confirm again.
+Everyone in the file agreed to your emails, so they don't have to confirm again. To keep a record of when each one joined, choose **Download the list** under **Audience → Subscribers** as well.
 
 ## What goes along
 
 | Here | In WordPress |
 |---|---|
-| Posts and pages | The same, as blocks you can edit |
+| Posts and pages | The same, as blocks you can edit. A page under another one stands on its own, so its address stays |
 | Drafts and scheduled posts | Drafts and scheduled posts |
 | Pages for members or your team | Private |
 | Categories, tags and menus | The same. Choose each menu's place in your theme |
