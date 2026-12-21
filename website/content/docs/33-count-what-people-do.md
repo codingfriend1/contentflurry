@@ -1,6 +1,6 @@
 ---
 title: Count what people do
-section: Plugins
+section: More for plugins
 order: 33
 summary: Hearts, stars, downloads or sign-ups. No code in the browser, and nothing about who it was.
 ---

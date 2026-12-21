@@ -2,9 +2,8 @@
   "id": "website",
   "version": "0.0.0",
   "options": {
-    "hero": {
-      "kind": "media",
-      "label": "Picture at the top of the home page"
-    }
+    "site": { "kind": "media", "label": "Home page: a finished site" },
+    "editor": { "kind": "media", "label": "Home page: the editor" },
+    "posts": { "kind": "media", "label": "Home page: the list of posts" }
   }
 }

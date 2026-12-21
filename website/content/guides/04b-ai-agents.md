@@ -1,7 +1,7 @@
 ---
 title: Connect other AI agents
-section: Get started
-order: 10
+section: Work with AI
+order: 2
 summary: Let Claude, Codex, Cursor or VS Code work on your site over the web, with a key that has its own limits.
 ---
 The [Claude desktop app](/guides/claude-desktop) runs your site on your own computer. An agent that's somewhere else, or a site that's already online, connects over the web instead. Every ContentFlurry site has an address for that: its own, followed by `/mcp`. It speaks [MCP](https://modelcontextprotocol.io), the standard way for AI agents to use tools.

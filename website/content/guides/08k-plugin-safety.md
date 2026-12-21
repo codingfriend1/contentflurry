@@ -1,7 +1,7 @@
 ---
 title: Plugins from other people
-section: Plugins
-order: 31
+section: Ready-made plugins
+order: 5
 summary: Add a plugin from npm, let one do less, and see what it sends to other companies.
 ---
 ## Add one from npm

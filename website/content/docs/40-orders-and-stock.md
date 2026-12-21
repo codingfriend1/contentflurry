@@ -1,6 +1,6 @@
 ---
 title: Orders, carts and stock
-section: Plugins
+section: More for plugins
 order: 40
 summary: The building blocks of a shop, a booking or a donation, with privacy rules taken care of.
 ---

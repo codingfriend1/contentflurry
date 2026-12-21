@@ -1,7 +1,7 @@
 ---
 title: Learn it in 20 minutes
-section: Learn
-order: 1
+section: Getting started
+order: 4
 summary: Build a small recipe site, and meet every part of ContentFlurry you'll use day to day.
 ---
 You'll build a real thing: a recipe site with its own pages, a button visitors press, and a web API. Copy each piece, save, and look at your browser.

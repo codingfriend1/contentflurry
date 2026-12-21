@@ -1,7 +1,7 @@
 ---
 title: Plugins
-section: Plugins
-order: 27
+section: Ready-made plugins
+order: 1
 summary: Add something new to your site, such as a contact form or hearts, and choose what it may do.
 ---
 A plugin adds something to your site. It can only do what you allow, it can't reach your files or passwords, and it only contacts the outside services you approve.

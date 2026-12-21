@@ -1,7 +1,7 @@
 ---
 title: Hearts and related posts
-section: Plugins
-order: 28
+section: Ready-made plugins
+order: 2
 summary: Let visitors react to what you write, and show them what to read next.
 ---
 ## Hearts, likes and stars

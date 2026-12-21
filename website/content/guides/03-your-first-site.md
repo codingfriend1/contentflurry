@@ -1,7 +1,7 @@
 ---
 title: Your first site
-section: Get started
-order: 8
+section: Getting started
+order: 3
 summary: Make a site folder, run it, and sign in to its admin.
 ---
 [Installing](/guides/install) makes your site's folder. Here's what's in it and how to use it.

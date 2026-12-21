@@ -1,6 +1,6 @@
 ---
 title: Webhooks
-section: Connect
+section: API
 order: 51
 summary: Have your site tell another tool when something happens, such as a post going live.
 ---

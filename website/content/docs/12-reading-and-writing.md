@@ -1,6 +1,6 @@
 ---
 title: Read and write content
-section: Content
+section: API
 order: 12
 summary: Find, create, change and publish with a few verbs that work the same in themes, plugins and the web API.
 ---

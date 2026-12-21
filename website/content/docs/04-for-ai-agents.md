@@ -1,7 +1,7 @@
 ---
 title: Build someone's site, for AI agents
-section: Learn
-order: 4
+section: Work with AI
+order: 3
 summary: How Claude or another coding agent builds a whole site for someone who doesn't code, and puts it on Hostinger.
 ---
 You're an AI agent, and someone asked you for a website. This page is written for you. It has every step from an empty folder to a live site, and says where the rest is explained.

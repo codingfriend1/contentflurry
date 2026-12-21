@@ -1,6 +1,6 @@
 ---
 title: Change a type later
-section: Content
+section: API
 order: 13
 summary: Rename a field, change its kind or take it out, without losing what people wrote.
 ---

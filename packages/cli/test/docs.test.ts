@@ -26,10 +26,7 @@ interface Example {
   file: string;
   code: string;
 }
-const pages = [
-  ...readdirSync(docs).filter((name) => name.endsWith(".md")),
-  "../pages/developers.md",
-].map((name) => {
+const pages = [...readdirSync(docs).filter((name) => name.endsWith(".md"))].map((name) => {
   const text = readFileSync(join(docs, name), "utf8");
   const examples = [...text.matchAll(/^( *)```(\w+)(?: (\S+))?\n([\s\S]*?)^\1```$/gm)].map(
     ([, , language = "", file = "", code = ""]): Example => ({ language, file, code }),

@@ -1,6 +1,6 @@
 ---
 title: Content types
-section: Content
+section: API
 order: 10
 summary: Describe what your site holds, such as events or books, and get an editor, pages, search and an API for it.
 ---

@@ -1,7 +1,7 @@
 ---
 title: Import from WordPress
-section: Use your site
-order: 17
+section: Getting started
+order: 5
 summary: Copy a WordPress site in, keeping every old link working.
 ---
 There are two ways, both under **Settings → Import from WordPress**. You don't need a plugin for either.

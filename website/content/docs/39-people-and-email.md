@@ -1,6 +1,6 @@
 ---
 title: People, groups and email
-section: Plugins
+section: More for plugins
 order: 39
 summary: Email someone, open pages to a group, and keep a list of your own, such as customers.
 ---

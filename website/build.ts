@@ -1,5 +1,6 @@
 // Builds ContentFlurry's own website: loads the Markdown in content into a fresh site and exports it
 // as plain files. Run with `pnpm website:build`; output goes to website/dist.
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   copyFileSync,
@@ -107,12 +108,6 @@ articles.push({
   ].join("\n\n"),
 });
 
-// What the search on the docs pages looks in. It's part of the theme, so write it before that loads.
-writeFileSync(
-  join(here, "theme", "interactive", "search-data.js"),
-  `export default ${JSON.stringify(articles.flatMap(searchEntries))};\n`,
-);
-
 const site = await createSite(here, env, log);
 const owner = site.broker.principal(ownerPrincipal);
 const publish = (type: string, data: Record<string, unknown>) =>
@@ -124,14 +119,31 @@ publish("site", {
   timezone: "UTC",
 });
 
-// The admin with a made-up blog in it (the seed site from scripts/compare-wordpress), shown at
-// the top of the home page.
-const hero = site.broker.images.create(owner, {
-  bytes: readFileSync(join(here, "content", "admin-posts.png")),
-  filename: "admin-posts.png",
-  alt: "The ContentFlurry admin showing a list of 500 posts, with search, filters by category and tag, and a New post button.",
+// The pictures on the home page. Everything in them is made up.
+const picture = (filename: string, alt: string) =>
+  site.broker.images.create(owner, {
+    bytes: readFileSync(join(here, "content", "images", filename)),
+    filename,
+    alt,
+  }).id;
+publish("design", {
+  themeSettings: {
+    website: {
+      site: picture(
+        "your-site.png",
+        "A blog about a vegetable garden, with a drawing for each post.",
+      ),
+      editor: picture(
+        "write-a-post.png",
+        "The editor with a post about planting garlic, and buttons to preview, save and update it.",
+      ),
+      posts: picture(
+        "admin-posts.png",
+        "A list of 500 posts in the admin, with search and filters by category and tag.",
+      ),
+    },
+  },
 });
-publish("design", { themeSettings: { website: { hero: hero.id } } });
 
 publish("pages", {
   title: "Guides",
@@ -139,7 +151,7 @@ publish("pages", {
   searchDescription: "Every ContentFlurry guide, by section.",
 });
 
-// Pages such as /bloggers, from content/pages/<slug>.md.
+// Pages such as /disclaimer, from content/pages/<slug>.md.
 const pagesDir = join(here, "content", "pages");
 for (const file of readdirSync(pagesDir).filter((f) => f.endsWith(".md"))) {
   const { meta, body } = frontMatter(file, readFileSync(join(pagesDir, file), "utf8"));
@@ -173,9 +185,35 @@ for (const [from, to] of Object.entries({
 }))
   site.broker.redirects.save(owner, `/guides/${from}`, `/docs/${to}`);
 site.broker.redirects.save(owner, "/docs/votes-and-polls", "/docs/count-what-people-do");
+site.broker.redirects.save(owner, "/bloggers", "/guides/use-cases");
+site.broker.redirects.save(owner, "/developers", "/docs");
 
 const report = await exportSite(here, join(here, "dist"), publicUrl, env, log);
 copyFileSync(join(here, "favicon.svg"), join(report.outDir, "favicon.svg"));
+
+// A theme can't put a script on a page, and this website's theme is no exception. Its one script is
+// added to the finished files instead, and they're told to allow scripts from this address.
+const script = readFileSync(join(here, "site.js"));
+writeFileSync(join(report.outDir, "site.js"), script);
+writeFileSync(join(report.outDir, "search.json"), JSON.stringify(articles.flatMap(searchEntries)));
+const version = createHash("sha256").update(script).digest("hex").slice(0, 12);
+const change = (file: string, from: string, to: string) => {
+  const text = readFileSync(file, "utf8");
+  if (!text.includes(from)) throw new Error(`${file} has no ${from}`);
+  writeFileSync(
+    file,
+    text.replace(from, () => to),
+  );
+};
+for (const file of readdirSync(report.outDir, { recursive: true, encoding: "utf8" }))
+  if (file.endsWith(".html"))
+    change(
+      join(report.outDir, file),
+      "</title>",
+      `</title><script src="/site.js?v=${version}"></script>`,
+    );
+for (const file of [".htaccess", "_headers"])
+  change(join(report.outDir, file), "script-src ", "script-src 'self' ");
 
 // The extension for the Claude app, to download. `pnpm website:release` makes it first.
 const extension = join(here, "..", "dist", "contentflurry.mcpb");

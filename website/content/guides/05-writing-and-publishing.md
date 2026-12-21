@@ -1,7 +1,7 @@
 ---
 title: Writing and publishing
 section: Write and publish
-order: 11
+order: 1
 summary: From an empty page to a live post, in five short steps.
 ---
 Everything you write is in the admin, at your site's address with `/admin` after it. Here's a post from start to finish.

@@ -1,6 +1,6 @@
 ---
 title: Admin pages
-section: Plugins
+section: More for plugins
 order: 41
 summary: A page of your own in the admin, with charts and tables that already look right.
 ---

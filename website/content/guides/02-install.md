@@ -1,7 +1,7 @@
 ---
 title: Install
-section: Get started
-order: 7
+section: Getting started
+order: 2
 summary: Get ContentFlurry running on your computer in a few minutes.
 ---
 Never used a terminal? [Let Claude do all of this for you](/guides/build-with-claude).

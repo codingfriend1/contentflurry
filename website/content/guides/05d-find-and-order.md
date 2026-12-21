@@ -1,7 +1,7 @@
 ---
 title: Find and order your posts
 section: Write and publish
-order: 14
+order: 4
 summary: Search and change many at once, choose which comes first, and bring back what you deleted.
 ---
 ## Find something

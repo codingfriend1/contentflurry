@@ -1,7 +1,7 @@
 ---
 title: Design and menus
-section: Use your site
-order: 18
+section: Manage your site
+order: 1
 summary: Your theme's settings, menus and switching themes, with no code.
 ---
 ## Customizing your theme

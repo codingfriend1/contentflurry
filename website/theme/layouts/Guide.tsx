@@ -1,67 +1,61 @@
-import { headings, type LayoutProps, RichText, readingTime } from "@contentflurry/theme-sdk";
-import { DocsSearch } from "../components/DocsSearch.tsx";
-import { repo, sectionsOf } from "../components/data.ts";
+import { headings, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
+import { menuOf, repo } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
-/** One guide, or one page of the docs for developers. */
+/** A guide or a page of the docs, between the menu of all of them and what's on this one. */
 export async function Guide({ doc, content }: LayoutProps) {
   if (!doc) return NotFound();
-  const docs = doc.type === "docs";
-  const sections = await sectionsOf(content, docs ? "docs" : "guides");
-  const all = sections.flatMap((s) => s.pages);
-  const at = all.findIndex((g) => g.id === doc.id);
-  const prev = at > 0 ? all[at - 1] : null;
-  const next = at >= 0 && at < all.length - 1 ? all[at + 1] : null;
-  const toc = headings(doc.body).filter((h) => h.level === 2);
-  const list = (pages: typeof all) => (
+  const parts = await menuOf(content);
+  const all = parts.flatMap((part) => part.sections.flatMap((section) => section.pages));
+  const at = all.findIndex((page) => page.url === doc.url);
+  const prev = all[at - 1];
+  const next = all[at + 1];
+  // A page with many headings, such as a reference, lists only the main ones.
+  const found = headings(doc.body).filter((h) => h.level <= 3);
+  const toc = found.length > 24 ? found.filter((h) => h.level === 2) : found;
+  const contents = (
     <ul>
-      {pages.map((g) => (
-        <li key={g.id}>
-          <a href={g.url} aria-current={g.id === doc.id ? "page" : undefined}>
-            {g.title}
-          </a>
+      {toc.map((h) => (
+        <li key={h.id} class={h.level === 3 ? "deeper" : undefined}>
+          <a href={`#${h.id}`}>{h.text}</a>
         </li>
       ))}
     </ul>
   );
   return (
-    <div class={docs ? "wrap docs for-developers" : "wrap docs for-everyone"}>
-      {docs ? <DocsSearch /> : null}
-      <nav class="sidebar" aria-label={docs ? "Docs" : "Guides"}>
-        {sections.map((s) =>
-          docs ? (
-            <details key={s.name} open={s.name === doc.section}>
-              <summary>{s.name}</summary>
-              {list(s.pages)}
-            </details>
-          ) : (
-            <div key={s.name}>
-              <h2>{s.name}</h2>
-              {list(s.pages)}
-            </div>
-          ),
-        )}
+    <div class="docs">
+      <a class="menu-link" href="#menu">
+        Menu
+      </a>
+      <nav class="menu" id="menu" aria-label="All pages">
+        {parts.map((part) => (
+          <div key={part.name}>
+            <h2>{part.name}</h2>
+            {part.sections.map((section) => (
+              <details key={section.name} open={section.name === doc.section}>
+                <summary>{section.name}</summary>
+                <ul>
+                  {section.pages.map((page) => (
+                    <li key={page.url}>
+                      <a href={page.url} aria-current={page.url === doc.url ? "page" : undefined}>
+                        {page.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+        ))}
       </nav>
-      <article class="guide">
-        <p class="eyebrow">
-          {doc.section}
-          {docs && doc.section !== "Reference" && doc.section !== "Learn"
-            ? ` · ${readingTime(doc.body)} min read`
-            : ""}
-        </p>
+      <article class={doc.type === "docs" ? "guide" : "guide for-everyone"}>
         <h1>{doc.title}</h1>
         {doc.summary ? <p class="lede">{doc.summary}</p> : null}
-        {toc.length > 2 ? (
-          <nav class="toc" aria-label="On this page">
-            <h2>On this page</h2>
-            <ul>
-              {toc.map((h) => (
-                <li key={h.id}>
-                  <a href={`#${h.id}`}>{h.text}</a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+        {toc.length > 1 ? (
+          <details class="toc-small">
+            <summary>On this page</summary>
+            {contents}
+          </details>
         ) : null}
         <div class="prose">
           <RichText value={doc.body} />
@@ -72,9 +66,7 @@ export async function Guide({ doc, content }: LayoutProps) {
               <span>Previous</span>
               {prev.title}
             </a>
-          ) : (
-            <span />
-          )}
+          ) : null}
           {next ? (
             <a class="next" href={next.url}>
               <span>Next</span>
@@ -86,6 +78,12 @@ export async function Guide({ doc, content }: LayoutProps) {
           Something unclear or wrong? <a href={`${repo}/issues`}>Open an issue on GitHub</a>.
         </p>
       </article>
+      {toc.length > 1 ? (
+        <nav class="toc" aria-label="On this page">
+          <h2>On this page</h2>
+          {contents}
+        </nav>
+      ) : null}
     </div>
   );
 }

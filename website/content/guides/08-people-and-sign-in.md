@@ -1,7 +1,7 @@
 ---
 title: Staff and sign-in
-section: Use your site
-order: 19
+section: Manage your site
+order: 2
 summary: Passkeys, invitations, roles and getting back in.
 ---
 ## Passkeys, not passwords
