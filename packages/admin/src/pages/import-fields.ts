@@ -1,9 +1,10 @@
 import {
   type Broker,
+  type CountedEvent,
+  type EventName,
   oneOf,
   typeNames as plural,
   typeName,
-  type VoteAnswer,
 } from "@contentflurry/core";
 import {
   type FieldChoice,
@@ -76,7 +77,7 @@ const called = (name: string, field: FieldDef) => field.label ?? typeName(name);
 const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 /** Something visitors press that old likes can be added to, such as Reactions' heart. */
-export interface LikeAnswer extends VoteAnswer {
+export interface LikeAnswer extends EventName {
   label: string;
 }
 
@@ -84,22 +85,24 @@ export interface LikeAnswer extends VoteAnswer {
 const heart: LikeAnswer = {
   plugin: "reactions",
   name: "hearts",
-  value: "yes",
   label: "Hearts in the Reactions plugin",
 };
 
-/** The votes of each plugin on the site. Not its polls, since a count doesn't say which answer. */
+/** What visitors press, by name. Not what has choices, since a count doesn't say which. */
+export const pressed = (events: Readonly<Record<string, CountedEvent>>) =>
+  Object.entries(events).filter(([, { onePer, choices }]) => onePer && !choices);
+
+/** What visitors press in each plugin on the site. */
 export function likeAnswers(
   plugins: readonly {
     name: string;
-    votes: Record<string, { label: string }>;
+    insights: Readonly<Record<string, CountedEvent>>;
   }[],
 ): LikeAnswer[] {
-  const here = plugins.flatMap(({ name: plugin, votes }) =>
-    Object.entries(votes).map(([name, { label }]) => ({
+  const here = plugins.flatMap(({ name: plugin, insights }) =>
+    pressed(insights).map(([name, { label }]) => ({
       plugin,
       name,
-      value: "yes",
       label: `${sentence(label)} in the ${sentence(plugin)} plugin`,
     })),
   );
@@ -107,7 +110,7 @@ export function likeAnswers(
 }
 const sentence = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1).replaceAll("-", " ");
-const answerName = ({ plugin, name }: VoteAnswer) => `${plugin}/${name}`;
+const answerName = ({ plugin, name }: EventName) => `${plugin}/${name}`;
 
 /** The types that what's chosen in a field can become: all they need is a title. */
 const linkable = (broker: Broker, from: Going[] = []): string[] =>
@@ -164,7 +167,7 @@ function aboutField(
     ];
   };
   const suggested = press
-    ? `votes:${answerName(press)}`
+    ? `event:${answerName(press)}`
     : into
       ? `into:${into}`
       : !wanted
@@ -245,7 +248,7 @@ export function fieldQuestions(
         ${option("", "Leave it behind")}
         ${
           likes
-            ? html`<optgroup label="What visitors press">${presses.map((it) => option(`votes:${answerName(it)}`, it.label))}</optgroup>`
+            ? html`<optgroup label="What visitors press">${presses.map((it) => option(`event:${answerName(it)}`, it.label))}</optgroup>`
             : ""
         }
         ${
@@ -293,10 +296,10 @@ export function fieldAnswers(
     if (!field) continue;
     const n = name.slice(6);
     const [way, to = ""] = String(body[`to_${n}`] ?? "").split(":");
-    const press = way === "votes" && presses.find((it) => answerName(it) === to);
+    const press = way === "event" && presses.find((it) => answerName(it) === to);
     if (press) {
-      const { label: _, ...votes } = press;
-      answers.set(String(key), { votes });
+      const { label: _, ...event } = press;
+      answers.set(String(key), { event });
     }
     if (way === "into") answers.set(String(key), { into: to });
     if (way === "link") {

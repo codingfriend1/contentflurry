@@ -27,25 +27,27 @@ export default definePlugin({
   name: "helpful",
   version: "1.0.0",
   description: "Asks whether a post helped, and why.",
-  votes: { helped: { label: "People it helped" } },
-  polls: { why: { label: "What did you like?", choices: ["clear", "new"] } },
+  insights: {
+    helped: { label: "People it helped", onePer: "browser", likes: true },
+    why: { label: "What did you like?", choices: ["clear", "new"], onePer: "browser" },
+  },
   widgets: {
     ask: {
       areas: ["article.end"],
       answers: true,
-      render: async ({ doc, user, insights, actions }) => {
+      render: async ({ doc, insights, actions }) => {
         if (!doc) return null;
         const to = actions.answer;
-        if (!(await user.voted(doc.id))) {
-          const { votes } = await insights.get(doc.id);
+        if (!(await insights.recorded("helped", { id: doc.id }))) {
+          const { helped } = await insights.get(doc.id);
           return (
             <>
               <Ask text="Did this help?" name="helped" to={to} answers={{ yes: "Yes" }} />
-              <p>It helped {votes.helped} people</p>
+              <p>It helped {helped} people</p>
             </>
           );
         }
-        if (!(await user.polled(doc.id)))
+        if (!(await insights.recorded("why", { id: doc.id })))
           return (
             <Ask
               text="What did you like?"
@@ -59,11 +61,11 @@ export default definePlugin({
     },
   },
   actions: {
-    answer: async ({ req, doc, user }) => {
+    answer: async ({ req, doc, insights }) => {
       const { helped, why } = req.form();
       if (!doc) return;
-      if (helped) await user.vote(doc.id);
-      if (why) await user.poll(doc.id, why);
+      if (helped) await insights.record("helped", { id: doc.id });
+      if (why) await insights.record("why", { id: doc.id, choice: why });
     },
     hello: () => ({ message: "Hi <there>" }),
     // What's typed is only ever text.

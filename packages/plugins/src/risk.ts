@@ -113,8 +113,6 @@ export function riskOf(p: string, known?: Kinds): Judged {
     case "pages":
     case "shown":
     case "insights":
-    case "votes":
-    case "polls":
     case "remembers":
       return ownOnly;
     default:

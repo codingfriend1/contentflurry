@@ -1122,7 +1122,7 @@ describe("admin", () => {
     expect(text).toContain('<option value="into:excerpt" selected>Excerpt</option>');
     expect(text).toContain("1 more that looks like a plugin");
     expect(text).toContain(
-      '<option value="votes:reactions/hearts" selected>Hearts in the Reactions plugin</option>',
+      '<option value="event:reactions/hearts" selected>Hearts in the Reactions plugin</option>',
     );
     expect(text).not.toContain("_love_letter");
     expect(text).toContain(
@@ -1154,7 +1154,7 @@ describe("admin", () => {
       field_2: "wp_seen",
       to_2: "",
       field_3: "_post_hearts",
-      to_3: "votes:reactions/hearts",
+      to_3: "event:reactions/hearts",
     });
     const report = await done.text();
     expect(report).toContain("1 added");

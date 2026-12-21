@@ -94,7 +94,7 @@ For choices that are the same everywhere, use [settings](/docs/plugin-settings).
 |---|---|
 | `label` | What the owner calls it, when your plugin has more than one |
 | `fresh: 60` | Draws it again once it's that many seconds old, for something like "Open now". Pages are otherwise kept until your content changes |
-| `answers: true` | Its forms change the widget, not the page. See [votes and polls](/docs/votes-and-polls) |
+| `answers: true` | Its forms change the widget, not the page. See [count what people do](/docs/count-what-people-do) |
 | `instead: true` | Shows it in place of what the theme puts there itself |
 
 ## Good to know

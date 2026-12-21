@@ -22,7 +22,6 @@ import { Remembered } from "./remembered.ts";
 import { Subscribers } from "./subscribers.ts";
 import { Users } from "./users.ts";
 import { Views } from "./views.ts";
-import { Votes } from "./votes.ts";
 
 /**
  * The only path to data (invariant 1). Every method takes the calling principal and
@@ -146,16 +145,11 @@ export class Broker extends KindLayer {
   /** What plugins keep for visitors who haven't signed in, such as a cart (D-208). */
   readonly remembered = new Remembered(this.lent());
 
-  /** What visitors press in a plugin's piece of a page. */
-  readonly votes = new Votes({
+  /** What plugins record, every total about an item, and the orders of lists that come from them. */
+  readonly insights = new Insights({
     ...this.lent(),
     titleOf: (id) => this.liveTitle(id),
     pathOf: (id) => this.livePath(id),
-  });
-
-  /** Every total about an item, and the orders of lists that come from them. */
-  readonly insights = new Insights({
-    ...this.lent(),
     today: () => this.today(),
     changed: (tags) => this.emitTags(tags),
   });
@@ -177,6 +171,12 @@ export class Broker extends KindLayer {
     pathOf: (id) => this.livePath(id),
     isOpen: (id) =>
       this.livePath(id) !== null && this.db.documents.find({ id, audience: "everyone" }).any(),
+    isShown: (id) => {
+      const status = { $in: ["published" as const, "published_with_changes" as const] };
+      const live = { id, status, audience: "everyone" as const, deletedAt: { $exists: false } };
+      const def = this.types[this.db.documents.find(live).first()?.type ?? ""];
+      return Boolean(def?.shown) && !def?.route;
+    },
     changed: (tags) => this.emitTags(tags),
     seesReaders: (p) => this.holds(p, "see", "readers"),
     rank: () => this.insights.rank(),
@@ -232,6 +232,7 @@ export class Broker extends KindLayer {
       mailIsOn: () => this.mail.isOn(),
       comments: () => this.comments,
       groups: () => this.groups,
+      insights: () => this.insights,
       users: () => this.users,
       keptAbout: (email) => keptAbout(this.db, this.types, email),
       forgetAbout: (email) => void anonymizeAbout(this.aboutHost(), email),

@@ -28,7 +28,7 @@ export function Post({ doc }: LayoutProps) {
 | `options` | What the owner chose in your theme's settings. Also `settings.theme` |
 | `settings.site` | The site's own: `title`, `tagline`, `logo` |
 | `user.isSignedIn` | True or false. Null on a site without members |
-| `insights.get(doc.id)` | `views`, `reads`, `likes`, `votes` and `polls`, as of the last ten minutes |
+| `insights.get(doc.id)` | `views`, `visits`, `reads`, `likes` and what plugins count, as of the last ten minutes |
 | `search` | On the search page: `query`, `results`, `close` and `more` |
 | `view` | What's after `?view=`, or "" |
 | `more` | How far each list is opened. `<ShowMore>` reads it for you |

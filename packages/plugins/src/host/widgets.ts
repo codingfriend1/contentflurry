@@ -9,9 +9,9 @@ import {
 } from "@contentflurry/core";
 import { type FreshPart, freshAt, freshSeconds, unfinished } from "@contentflurry/render";
 import type { PluginWidget } from "../definition.ts";
-import type { About, Given, Visitor, Voter, Where } from "../handler.ts";
+import type { About, Given, Visitor, Where } from "../handler.ts";
 import type { Drawing } from "./drawing.ts";
-import type { Running } from "./running.ts";
+import type { Calling, Running } from "./running.ts";
 
 /** A widget and where it shows now. */
 export interface PlacedWidget {
@@ -200,7 +200,7 @@ export class Widgets {
     name: string,
     id: string,
     at: Where,
-    voter?: Voter,
+    who: Pick<Calling, "voter" | "member"> = {},
     shown?: unknown,
   ): Promise<string | null> {
     const inText = this.inText().find((x) => x.plugin === name && idInText(x.name) === id);
@@ -215,7 +215,7 @@ export class Widgets {
           widget.run,
           { widget: widgetGiven(widget, area, placed?.options), ...at },
           new Set(),
-          { from, voter },
+          { from, ...who },
         )
       : this.drawing.html(name, shown, new Set(), from);
   }

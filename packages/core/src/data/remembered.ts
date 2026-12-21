@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import type { VoterKey } from "./insights.ts";
 import type { BrokerHost } from "./members.ts";
-import type { VoterKey } from "./votes.ts";
 
 /**
  * What a plugin keeps for one visitor who hasn't signed in, such as their cart (D-208). It's found by
- * the same number in their browser as their votes, scrambled differently for each plugin and name, so
+ * the same number in their browser as what they press, scrambled differently for each plugin and name, so
  * nobody can tell that two belong to the same person. It goes a set number of days after it last
  * changed, and isn't in backups.
  */

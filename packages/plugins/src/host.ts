@@ -157,11 +157,7 @@ export class PluginHost {
     this.broker.insights.counted = () =>
       this.active().map(({ info }) => ({
         plugin: info.name,
-        votes: Object.keys(info.votes),
-        polls: Object.fromEntries(
-          Object.entries(info.polls).map(([name, { likes }]) => [name, likes]),
-        ),
-        tallies: Object.keys(info.insights),
+        events: info.insights,
       }));
     this.broker.pluginJobs.listen((event, type) =>
       [...this.plugins.values()]

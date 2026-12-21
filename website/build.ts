@@ -170,6 +170,7 @@ for (const [from, to] of Object.entries({
   webhooks: "webhooks",
 }))
   site.broker.redirects.save(owner, `/guides/${from}`, `/docs/${to}`);
+site.broker.redirects.save(owner, "/docs/votes-and-polls", "/docs/count-what-people-do");
 
 const report = await exportSite(here, join(here, "dist"), publicUrl, env, log);
 copyFileSync(join(here, "favicon.svg"), join(report.outDir, "favicon.svg"));

@@ -1,3 +1,5 @@
+import { isRecord } from "@contentflurry/core";
+import type { PluginEvent } from "../definition.ts";
 import { type Asking, given, mistake, type Running } from "./running.ts";
 
 /** What a plugin keeps for one visitor, and what they choose. */
@@ -8,37 +10,95 @@ export class VisitorAsks {
     this.host = host;
   }
 
-  /** Voting and answering a poll for the one who's asking, and what they chose (D-167). */
-  vote({ p, info, voter, still }: Asking, args: unknown): unknown {
-    const { verb, id, choice, name: asked } = given(args);
+  /**
+   * Counting one of the plugin's events, taking it back, and what whoever's asking recorded (D-239).
+   */
+  event(
+    { p, info, voter, member, still }: Asking,
+    verb: "record" | "undo" | "recorded",
+    args: unknown,
+  ): unknown {
+    const { event, id, choice, value = 1, details } = given(args);
     const stop = (why: string): never => {
-      throw mistake(`user.${verb}: ${why}`);
+      throw mistake(`insights.${verb}: ${why}`);
     };
-    const kind = /poll/.test(String(verb)) ? "polls" : "votes";
-    const names = Object.keys(info[kind]);
-    if (asked === undefined && names.length > 1)
-      return stop(`say which, such as "${names[0]}", since the plugin has several \`${kind}\`.`);
-    const name = String(asked ?? names[0]);
-    if (!names.includes(name))
+    const name = String(event);
+    const is = Object.hasOwn(info.insights, name) ? info.insights[name] : undefined;
+    if (!is) return stop(`"${name}" isn't in the plugin's \`insights\`.`);
+    if (id !== undefined && typeof id !== "string")
+      return stop("`id` is the id of an item, such as `doc.id`.");
+    const about = id ?? "";
+    const { insights } = this.host.broker;
+    if (verb !== "recorded" && still)
+      return stop("it only works when something happens, not while a page or a check waits.");
+
+    if (verb !== "record" && !is.onePer)
       return stop(
-        names.length
-          ? `"${name}" isn't in the plugin's \`${kind}\`.`
-          : `the plugin has no \`${kind}\`.`,
+        `"${name}" counts every time, so nobody knows whose it was. Give it \`onePer\` first.`,
       );
-    if (typeof id !== "string") return stop("it needs the id of an item, such as `doc.id`.");
-    // A page everyone gets is the same for everyone, so it never knows who's looking.
-    const mine = () => (voter ? this.host.broker.votes.mine(p, name, id, voter.key) : null);
-    if (verb === "voted") return mine() !== null;
-    if (verb === "polled") return mine();
-    if (still || !voter)
-      return stop("it only works in an action, when a visitor presses something.");
-    const choices = info.polls[name]?.choices ?? [];
-    if (verb === "poll" && !choices.includes(String(choice)))
-      return stop(`"${String(choice)}" isn't one of its \`choices\`.`);
-    const value = verb === "vote" ? "yes" : verb === "poll" ? String(choice) : null;
-    const done = this.host.broker.votes.cast(p, name, id, value, voter.key);
-    if (done && value !== null) voter.voted = true;
+    // Where nobody is asking, such as in a schedule or a page that everyone gets.
+    const nobody = !voter && !member;
+    const whose =
+      is.onePer?.includes("member") && member
+        ? { member: member.id }
+        : is.onePer?.includes("browser") && voter
+          ? { browser: voter.key }
+          : undefined;
+    if (verb === "recorded") {
+      const said = whose ? insights.recorded(p, name, about, whose) : null;
+      return said !== null && is.choices?.includes(said) ? said : said !== null || null;
+    }
+    if (is.onePer && nobody)
+      return stop(
+        `"${name}" counts once for each person, so it only works in an action, when a visitor presses something.`,
+      );
+    if (is.onePer && !whose) return false;
+    const done =
+      verb === "undo"
+        ? insights.undo(p, name, about, whose ?? {})
+        : insights.record(
+            p,
+            name,
+            { documentId: about, ...this.said(is, { choice, value, details }, stop) },
+            whose,
+          );
+    if (done && whose && voter) {
+      voter.mine = true;
+      if (whose.browser && verb === "record") voter.keep = true;
+    }
     return done;
+  }
+
+  /** What a plugin says happened, once it's all something its definition lists. */
+  private said(
+    is: PluginEvent,
+    { choice, value, details }: { choice: unknown; value: unknown; details: unknown },
+    stop: (why: string) => never,
+  ): { choice: string; value: number; details: Record<string, string> } {
+    if (is.choices && !is.choices.includes(String(choice)))
+      stop(
+        choice === undefined
+          ? `it needs a \`choice\`, such as "${is.choices[0]}".`
+          : `"${String(choice)}" isn't one of its \`choices\`.`,
+      );
+    if (!is.choices && choice !== undefined)
+      stop("it has no `choices` in the plugin's `insights`.");
+    if (!Number.isSafeInteger(value) || !value || Math.abs(value as number) > 1_000_000)
+      stop("`value` is a whole number other than 0, and at most a million.");
+    if (is.onePer && (value as number) < 0)
+      stop("`value` can't be below 0 for what counts once for each person. Use `insights.undo`.");
+    if (details !== undefined && !isRecord(details))
+      stop('`details` is an object, such as { file: "guide.pdf" }.');
+    const saying: Record<string, string> = {};
+    for (const [name, said] of Object.entries(isRecord(details) ? details : {})) {
+      if (said === undefined || said === null) continue;
+      const values = is.details && Object.hasOwn(is.details, name) ? is.details[name] : undefined;
+      if (!values) return stop(`"${name}" isn't one of its \`details\`.`);
+      if (!values.map(String).includes(String(said)))
+        stop(`"${String(said)}" isn't one of the values its \`${name}\` lists.`);
+      saying[name] = String(said);
+    }
+    return { choice: is.choices ? String(choice) : "", value: value as number, details: saying };
   }
 
   /** What's kept for the visitor who's asking, such as their cart (D-208). */
@@ -56,7 +116,7 @@ export class VisitorAsks {
     if (still || !voter)
       throw mistake("user.set only works in an action, when a visitor presses something.");
     this.host.broker.remembered.remember(p, name, voter.key, value ?? null, kept.days);
-    if (value !== null && value !== undefined) voter.voted = true;
+    if (value !== null && value !== undefined) Object.assign(voter, { keep: true, mine: true });
     return null;
   }
 }

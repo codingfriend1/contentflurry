@@ -1,6 +1,6 @@
 import { f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal } from "../src/index.ts";
+import { Broker, InsightsService, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude", roles: ["claude"] };
@@ -125,6 +125,27 @@ describe("a plugin's types shown without pages", () => {
     expect(broker.find(visitor, "note").map((d) => d.data.title)).toEqual(["One"]);
     expect(() => broker.find(visitor, "note", { drafts: true })).toThrow();
     expect(broker.resolvePath(visitor, "/note/one")).toMatchObject({ kind: "none" });
+  });
+
+  it("are in the lists of what has the most, without an address, and private ones aren't", async () => {
+    const broker = new Broker({ db: openDatabase(":memory:") });
+    broker.pluginKinds.set({ note: shown, secret: note });
+    const events = { hearts: { label: "Hearts" } };
+    broker.insights.counted = () => [{ plugin: "hearts", events }];
+    const hearts: Principal = { id: "plugin:hearts", kind: "plugin", name: "hearts" };
+    const add = (type: string) => {
+      const { id } = broker.createDraft(owner, type, { title: type, slug: "one" });
+      broker.publish(owner, id);
+      const said = { documentId: id, choice: "", value: 1, details: {} };
+      broker.insights.record(hearts, "hearts", said);
+      return id;
+    };
+    const id = add("note");
+    add("secret");
+    const insights = new InsightsService(broker, owner, { all: true }).client();
+    expect(await insights.find({ sort: { "hearts:hearts": -1 } })).toMatchObject([
+      { id, title: "note", url: null, "hearts:hearts": 1 },
+    ]);
   });
 
   it("never open what was stored in private", () => {

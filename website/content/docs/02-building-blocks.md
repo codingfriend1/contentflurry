@@ -128,15 +128,15 @@ actions: {
 
 [Forms and actions](/docs/forms-and-actions)
 
-### Vote or poll
+### Event
 
-Hearts, stars or "Did this help?", counted once for each visitor.
+Hearts, stars, downloads or "Did this help?". Each time counts, or each person once.
 
 ```ts
-votes: { hearts: { label: "Hearts" } }
+insights: { hearts: { label: "Hearts", onePer: "browser" } }
 ```
 
-[Votes and polls](/docs/votes-and-polls)
+[Count what people do](/docs/count-what-people-do)
 
 ### Setting
 

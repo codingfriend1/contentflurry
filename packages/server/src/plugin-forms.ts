@@ -44,11 +44,13 @@ export function pluginForms(
     const name = c.req.param("plugin");
     const { widget, at } = widgetOf(c);
     const key = getCookie(c, voterCookie);
-    if (!widget || !key || !plugins.has(name)) return c.notFound();
+    const member = options.member?.(c) ?? null;
+    if (!widget || (!key && !member) || !plugins.has(name)) return c.notFound();
     const visitor = visitorOf(c);
     if (asked.full(visitor)) return sendProblem(c, problemFor(429));
     asked.add(visitor);
-    const html = await plugins.widgets.answer(name, widget, at, { key }).catch(() => null);
+    const who = { voter: { key: key ?? newKey() }, member };
+    const html = await plugins.widgets.answer(name, widget, at, who).catch(() => null);
     return html === null ? c.notFound() : c.json({ html }, 200, privately);
   });
 
@@ -76,7 +78,8 @@ export function pluginForms(
       if (typeof value === "string") form[field] = value.slice(0, 5000);
     const { widget, at } = widgetOf(c);
     const known = getCookie(c, voterCookie);
-    const voter: Voter = { key: known ?? randomBytes(24).toString("base64url") };
+    const voter: Voter = { key: known ?? newKey() };
+    const member = options.member?.(c) ?? null;
     let answer: { redirect?: unknown; message?: unknown; back?: unknown; show?: unknown };
     let html: string | null = null;
     try {
@@ -84,10 +87,10 @@ export function pluginForms(
         name,
         handler,
         { ...at, req: { form } },
-        { visitor: true, voter, member: options.member?.(c) ?? null },
+        { visitor: true, voter, member },
       )) ?? {}) as typeof answer;
       if (widget && !answer.message && !answer.redirect)
-        html = await plugins.widgets.answer(name, widget, at, voter, answer.show);
+        html = await plugins.widgets.answer(name, widget, at, { voter, member }, answer.show);
     } catch {
       const problem = "Sorry, that didn't work. Please try again later.";
       return inPlace
@@ -95,7 +98,7 @@ export function pluginForms(
         : c.html(answerPage(problem, "/"), 500, options.headers);
     }
     // Only once something is stored, so a visitor who presses nothing gets nothing.
-    if (voter.voted && !known)
+    if (voter.keep && !known)
       setCookie(c, voterCookie, voter.key, {
         httpOnly: true,
         secure: options.secure,
@@ -112,7 +115,7 @@ export function pluginForms(
     const message = typeof answer.message === "string" ? answer.message.slice(0, 500) : "Done.";
     if (inPlace)
       return c.json(
-        { html: html ?? `<p role="status">${escapeHtml(message)}</p>`, mine: Boolean(voter.voted) },
+        { html: html ?? `<p role="status">${escapeHtml(message)}</p>`, mine: Boolean(voter.mine) },
         200,
         privately,
       );
@@ -123,8 +126,9 @@ export function pluginForms(
   });
 }
 
-/** The number a browser keeps once its visitor has pressed something (see Votes in core). */
+/** The number a browser keeps once its visitor has pressed something (see Insights in core). */
 const voterCookie = "cf_voter";
+const newKey = () => randomBytes(24).toString("base64url");
 const privately = { "Cache-Control": "private, no-store" };
 
 const isPath = (v: unknown): v is string => typeof v === "string" && /^\/(?![/\\])/.test(v);

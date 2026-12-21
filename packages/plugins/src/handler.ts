@@ -3,10 +3,12 @@ import type { SettingValue, VoterKey } from "@contentflurry/core";
 /** Who a page is drawn for, as far as anyone is told. Null on a site without members. */
 export type Visitor = "guest" | "member" | null;
 
-/** One visitor's number, from their own browser. `voted` is set once something is stored with it. */
+/** One visitor, by the number in their own browser. `keep` is set once something is stored with it. */
 export interface Voter {
   key: VoterKey;
-  voted?: boolean;
+  keep?: boolean;
+  /** Set once something was recorded that this visitor sees differently from now on. */
+  mine?: boolean;
 }
 
 /** What a handler is told, beside what it can do. Each is for some kinds of handler only. */
@@ -91,12 +93,6 @@ const value = await run(Object.freeze({
     get: (name) => call("recall", { name }),
     set: (name, value) => call("remember", { name, value }),
     joinGroup: async (name, { until } = {}) => call("joinGroup", { verb: "addMembers", name, until }),
-    vote: async (id, name) => call("vote", { verb: "vote", id, name }),
-    unvote: async (id, name) => call("vote", { verb: "unvote", id, name }),
-    voted: async (id, name) => call("vote", { verb: "voted", id, name }),
-    poll: async (id, choice, name) => call("vote", { verb: "poll", id, choice, name }),
-    unpoll: async (id, name) => call("vote", { verb: "unpoll", id, name }),
-    polled: async (id, name) => call("vote", { verb: "polled", id, name }),
     email: async (message) => call("emailUser", message),
     subscribe: async (email) => call("subscribe", { email }),
     leaveGroup: async (name) => call("joinGroup", { verb: "removeMembers", name }),

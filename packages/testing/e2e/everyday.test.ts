@@ -1783,7 +1783,7 @@ describe("widgets that answer", () => {
     await admin.goto("/admin/plugins/helpful/settings");
     await admin.getByText("clear: 1, new: 1").waitFor();
     await admin.goto("/admin/plugins/reactions/settings");
-    await admin.locator("#votes form").last().scrollIntoViewIfNeeded();
+    await admin.locator("#counted form").last().scrollIntoViewIfNeeded();
     await shot(admin, "answer-admin");
     await admin.goto("/admin/places");
     await shot(admin, "answer-places");

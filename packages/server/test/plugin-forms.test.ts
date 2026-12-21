@@ -33,7 +33,10 @@ beforeEach(async () => {
   const env = readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") });
   site = await createSite(dir, env, createLogger({ sink: () => {} }));
   const { permissions } = site.plugins.status("helpful").plugin.info;
-  expect(permissions).toEqual(["votes:helped:People it helped", "polls:why:What did you like?"]);
+  expect(permissions).toEqual([
+    "insights:helped:browser:People it helped",
+    "insights:why:browser:What did you like?",
+  ]);
   site.broker.plugins.approve(owner(), "helpful", permissions);
   const draft = site.broker.createDraft(owner(), "posts", { title: "Soup", slug: "soup" });
   site.broker.publish(owner(), draft.id);
@@ -97,7 +100,9 @@ describe("a widget that answers", () => {
     const nowhere = await send("answer?widget=ask&path=%2Fnope", { helped: "yes" });
     expect(await nowhere.json()).toEqual({ html: "", mine: false });
     expect((await send(`answer${at}`, { why: "sam@example.com" })).status).toBe(500);
-    expect(site.broker.votes.forOwner(owner(), "helpful", "helped")).toEqual([]);
+    expect(site.broker.insights.forOwner(owner(), { plugin: "helpful", name: "helped" })).toEqual(
+      [],
+    );
     // Failing on what a visitor sent never turns the plugin off.
     expect(site.plugins.isActive("helpful")).toBe(true);
   });

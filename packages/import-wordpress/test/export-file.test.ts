@@ -842,17 +842,21 @@ it("adds old hearts to what visitors press, and only the difference the next tim
     const report = await importWordPress(broker, owner, old, {
       publish: true,
       images: false,
-      fields: new Map([
-        ["_hearts", { votes: { plugin: "reactions", name: "hearts", value: "yes" } }],
-      ]),
+      fields: new Map([["_hearts", { event: { plugin: "reactions", name: "hearts" } }]]),
     });
     expect(report.notes.join(" ")).toContain(`came over: ${hearts} on one item`);
-    return broker.votes
-      .forOwner(owner, "reactions", "hearts", 5)
+    return broker.insights
+      .forOwner(owner, { plugin: "reactions", name: "hearts" }, 5)
       .map((page) => [page.title, page.total]);
   };
   expect(await bring("12")).toEqual([["Soup", 12]]);
-  const soup = broker.votes.forOwner(owner, "reactions", "hearts", 1)[0]?.id ?? "";
-  broker.votes.cast(plugin, "hearts", soup, "yes", "a visitor here");
+  const soup =
+    broker.insights.forOwner(owner, { plugin: "reactions", name: "hearts" }, 1)[0]?.id ?? "";
+  broker.insights.record(
+    plugin,
+    "hearts",
+    { documentId: soup, choice: "", value: 1, details: {} },
+    { browser: "a visitor here" },
+  );
   expect(await bring("15")).toEqual([["Soup", 16]]);
 });

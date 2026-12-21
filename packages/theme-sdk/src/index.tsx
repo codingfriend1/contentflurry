@@ -96,7 +96,7 @@ export interface PageContext {
   };
   insights: {
     /**
-     * What's counted about an item, such as `(await insights.get(doc.id))?.votes["reactions:hearts"]`, as
+     * What's counted about an item, such as `(await insights.get(doc.id))?.["reactions:hearts"]`, as
      * of the last ten minutes. Null when this visitor can't open it. For each item of a list, add
      * `with: { insights: true }` to `find` instead.
      */

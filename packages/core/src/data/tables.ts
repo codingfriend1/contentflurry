@@ -555,21 +555,12 @@ const pluginCalls = table({
   },
 });
 
-/** What visitors press in a plugin's piece of a page (D-167). `voter` is scrambled, differently for each page. */
-const votes = table({
-  about: "votes",
-  restore: "replace",
-  columns: {
-    plugin: text().key().about("nothing"),
-    name: text().key().about("nothing"),
-    documentId: text().key().about("nothing"),
-    voter: text().key(),
-    value: text(),
-  },
-});
-
-/** What plugins add up on each item and day, such as shares (D-224). */
-const tallies = table({
+/**
+ * How often each of a plugin's events happened, by item and day (D-239). `part` is empty for the event
+ * itself, and says which for a choice or a detail: `choice`, `details.file`. An empty item is the whole
+ * site, and an empty day one that isn't known.
+ */
+const events = table({
   about: "nothing",
   restore: "replace",
   columns: {
@@ -577,7 +568,25 @@ const tallies = table({
     name: text().key(),
     documentId: text().key(),
     day: text().key(),
+    part: text().key(),
+    choice: text().key(),
     value: number(),
+  },
+});
+
+/** Who an event counted already, once each: a member's id, or a browser's number scrambled anew for each item. */
+const eventMarks = table({
+  about: "eventMarks",
+  restore: "replace",
+  index: ["mark"],
+  columns: {
+    plugin: text().key().about("nothing"),
+    name: text().key().about("nothing"),
+    documentId: text().key().about("nothing"),
+    mark: text().key(),
+    choice: text(),
+    value: number(),
+    details: json<Record<string, string>>().default({}),
   },
 });
 
@@ -668,6 +677,7 @@ const popularity = table({
     reads: number().default(0),
     /** Everything pages show and lists go by, as of the last time it was worked out. */
     shown: json<Partial<Totals>>().default({}),
+    visits: number().default(0),
   },
 });
 
@@ -1108,12 +1118,12 @@ export const tables = {
   pluginCounts,
   pluginStorage,
   pluginRemembered,
-  votes,
+  events,
   viewSettings,
   views,
   viewsLeftOut,
   popularity,
-  tallies,
+  eventMarks,
   memberSettings,
   members,
   users,

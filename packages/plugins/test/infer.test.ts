@@ -99,7 +99,17 @@ describe("what a plugin needs, from its code", () => {
     ["signing someone up", "await user.subscribe(email);", ["create subscribers"]],
     ["images", 'await media.create({ from: "a", path: "/b" });', ["create images"]],
     ["its groups, which need nothing", 'await groups.vip.add("a@example.com");', []],
-    ["its own votes, which need nothing", "return (await insights.get(doc.id)).votes.hearts;", []],
+    [
+      "its own events, which need nothing",
+      'await insights.record("hearts", { id: doc.id }); return [(await insights.get(doc.id)).hearts, await insights.find({ event: "hearts", by: "day" })];',
+      [],
+    ],
+    ["another's events", 'return (await insights.get(doc.id))["a:hearts"];', ["see readers"]],
+    [
+      "another's events in groups",
+      'return insights.find({ event: "a:hearts", by: "day" });',
+      ["see readers"],
+    ],
     ["how often pages are read", "return (await insights.get(doc.id)).views;", ["see readers"]],
     ["the page it's on", "return doc.title;", ["doc"]],
     ["only which page it's on", "return doc.id + doc.type;", []],

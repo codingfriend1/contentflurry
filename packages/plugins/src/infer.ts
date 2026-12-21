@@ -43,7 +43,9 @@ interface Asked {
 const everything = (drafts = false): Asked => ({ drafts, if: {} });
 
 /** Numbers about a page that are only for who may see what's counted about readers. */
-const readerWords = new Set(["views", "reads", "likes", "seconds", "depth"]);
+const readerWords = new Set(["views", "visits", "reads", "likes", "seconds", "depth"]);
+/** Another plugin's event, such as `reactions:hearts`. */
+const othersEvent = /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$/;
 /** What an item has that isn't one of its fields. */
 const onEveryItem = new Set(["id", "type", "url", "status", "editedAt"]);
 /** What's worked out from an item's texts, whichever fields those are in. */
@@ -428,10 +430,7 @@ class Look {
   private use(node: AnyNode, scope: Scope, parent?: AnyNode): void {
     if (node.type === "MemberExpression") {
       const name = nameOf(node.property, node.computed);
-      // `votes.likes` is a vote of its own called that.
-      const { object } = node;
-      const of = object.type === "MemberExpression" && nameOf(object.property, object.computed);
-      if (name && of !== "votes" && of !== "polls") this.word(name);
+      if (name) this.word(name);
       const on = this.know(node.object, scope);
       if (on?.is === "context" && name === "texts") this.doc = true;
       if (on?.is === "part" && on.part === "user" && name === "me") this.needs("see", "me");
@@ -470,7 +469,7 @@ class Look {
 
   /** Some numbers about pages are only for who may see readers (D-199). */
   private word(name: string): void {
-    if (readerWords.has(name)) this.readerWord = true;
+    if (readerWords.has(name) || othersEvent.test(name)) this.readerWord = true;
   }
 
   private call(node: Call, scope: Scope, parent?: AnyNode): void {
@@ -490,7 +489,7 @@ class Look {
       return;
     }
     if (on.is === "part") {
-      this.asksPart(on.part, verb, node.arguments);
+      this.asksPart(on.part, verb, node.arguments, scope);
       return;
     }
     if (on.is === "doc") {
@@ -522,7 +521,12 @@ class Look {
       this.asksPeople(kind, /^(get|find)$/.test(verb) ? "count" : verb, everything());
   }
 
-  private asksPart(part: Part, verb: string, [first, second]: readonly AnyNode[]): void {
+  private asksPart(
+    part: Part,
+    verb: string,
+    [first, second]: readonly AnyNode[],
+    scope: Scope,
+  ): void {
     if (part === "media" && verb === "get") this.needs("see", "images");
     if (part === "media" && verb === "create") this.needs("create", "images");
     if (part === "groups" && /^(create|update|remove)$/.test(verb)) this.needs("create", "groups");
@@ -531,6 +535,15 @@ class Look {
     this.counts = true;
     // Views in some days, or in groups, are about readers whatever is done with them.
     const options = partsOf(first);
+    const event = options?.get("event");
+    if (event) {
+      const known = this.know(event, scope);
+      if (known?.is !== "text" || othersEvent.test(String(known.value))) this.readerWord = true;
+      return;
+    }
+    const by = options?.get("by") && this.know(options.get("by") as AnyNode, scope);
+    // Its own events in groups are its own numbers.
+    if (by && by.is === "text" && String(by.value) === "event") return;
     if ((verb === "get" && second) || options?.has("by") || options?.has("from"))
       this.readerWord = true;
     for (const name of partsOf(options?.get("sort"))?.keys() ?? []) this.word(name);
@@ -673,8 +686,7 @@ class Look {
     const fields = this.fields(options.get("fields"));
     const besides = [...(conditions?.keys() ?? []), ...(order?.keys() ?? [])];
     if (besides.some((name) => name.startsWith("insights."))) this.counts = true;
-    for (const name of besides)
-      if (name.startsWith("insights.")) this.word(name.split(".")[1] ?? "");
+    for (const name of besides) if (name.startsWith("insights.")) this.word(name.slice(9));
     const named = besides.filter((name) => !onEveryItem.has(name) && !name.startsWith("insights."));
     return {
       fields: fields && conditions && order ? [...new Set([...fields, ...named])] : undefined,

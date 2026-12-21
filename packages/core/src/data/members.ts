@@ -10,6 +10,7 @@ import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
 import type { Database } from "./database.ts";
 import type { Groups, InGroup } from "./groups.ts";
+import type { Insights } from "./insights.ts";
 import { cleanAddress, isMailAddress } from "./mail.ts";
 import type { Users } from "./users.ts";
 
@@ -136,6 +137,8 @@ export interface MemberExport {
   signIns: { device: string; createdAt: string; lastSeenAt: string; expiresAt: string }[];
   helpRequest: { askedAt: string; readyAt: string } | null;
   comments: { at: string; name: string; text: string; status: string; page: string }[];
+  /** What they pressed, such as a heart, where only members can. */
+  events: ReturnType<Insights["ofMember"]>;
   /** What plugins and the site keep about them, such as orders, with what each says. */
   kept: KeptAbout[];
   groups: InGroup[];
@@ -174,6 +177,7 @@ export interface MemberHost extends BrokerHost {
   /** What members wrote under pages. */
   comments(): Comments;
   groups(): Groups;
+  insights(): Insights;
   users(): Users;
   /** Items about whoever has this address, such as their orders (D-211). */
   keptAbout(email: string): KeptAbout[];
@@ -931,6 +935,7 @@ export class Members {
         ? { askedAt: member.help.askedAt, readyAt: member.help.readyAt }
         : null,
       comments: this.host.comments().exported(member.id),
+      events: this.host.insights().ofMember(member.id),
       kept: this.host.keptAbout(member.email),
       groups: this.host.groups().of(member.email),
       /** The kinds a plugin keeps them as, such as a customer. */
@@ -953,6 +958,7 @@ export class Members {
     this.signIns.endAll(id);
     this.db.memberHelp.find({ memberId: id }).remove();
     this.host.comments().forget(id);
+    this.host.insights().forgetMember(id);
     this.host.forgetAbout(email);
     this.host.groups().forget(email);
     this.host.users().forget(email);

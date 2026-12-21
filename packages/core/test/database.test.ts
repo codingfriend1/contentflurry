@@ -11,11 +11,13 @@ import { openDatabase } from "../src/index.ts";
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 
 /** The last version before 0.15.0, and what undoes the changes since. Staff teams were called groups until 0.15.0. */
-const version0143 = latestVersion - 13;
+const version0143 = latestVersion - 14;
 const before0150 = `
+  DROP TABLE events; DROP TABLE event_marks; ALTER TABLE popularity DROP COLUMN visits;
+  CREATE TABLE votes (plugin TEXT NOT NULL, name TEXT NOT NULL, document_id TEXT NOT NULL, voter TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (plugin, name, document_id, voter));
   ALTER TABLE erase_requests RENAME TO held_for_tax; DROP TABLE erase_rules;
   ALTER TABLE plugins DROP COLUMN role;
-  DROP TABLE plugin_storage; DROP TABLE tallies; ALTER TABLE popularity DROP COLUMN shown; ALTER TABLE popularity ADD COLUMN most_read INTEGER NOT NULL DEFAULT 0;
+  DROP TABLE plugin_storage; ALTER TABLE popularity DROP COLUMN shown; ALTER TABLE popularity ADD COLUMN most_read INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE popularity ADD COLUMN most_liked INTEGER NOT NULL DEFAULT 0; ALTER TABLE popularity ADD COLUMN votes TEXT NOT NULL DEFAULT '{}';
   DROP TABLE placed_widgets; CREATE TABLE plugin_places (plugin TEXT NOT NULL, slot TEXT NOT NULL, place TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY (plugin, slot));
   DROP TABLE mail_stops; ALTER TABLE plugin_mail DROP COLUMN person; DROP TABLE users; DROP TABLE "groups"; ALTER TABLE group_members RENAME TO member_levels;
@@ -162,7 +164,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"100 9da1c64b314a"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"101 747daec7d8d4"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
@@ -191,11 +193,12 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
       '${json(["content:read:post", "check:publish:page", "event:content.published:*", "event:content.published:post", "votes:post:post", "email:send"])}', '${at}');
     INSERT INTO plugins (name, status, approved, updated_at) VALUES ('reactions', 'active',
       '${json(["votes:heart:hearts", "votes:like:likes", "votes:stars:stars"])}', '${at}');
-    INSERT INTO votes (plugin, name, document_id, voter, value) VALUES ('plugin:reactions', 'heart', 'a', 'x', 'yes'),
-      ('plugin:reactions', 'stars', 'a', 'x', '5'), ('plugin:other', 'heart', 'a', 'x', 'yes');
     INSERT INTO imports (source, external_id, local_id) VALUES ('w', 'post:1', 'a'), ('w', 'chosen:tag:2', 'b');
     INSERT INTO search (doc_id, type, locale, title, body, names) VALUES ('a', 'post', 'en', 'A post', 'post', '');
     ${before0150}
+    INSERT INTO votes (plugin, name, document_id, voter, value) VALUES ('plugin:reactions', 'heart', 'a', 'x', 'yes'),
+      ('plugin:reactions', 'stars', 'a', 'x', '5'), ('plugin:reactions', 'heart', 'a', 'old-1', 'yes'), ('plugin:reactions', 'heart', 'a', 'old-2', 'yes'),
+      ('plugin:reactions', 'like', 'a', 'x', 'yes'), ('plugin:other', 'heart', 'a', 'x', 'yes');
     INSERT INTO plugin_places VALUES ('reactions', 'content', '', 0), ('contact', 'footer', 'top', 1), ('shop', 'cart', 'footer', 0);
     INSERT INTO versions (id, document_id, data, created_by, created_at) VALUES ('va', 'a', '${json({ title: "A", body: { type: "plugin", attrs: { plugin: "reactions", piece: "content" } } })}', 'p', '${at}');
     PRAGMA user_version = ${version0143};
@@ -247,20 +250,27 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
     "check:publish:pages",
     "event:content.published:*",
     "event:content.published:posts",
-    "votes:post:post",
+    "insights:post:browser:post",
     "people:email:owner",
   ]);
   expect(now.plugins.find({ name: "reactions" }).first()?.approved).toEqual([
-    "votes:hearts:Hearts",
-    "votes:likes:Likes",
-    "polls:stars:Stars",
+    "insights:hearts:browser:Hearts",
+    "insights:thumbs:browser:Likes",
+    "insights:stars:browser:Stars",
   ]);
-  expect(all("SELECT plugin, name FROM votes ORDER BY plugin, name")).toEqual([
-    "plugin:other heart",
-    "plugin:reactions hearts",
-    "plugin:reactions stars",
+  expect(all("SELECT plugin, name, mark, choice FROM event_marks ORDER BY plugin, name")).toEqual([
+    "plugin:other heart x ",
+    "plugin:reactions hearts x ",
+    "plugin:reactions stars x 5",
+    "plugin:reactions thumbs x ",
   ]);
-  expect(now.popularity.all()).toEqual([{ documentId: "a", views: 5, reads: 3, shown: {} }]);
+  // Nothing says when those were, and what came from another site is one number.
+  expect(
+    all("SELECT name, day, part, choice, value FROM events WHERE plugin = 'plugin:reactions'"),
+  ).toEqual(["hearts    1", "hearts old   2", "stars    1", "stars  choice 5 1", "thumbs    1"]);
+  expect(now.popularity.all()).toEqual([
+    { documentId: "a", views: 5, visits: 0, reads: 3, shown: {} },
+  ]);
   expect(all("SELECT external_id FROM imports ORDER BY external_id")).toEqual([
     "chosen:tags:2",
     "post:1",

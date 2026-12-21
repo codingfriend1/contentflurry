@@ -105,7 +105,7 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`agents`](staff/agents.ts), [`keys`](staff/keys.ts) | What Claude may do, and keys for outside tools |
 | [`savedViews`](staff/saved-views.ts) | Views of a list that staff keep |
 | [`members`](members.ts), [`groups`](groups.ts), [`subscribers`](subscribers.ts), [`users`](users.ts) | The site's audience: people who can sign in, who they are together, who gets new posts by email, and the kinds of person plugins add |
-| [`comments`](comments.ts), [`votes`](votes.ts), [`counts`](counts.ts), [`views`](views.ts), [`insights`](insights.ts) | What visitors write, choose and read |
+| [`comments`](comments.ts), [`counts`](counts.ts), [`views`](views.ts), [`insights`](insights.ts) | What visitors write, press and read |
 | [`images`](images/images.ts) | The image library: describing, sorting, replacing and deleting them |
 | [`backups`](backups/backups.ts), [`offsite`](offsite.ts), [`updates`](updates.ts) | Copies of the whole site, where they're also sent, and new versions of ContentFlurry |
 | [`mail`](mail.ts), [`ownerMail`](owner-mail.ts), [`pluginMail`](plugin-mail.ts) | The account email goes through, and what waits to be sent |
@@ -123,8 +123,8 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`cdn`](cdn.ts) | Letting Cloudflare keep copies of pages |
 | [`members`](members.ts), [`users`](users.ts), [`groups`](groups.ts) | People who use the public site, and the groups they're in |
 | [`subscribers`](subscribers.ts) | Who gets an email about something new |
-| [`comments`](comments.ts), [`votes`](votes.ts) | What visitors leave on a page |
-| [`views`](views.ts), [`insights`](insights.ts) | How often pages are read, and totals about an item |
+| [`comments`](comments.ts) | What visitors write on a page |
+| [`views`](views.ts), [`insights`](insights.ts) | How often pages are read, what visitors press, and totals about an item |
 | [`counts`](counts.ts), [`storage`](plugin-storage.ts), [`remembered`](remembered.ts) | What plugins keep |
 
 Each is a class in a file of its own. It gets a `host` with only what it needs from the broker, so it can be read without knowing the rest.

@@ -1,4 +1,6 @@
 import {
+  type CountedEvent,
+  eventPeople,
   fieldNameProblem,
   mostRememberedDays,
   type Need,
@@ -15,7 +17,9 @@ import {
   settingField,
   settingName,
   siteKinds,
+  siteNumbers,
   typeName,
+  viewGroups,
   weekdays,
 } from "@contentflurry/core";
 import { freshSeconds, type InteractiveParts } from "@contentflurry/render";
@@ -78,9 +82,7 @@ export interface PluginInfo {
   /** What it tells other plugins. */
   sends: Record<string, SentEvent>;
   /** What visitors can choose on a page, each once. */
-  insights: Record<string, { label: string }>;
-  votes: Record<string, { label: string }>;
-  polls: Record<string, { label: string; choices: string[]; likes: string[] }>;
+  insights: Record<string, PluginEvent>;
   /** Why it emails people who give it their address. */
   emails?: { what: string } | undefined;
   /** Kinds of people it keeps by address, such as customers. */
@@ -136,21 +138,49 @@ const handlerName = z
     "use letters, digits and dashes, starting with a small letter",
   );
 const label = z.string().min(1).max(120);
-/** What the site counts itself, beside a plugin's tallies. */
-const ownWords = [
+/** What's beside a plugin's events when they're read, so none can be called that. */
+const ownWords = new Set([
+  ...siteNumbers,
+  ...viewGroups,
   "id",
-  "views",
-  "reads",
-  "likes",
-  "votes",
-  "polls",
   "seconds",
   "depth",
-  "day",
-  "page",
   "title",
   "url",
-];
+  "choice",
+]);
+/** One of the events a plugin counts, as its definition says it. */
+export type PluginEvent = CountedEvent;
+/** What a visitor can choose, and a detail can say. Only these are stored, so nothing they type can be among them. */
+const listed = z
+  .string()
+  .regex(/^[\w.-]{1,60}$/, "use letters, digits, dots, dashes and underscores");
+const event = z
+  .strictObject({
+    label: label.optional(),
+    choices: z.array(listed).min(2).max(50).optional(),
+    /** Which of them say that someone likes the item, or all of it, for lists of what's liked most. */
+    likes: z.union([z.boolean(), z.array(z.string()).max(50)]).optional(),
+    details: z
+      .record(
+        z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/, "use letters and digits"),
+        z
+          .array(z.union([listed, z.number().int()]))
+          .min(1)
+          .max(100),
+      )
+      .refine((all) => Object.keys(all).length <= 5, "an event has 5 details at most")
+      .optional(),
+    onePer: z
+      .union([z.enum(eventPeople), z.array(z.enum(eventPeople)).min(1)])
+      .transform((one) => [one].flat())
+      .optional(),
+  })
+  .refine(
+    ({ choices, likes }) =>
+      !Array.isArray(likes) || likes.every((choice) => choices?.includes(choice)),
+    "`likes` names some of its `choices`, or is true",
+  );
 /** Things a plugin counts, by name. Without a label, the owner reads the name. */
 const named = <T extends z.ZodType<{ label?: string | undefined }>>(one: T) =>
   z
@@ -363,23 +393,10 @@ export const manifestSchema = z.strictObject({
       }),
     )
     .default({}),
-  /** What it adds up on each item, what visitors give once each, and what they answer (D-167, D-224). */
-  insights: named(z.strictObject({ label: label.optional() })).refine(
-    (all) => !Object.keys(all).some((name) => ownWords.includes(name)),
-    `a tally can't be called ${ownWords.join(", ")}`,
-  ),
-  votes: named(z.strictObject({ label: label.optional() })),
-  polls: named(
-    z.strictObject({
-      label: label.optional(),
-      // Only these can be stored, so nothing a visitor types can end up among them.
-      choices: z
-        .array(z.string().regex(/^[\w-]{1,40}$/, "use letters, digits, dashes and underscores"))
-        .min(2)
-        .max(50),
-      /** Which of them say that someone likes the page, for lists of what's liked most. */
-      likes: z.array(z.string()).max(50).default([]),
-    }),
+  /** The events it records, such as hearts (D-239). */
+  insights: named(event).refine(
+    (all) => !Object.keys(all).some((name) => ownWords.has(name)),
+    `an event can't be called ${[...ownWords].join(", ")}`,
   ),
   /** Name → what it keeps for each visitor, such as a cart, and for how long (D-208). */
   remembers: z
