@@ -34,6 +34,7 @@ Inside, the site reads it with `toTypeDef` as a `TypeDef`, the shape the rest of
 | `f.richText` | Formatted text, as ProseMirror JSON | |
 | `f.slug` | The last part of an address | `from` |
 | `f.number`, `f.int` | A number | `min`, `max`, `step`, `default` |
+| `f.money` | An amount, saved in the currency's smallest unit, so $12.50 is `1250` | `currency`, `min`, `max`, `default` |
 | `f.boolean` | Yes or no | `default` |
 | `f.datetime` | A moment, in ISO 8601 | |
 | `f.choice` | One of a few, or several with `many` | `many`, `default` |
@@ -61,6 +62,6 @@ intro: f.text({ renamedFrom: "excerpt" }),
 | `typeToZod(type)` | Checks an item. A draft can leave required fields empty; publishing can't |
 | `startingData(type)` | What a new item starts with |
 | `plainFieldSchema(field)` | JSON Schema for the web API |
-| `builtInTypes` | `pages`, `posts`, `person`, `categories`, `tags`, `menus`, `design` and `site` |
+| `builtInTypes` | `pages`, `posts`, `categories`, `tags`, `menus`, `design` and `site` |
 
 [`f.ts`](src/f.ts) imports nothing, because plugins load it inside their sandbox.

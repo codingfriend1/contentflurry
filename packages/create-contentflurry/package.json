@@ -1,7 +1,25 @@
 {
   "name": "create-contentflurry",
   "version": "0.27.1",
-  "description": "Make a ContentFlurry site with one command.",
+  "description": "Make a ContentFlurry site with one command: a WordPress alternative built with security in mind.",
+  "keywords": [
+    "cms",
+    "blog",
+    "wordpress-alternative",
+    "wordpress",
+    "content-management",
+    "publishing",
+    "self-hosted",
+    "nodejs",
+    "typescript",
+    "sqlite",
+    "preact",
+    "plugins",
+    "themes",
+    "ai",
+    "claude",
+    "mcp"
+  ],
   "license": "MIT",
   "type": "module",
   "bin": {

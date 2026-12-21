@@ -54,8 +54,26 @@ start_contentflurry() {
 start_contentflurry
 trap 'kill $cf 2> /dev/null || true' EXIT
 
+# What a program and everything it started keep in memory, in MB. Memory that programs share is
+# split between them (Pss), so nothing counts twice.
+memory() {
+  local total=0 pid kb
+  for pid in "$@"; do
+    kb="$(sudo awk '/^Pss:/ { print $2 }' "/proc/$pid/smaps_rollup" 2> /dev/null || true)"
+    total=$((total + ${kb:-0}))
+  done
+  echo "$((total / 1024)) MB"
+}
+pids_in() { docker top "$("${compose[@]}" ps -q "$1")" -eo pid | tail -n +2; }
+show_memory() {
+  # shellcheck disable=SC2046
+  echo "| Memory, $1 | $(memory $(pids_in wordpress)) + MySQL $(memory $(pids_in db)) | $(memory "$cf" $(pgrep -P "$cf" || true)) |"
+}
+before="$(curl -s -o /dev/null http://127.0.0.1:8081/ && curl -s -o /dev/null http://127.0.0.1:8082/ && show_memory "after one page")"
+
 echo "5. Measuring, from CPU cores 2 and 3"
 taskset -c 2,3 node "$repo/scripts/compare-wordpress/measure.ts" "$work/seed.xml" \
   http://127.0.0.1:8081 http://127.0.0.1:8082 | tee "$work/results.md"
+{ echo "$before"; show_memory "after the test"; } | tee -a "$work/results.md"
 
 echo "Results are in $work/results.md. Stop WordPress with: docker compose -f $here/compose.yaml down -v"
