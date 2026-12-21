@@ -1,7 +1,15 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.27.2",
+  "version": "0.28.0",
   "releases": [
+    {
+      "version": "0.28.0",
+      "changes": [
+        "Other sites can't show your pages inside theirs any more, so nobody can be tricked into pressing a button on your site, such as a heart. If you embed your own pages on another site, that stops working.",
+        "A letter typed right after a button above the text, such as H2 or Bold, is kept. Before, it could disappear.",
+        "A busy server no longer stops your plugins and theme too soon. Only the time they work themselves counts now, not the time they wait for other programs."
+      ]
+    },
     {
       "version": "0.27.2",
       "changes": [
