@@ -28,6 +28,8 @@ const cookieName = "cf_try";
 const blocked = [
   /^\/admin\/media\/upload/,
   /^\/admin\/people/,
+  /^\/admin\/staff/,
+  /^\/admin\/subscribers\/(look|import)/,
   /^\/admin\/invite/,
   /^\/admin\/passkey/,
   /^\/admin\/plugins/,

@@ -79,12 +79,10 @@ function seed(site) {
   const covers = new Map(
     sampleImages.map(([filename, alt, title]) => [
       title,
-      site.broker.addMedia(owner, {
+      site.broker.images.create(owner, {
         bytes: new Uint8Array(readFileSync(join(here, "images", filename))),
         filename,
         alt,
-        width: 1600,
-        height: 1000,
       }).id,
     ]),
   );

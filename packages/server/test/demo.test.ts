@@ -8,13 +8,16 @@ describe("a visitor's copy of the demo", () => {
       "/admin/media/upload",
       "/admin/media/%75pload",
       "/%61dmin/people",
+      "/admin/staff",
+      "/admin/staff/invite",
+      "/admin/subscribers/import",
       "/admin/%",
       "/api/v1/content",
       "/mcp",
       "/%6dcp",
     ])
       expect(isBlocked(path), path).toBe(true);
-    for (const path of ["/", "/admin", "/admin/media", "/admin/edit/1"])
+    for (const path of ["/", "/admin", "/admin/media", "/admin/subscribers", "/admin/edit/1"])
       expect(isBlocked(path), path).toBe(false);
   });
 
