@@ -14,11 +14,11 @@ A post isn't a blob of HTML. Every type of content (posts, pages, categories, or
 
 ## Nothing goes live by accident
 
-Editing a live page creates a draft. You preview the draft exactly as visitors will see it, then publish it, schedule it for later, or throw it away. Every saved version is kept, so you can compare and restore any of them.
+Editing a live page creates a draft. You preview the draft on your real site, then publish it, schedule it for later, or throw it away. The last 30 versions are kept, so you can compare and restore them.
 
 ## AI that proposes
 
-Claude connects to your site as its own account, with its own permissions. By default it can read your content and write drafts, but only you publish. Everything it does is in the activity log, and anything it changes can be rolled back.
+Claude connects to your site as its own account, with its own permissions. By default it can read your content and write drafts, and you publish. What it does is in the activity log, and you can bring earlier versions back.
 
 ## Plugins and themes in a sandbox
 
@@ -28,4 +28,4 @@ Plugins and themes run inside a WebAssembly sandbox with no access to your files
 
 Your whole site is one folder: a settings file, a SQLite database and your images. Back it up by copying the folder. Move in from WordPress with the importer, and export your site as plain files whenever you like.
 
-> ContentFlurry is an early build. It's ready to try and to contribute to, but not yet for important production sites.
+> ContentFlurry is an early build. It's ready to try and to contribute to, but not yet for important production sites. It comes [as is](/disclaimer), without warranty.

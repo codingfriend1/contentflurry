@@ -120,7 +120,7 @@ const publish = (type: string, data: Record<string, unknown>) =>
 
 publish("site", {
   title: "ContentFlurry",
-  tagline: "the better, more secure WordPress alternative, built on Node.js",
+  tagline: "a WordPress alternative built with security in mind, on Node.js",
   timezone: "UTC",
 });
 

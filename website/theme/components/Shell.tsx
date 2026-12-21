@@ -52,12 +52,20 @@ export function Shell({ title, children, path, locale }: DocumentProps) {
         <footer class="foot">
           <div class="wrap foot-inner">
             <p>
-              <strong>ContentFlurry</strong> is open source. {license.promise}. {license.detail}
+              <strong>ContentFlurry</strong> is open source. {license.terms}. {license.detail}
             </p>
             <p>
               <a href={repo}>Source on GitHub</a> · <a href="/guides/install">Install</a> ·{" "}
               <a href="/guides">Guides</a> · <a href="/docs">Docs</a> ·{" "}
               <a href="/feed.xml">Updates feed</a>
+            </p>
+            <p class="muted">
+              Everything here is provided “as is”, without warranty of any kind.{" "}
+              <a href="/disclaimer">Disclaimer</a>
+            </p>
+            <p class="muted">
+              Not affiliated with or endorsed by WordPress, Anthropic, Hostinger or any other
+              company named here. Their names belong to them.
             </p>
             <p class="muted">This site is built with ContentFlurry and exported as plain files.</p>
           </div>

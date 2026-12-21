@@ -1,11 +1,11 @@
 # ContentFlurry
 
-An open-source publishing platform that keeps what made WordPress win (you own it, it installs in minutes, it runs on cheap hosting, non-developers can run a site) and rebuilds everything underneath:
+An open-source publishing platform that keeps what people like about WordPress (you own it, it installs in minutes, it runs on cheap hosting, non-developers can run a site) with a new design underneath:
 
 - **Structured content** stored as typed data, not HTML blobs
 - **Sandboxed plugins and themes** with permissions you can read before installing
-- **Static-site speed** through cached pages that clear exactly when their content changes
-- **A calm admin** where nothing goes live by accident and previews match the real site
+- **Fast pages**, kept ready until their content changes
+- **A calm admin** with drafts, and previews on the real site
 - **AI agents as accountable users** that propose changes for human approval through MCP
 - **Runs on one small server** with SQLite; a CDN is optional
 
@@ -19,7 +19,7 @@ An early build: ready to try and contribute to, but not yet for sites where a br
 - Design: two themes with settings and a live preview, menus, and themes of your own
 - Plugins: sandboxed, with permissions the owner approves, and five to start with: a contact form, related posts, hearts and stars, reader statistics and Mailchimp
 - People: passkeys, roles down to single fields, teams, access that ends, and an activity log
-- Claude: its own account that proposes changes, and never goes beyond the person it works for
+- Claude: its own account that proposes changes, within the limits of the person it works for
 - Other tools: a web API with keys, and signed webhooks
 - Members: accounts for visitors with no passwords, comments, and pages only they can open
 - Subscribers: people get your new posts by email, from your own mail account
@@ -96,7 +96,7 @@ curl -H "Authorization: Bearer YOUR_KEY" https://example.com/api/v1/content/reci
 
 [Download the extension](https://contentflurry.com/downloads/contentflurry.mcpb), open it, and choose a site folder. There's nothing else to install. Ask Claude something like "What can you do with my ContentFlurry site?" or "Draft a blog post about our opening hours". Claude replies with a private preview link; nothing goes live until it's published.
 
-Have a WordPress site? Ask Claude to "import my WordPress site". It opens the admin's Import page, which copies in your posts, pages, categories, tags and images through WordPress's public API. Old addresses keep working: they redirect to the new ones. From a terminal, run `npx contentflurry import https://example.com` in your site's folder.
+Have a WordPress site? Ask Claude to "import my WordPress site". It opens the admin's Import page, which copies in your posts, pages, categories, tags and images through WordPress's public API. Old addresses redirect to the new ones. From a terminal, run `npx contentflurry import https://example.com` in your site's folder.
 
 ## Develop
 
@@ -108,6 +108,10 @@ pnpm test
 ## How it works inside
 
 [Inside ContentFlurry](docs/README.md) shows how the code fits together and leads to a page for each part. [Decisions](docs/decisions.md) says what was chosen and why.
+
+## No warranty
+
+ContentFlurry is under the [MIT license](LICENSE) and comes “as is”, without warranty of any kind. [What that means](https://contentflurry.com/disclaimer). It isn't affiliated with or endorsed by WordPress, Anthropic or the other companies named here.
 
 ## For AI agents
 

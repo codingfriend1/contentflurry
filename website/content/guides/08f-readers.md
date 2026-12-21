@@ -24,7 +24,7 @@ One line for each view: the day, the page, how long, how far down, and whether i
 
 It keeps no name, internet address, browser or time of day. It can't tell whether two views were the same person, so there's no number of different visitors. Each line is deleted after 400 days. How often a page was read in all stays.
 
-Laws differ by country, but tools that store nothing on a device and recognize nobody usually need no cookie banner. Say in your privacy notice that you count readers. **Site health → Privacy → Start a privacy notice** has the words.
+Rules about cookie banners and privacy differ by country. This count is made to store nothing on a visitor's device and recognize nobody, but check what applies to you. Say in your privacy notice that you count readers. **Site health → Privacy → Start a privacy notice** has the words.
 
 ## Count people once a day
 

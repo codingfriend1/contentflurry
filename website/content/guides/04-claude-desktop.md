@@ -14,7 +14,7 @@ Claude can write drafts, find things and suggest changes on your site when you a
 
 ## Connect a site that's online
 
-This is the safest way. Claude reaches your site and nothing on your computer, and only does what its key allows.
+This is the way we'd choose. The connector reaches your site and nothing on your computer, and the key's role decides what Claude can do there.
 
 1. In your admin, open **Staff → Outside tools** and choose **Make a key**. The **Writer** role is a good start: Claude writes drafts and you publish them. Copy the key, since you see it once.
 2. Open [Claude's connectors](https://claude.ai/customize/connectors), press **+** and choose **Add custom connector**.

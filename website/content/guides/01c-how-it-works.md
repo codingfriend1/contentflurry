@@ -10,7 +10,7 @@ ContentFlurry is built around one idea: **keep the trusted part small, and put e
 
 A single component, the *data broker*, is the only code that talks to the database. Every reader and writer goes through it: the admin, Claude, themes, plugins and the importer. Each one is a *principal* with its own permissions, and the broker checks them on every call.
 
-That's why permissions can't be skipped by a plugin, a forgotten admin page or a clever prompt. There's no other door.
+It's there so that a plugin, a forgotten admin page or a clever prompt can't skip the permissions.
 
 ## Content as data
 
@@ -24,7 +24,7 @@ The only things code in the sandbox can do are the functions the site hands it, 
 
 ## Rendering and caching
 
-A page is rendered by the theme in the sandbox. Every read it makes is recorded as a *cache tag* ("this page used post 12 and the main menu"). When something changes, exactly the pages that used it are cleared. The cached page and a fresh render must always be identical, and the tests check that.
+A page is rendered by the theme in the sandbox. Every read it makes is recorded as a *cache tag* ("this page used post 12 and the main menu"). When something changes, the pages that used it are cleared. A cached page should be identical to a fresh one, and the tests check that.
 
 Pages are server-rendered HTML with no JavaScript by default.
 
