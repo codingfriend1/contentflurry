@@ -2,13 +2,30 @@
 title: Use it with Claude
 section: Get started
 order: 9
-summary: Add ContentFlurry to the Claude desktop app and run your site by asking.
+summary: Connect Claude to your site and run it by asking.
 ---
-ContentFlurry comes as an extension for the Claude desktop app. Claude starts your site, and you can manage it by asking in plain language.
+Claude can write drafts, find things and suggest changes on your site when you ask. How you connect it depends on where your site is:
+
+| Your site | How to connect |
+|---|---|
+| You don't have one yet, and don't code | [Let Claude build it](/guides/build-with-claude) |
+| It's online | [Add it as a connector](#connect-a-site-that-s-online). There's nothing to install |
+| It's only on your computer | [Install the extension](#install-the-extension) |
+
+## Connect a site that's online
+
+This is the safest way. Claude reaches your site and nothing on your computer, and only does what its key allows.
+
+1. In your admin, open **Staff → Outside tools** and choose **Make a key**. The **Writer** role is a good start: Claude writes drafts and you publish them. Copy the key, since you see it once.
+2. Open [Claude's connectors](https://claude.ai/customize/connectors), press **+** and choose **Add custom connector**.
+3. Type a name, and your site's address with `/mcp` after it, such as `https://annas-garden.com/mcp`. Choose **Continue**.
+4. Choose **API key**, paste the key, and have it sent as `Authorization: Bearer`. Choose **Add**.
+
+End the key under **Outside tools** at any time, and Claude is out.
 
 ## Install the extension
 
-Want Claude to build a site for you, and you don't code? [Start here instead](/guides/build-with-claude). It needs no extension.
+The extension runs a site on your own computer, inside the Claude app. You only need it for a site that isn't online.
 
 1. **[Download the extension](/downloads/contentflurry.mcpb)** (about 10 MB, for Mac and Windows).
 2. Open the file. Claude shows what it is and asks whether to install it.
@@ -16,9 +33,21 @@ Want Claude to build a site for you, and you don't code? [Start here instead](/g
 
 If opening the file does nothing, go to **Settings → Desktop app** in Claude, choose **Manage** next to **Extensions**, then **Advanced settings → Install Extension…**, and pick the file.
 
-There's nothing else to install. Claude may say that the extension isn't checked by Anthropic, since it comes from this website. You can also [build it from the source](https://github.com/codingfriend1/contentflurry/tree/main/packages/desktop).
+You can also [build it from the source](https://github.com/codingfriend1/contentflurry/tree/main/packages/desktop).
 
 **To update it,** download it again and open it the same way. Your site stays in its folder.
+
+### Why Claude warns you
+
+Claude says that the extension gets access to everything on your computer. That's true of any extension: it's a program that runs as you, and Claude has no way to let one ask for less. Anthropic hasn't checked this one either, since it comes from this website.
+
+Here's what it's made to do. Nothing on your computer holds it to that, so install it only if you trust us, or [read the code](https://github.com/codingfriend1/contentflurry/tree/main/packages/desktop).
+
+- It keeps your site in the folder you choose, and works there.
+- It reads a picture somewhere else when Claude is asked to add it.
+- It opens your browser, for the admin.
+- It goes online for what you use, such as looking up a plugin or importing a WordPress site.
+- Themes and plugins run in a sandbox, so they can't reach your files.
 
 ## Things to ask
 
@@ -32,6 +61,8 @@ There's nothing else to install. Claude may say that the extension isn't checked
 - "Make the headings a little darker and show me."
 
 ## What Claude can and can't do
+
+This part is about the extension. With a connector, the key's role decides instead.
 
 Claude works through its own account, and what it may do is listed on the admin's **Staff → Claude** page. By default it can:
 
