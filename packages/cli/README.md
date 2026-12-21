@@ -43,4 +43,4 @@ In your site's folder:
 
 ## Good to know
 
-It's an early build, and things can still change between versions. [What an update may change](https://contentflurry.com/guides/install#what-an-update-may-change). It's under the [MIT license](https://github.com/codingfriend1/contentflurry/blob/main/LICENSE) and comes “as is”, [without warranty](https://contentflurry.com/disclaimer). It isn't affiliated with or endorsed by WordPress.
+It's new, and still growing. [What an update may change](https://contentflurry.com/guides/install#what-an-update-may-change). It's under the [MIT license](https://github.com/codingfriend1/contentflurry/blob/main/LICENSE) and comes “as is”, [without warranty](https://contentflurry.com/disclaimer). It isn't affiliated with or endorsed by WordPress.

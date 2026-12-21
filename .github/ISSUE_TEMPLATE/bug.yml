@@ -1,0 +1,31 @@
+name: Something doesn't work
+description: Tell us what went wrong, so we can see it happen too.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: In the admin, under Site health → Updates, or beside `contentflurry` in your site's package.json.
+      placeholder: "0.27.2"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The steps, one per line. Leave out passwords, keys and other people's data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected
+      description: The error's code (CF-…) and message help most.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where it runs
+      placeholder: "My computer (macOS), Hostinger, a VPS…"

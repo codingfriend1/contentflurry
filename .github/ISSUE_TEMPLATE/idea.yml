@@ -1,0 +1,11 @@
+name: An idea
+description: Something you'd like ContentFlurry to do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: What you're trying to get done, more than how. The roadmap is in docs/roadmap.md.
+    validations:
+      required: true

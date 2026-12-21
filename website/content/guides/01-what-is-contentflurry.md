@@ -36,4 +36,4 @@ recipes: {
 
 ## Is it ready?
 
-It's an early build. Try it and build on it, but don't use it yet for an important site. It comes [as is](/disclaimer), without warranty.
+For blogs and small sites, yes. It's new, and it already runs a real blog with subscribers and comments. It hasn't had an outside security audit yet, so keep [backups off the server](/guides/backups#keep-a-copy-off-the-server) and turn on **Check for new versions**. It comes [as is](/disclaimer), without warranty.

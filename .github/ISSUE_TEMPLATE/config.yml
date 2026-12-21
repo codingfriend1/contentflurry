@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/codingfriend1/contentflurry/security/advisories/new
+    about: Privately, so it can be fixed before others know.
+  - name: Guides and docs
+    url: https://contentflurry.com/guides
+    about: How to set up, write, design and build on ContentFlurry.
