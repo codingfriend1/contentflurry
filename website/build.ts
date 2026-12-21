@@ -232,7 +232,7 @@ appendFileSync(
 );
 appendFileSync(
   join(report.outDir, ".htaccess"),
-  '\nAddType "text/plain; charset=utf-8" .md .txt\n<IfModule mod_headers.c>\n  <Files "openapi.json">\n    Header set Access-Control-Allow-Origin "*"\n  </Files>\n</IfModule>\n',
+  '\n<IfModule mod_headers.c>\n  <FilesMatch "\\.(md|txt)$">\n    Header set Content-Type "text/plain; charset=utf-8"\n  </FilesMatch>\n  <Files "openapi.json">\n    Header set Access-Control-Allow-Origin "*"\n  </Files>\n</IfModule>\n',
 );
 rmSync(dataDir, { recursive: true, force: true });
 process.stdout.write(`Built ${report.pages} pages and ${report.files} files in ${report.outDir}\n`);
