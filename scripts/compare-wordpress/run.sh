@@ -15,8 +15,12 @@ wp=("${compose[@]}" run --rm -T cli wp)
 echo "1. Writing the seed file"
 node "$repo/scripts/compare-wordpress/seed.ts" "$work/seed.xml"
 
-echo "2. ContentFlurry: importing it"
+echo "2. ContentFlurry: installing it as npm does, and importing the file"
+(cd "$repo" && pnpm build:npm > "$work/build.log" 2>&1)
 rm -rf "$work/contentflurry" && mkdir -p "$work/contentflurry"
+echo '{ "private": true, "type": "module" }' > "$work/contentflurry/package.json"
+(cd "$work/contentflurry" && npm install "$repo"/dist/npm/contentflurry-*.tgz --no-audit --no-fund >> "$work/build.log" 2>&1)
+contentflurry="$work/contentflurry/node_modules/contentflurry/src/bin.js"
 cat > "$work/contentflurry/contentflurry.config.ts" <<'EOF'
 export default {
   site: { defaultLocale: "en", locales: ["en"] },
@@ -25,7 +29,7 @@ export default {
   content: {},
 };
 EOF
-node "$repo/packages/cli/src/bin.ts" import "$work/seed.xml" "$work/contentflurry" > "$work/import.log" 2>&1
+node "$contentflurry" import "$work/seed.xml" "$work/contentflurry" > "$work/import.log" 2>&1
 node "$repo/scripts/compare-wordpress/prepare-contentflurry.ts" "$work/contentflurry"
 
 echo "3. WordPress: installing it and loading the same file"
@@ -44,7 +48,7 @@ start_contentflurry() {
   CONTENTFLURRY_SECRET="$(cat "$work/contentflurry/data/secret.key")" \
     CONTENTFLURRY_DATA_DIR="$work/contentflurry/data" CONTENTFLURRY_PUBLIC_URL=http://127.0.0.1:8082 \
     CONTENTFLURRY_HOST=127.0.0.1 PORT=8082 taskset -c 0 \
-    node "$repo/packages/cli/src/bin.ts" start "$work/contentflurry" > "$work/contentflurry.log" 2>&1 &
+    node "$contentflurry" start "$work/contentflurry" > "$work/contentflurry.log" 2>&1 &
   cf=$!
   until curl -s -o /dev/null http://127.0.0.1:8082/robots.txt; do
     kill -0 $cf 2> /dev/null || { cat "$work/contentflurry.log"; exit 1; }
@@ -69,11 +73,26 @@ show_memory() {
   # shellcheck disable=SC2046
   echo "| Memory, $1 | $(memory $(pids_in wordpress)) + MySQL $(memory $(pids_in db)) | $(memory "$cf" $(pgrep -P "$cf" || true)) |"
 }
+# What each takes on disk, in MB, without what runs it: PHP, Apache, MySQL and Node.js. For MySQL
+# that's the folder with the blog's own tables, not the server's logs.
+disk_in() { "${compose[@]}" exec -T "$1" du -sk "$2" | cut -f1; }
+disk() { du -sk "$1" | cut -f1; }
+mb() { echo "$((($1 + 512) / 1024)) MB"; }
+show_disk() {
+  local wp_app wp_data cf_app cf_data
+  wp_app="$(disk_in wordpress /var/www/html)"
+  wp_data="$(disk_in db /var/lib/mysql/wordpress)"
+  cf_app="$(disk "$work/contentflurry/node_modules")"
+  cf_data="$(disk "$work/contentflurry/data")"
+  echo "| Disk, the software | $(mb "$wp_app") | $(mb "$cf_app") |"
+  echo "| Disk, the blog's content | $(mb "$wp_data") | $(mb "$cf_data") |"
+  echo "| Disk, together | $(mb $((wp_app + wp_data))) | $(mb $((cf_app + cf_data))) |"
+}
 before="$(curl -s -o /dev/null http://127.0.0.1:8081/ && curl -s -o /dev/null http://127.0.0.1:8082/ && show_memory "after one page")"
 
 echo "5. Measuring, from CPU cores 2 and 3"
 taskset -c 2,3 node "$repo/scripts/compare-wordpress/measure.ts" "$work/seed.xml" \
   http://127.0.0.1:8081 http://127.0.0.1:8082 | tee "$work/results.md"
-{ echo "$before"; show_memory "after the test"; } | tee -a "$work/results.md"
+{ echo "$before"; show_memory "after the test"; show_disk; } | tee -a "$work/results.md"
 
 echo "Results are in $work/results.md. Stop WordPress with: docker compose -f $here/compose.yaml down -v"

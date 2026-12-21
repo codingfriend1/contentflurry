@@ -1,6 +1,6 @@
 # Compare with WordPress
 
-Builds the same made-up blog in WordPress and in ContentFlurry, then measures how fast each serves it and how much memory it takes. The numbers on contentflurry.com come from here, and anyone can run it again.
+Builds the same made-up blog in WordPress and in ContentFlurry, then measures how fast each serves it and how much memory and disk space it takes. The numbers on contentflurry.com come from here, and anyone can run it again.
 
 ```bash
 scripts/compare-wordpress/run.sh /tmp/cf-compare
@@ -10,28 +10,33 @@ It needs Linux with 4 CPU cores, Node.js 24, Docker with Compose and `taskset`. 
 
 | | WordPress | ContentFlurry |
 | --- | --- | --- |
-| First view of an article | 78 ms | 65 ms |
-| Home, typical (median) | 83 ms | 1.8 ms |
-| Article, typical (median) | 174 ms | 3.6 ms |
-| Article, slowest 5% | 225 ms | 16 ms |
-| Category, typical (median) | 73 ms | 1.4 ms |
-| Article pages per second, 10 at once | 5 | 337 |
+| First view of an article | 79 ms | 67 ms |
+| Home, typical (median) | 82 ms | 1.8 ms |
+| Article, typical (median) | 171 ms | 3.6 ms |
+| Article, slowest 5% | 220 ms | 12 ms |
+| Category, typical (median) | 71 ms | 1.5 ms |
+| Article pages per second, 10 at once | 6 | 327 |
 | Article HTML | 252 KB | 64 KB |
-| Memory, after one page | 75 MB + MySQL 479 MB | 167 MB |
-| Memory, after the test | 143 MB + MySQL 488 MB | 188 MB |
+| Memory, after one page | 75 MB + MySQL 479 MB | 152 MB |
+| Memory, after the test | 148 MB + MySQL 489 MB | 166 MB |
+| Disk, the software | 143 MB | 40 MB |
+| Disk, the blog's content | 21 MB | 12 MB |
+| Disk, together | 164 MB | 52 MB |
 
-The [speed guide](https://contentflurry.com/guides/speed) has the numbers of a run on December 19, 2026. They differ a little each time.
+The [speed guide](https://contentflurry.com/guides/speed) has the same numbers. They differ a little each time.
 
 ## What it does
 
 1. `seed.ts` writes a WordPress export file: 500 posts, 1,245 comments, 12 categories, 40 tags and 5 pages. The words come from a seeded generator, so every run writes the same file.
-2. ContentFlurry imports that file with `contentflurry import`, with the Editorial theme. `prepare-contentflurry.ts` turns on comments, so article pages show them as WordPress does.
+2. ContentFlurry is built and installed as npm does it, and imports that file with `contentflurry import`, with the Editorial theme. `prepare-contentflurry.ts` turns on comments, so article pages show them as WordPress does.
 3. WordPress 7.2 and MySQL 8.4 start in Docker (`compose.yaml`), with the default theme and no cache plugin. `load-wordpress.php` loads the same file, as the WordPress Importer plugin would.
 4. Each site gets one CPU core: ContentFlurry core 0, WordPress and MySQL together core 1. `measure.ts` runs from cores 2 and 3.
 
 `measure.ts` asks both sites for the same pages: 30 articles nobody has opened yet (the first view, which ContentFlurry has to draw), then the home page, the article with the most comments and a category page 100 times each, then that article from 10 visitors at once for 10 seconds.
 
 Memory is what each keeps for itself, with shared memory split between the programs that share it (Pss). Reading it needs `sudo`.
+
+Disk space is the software and the blog's content: WordPress's folder and its tables in MySQL, or `node_modules` and the `data` folder. It leaves out PHP, Apache, MySQL's own files and Node.js. The blog has no pictures.
 
 ## Page weight and Lighthouse
 

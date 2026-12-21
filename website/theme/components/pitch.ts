@@ -62,7 +62,7 @@ export const reasons = [
   },
   {
     title: "Fast pages",
-    text: "3 ms to serve an article in our test, against 136 ms on WordPress.",
+    text: "4 ms to serve an article in our test, against 171 ms on WordPress.",
     link: "/guides/speed",
   },
   {
