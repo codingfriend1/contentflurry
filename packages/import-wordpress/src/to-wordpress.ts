@@ -289,6 +289,8 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
   let changed = 0;
   let forMembers = 0;
   let sensitive = 0;
+  // WordPress would put the address of the page above in front of theirs.
+  let under = 0;
   for (const [type, { key, def }] of kinds) {
     const titleField = def.title ?? "title";
     const bodyField =
@@ -343,10 +345,10 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
           ? `<category domain="${domain}" nicename="${xmlText(term.slug)}">${cdata(term.name)}</category>`
           : [],
       );
-      const parent = type === "pages" ? ids(data.parent)[0] : undefined;
+      if (type === "pages" && ids(data.parent).length) under++;
       const link = slug && status === "publish" ? `${root}/${path ? `${path}/` : ""}${slug}/` : "";
       items.push(
-        `<item><title>${cdata(plain(data[titleField]))}</title><link>${xmlText(link || `${root}/?p=${number}`)}</link><pubDate>${new Date(at).toUTCString()}</pubDate>${tag("dc:creator", writer(doc.createdBy).login)}<guid isPermaLink="false">${xmlText(`${root}/?p=${number}`)}</guid><description></description>${tag("content:encoded", written.html)}${tag("excerpt:encoded", plain(data.excerpt))}<wp:post_id>${number}</wp:post_id>${tag("wp:post_date", here)}${tag("wp:post_date_gmt", utc)}${tag("wp:post_modified", edited.here)}${tag("wp:post_modified_gmt", edited.utc)}${tag("wp:comment_status", broker.comments.isOn(type) && !broker.comments.isClosed(doc.id) ? "open" : "closed")}${tag("wp:ping_status", "closed")}${tag("wp:post_name", slug)}${tag("wp:status", status)}<wp:post_parent>${parent ? numberOf(parent) : 0}</wp:post_parent><wp:menu_order>${order.get(doc.id) ?? 0}</wp:menu_order>${tag("wp:post_type", key)}${tag("wp:post_password", "")}<wp:is_sticky>${data.featured === true && type === "posts" ? 1 : 0}</wp:is_sticky>${filed.join("")}${metas.join("")}${(comments.get(doc.id) ?? []).join("")}</item>`,
+        `<item><title>${cdata(plain(data[titleField]))}</title><link>${xmlText(link || `${root}/?p=${number}`)}</link><pubDate>${new Date(at).toUTCString()}</pubDate>${tag("dc:creator", writer(doc.createdBy).login)}<guid isPermaLink="false">${xmlText(`${root}/?p=${number}`)}</guid><description></description>${tag("content:encoded", written.html)}${tag("excerpt:encoded", plain(data.excerpt))}<wp:post_id>${number}</wp:post_id>${tag("wp:post_date", here)}${tag("wp:post_date_gmt", utc)}${tag("wp:post_modified", edited.here)}${tag("wp:post_modified_gmt", edited.utc)}${tag("wp:comment_status", broker.comments.isOn(type) && !broker.comments.isClosed(doc.id) ? "open" : "closed")}${tag("wp:ping_status", "closed")}${tag("wp:post_name", slug)}${tag("wp:status", status)}<wp:post_parent>0</wp:post_parent><wp:menu_order>${order.get(doc.id) ?? 0}</wp:menu_order>${tag("wp:post_type", key)}${tag("wp:post_password", "")}<wp:is_sticky>${data.featured === true && type === "posts" ? 1 : 0}</wp:is_sticky>${filed.join("")}${metas.join("")}${(comments.get(doc.id) ?? []).join("")}</item>`,
       );
       counts[type === "posts" || type === "pages" ? type : "others"]++;
     }
@@ -379,6 +381,10 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
   if (forMembers)
     notes.push(
       `${words(forMembers, "item was", "items were")} only for members or your team. In WordPress, ${forMembers === 1 ? "it's" : "they're"} private, so only its editors can read ${forMembers === 1 ? "it" : "them"}.`,
+    );
+  if (under)
+    notes.push(
+      `${words(under, "page is", "pages are")} under another page here. In WordPress, ${under === 1 ? "it stands on its own, so its address stays" : "they stand on their own, so their addresses stay"} the same.`,
     );
   if (changed)
     notes.push(

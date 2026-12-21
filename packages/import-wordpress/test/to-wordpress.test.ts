@@ -121,8 +121,9 @@ describe("a site for WordPress", () => {
       fields: { _yoast_wpseo_metadesc: "How to use leaves" },
     });
     expect(draft).toMatchObject({ slug: "later", status: "draft", link: "" });
-    const [parent, child] = site.pages;
-    expect(child?.parent).toBe(parent?.id);
+    // Under “About”, WordPress would move it to /about/me.
+    expect(site.pages.map((page) => page.parent)).toEqual([0, 0]);
+    expect(out.notes.join()).toContain("1 page is under another page here");
     expect(out.xml).toContain(`src="${home}${image.url}"`);
     expect(out.steps).toContainEqual({
       where: "Settings → Permalinks",
