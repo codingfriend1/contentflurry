@@ -30,6 +30,14 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm site:doctor
+      # The demo at demo.contentflurry.com deploys from main, so it has to start and show its sample site.
+      - name: Start the demo
+        if: runner.os == 'Linux'
+        run: |
+          CONTENTFLURRY_SECRET=ci-demo-secret-that-is-long-enough-1234 CONTENTFLURRY_DATA_DIR=$RUNNER_TEMP/demo PORT=4400 node examples/demo/server.mjs &
+          for i in $(seq 30); do curl -sf http://localhost:4400/blog/planting-garlic-in-the-fall >/dev/null && break; sleep 1; done
+          curl -sf http://localhost:4400/blog/planting-garlic-in-the-fall >/dev/null
+          curl -sf -o /dev/null -X POST http://localhost:4400/try -w '%{http_code}' | grep 303
       - run: pnpm build:extension
       - run: pnpm build:npm
       - run: node scripts/check-npm.ts
