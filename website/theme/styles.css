@@ -362,7 +362,8 @@ fieldset {
 }
 .views:has([value="0"]:checked) .view:nth-of-type(1),
 .views:has([value="1"]:checked) .view:nth-of-type(2),
-.views:has([value="2"]:checked) .view:nth-of-type(3) {
+.views:has([value="2"]:checked) .view:nth-of-type(3),
+.views:has([value="3"]:checked) .view:nth-of-type(4) {
   display: block;
 }
 .view pre {
@@ -382,6 +383,12 @@ fieldset {
   aspect-ratio: 16 / 9;
   object-fit: cover;
   object-position: top left;
+}
+.view video {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--code-bg);
 }
 .view > p {
   margin: 0;
