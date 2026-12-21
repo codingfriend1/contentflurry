@@ -176,6 +176,25 @@ const withImages = (text: string) =>
 for (const { type, text, ...article } of articles)
   publish(type, { ...article, body: markdownToDoc(withImages(text)) });
 
+// News, from content/news/<date>-<slug>.md, as the site's posts under /news. The page at /news lists them.
+site.broker.addresses.update(owner, { posts: "news" });
+publish("pages", {
+  title: "News",
+  slug: "news",
+  searchDescription: "What's new in ContentFlurry.",
+});
+const newsDir = join(here, "content", "news");
+for (const file of readdirSync(newsDir).filter((f) => f.endsWith(".md"))) {
+  const { meta, body } = frontMatter(file, readFileSync(join(newsDir, file), "utf8"));
+  publish("posts", {
+    title: meta.title,
+    slug: file.replace(/^\d{4}-\d{2}-\d{2}-/, "").replace(/\.md$/, ""),
+    excerpt: meta.summary,
+    publishedAt: `${meta.date}T12:00:00.000Z`,
+    body: markdownToDoc(withImages(body)),
+  });
+}
+
 // Where the docs were before they had a place of their own. Sites people run link to these.
 for (const [from, to] of Object.entries({
   "build-a-theme": "first-theme",

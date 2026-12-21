@@ -1,6 +1,6 @@
 // ContentFlurry's own website, built with ContentFlurry. Guides for people with a site and docs for
-// developers are Markdown files in content/guides and content/docs. `pnpm website:build` loads them
-// into a fresh site and exports it as plain files.
+// developers are Markdown files in content/guides and content/docs, and news is in content/news.
+// `pnpm website:build` loads them into a fresh site and exports it as plain files.
 import { f } from "@contentflurry/schema";
 
 const fields = {

@@ -6,6 +6,7 @@ import { license } from "./pitch.ts";
 /** Search and the light and dark switch are made to work by ../../site.js. */
 export function Shell({ title, children, path, locale }: DocumentProps) {
   const examples = path === "/examples";
+  const news = path?.startsWith("/news");
   const docs = path?.startsWith("/docs") || path?.startsWith("/guides");
   return (
     <html lang={locale}>
@@ -40,6 +41,9 @@ export function Shell({ title, children, path, locale }: DocumentProps) {
             </a>
             <a href="/examples" aria-current={examples ? "page" : undefined}>
               Examples
+            </a>
+            <a href="/news" aria-current={news ? "true" : undefined}>
+              News
             </a>
             <a href={repo}>GitHub</a>
           </nav>
