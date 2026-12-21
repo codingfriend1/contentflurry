@@ -52,7 +52,7 @@ It happens in a thread of its own, [`sandbox-worker.ts`](src/sandbox-worker.ts):
 2. A `host` call comes back over the [line](src/sandbox-line.ts) between them. The site answers, and the code goes on.
 3. At the limit, QuickJS stops the code. If it can't, because it's in the middle of something built in, the site ends the thread half a second later and starts another for the next run.
 
-Two threads are kept ready. A run that waits for another service keeps its thread, so 16 of those go at once and the rest wait their turn. Drawing pages never waits for them.
+One thread is always ready. A second stays for a minute after it was needed, and one whose run used more than 32 MB is ended, since the engine never gives memory back (D-243). A run that waits for another service keeps its thread, so 16 of those go at once and the rest wait their turn. Drawing pages never waits for them.
 
 A theme's `content.posts.find(…)` is one of those `host` calls, and each one costs time, so a page asks once for the same item or picture and hands out copies after that. Components can wait for an answer: one that does draws nothing at first, and the page is drawn again with what it gave (D-218). Two pages are drawn at a time, and the rest wait their turn (D-170). A query goes to the [broker](../core/src/data/README.md) as a principal that can only read what's live, with no visitor in it. A shared page can't contain what one person may see, because the theme is never told who is looking, only whether it's a member.
 

@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.27.1",
+  "version": "0.27.2",
   "releases": [
+    {
+      "version": "0.27.2",
+      "changes": [
+        "Your site uses less memory, which helps on a small hosting plan. In our test on December 21, 2026, a site with 500 posts took about 200 MB after every page had been opened, instead of about 540 MB."
+      ]
+    },
     {
       "version": "0.27.1",
       "changes": [

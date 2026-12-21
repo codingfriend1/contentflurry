@@ -1,3 +1,4 @@
+import { Worker } from "node:worker_threads";
 import { describe, expect, it, vi } from "vitest";
 import { compileModule, runInSandbox, runInSandboxNow } from "../src/index.ts";
 
@@ -233,5 +234,21 @@ describe("theme sandbox escape suite", () => {
       input: { t: "<script>alert(1)</script>" },
     });
     expect(html).toBe("<p>&lt;script>alert(1)&lt;/script></p>");
+  });
+});
+
+describe("memory", () => {
+  it("goes on in a new thread after a run that used a lot", async () => {
+    const threads = vi.spyOn(Worker.prototype, "terminate");
+    try {
+      expect(await run("return 'small'")).toBe("small");
+      expect(threads).not.toHaveBeenCalled();
+      // The engine doesn't give memory back, so the thread that did this is ended.
+      expect(await run("return 'x'.repeat(40 * 1024 * 1024).length")).toBe("41943040");
+      expect(threads).toHaveBeenCalledTimes(1);
+      expect(await run("return 'after'")).toBe("after");
+    } finally {
+      threads.mockRestore();
+    }
   });
 });

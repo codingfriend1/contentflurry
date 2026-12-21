@@ -10,15 +10,15 @@ It needs Linux with 4 CPU cores, Node.js 24, Docker with Compose and `taskset`. 
 
 | | WordPress | ContentFlurry |
 | --- | --- | --- |
-| First view of an article | 66 ms | 50 ms |
-| Home, typical (median) | 67 ms | 1.4 ms |
-| Article, typical (median) | 129 ms | 2.9 ms |
-| Article, slowest 5% | 168 ms | 5.8 ms |
-| Category, typical (median) | 59 ms | 0.9 ms |
-| Article pages per second, 10 at once | 7 | 360 |
+| First view of an article | 78 ms | 65 ms |
+| Home, typical (median) | 83 ms | 1.8 ms |
+| Article, typical (median) | 174 ms | 3.6 ms |
+| Article, slowest 5% | 225 ms | 16 ms |
+| Category, typical (median) | 73 ms | 1.4 ms |
+| Article pages per second, 10 at once | 5 | 337 |
 | Article HTML | 252 KB | 64 KB |
-| Memory, after one page | 76 MB + MySQL 479 MB | 214 MB |
-| Memory, after the test | 149 MB + MySQL 486 MB | 326 MB |
+| Memory, after one page | 75 MB + MySQL 479 MB | 167 MB |
+| Memory, after the test | 143 MB + MySQL 488 MB | 188 MB |
 
 The [speed guide](https://contentflurry.com/guides/speed) has the numbers of a run on December 19, 2026. They differ a little each time.
 

@@ -17,6 +17,7 @@ const { port, signals, vendor } = workerData as {
 };
 const site = new Line<FromSandbox, Job | string | [number, string][]>(port, signals, "sandbox");
 const engine = await newQuickJSWASMModuleFromVariant(import("@jitl/quickjs-wasmfile-release-sync"));
+const mostKept = 32 * 1024 * 1024;
 site.say({ kind: "ready" });
 for (;;) site.say(run(site.hear() as Job));
 
@@ -151,6 +152,8 @@ function run(job: Job): End {
     // Code stopped at a bad moment, such as out of stack, can leave the engine unable to clean up.
     broken = true;
   }
+  // The engine's memory grows and never shrinks, so after an unusually large run a new thread is smaller.
+  if (engine.getWasmMemory().buffer.byteLength > mostKept) broken = true;
   return broken ? { ...answer, broken } : answer;
 }
 

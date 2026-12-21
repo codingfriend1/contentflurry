@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-243**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-244**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -248,6 +248,7 @@ Add a decision to the subject it belongs to, with the next number: **D-243**. Wh
 - **D-240. An update is a promise: what worked before works after.** People run plugins and themes nobody here has seen. So an old way of writing one keeps working for at least one version, and the release notes say what to write instead and the version it ends in. Whoever changes a public API first builds the warning for it: once a day in the log, and in `doctor`, Site health and `plugin test`, naming the file. Until something is on its way out, there's no such code. It only ends in a step of the middle number. An update that would stop a plugin that's on, or the theme, goes back and says which one. `scripts/check-update.ts` updates a site made with the version people have, for every change. Nothing was promised before 0.26.0.
 - **D-241. contentflurry.com has one script of its own.** A theme can't put a script on a page, so `website/build.ts` adds `site.js` to the finished files and lets browsers run scripts from that address. It does search, light and dark, copying and “On this page”, and everything can be reached without it. The menu's sections are in `website/theme/components/data.ts`, and each page says which one it's in. A section has at most about ten pages.
 - **D-083. Two packages on npm, with ours inside.** There's one thing to install and one version to know, and no inner name for a stranger to take.
+- **D-243. A site asks Node for a small heap.** Left alone, Node keeps room for objects that are soon thrown away in each thread, more than the site itself takes, and small hosting plans count all of it. `small-heap.ts` in `packages/cli` turns on V8's `--optimize-for-size` before anything else loads. It costs up to a tenth of the pages a second, which a site seldom needs. For the same reason, what only some sites use, such as the code for email and passkeys, loads when it's first needed, and only one thread for themes and plugins stays when it's quiet.
 
 ## The admin
 

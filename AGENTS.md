@@ -26,7 +26,7 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 9. **Agents propose by default.** MCP writes create drafts. Publishing requires an explicit grant.
 10. **No third-party requests by default** from the admin or the public site (fonts, scripts, analytics, update checks).
 11. **Locale-aware from day one.** Documents have a locale; queries and routes take it into account even with one locale.
-12. **All user-facing strings go through i18n.**
+12. **Write text so it can be translated later.** Whole sentences with their values filled in, never pieces joined together. Translating itself is on the roadmap.
 13. **Every error has a code, a plain message and a fix.**
 14. **Runs on one small server.** No required external services (Redis, Postgres, cloud APIs).
 

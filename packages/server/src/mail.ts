@@ -13,7 +13,6 @@ import {
   type PluginMail,
   type SubscriberMail,
 } from "@contentflurry/core";
-import nodemailer from "nodemailer";
 import { stopMailLink } from "./stop-mail-pages.ts";
 import { minutes, seconds, type Timers } from "./timers.ts";
 
@@ -100,6 +99,8 @@ export function smtpSender(
     } catch {
       return "The mail server couldn't be found. Check its name";
     }
+    // Loaded with the first email, since it takes 16 MB and many sites send none.
+    const { default: nodemailer } = await import("nodemailer");
     const transport = nodemailer.createTransport({
       host: ip,
       port: account.port,
