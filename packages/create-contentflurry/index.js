@@ -72,6 +72,31 @@ import { main } from "contentflurry";
 // No top-level await: some hosts, Hostinger's among them, load this file with require().
 main(["start", import.meta.dirname], process.env, process.version).then((code) => process.exit(code));
 `,
+    // What AI agents read first. Claude Code looks for CLAUDE.md, and the others for AGENTS.md.
+    "AGENTS.md": `# This is a ContentFlurry site
+
+ContentFlurry is newer than what you learned, so read its docs before you write code. They're plain text:
+
+- https://contentflurry.com/docs/for-ai-agents.md is written for you: build the site, fill it and put it online. Read all of it first.
+- https://contentflurry.com/llms.txt lists every page, for themes, plugins, content types and the web API.
+
+Download a page with \`curl\` and read it whole, since a summary leaves out what makes code work.
+
+## Where things are
+
+- \`contentflurry.config.ts\`: the theme, the plugins and the content types. Restart the site after changing it.
+- \`theme/\` and \`plugins/\`: how the site looks and what it can do. Make them with \`npx contentflurry new theme starter\` and \`npx contentflurry new plugin my-plugin\`.
+- \`data/\`: what people wrote, their images and who may sign in. Never edit, publish, commit or delete it.
+
+## Rules
+
+- Before showing or publishing a change, run \`npx contentflurry theme test\` and \`npx contentflurry plugin test\`.
+- Plugins and themes run in a sandbox, without files, network or npm packages. The docs have a way for each need, so don't work around it.
+- Write content through the web API with a key, never in the database file.
+- Never show or commit \`.env\`, keys, secrets or sign-in links.
+- Ask before putting anything online, deleting something or approving a plugin for the owner.
+`,
+    "CLAUDE.md": "@AGENTS.md\n",
     // data/ holds people's names, sign-ins and drafts, so it must never end up in a public repository.
     ".gitignore": "node_modules/\ndata/\ndist/\n.env\n.env.*\n",
   };
@@ -105,8 +130,9 @@ export async function create(argv, { nodeVersion, agent, ask, run, out }) {
   const folder =
     argv.find((a) => !a.startsWith("-")) ?? ((await ask(messages.ask)).trim() || "my-site");
   const dir = resolve(folder);
-  // A folder made just for this may already be a git repository.
-  if (existsSync(dir) && readdirSync(dir).some((f) => f !== ".git" && f !== ".DS_Store")) {
+  // A folder made just for this may have what git, the computer, an editor or an AI agent keeps in it.
+  const theirs = [".git", ".DS_Store", ".claude", ".cursor", ".vscode", ".idea"];
+  if (existsSync(dir) && readdirSync(dir).some((f) => !theirs.includes(f))) {
     out(messages.notEmpty(dir));
     return 1;
   }

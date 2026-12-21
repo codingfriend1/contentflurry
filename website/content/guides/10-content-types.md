@@ -1,7 +1,7 @@
 ---
 title: Your own fields and content types
 section: Use your site
-order: 22
+order: 26
 summary: Make types like books and recipes, and add fields to anything you write.
 ---
 ## Make a content type
@@ -32,7 +32,7 @@ Posts and pages come with a title, a text, a cover and a few more. Categories an
 2. Give it a name and choose its kind: short, long or formatted text, a number, money, yes or no, a choice, a date, a web address, an image, or a link to other content. Money asks which currency, such as USD, and you type amounts the usual way, such as 12.50.
 3. Save it. It's now in every post, under **Details**. Formatted text is next to the main text. Categories and tags have no tabs, so it's with the rest.
 
-It's a field like any other from then on: it has drafts and history, Claude and the [web API](/docs/web-api) can read it, and a [rule](/guides/writing-and-publishing#make-it-a-rule) can ask for it before publishing. What's in it is public once the post is, like its title. Only the owner and managers add and change fields.
+It's a field like any other from then on: it has drafts and history, Claude and the [web API](/docs/web-api) can read it, and a [rule](/guides/check-before-publishing#make-it-a-rule) can ask for it before publishing. What's in it is public once the post is, like its title. Only the owner and managers add and change fields.
 
 **For something like a phone number, tick Sensitive.** It's then only for people whose role opens the item. Visitors, your theme, search and feeds never get it, and an image in it doesn't open to anyone. Claude, keys and plugins get it only when you allow that one field by name: in a role for Claude or a key, and on the **Plugins** page for a plugin. You can tick or clear it later. The title and the address can't be sensitive, because they're how people tell items apart.
 

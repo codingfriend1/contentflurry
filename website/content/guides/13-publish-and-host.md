@@ -1,7 +1,7 @@
 ---
 title: Publish and host
 section: Host
-order: 27
+order: 32
 summary: Run it on a small server, or export plain files to a free static host.
 ---
 Your site starts on your own computer, where only you can see it. There are two ways to put it online:

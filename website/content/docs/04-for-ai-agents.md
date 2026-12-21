@@ -28,7 +28,7 @@ Check here before you build something yourself:
 | Pages, posts, categories, tags, menus, search, feeds | Built in |
 | Another kind of thing, such as recipes, events, a team or a portfolio | [A content type](/docs/content-types) |
 | A look of their own | [A theme](/docs/first-theme) that builds on Starter or Editorial |
-| A contact form, related posts, hearts and stars, reader statistics, Mailchimp | [The plugins that come with it](/guides/plugins). Copy one to change it |
+| A contact form, related posts, hearts and stars, reader statistics, Mailchimp | [The plugins that come with it](/guides/plugins). Copy one to change it. The contact form needs a published page with the address `contact` |
 | Comments, accounts for visitors, pages only for members, new posts by email | Built in, and turned on in the admin: [comments](/guides/comments), [members](/guides/members), [subscribers](/guides/subscribers). They need [email](/guides/email) |
 | Sign-ups, bookings, quizzes, orders, payments, anything else with a form | [A plugin](/docs/first-plugin). Start from [an example](/docs/class-sign-up), or [Stripe](/docs/sell-with-stripe) |
 | A calculator, or something that moves | [An interactive part](/docs/interactive-parts) |
@@ -40,7 +40,39 @@ It doesn't run WordPress themes or plugins, and has no builder for dragging thin
 
 ## 1. Make the site
 
-It needs Node.js 24.11 or newer (`node --version`). If it's missing, ask them to install it from [nodejs.org](https://nodejs.org/en/download) and to restart your app.
+### Get Node.js
+
+It needs Node.js 24.11 or newer. Look with `node --version`. If it's missing or older, get it yourself: it goes in a folder of its own, needs no password and changes nothing else on their computer. The Claude app has a Node.js inside, but a project can't use that one.
+
+On a Mac:
+
+```bash
+N="$HOME/.contentflurry/node"; mkdir -p "$N"; cd "$HOME/.contentflurry"
+case "$(uname -m)" in arm64) A=arm64;; *) A=x64;; esac
+F=$(curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | grep "darwin-$A.tar.gz")
+curl -fsSLO "https://nodejs.org/dist/latest-v24.x/${F##* }"
+echo "$F" | shasum -a 256 -c - && tar -xzf "${F##* }" -C "$N" --strip-components 1 && rm "${F##* }"
+```
+
+In Windows PowerShell:
+
+```powershell
+$ProgressPreference = "SilentlyContinue"; $ErrorActionPreference = "Stop"
+$H = "$HOME\.contentflurry"; New-Item -ItemType Directory -Force $H | Out-Null
+$A = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+$U = "https://nodejs.org/dist/latest-v24.x"
+$L = (Invoke-RestMethod "$U/SHASUMS256.txt") -split "`n" | Where-Object { $_ -match "win-$A\.zip$" }
+$Sum, $F = $L.Trim() -split "\s+"
+Invoke-WebRequest "$U/$F" -OutFile "$H\$F"
+if ((Get-FileHash "$H\$F").Hash -ne $Sum) { throw "The download is damaged" }
+Expand-Archive "$H\$F" $H -Force; Rename-Item "$H\$($F -replace '\.zip$')" node; Remove-Item "$H\$F"
+```
+
+Your shell may forget it between commands, so start each one that uses `node`, `npm` or `npx` with this. On a Mac, `export PATH="$HOME/.contentflurry/node/bin:$PATH"`. In PowerShell, `$env:Path = "$HOME\.contentflurry\node;$env:Path"`. In Git Bash on Windows, `export PATH="$HOME/.contentflurry/node:$PATH"`.
+
+If the download fails, ask them to install the LTS version from [nodejs.org](https://nodejs.org/en/download) and to restart your app.
+
+### Make the folder
 
 In the empty folder they opened:
 
@@ -50,7 +82,7 @@ npx contentflurry new theme starter
 ```
 
 - For a blog with large pictures, use `editorial` in place of `starter`.
-- For another folder, put its name in place of the dot. The installer leaves a folder with files in it alone.
+- For another folder, put its name in place of the dot. The installer leaves a folder with files in it alone, except hidden ones such as `.claude` and `.git`.
 - In Windows PowerShell, if scripts are turned off, type `npx.cmd` in place of `npx`.
 
 You get:
@@ -69,7 +101,7 @@ Then start it in the background, and leave it running:
 npx contentflurry dev
 ```
 
-It prints the site's address, normally `http://localhost:4321`, and a link that signs in to the admin once, as the owner. A restart prints a new one.
+It prints the site's address, normally `http://localhost:4321`, and a link that signs in to the admin once, as the owner. For a new link without a restart, run `npx contentflurry setup-link` in the folder. If you started the site on another port with `CONTENTFLURRY_PORT`, change the port in the link too.
 
 ## 2. Build it
 
@@ -90,7 +122,7 @@ npx contentflurry doctor
 
 ### Turn a plugin on
 
-A plugin does nothing until the owner approves it. Tell them in one sentence what it may do, then let them press **Approve and turn on** under **Plugins** in the admin. If the page asks for a passkey and they have none yet, restart the site and use the new sign-in link: approving works for five minutes after signing in.
+A plugin does nothing until the owner approves it. Tell them in one sentence what it may do, then let them press the button under **Plugins** in the admin: **Approve and turn on** for one you made, or **Add**, then **Add and turn on**, for one that comes with ContentFlurry. If the page asks for a passkey and they have none yet, use a new sign-in link: approving works for five minutes after signing in.
 
 ### Write the content
 
@@ -98,7 +130,7 @@ Use the site's own [web API](/docs/web-api), so everything is checked and has a 
 
 1. Open the sign-in link, and go to **Staff → Outside tools → Make a key**. Tick **Editor** and **Designer**, tick **Let it publish without asking**, and choose 30 days.
 2. Keep the key in a file called `.env`, which stays out of Git and out of what you upload.
-3. Ask `GET /api/v1/types` for the types and their fields, then create and publish items. Formatted text is [Markdown](/guides/writing-and-publishing#blocks).
+3. Ask `GET /api/v1/types` for the types and their fields, then create and publish items. Formatted text is [Markdown](/guides/the-editor#blocks).
 
 A new type of content is closed to every role. To write recipes with your key, open **Staff → Roles**, choose **Choose who** next to it, and give it to **Editor**.
 
@@ -124,10 +156,10 @@ GitHub isn't needed: you send the files yourself.
 
 Only the first time. Later, what's online is the real content, and this would replace it.
 
-Stop the site on this computer. Pack the `data` folder without `backups`, `versions` and `secret.key`:
+Stop the site on this computer. Pack the `data` folder without `backups`, `versions` and `secret.key`. This is for a Mac, which adds files of its own without the first two settings. On Windows, leave those out:
 
 ```bash
-tar -czf first-data.tgz --exclude ./backups --exclude ./versions --exclude ./secret.key -C data .
+COPYFILE_DISABLE=1 tar --no-xattrs -czf first-data.tgz --exclude ./backups --exclude ./versions --exclude ./secret.key -C data .
 ```
 
 Send it with `hosting_files_start-upload` to `first-data.tgz` in the account's home folder. Never put it in `public_html`, where anyone could download it. Then, with `hosting_shell_run`:
@@ -169,12 +201,12 @@ The site's settings are only on the server, so this reads them from there. Put t
 export PATH=/opt/alt/alt-nodejs24/root/usr/bin:$PATH; cd ~/domains/THE-DOMAIN/hbuilds/current/nodejs && node --env-file="$HOME/domains/THE-DOMAIN/hbuilds/config/.env" node_modules/.bin/contentflurry setup-link
 ```
 
-It prints a link that works once, for 10 minutes. Give it to them right away and ask them to add a passkey. Don't open it yourself.
+It prints a link that works once, for 10 minutes. Hostinger hides the values of settings, so the link can start with `****`: put the site's address there. Give it to them right away and ask them to add a passkey. Don't open it yourself.
 
 Then finish up:
 
 - **End the key you made**, under **Staff → Outside tools** on the live site. It came along with the content.
-- **Delete `first-data.tgz` and `app.zip`** from this computer.
+- **Delete `first-data.tgz` and `app.zip`** from this computer. Hostinger removes its own copy of `app.zip`.
 - **Tell them** their address, that `/admin` after it is where they write, and that they can come back to this folder to change how it looks.
 
 ### If it doesn't start

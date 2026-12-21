@@ -89,7 +89,7 @@ Each has `views`, `visits`, `reads` and `likes`. What a plugin counts has its na
 
 ## The owner's own order
 
-The owner can put [all posts](/guides/writing-and-publishing#put-all-your-posts-in-order) or [the posts of a category](/guides/writing-and-publishing#put-a-series-in-order) in order by hand. Follow it like this:
+The owner can put [all posts](/guides/find-and-order#put-all-your-posts-in-order) or [the posts of a category](/guides/find-and-order#put-a-series-in-order) in order by hand. Follow it like this:
 
 ```ts
 await content.posts.find({ sort: { postOrder: 1 } });

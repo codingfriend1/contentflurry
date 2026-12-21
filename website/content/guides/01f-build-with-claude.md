@@ -4,7 +4,7 @@ section: Get started
 order: 6
 summary: No code and no experience needed. You describe the site, Claude builds it, and Hostinger puts it online.
 ---
-You don't need to know how websites work. You'll set up four things once, then paste one message, and Claude does the technical part. Take it one step at a time. Nobody can see your site until step 7.
+You don't need to know how websites work. You'll set up three things once, then paste one message, and Claude does the technical part. Take it one step at a time. Nobody can see your site until step 6.
 
 **What you need**
 
@@ -22,31 +22,38 @@ ContentFlurry, the program your site runs on, is free.
 2. Open the file you downloaded and follow its steps.
 3. Open Claude and sign in, or make an account. Choose the **Pro** plan if you don't have one.
 
-## 2. Install Node.js
+## 2. Get hosting and an address
 
-Your site needs this free program to run. You install it once and never have to open it.
+Hosting is a computer that's always on, so people can visit your site at any time. The address, such as `annas-garden.com`, is called a **domain**.
 
-1. Open [nodejs.org/en/download](https://nodejs.org/en/download) and get the **installer** for your computer. If you can choose a version, pick the one marked **LTS**.
-2. Open the file, and press **Continue** or **Next** until it's done.
-3. Quit Claude completely and open it again, so it notices.
+1. Open [Hostinger's plans](https://www.hostinger.com/web-hosting), choose **Premium** or higher for 12 months or longer, and make an account. That includes a domain for the first year.
+2. In Hostinger, open **Home**. Under **Get your business up and running**, open the free domain and choose **Claim**, then **Register a new domain**.
+3. Type the address you'd like. If it's taken, try another ending or add a word. Check the spelling, since you can't change it afterwards, and choose **Claim domain**.
+4. Hostinger sends you an email. **Press the link in it.** If you don't within 15 days, your address stops working.
+5. If Hostinger offers to build a website or install WordPress, skip that. Claude does this part.
 
-## 3. Get your address and hosting
+A short name that's easy to say out loud is best. After the first year you pay for the domain each year, so look at that price too.
 
-Hosting is a computer that's always on, so people can visit your site at any time.
+**Would you rather pay by the month?** That has no free domain. Look for one in [Hostinger's domain search](https://www.hostinger.com/domain-name-search) and buy it there:
 
-1. Choose a plan at [Hostinger](https://www.hostinger.com/web-hosting) and make an account.
-2. Pick your site's address, such as `annas-garden.com`. Most yearly plans include one for the first year. Choose one you'll keep, because changing it later takes extra work.
-3. If Hostinger offers to build a website or install WordPress, skip that. Claude does this part.
+![Hostinger's domain search, with annas-garden.com typed in the box. The purple arrow beside it starts the search.](../images/find-a-domain.png)
 
-## 4. Let Claude use your Hostinger account
+**Do you have a domain from another company?** Keep it. When you put your site online, Claude helps you [point it to Hostinger](https://www.hostinger.com/support/1863967-how-to-point-a-domain-to-hostinger/).
+
+**Not sure about a name yet?** Go on without one. Claude can use a free address from Hostinger. Choose your real one before many people know your site, because moving it takes extra work.
+
+## 3. Connect Claude to Hostinger
+
+This lets Claude put your site online for you. You never have to give it your password.
 
 1. Open [Claude's connectors](https://claude.ai/customize/connectors) in your browser, and sign in with the same Claude account.
 2. Press **+**, search for **Hostinger** and choose **Connect**.
-3. Sign in to Hostinger when it asks, and allow it.
+3. Hostinger's own page opens. Sign in there and allow it.
+4. Back in Claude, Hostinger now says it's connected.
 
-You never have to give Claude your password.
+To take this away later, open the same page and disconnect it.
 
-## 5. Tell Claude what you want
+## 4. Tell Claude what you want
 
 1. In the Claude app, open the **Code** tab.
 2. Next to the message box, choose **Local**. Then choose **Open folder**, make a new folder called `my-site` in your Documents, and open it.
@@ -63,11 +70,17 @@ You never have to give Claude your password.
 >
 > Ask me anything you need to know first, one question at a time. Then build it on this computer and show it to me. Don't put it online until I say so.
 
-Claude asks before it does things on your computer. Read what it says, and choose **Allow** if it's part of building your site. If you're not sure, ask: “What does this do, and is it safe?”
+Claude first gets the free programs it needs, so there's nothing else for you to install. This takes a few minutes.
 
-## 6. Look at it, and ask for changes
+It asks before it does things on your computer. Read what it says, and choose **Allow** if it's part of building your site. If you're not sure, ask: “What does this do, and is it safe?”
 
-Claude shows you your site next to the conversation. Say what you'd change, the way you'd tell a person:
+## 5. Look at it, and ask for changes
+
+Claude shows you your site next to the conversation, or in your browser. It could look like this one, which Claude made by following these steps:
+
+![A finished site called Anna's Garden, with a menu and three posts that each have a drawing.](../images/your-site.png)
+
+Say what you'd change, the way you'd tell a person:
 
 - “Make the text bigger and the green darker.”
 - “Here's a photo of me. Put it on the About page.”
@@ -77,7 +90,7 @@ Claude shows you your site next to the conversation. Say what you'd change, the 
 
 You can't break anything by asking. If you don't like a change, say “undo that”.
 
-## 7. Put it online
+## 6. Put it online
 
 When you're happy with it, send this with your own address:
 
@@ -114,10 +127,10 @@ Tell Claude what you see, or paste a picture of your screen. That works for almo
 | What happens | What to do |
 |---|---|
 | There's no **Code** tab | Update the app, and check that your plan is Pro or higher |
-| Claude says Node.js is missing | Do step 2, then quit Claude and open it again |
+| Claude can't get Node.js, a free program your site needs | Get the **LTS** installer at [nodejs.org](https://nodejs.org/en/download), open it and press **Continue** until it's done. Then quit Claude and open it again |
 | Claude can't see Hostinger | Press **+** next to the message box, choose **Connectors** and turn Hostinger on. Then start a new conversation in the same folder |
 | Hostinger says your plan can't do something | Ask Claude which plan can. You choose whether to pay for it |
-| Your address shows an empty or old page | A new address can take up to a day to work everywhere |
+| Your address shows an empty or old page | A new address can take up to a day to work everywhere. Check that you pressed the link in Hostinger's email |
 | You closed everything | Open the Code tab and the same folder, and say “Let's go on with my website” |
 
 ## Staying safe

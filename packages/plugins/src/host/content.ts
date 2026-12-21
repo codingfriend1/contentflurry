@@ -75,6 +75,8 @@ export class ContentAsks {
     const { id, type, status = "published" } = doc;
     const bare = { id, type, slug: null, url: path, status };
     if (status !== "published" || !Object.hasOwn(this.host.broker.types, type)) return bare;
+    // Most plugins don't read what they show under, so it isn't a refusal for the log.
+    if (!this.host.broker.may(p, "read", type)) return bare;
     try {
       const ask = { type, verb: "get", ask: { which: id } };
       return (this.call(p, ask, tags ? { tags } : {}) as object | null) ?? bare;

@@ -1,7 +1,7 @@
 ---
 title: Design and menus
 section: Use your site
-order: 13
+order: 18
 summary: Your theme's settings, menus and switching themes, with no code.
 ---
 ## Customizing your theme
@@ -24,7 +24,7 @@ To change that, open **Design → Plugin places**. It lists each place and what'
 
 Some plugins only offer the places they fit. Related posts needs an article, and the contact form shows only on your contact page.
 
-To show a plugin on one page only, hide it here, then put it in the text of that page with [**+ Block**](/guides/writing-and-publishing#blocks).
+To show a plugin on one page only, hide it here, then put it in the text of that page with [**+ Block**](/guides/the-editor#blocks).
 
 Your choices stay when you switch themes. If the new theme doesn't have a place, its plugins wait under **Not showing**, and **Home** and **Design** tell you so you can pick another. If you switch back, they return to where they were.
 

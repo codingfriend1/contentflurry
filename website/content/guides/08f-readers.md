@@ -1,7 +1,7 @@
 ---
 title: See what people read
 section: Use your site
-order: 20
+order: 24
 summary: Count how often each page is read, without cookies and without knowing who your readers are.
 ---
 Your site can count its own readers. No other company is involved, nothing is stored on your readers' devices, and you can't find out who they are. It's off until you turn it on.

@@ -1,5 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -23,6 +30,7 @@ async function make(argv: string[], over: object = {}) {
   });
   return { code, ran, output: lines.join("\n") };
 }
+const docs = readdirSync(new URL("../../../website/content/docs", import.meta.url));
 const fresh = () => join(mkdtempSync(join(tmpdir(), "cf-create-")), "My Site");
 
 describe("create-contentflurry", () => {
@@ -72,6 +80,17 @@ describe("create-contentflurry", () => {
     expect(code).toBe(1);
     expect(ran).toEqual([]);
     expect(readFileSync(join(dir, "package.json"), "utf8")).toBe("mine");
+  });
+
+  it("goes in a folder that an AI agent opened, and tells it where the docs are", async () => {
+    const dir = fresh();
+    mkdirSync(join(dir, ".claude"), { recursive: true });
+    expect((await make([dir, "--no-start"])).code).toBe(0);
+    expect(readFileSync(join(dir, "CLAUDE.md"), "utf8")).toBe("@AGENTS.md\n");
+    const told = readFileSync(join(dir, "AGENTS.md"), "utf8");
+    for (const [, slug] of told.matchAll(/contentflurry\.com\/docs\/([\w-]+)\.md/g))
+      expect(docs.some((f) => f.endsWith(`-${slug}.md`))).toBe(true);
+    expect(told).toContain("/docs/for-ai-agents.md");
   });
 
   it("stops before making anything on an old Node.js", async () => {

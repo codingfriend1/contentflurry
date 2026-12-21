@@ -25,7 +25,7 @@ export async function Guide({ doc, content }: LayoutProps) {
     </ul>
   );
   return (
-    <div class={docs ? "wrap docs for-developers" : "wrap docs"}>
+    <div class={docs ? "wrap docs for-developers" : "wrap docs for-everyone"}>
       {docs ? <DocsSearch /> : null}
       <nav class="sidebar" aria-label={docs ? "Docs" : "Guides"}>
         {sections.map((s) =>

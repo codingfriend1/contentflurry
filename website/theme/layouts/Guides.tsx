@@ -19,6 +19,21 @@ export const SectionLists = ({ sections }: { sections: Section[] }) => (
   </div>
 );
 
+/** Where most people begin. */
+const starts = [
+  [
+    "I don't code",
+    "Claude builds your site and puts it online for you.",
+    "/guides/build-with-claude",
+  ],
+  ["I can use a terminal", "One command, and your site runs on your computer.", "/guides/install"],
+  [
+    "I have a WordPress site",
+    "Copy in your posts, pages and pictures.",
+    "/guides/import-from-wordpress",
+  ],
+] as const;
+
 /** Every guide, by section, at /guides. */
 export async function Guides({ content }: LayoutProps) {
   return (
@@ -28,6 +43,16 @@ export async function Guides({ content }: LayoutProps) {
         How to use ContentFlurry, and why it works the way it does. Building something? See the{" "}
         <a href="/docs">docs for developers</a>.
       </p>
+      <ul class="starts">
+        {starts.map(([title, text, url]) => (
+          <li key={url}>
+            <a href={url}>
+              <strong>{title}</strong>
+              <span>{text}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
       <SectionLists sections={await sectionsOf(content, "guides")} />
     </section>
   );
