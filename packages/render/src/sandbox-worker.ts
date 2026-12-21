@@ -21,6 +21,12 @@ const mostKept = 32 * 1024 * 1024;
 site.say({ kind: "ready" });
 for (;;) site.say(run(site.hear() as Job));
 
+/** How long this thread has worked, in ms. It stands still while other programs have the CPU. */
+function worked(): number {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+}
+
 function run(job: Job): End {
   const { kind, limits } = job;
   const all: Record<string, string> = { ...(kind === "theme" ? vendor : {}), ...job.modules };
@@ -30,8 +36,10 @@ function run(job: Job): End {
   const runtime = engine.newRuntime();
   runtime.setMemoryLimit(limits.memoryBytes);
   runtime.setMaxStackSize(1024 * 1024);
-  let deadline = Date.now() + limits.timeoutMs;
-  runtime.setInterruptHandler(() => Date.now() > deadline);
+  const enough = worked() + limits.timeoutMs;
+  let deadline = performance.now() + limits.clockMs;
+  const late = () => worked() > enough || performance.now() > deadline;
+  runtime.setInterruptHandler(late);
   runtime.setModuleLoader(
     (name) => {
       const reason = denied.get(name);
@@ -53,15 +61,15 @@ function run(job: Job): End {
   const vm = runtime.newContext();
   const open = new Map<number, QuickJSDeferredPromise>();
   let asked = 0;
-  const failed = (dumped: unknown) => failure(dumped, deadline, kind);
+  const failed = (dumped: unknown) => failure(dumped, late(), kind);
 
   const evaluate = (): End => {
     const call = vm.newFunction("__cf_call", (nameH, argsH) => {
-      const from = Date.now();
+      const from = performance.now();
       site.say({ kind: "call", name: vm.getString(nameH), args: vm.getString(argsH) });
       const answer = site.hear() as string;
       // The site's time answering isn't the code's: the site counts that, up to a limit of its own.
-      deadline += Date.now() - from;
+      deadline += performance.now() - from;
       return vm.newString(answer);
     });
     vm.setProp(vm.global, "__cf_call", call);
@@ -113,10 +121,10 @@ function run(job: Job): End {
         promise.dispose();
         return failed(`The ${kind} is waiting on something that never finishes.`);
       }
-      const from = Date.now();
+      const from = performance.now();
       site.say({ kind: "wait" });
       const answers = site.hear() as [number, string][];
-      deadline += Date.now() - from;
+      deadline += performance.now() - from;
       for (const [id, answer] of answers) {
         const waiting = open.get(id);
         if (!waiting) continue;
@@ -157,7 +165,7 @@ function run(job: Job): End {
   return broken ? { ...answer, broken } : answer;
 }
 
-function failure(dumped: unknown, deadline: number, kind: Job["kind"]): Failure {
+function failure(dumped: unknown, late: boolean, kind: Job["kind"]): Failure {
   const { message: said, stack } = (
     typeof dumped === "object" && dumped !== null ? dumped : {}
   ) as { message?: unknown; stack?: unknown };
@@ -165,7 +173,7 @@ function failure(dumped: unknown, deadline: number, kind: Job["kind"]): Failure 
   // Memory first: on a busy machine a script can run out of memory after its deadline has passed.
   if (/out of memory/i.test(message))
     return { kind: "failed", why: "memory", message: `The ${kind} used too much memory.` };
-  if (/interrupted/i.test(message) || Date.now() >= deadline)
+  if (/interrupted/i.test(message) || late)
     return { kind: "failed", why: "timeout", message: `The ${kind} took too long.` };
   // Where it happened in the theme or plugin's own files, which is what its author needs.
   const where = typeof stack === "string" && stack ? { where: stack.trimEnd() } : {};
