@@ -237,30 +237,15 @@ fieldset {
   padding: 0;
   min-width: 0;
 }
-.path {
-  display: inline-flex;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-}
-.path label,
 .tab {
   position: relative;
   cursor: pointer;
   font-weight: 600;
   color: var(--muted);
 }
-.path label {
-  padding: 0.4rem 0.95rem;
-  border-radius: 9px;
-}
-.path label:hover,
 .tab:hover {
   color: var(--text);
 }
-.path input,
 .tab input {
   position: absolute;
   inset: 0;
@@ -270,66 +255,27 @@ fieldset {
   opacity: 0;
   cursor: pointer;
 }
-.path label:has(:checked) {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-:is(.path label, .tab):has(:focus-visible) {
+.tab:has(:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-.way {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 1.5rem 3.5rem;
-  margin-top: 1.4rem;
-}
-.path:has([value="code"]:checked) ~ .for-claude,
-.path:has([value="claude"]:checked) ~ .for-code {
-  display: none;
 }
 /* The words on the left, and what there is to look at beside all of them. */
 @media (min-width: 60rem) {
   .home main > .wrap {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    grid-template-rows: auto auto 1fr auto;
+    grid-template-rows: auto 1fr auto;
     column-gap: 3.5rem;
   }
   .home h1 {
     font-size: 2.75rem;
   }
-  .path {
-    justify-self: start;
-  }
-  .way {
-    display: contents;
-  }
-  .way > div {
-    margin-top: 1.4rem;
-  }
-  .views {
-    grid-area: 1 / 2 / 4 / 3;
+  .home .views {
+    grid-area: 1 / 2 / 3 / 3;
   }
   .reasons {
     grid-column: 1 / -1;
   }
-}
-.command {
-  display: inline-block;
-  margin: 0.4rem 0 0;
-  padding: 0.55rem 0.95rem;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--code-bg);
-  font: 0.92rem/1.6 var(--mono);
-}
-.command code {
-  font: inherit;
-}
-.command code::before {
-  content: "$ ";
-  color: var(--muted);
 }
 .views {
   display: flex;
@@ -346,7 +292,16 @@ fieldset {
   font-size: 0.88rem;
   border-bottom: 2px solid transparent;
 }
-.for-code .tab {
+.code {
+  max-width: 54.25rem;
+}
+.index .code h2 {
+  margin-bottom: 0.9rem;
+}
+.code .view pre {
+  min-height: 17.5rem;
+}
+.code .tab {
   font-family: var(--mono);
   font-size: 0.8rem;
 }
@@ -693,11 +648,6 @@ fieldset {
 .copyable {
   position: relative;
 }
-.command + .copy {
-  position: static;
-  margin-left: 0.5rem;
-  opacity: 1;
-}
 .copy {
   position: absolute;
   top: 0.55rem;
@@ -884,9 +834,6 @@ fieldset {
   }
 }
 @media (max-width: 60rem) {
-  .way {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .view pre {
     min-height: 0;
   }
@@ -955,9 +902,6 @@ fieldset {
   .docs {
     padding-inline: 1.1rem;
   }
-  .path {
-    display: flex;
-  }
   .brand {
     font-size: 1rem;
     gap: 0.4rem;
@@ -965,11 +909,6 @@ fieldset {
   .find,
   .shade {
     padding: 0 0.55rem;
-  }
-  .path label {
-    flex: 1;
-    padding-inline: 0.5rem;
-    text-align: center;
   }
   .view pre {
     font-size: 0.78rem;

@@ -1,5 +1,7 @@
-import type { LayoutProps } from "@contentflurry/theme-sdk";
+import { type LayoutProps, RichText } from "@contentflurry/theme-sdk";
 import { menuOf } from "../components/data.ts";
+import { code } from "../components/pitch.ts";
+import { Views } from "../components/Views.tsx";
 
 const starts: Card[] = [
   ["I write code", "Build a small site, and meet every part of it.", "/docs/learn-in-20-minutes"],
@@ -42,6 +44,31 @@ const Cards = ({ cards }: { cards: Card[] }) => (
   </ul>
 );
 
+/** What a developer writes, a tab for each of the three parts. */
+const Code = () => (
+  <div class="code">
+    <h2>What you write</h2>
+    <Views
+      name="code"
+      label="Examples"
+      views={code.map(({ file, says, language, text }) => ({
+        tab: file,
+        says,
+        body: (
+          <RichText
+            value={{
+              type: "doc",
+              content: [
+                { type: "codeBlock", attrs: { language }, content: [{ type: "text", text }] },
+              ],
+            }}
+          />
+        ),
+      }))}
+    />
+  </div>
+);
+
 /** Where to begin, at /docs. At /guides, only what's for people who don't write code. */
 export async function Docs({ doc, content }: LayoutProps) {
   const guides = doc?.slug === "guides";
@@ -51,6 +78,7 @@ export async function Docs({ doc, content }: LayoutProps) {
       <h1>{guides ? "Guides" : "Docs"}</h1>
       <p class="lede">What describes you?</p>
       <Cards cards={starts} />
+      {guides ? null : <Code />}
       {parts.map(({ name, sections }) => (
         <div key={name}>
           <h2>{name}</h2>
