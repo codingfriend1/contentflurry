@@ -7,7 +7,7 @@
       "changes": [
         "Pages, categories, tags and the kinds of content you add can be put in an order of your own, the way posts could. Under Content, choose Put all … in order, and drag. Your theme decides where the order shows.",
         "In a narrow window, the Update button in the editor no longer runs off the edge of the screen.",
-        "For theme makers: posts in your own order are now listed with sort: { order: 1 }, the same as every other type. sort: { postOrder: 1 } no longer follows that order, so change it in your theme. The order you gave your posts is kept."
+        "For theme makers: anything in the owner's own order is listed with sort: { order: 1 }, posts too. sort: { postOrder: 1 } still works for posts."
       ]
     },
     {
