@@ -32,18 +32,20 @@ export class VisitorAsks {
     if (verb !== "recorded" && still)
       return stop("it only works when something happens, not while a page or a check waits.");
 
+    // Until the owner turns that on, nothing is kept about who, so every time counts.
+    const per = is.onePer?.filter((one) => one !== "day" || insights.countsDays());
     if (verb !== "record" && !is.onePer)
       return stop(
         `"${name}" counts every time, so nobody knows whose it was. Give it \`onePer\` first.`,
       );
     // Where nobody is asking, such as in a schedule or a page that everyone gets.
     const nobody = !voter && !member;
-    const whose =
-      is.onePer?.includes("member") && member
-        ? { member: member.id }
-        : is.onePer?.includes("browser") && voter
-          ? { browser: voter.key }
-          : undefined;
+    const by = {
+      member: member && { member: member.id },
+      browser: voter && { browser: voter.key },
+      day: voter?.place && { day: voter.place },
+    };
+    const whose = per?.map((one) => by[one]).find((one) => one) || undefined;
     if (verb === "recorded") {
       const said = whose ? insights.recorded(p, name, about, whose) : null;
       return said !== null && is.choices?.includes(said) ? said : said !== null || null;
@@ -52,7 +54,7 @@ export class VisitorAsks {
       return stop(
         `"${name}" counts once for each person, so it only works in an action, when a visitor presses something.`,
       );
-    if (is.onePer && !whose) return false;
+    if (!whose && (verb === "undo" || (is.onePer && !is.onePer.includes("day")))) return false;
     const done =
       verb === "undo"
         ? insights.undo(p, name, about, whose ?? {})
@@ -62,9 +64,10 @@ export class VisitorAsks {
             { documentId: about, ...this.said(is, { choice, value, details }, stop) },
             whose,
           );
-    if (done && whose && voter) {
+    // For a day, nothing is kept in the browser either.
+    if (done && whose && voter && !("day" in whose)) {
       voter.mine = true;
-      if (whose.browser && verb === "record") voter.keep = true;
+      if ("browser" in whose && verb === "record") voter.keep = true;
     }
     return done;
   }

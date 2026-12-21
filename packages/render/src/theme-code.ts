@@ -29,7 +29,7 @@ const content = contentFor(read);
 const options = Object.freeze(input.options ?? {});
 const ctx = Object.freeze({
   content, options,
-  settings: Object.freeze({ site: Object.freeze(input.site), theme: options }),
+  settings: Object.freeze({ site: Object.freeze(input.site) }),
   media: Object.freeze({ get: (id) => (id ? call("media", { id: String(id) }) : null) }),
   user: Object.freeze({ isSignedIn: input.signedIn }),
   insights: Object.freeze({ get: insightsFor((_, { id }) => call("insights", { id })).get }),

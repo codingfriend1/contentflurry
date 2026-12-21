@@ -18,7 +18,12 @@ export class GroupService {
   }
 
   /** Verbs that change nothing, so a check can wait for them. */
-  static readonly reads: ReadonlySet<string> = new Set(["get", "find", "hasMember", "findMembers"]);
+  static readonly reads: ReadonlySet<string> = new Set([
+    "get",
+    "find",
+    "members.has",
+    "members.find",
+  ]);
 
   /** One call, as it comes out of a sandbox. */
   call(verb: string, ask: Ask): unknown {
@@ -42,13 +47,13 @@ export class GroupService {
         return shown(groups.update(p, name, words(ask.changes)));
       case "remove":
         return groups.remove(p, name);
-      case "addMembers":
+      case "members.add":
         return groups.addMembers(p, name, people(ask.people));
-      case "removeMembers":
+      case "members.remove":
         return groups.removeMembers(p, name, people(ask.people));
-      case "hasMember":
+      case "members.has":
         return groups.hasMember(p, name, String(ask.email ?? ""));
-      case "findMembers": {
+      case "members.find": {
         const { limit, skip } = (ask.options ?? {}) as Record<string, unknown>;
         const found = groups.findMembers(p, name, {
           limit: whole(limit, 50, 1, 500),

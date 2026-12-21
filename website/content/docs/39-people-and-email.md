@@ -46,8 +46,8 @@ webhooks: {
     run: async ({ req, groups }) => {
       const { type, email, paidUntil } = req.json();
       const supporters = groups.get("supporters");
-      if (type === "renewed") await supporters.addMembers([{ email, until: paidUntil }]);
-      if (type === "cancelled") await supporters.removeMembers([{ email }]);
+      if (type === "renewed") await supporters.members.add([{ email, until: paidUntil }]);
+      if (type === "cancelled") await supporters.members.remove([{ email }]);
     },
   },
 },
@@ -56,7 +56,7 @@ webhooks: {
 - **It goes by address**, so a guest who gives before they join is in the group once they do.
 - **`until`** is when it ends. Leave it out for someone who stays. Add them again at each payment to move it.
 - **`join`** is where a member who isn't in it yet is sent.
-- **Whoever sent the form** can go in or out: `await user.joinGroup("supporters", { until })` and `await user.leaveGroup("supporters")`.
+- **Whoever sent the form** can go in or out: `await user.joinGroups(["supporters"], { until })` and `await user.leaveGroups(["supporters"])`.
 - **Only your own groups.** You can't see the owner's or another plugin's.
 
 Need groups you can't name ahead, such as one for each course? Ask for `groups:create`, then use `groups.create({ name: "autumn", label: "Autumn course" })`.

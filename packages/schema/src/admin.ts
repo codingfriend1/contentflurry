@@ -211,20 +211,21 @@ export interface TeamWords {
 /** What you can do with the staff in one team. */
 export interface TeamMembers {
   /** By id, since staff don't need to give an address. */
-  addMembers(people: { id: string }[]): Promise<void>;
-  removeMembers(people: { id: string }[]): Promise<void>;
-  hasMember(person: { id: string }): Promise<boolean>;
-  findMembers(): Promise<{ id: string; name: string }[]>;
+  add(people: { id: string }[]): Promise<void>;
+  remove(people: { id: string }[]): Promise<void>;
+  has(person: { id: string }): Promise<boolean>;
+  find(): Promise<{ id: string; name: string }[]>;
 }
 
-export interface Team extends Required<TeamWords>, TeamMembers {
+export interface Team extends Required<TeamWords> {
   /** For code and links. It stays when the label changes. */
   name: string;
+  members: TeamMembers;
 }
 
 /** Staff who share roles. Members, customers and other users are in groups instead. */
 export interface TeamsApi {
-  get(name: string): PromiseLike<Team | null> & TeamMembers;
+  get(name: string): PromiseLike<Team | null> & { members: TeamMembers };
   find(): Promise<Team[]>;
   create(team: TeamWords & { name: string; members?: { id: string }[] }): Promise<Team>;
   /** With `members`, exactly those are in it afterward. */
@@ -238,16 +239,16 @@ export function teamsFor(call: (verb: string, ask: Record<string, unknown>) => u
   const ask = async (verb: string, about: Record<string, unknown> = {}): Promise<any> =>
     call(verb, about);
   const membersOf = (name: string): TeamMembers => ({
-    addMembers: (people) => ask("addMembers", { name, people }),
-    removeMembers: (people) => ask("removeMembers", { name, people }),
-    hasMember: async ({ id }) =>
-      (await ask("findMembers", { name })).some((one: { id: string }) => one.id === id),
-    findMembers: () => ask("findMembers", { name }),
+    add: (people) => ask("members.add", { name, people }),
+    remove: (people) => ask("members.remove", { name, people }),
+    has: async ({ id }) =>
+      (await ask("members.find", { name })).some((one: { id: string }) => one.id === id),
+    find: () => ask("members.find", { name }),
   });
-  const team = (found: Team) => ({ ...found, ...membersOf(found.name) });
+  const team = (found: Team) => ({ ...found, members: membersOf(found.name) });
   return {
     get: (name) => ({
-      ...membersOf(name),
+      members: membersOf(name),
       // biome-ignore lint/suspicious/noThenProperty: awaiting it is how the team is fetched
       then: (done, failed) =>
         ask("get", { name })

@@ -80,6 +80,11 @@ export class InsightsService {
     return new Map(ids.map((id) => [id, this.shape(totals.get(id))]));
   }
 
+  /** What there is about an item that whoever asks can't open: every number is 0. */
+  nothing(): Data {
+    return this.shape();
+  }
+
   /** What `sort: { "insights.reads": -1 }` goes by, with the plugin's name for its own. */
   order(asked: string): string {
     if ((siteNumbers as readonly string[]).includes(asked)) {

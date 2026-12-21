@@ -26,6 +26,12 @@ It keeps no name, internet address, browser or time of day. It can't tell whethe
 
 Laws differ by country, but tools that store nothing on a device and recognize nobody usually need no cookie banner. Say in your privacy notice that you count readers. **Privacy → Start a privacy notice** has the words.
 
+## Count people once a day
+
+A plugin can count something once a day for each visitor, such as a download, without a cookie. If one of yours does, **Settings → Readers** has a switch for it. While it's off, every time counts.
+
+To know that it's the same visitor, your site makes a scrambled mark from their internet address and browser, mixed with a number that's thrown away at the end of the day. The mark is deleted the next day. Some laws count that as personal data while it's there, so say it in your privacy notice.
+
 ## Show what's read most
 
 Some themes have a list of what's read most or liked most. Both orders are worked out every ten minutes. Until there's something to count, the newest comes first. Likes come from a plugin, such as [Reactions](/guides/plugins): hearts, likes, and 4 or 5 stars.

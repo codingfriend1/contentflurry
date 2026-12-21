@@ -298,6 +298,7 @@ export default definePlugin({
     files: { details: { file: ["a.pdf", "b.pdf"], page: [1, 2] } },
     joined: { onePer: "member" },
     both: { onePer: ["member", "browser"] },
+    daily: { onePer: "day" },
   },
   admin: { stats: { title: "Stats", render: async ({ req, [part("insights")]: insights }: any) => {
     const found = await insights.find({ ...days, from: req.query("from") ?? days.from, by: "day" });
@@ -343,7 +344,7 @@ export default definePlugin({
 });`,
     });
   const now = "2026-03-02T12:00:00Z";
-  const none = { shares: 0, hearts: 0, why: {}, files: 0, joined: 0, both: 0 };
+  const none = { shares: 0, hearts: 0, why: {}, files: 0, joined: 0, both: 0, daily: 0 };
   const text = (html: string) => html.replaceAll("&quot;", '"');
 
   it("lets an admin page chart views, once the owner allows it, but never a widget", async () => {
@@ -390,6 +391,15 @@ export default definePlugin({
     for (const who of [guest, sam, sam]) await t.action("press", { event: "both" }, who);
     const seen = JSON.stringify([{ ...none, joined: 1, both: 2 }, null, null, true, true]);
     expect(text(await t.widget("here", sam))).toContain(seen);
+  });
+
+  it("counts every time until the owner lets it count once a day", async () => {
+    const t = await testPlugin(counts(), { now });
+    const page = t.add("posts", { title: "Soup", slug: "soup" });
+    const one = { page, name: "one" };
+    for (const _ of [1, 2]) expect(await t.action("press", { event: "daily" }, one)).toBe(true);
+    expect(await t.action("press", { does: "undo", event: "daily" }, one)).toBe(false);
+    expect(text(await t.widget("here", one))).toContain('"daily":2');
   });
 
   it("counts for the whole site without an id, and groups by what details say", async () => {

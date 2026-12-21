@@ -49,7 +49,7 @@ export function pluginForms(
     const visitor = visitorOf(c);
     if (asked.full(visitor)) return sendProblem(c, problemFor(429));
     asked.add(visitor);
-    const who = { voter: { key: key ?? newKey() }, member };
+    const who = { voter: { key: key ?? newKey(), place: placeOf(c) }, member };
     const html = await plugins.widgets.answer(name, widget, at, who).catch(() => null);
     return html === null ? c.notFound() : c.json({ html }, 200, privately);
   });
@@ -78,7 +78,7 @@ export function pluginForms(
       if (typeof value === "string") form[field] = value.slice(0, 5000);
     const { widget, at } = widgetOf(c);
     const known = getCookie(c, voterCookie);
-    const voter: Voter = { key: known ?? newKey() };
+    const voter: Voter = { key: known ?? newKey(), place: placeOf(c) };
     const member = options.member?.(c) ?? null;
     let answer: { redirect?: unknown; message?: unknown; back?: unknown; show?: unknown };
     let html: string | null = null;
@@ -128,6 +128,8 @@ export function pluginForms(
 
 /** The number a browser keeps once its visitor has pressed something (see Insights in core). */
 const voterCookie = "cf_voter";
+/** For what counts once a day. Only what's made from it is stored, until the next day. */
+const placeOf = (c: Context) => `${visitorOf(c)}\n${c.req.header("user-agent") ?? ""}`;
 const newKey = () => randomBytes(24).toString("base64url");
 const privately = { "Cache-Control": "private, no-store" };
 

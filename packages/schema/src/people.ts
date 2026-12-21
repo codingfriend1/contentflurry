@@ -22,24 +22,25 @@ export interface GroupMembers {
    * Put people in it, at most 1000 at a time. Someone who hasn't joined the site yet is in it once they
    * do. Doing it again changes when it ends.
    */
-  addMembers(people: Joining[]): Promise<void>;
-  removeMembers(people: { email: string }[]): Promise<void>;
-  hasMember(person: { email: string }): Promise<boolean>;
+  add(people: Joining[]): Promise<void>;
+  remove(people: { email: string }[]): Promise<void>;
+  has(person: { email: string }): Promise<boolean>;
   /** Who's in it now, the newest first. Default 50, and at most 500. */
-  findMembers(options?: {
+  find(options?: {
     limit?: number;
     skip?: number;
   }): Promise<{ email: string; until: string | null }[]>;
 }
 
-export interface Group extends Required<GroupWords>, GroupMembers {
+export interface Group extends Required<GroupWords> {
   name: string;
+  members: GroupMembers;
 }
 
 /** Groups of members, customers and other users. Staff are in teams instead. */
 export interface GroupsApi {
-  /** One group, or null: `await groups.get("supporters")`. Its members don't need the `await` first. */
-  get(name: string): PromiseLike<Group | null> & GroupMembers;
+  /** One group, or null: `await groups.get("supporters")`. Its `members` don't need the `await` first. */
+  get(name: string): PromiseLike<Group | null> & { members: GroupMembers };
   find(): Promise<Group[]>;
   create(group: GroupWords & { name: string }): Promise<Group>;
   update(name: string, changes: Partial<GroupWords>): Promise<Group>;
@@ -55,15 +56,15 @@ export function groupsFor(call: GroupCall): GroupsApi {
   const ask = async (verb: string, about: Record<string, unknown> = {}): Promise<any> =>
     call(verb, about);
   const membersOf = (name: string): GroupMembers => ({
-    addMembers: (people) => ask("addMembers", { name, people }),
-    removeMembers: (people) => ask("removeMembers", { name, people }),
-    hasMember: ({ email }) => ask("hasMember", { name, email }),
-    findMembers: (options) => ask("findMembers", { name, options }),
+    add: (people) => ask("members.add", { name, people }),
+    remove: (people) => ask("members.remove", { name, people }),
+    has: ({ email }) => ask("members.has", { name, email }),
+    find: (options) => ask("members.find", { name, options }),
   });
-  const group = (found: Group) => ({ ...found, ...membersOf(found.name) });
+  const group = (found: Group) => ({ ...found, members: membersOf(found.name) });
   return {
     get: (name) => ({
-      ...membersOf(name),
+      members: membersOf(name),
       // biome-ignore lint/suspicious/noThenProperty: awaiting it is how the group is fetched
       then: (done, failed) =>
         ask("get", { name })

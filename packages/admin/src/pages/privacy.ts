@@ -185,6 +185,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
                     p.status === "active" &&
                     p.approved.some((a) => /^(insights:[^:]*:[^:]*browser|remembers:)/.test(a)),
                 ),
+            days: broker.insights.countsDays(),
             subscribers: broker.subscribers.settings() !== null,
             viewDays: broker.views.since() ? viewDays : null,
             plugins: broker.may(me(), "write", "settings")

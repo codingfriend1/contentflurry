@@ -69,11 +69,19 @@ export class PeopleAsks {
     }
   }
 
-  /** Put whoever sent the form in a group, or take them out. False when nobody is signed in. */
+  /** Put whoever sent the form in groups, or take them out. False when nobody is signed in. */
   join(by: Asking, args: unknown): boolean {
-    const { verb, name, until } = given(args);
+    const { verb, names, until } = given(args);
+    if (!Array.isArray(names))
+      throw mistake(
+        'user.joinGroups and user.leaveGroups take a list of names, such as ["supporters"].',
+      );
     if (!by.member && !by.still) return false;
-    this.groups(by, { verb, ask: { name, people: [{ email: by.member?.email, until }] } });
+    const people = [{ email: by.member?.email, until }];
+    // All of them, or none when one isn't there.
+    this.host.broker.together(() => {
+      for (const name of names) this.groups(by, { verb, ask: { name, people } });
+    });
     return true;
   }
 

@@ -252,7 +252,7 @@ export async function testPlugin(
         typeof page === "string"
           ? { path: page, doc: null }
           : { path: page.path ?? null, doc: aboutOf(page) };
-      const voter = as.name === undefined ? undefined : { key: as.name };
+      const voter = as.name === undefined ? undefined : { key: as.name, place: as.name };
       return explained(() =>
         host.drawing.fragment(
           name,
@@ -281,7 +281,7 @@ export async function testPlugin(
             doc: about,
             visitor: kindOf(email ? { member: true } : as),
           },
-          { voter: { key: who }, member: email ? { id: who, email } : null },
+          { voter: { key: who, place: who }, member: email ? { id: who, email } : null },
         ),
       ) as Promise<ActionResponse>;
     },

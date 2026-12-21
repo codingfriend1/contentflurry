@@ -25,14 +25,14 @@ export function Post({ doc }: LayoutProps) {
 | `doc` | What the page is about, with its fields on it. Null on `home`, `search` and `notFound` |
 | `content` | [The site's content](/docs/content-api), to read what's live |
 | `media.get(id)` | `url`, `alt`, `width`, `height`, `mime` and `srcset`, or null |
-| `options` | What the owner chose in your theme's settings. Also `settings.theme` |
+| `options` | What the owner chose in your theme's settings. |
 | `settings.site` | The site's own: `title`, `tagline`, `logo` |
 | `user.isSignedIn` | True or false. Null on a site without members |
 | `insights.get(doc.id)` | `views`, `visits`, `reads`, `likes` and what plugins count, as of the last ten minutes |
 | `search` | On the search page: `query`, `results`, `close` and `more` |
 | `view` | What's after `?view=`, or "" |
 | `more` | How far each list is opened. `<ShowMore>` reads it for you |
-| `path`, `locale` | The page's address, and its language |
+| `path`, `locale` | The page's address, or null when there's no page there, and its language |
 | `now`, `today` | The time it was drawn (UTC), and the day where the site is |
 | `static` | True when the site is exported as files, so there's no search and no forms |
 

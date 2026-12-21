@@ -1,7 +1,7 @@
 import { type DocumentProps, type MenuItem, mainMenu, Slot } from "@contentflurry/theme-sdk";
 
 /** A dropdown is a <details>: it opens with a click or the keyboard and needs no script. */
-function MenuEntry({ item, path }: { item: MenuItem; path: string }) {
+function MenuEntry({ item, path }: { item: MenuItem; path: string | null }) {
   const link = item.url ? (
     <a href={item.url} aria-current={path === item.url ? "page" : undefined}>
       {item.label}

@@ -126,8 +126,8 @@ export function groupRoutes(
     const name = c.req.query("name") ?? "";
     const { email, until } = formData(c);
     const person = { email: String(email ?? "") };
-    if (c.req.param("what") === "leave") await api.get(name).removeMembers([person]);
-    else await api.get(name).addMembers([{ ...person, until: endOf(until) }]);
+    if (c.req.param("what") === "leave") await api.get(name).members.remove([person]);
+    else await api.get(name).members.add([{ ...person, until: endOf(until) }]);
     return c.redirect(`${addressOf(name)}&done=updated`, 303);
   });
 }

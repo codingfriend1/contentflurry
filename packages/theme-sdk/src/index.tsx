@@ -84,8 +84,6 @@ export interface PageContext {
   options: Readonly<Record<string, string | number | boolean | string[]>>;
   settings: {
     site: Readonly<SiteSettings>;
-    /** The same as `options`. */
-    theme: PageContext["options"];
   };
   user: {
     /**
@@ -96,13 +94,14 @@ export interface PageContext {
   };
   insights: {
     /**
-     * What's counted about an item, such as `(await insights.get(doc.id))?.["reactions:hearts"]`, as
-     * of the last ten minutes. Null when this visitor can't open it. For each item of a list, add
+     * What's counted about an item, such as `(await insights.get(doc.id))["reactions:hearts"]`, as
+     * of the last ten minutes. Every number is 0 when this visitor can't open it. For each item of a list, add
      * `with: { insights: true }` to `find` instead.
      */
-    get(id: string): Promise<Insights | null>;
+    get(id: string): Promise<Insights>;
   };
-  path: string;
+  /** The address of the page, such as `/about`. Null when there's no page there. */
+  path: string | null;
   locale: string;
   /** Fixed for the whole drawing; themes can't read the real clock. */
   now: string;

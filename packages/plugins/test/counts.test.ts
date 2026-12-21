@@ -19,7 +19,7 @@ export default definePlugin({
     },
     buy: ({ req, counts }) => {
       const cart = req.form().ids.split(",");
-      const left = counts.add(cart.map((id) => ({ name: "stock", id, by: -1 })));
+      const left = counts.change(cart.map((id) => ({ name: "stock", id, by: -1 })));
       return { message: left ? "Bought, " + left.join(" and ") + " left" : "Sold out" };
     },
     one: ({ counts }) => counts.stock.get("cup"),

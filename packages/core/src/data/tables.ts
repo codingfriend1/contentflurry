@@ -627,6 +627,9 @@ const pluginRemembered = table({
   },
 });
 
+/** Since when events can count once a day without a cookie. Empty while the owner hasn't said so. */
+const dayMarks = settings({ about: "nothing", restore: "replace", columns: { since: time() } });
+
 /** Since when pages count how often they're read. Empty while they don't. */
 const viewSettings = settings({ about: "nothing", restore: "replace", columns: { since: time() } });
 
@@ -1120,6 +1123,7 @@ export const tables = {
   pluginRemembered,
   events,
   viewSettings,
+  dayMarks,
   views,
   viewsLeftOut,
   popularity,

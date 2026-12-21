@@ -430,15 +430,23 @@ const peopleWords: Record<string, string> = {
   "people:remove:subscribers": "Take people off your email list",
 };
 
-/** Who an event counts once. */
-const countedOnce: Record<string, string> = {
-  browser: ". Each visitor counts once, and nobody can see who it was",
-  member:
-    ". Each member counts once, and nobody else does. Your site keeps which members did until they delete their account, and the plugin can't see it",
-  "member+browser":
-    ". Each visitor counts once. Your site keeps which members did until they delete their account, and the plugin can't see it",
-  "browser+member": ". Each visitor counts once, and nobody can see who it was",
-};
+/** Who an event counts once, and what's kept about them. */
+function countedOnce(onePer: string): string {
+  if (!onePer) return ", every time it happens. Nothing is kept about who it was";
+  const per = onePer.split("+");
+  const member = per.includes("member");
+  const daily = !per.includes("browser") && per.includes("day");
+  const who = daily
+    ? `${member ? "Each member counts once. Everyone else" : "Each visitor"} counts once a day if you turn that on under Readers, and every time until then`
+    : per.includes("browser")
+      ? "Each visitor counts once"
+      : "Each member counts once, and nobody else does";
+  return `. ${who}${
+    member
+      ? ". Your site keeps which members did until they delete their account, and the plugin can't see it"
+      : ", and nobody can see who it was"
+  }`;
+}
 
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 const including = (data: readonly string[]) => (data.length ? `, with ${list.format(data)}` : "");
@@ -661,7 +669,7 @@ export function describePermission(
   }
   if (p.startsWith("insights:")) {
     const [, , onePer = "", ...label] = p.split(":");
-    return `Count “${label.join(":")}”${countedOnce[onePer] ?? ", every time it happens. Nothing is kept about who it was"}`;
+    return `Count “${label.join(":")}”${countedOnce(onePer)}`;
   }
   const [area, action, target = "*"] = p.split(":");
   if (area === "pages")

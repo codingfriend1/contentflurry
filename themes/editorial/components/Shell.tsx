@@ -1,7 +1,7 @@
 import { type DocumentProps, type MenuItem, mainMenu, Slot } from "@contentflurry/theme-sdk";
 
 /** A dropdown is a <details>: it opens with a click or the keyboard and needs no script. */
-function NavEntry({ item, path }: { item: MenuItem; path: string }) {
+function NavEntry({ item, path }: { item: MenuItem; path: string | null }) {
   if (item.children) {
     return (
       <li class="has-sub">

@@ -67,7 +67,7 @@ One object. Take what you need from it, such as `({ doc, content })`.
 | `path`, `locale` | The page's address, and its language |
 | `now`, `today` | The time (UTC), and the day where the site is |
 | `siteUrl` | The site's address without a slash at the end, or null |
-| `options` | The plugin's settings. Also `settings.plugin` |
+| `options` | The plugin's settings. |
 | `settings.site` | The site's own, such as `settings.site.title` |
 | `money(1250, "USD")` | `$12.50` |
 | `log("…")` | Writes a line to the site's log |
@@ -95,7 +95,7 @@ Whoever is using the site right now.
 | `user.isSignedIn` | True or false. Null on a site without members, and when nobody is waiting |
 | `user.me` | The member who sent the form, with `email`. Only for a plugin with fields that [`eraseOnRequest`](/docs/fields#erase-what-says-who-someone-is) |
 | `user.get(name)`, `user.set(name, value)` | What you [remember](/docs/orders-and-stock#a-cart) for them |
-| `user.joinGroup(name, { until })`, `user.leaveGroup(name)` | One of your groups |
+| `user.joinGroups([name], { until })`, `user.leaveGroups([name])` | One of your groups |
 | `user.subscribe(email)` | Asks them to confirm they want new posts |
 | `user.email({ subject, text })` | Emails the member who sent the form |
 
@@ -144,10 +144,10 @@ Whoever is using the site right now.
 | `groups.get(name)` | One of yours, with `label`, `what` and `join`, or null |
 | `groups.find()` | All of yours |
 | `groups.create({ name, label, what, join })`, `groups.update(name, words)`, `groups.remove(name)` | Needs `groups:create` |
-| `groups.get(name).addMembers([{ email, until }])` | At most 1,000 at a time |
-| `groups.get(name).removeMembers([{ email }])` | |
-| `groups.get(name).hasMember({ email })` | True or false |
-| `groups.get(name).findMembers({ limit, skip })` | The newest first |
+| `groups.get(name).members.add([{ email, until }])` | At most 1,000 at a time |
+| `groups.get(name).members.remove([{ email }])` | |
+| `groups.get(name).members.has({ email })` | True or false |
+| `groups.get(name).members.find({ limit, skip })` | The newest first |
 
 ## counts and storage
 
@@ -156,7 +156,7 @@ Whoever is using the site right now.
 | `counts.stock.get(id)`, `counts.stock.get(ids)` | 0 when never set |
 | `counts.stock.set(id, value)` | Sets it |
 | `counts.stock.add(id, by, { max })` | The new number, or null when it would go below 0 or past `max` |
-| `counts.add([{ name, id, by, max }])` | Several, all or nothing |
+| `counts.change([{ name, id, by, max }])` | Several, all or nothing |
 | `storage.get(key)`, `storage.set(key, value)` | Small things you keep for yourself |
 
 ## services, email and events
