@@ -40,7 +40,7 @@ One set of rules covers people, Claude, plugins and keys. It's checked in one pl
 ## On the web
 
 - **The admin** runs only scripts from your own site, and can't be put in a frame.
-- **Public pages** refuse scripts from themes and plugins. [Interactive parts](/docs/interactive-parts) run in a frame of their own, where they can't act as you or read cookies.
+- **Public pages** refuse scripts from themes and plugins, and other sites can't show them in a frame. [Interactive parts](/docs/interactive-parts) run in a frame of their own, where they can't act as you or read cookies.
 - **Links in text** allow only safe kinds, such as `https` and `mailto`.
 - **Uploads** are checked by their bytes, not their names. SVG isn't accepted.
 
