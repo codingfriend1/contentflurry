@@ -11,7 +11,7 @@ import { type Find, PostList } from "../components/PostList.tsx";
 
 export async function Home({ content, settings, options, media }: LayoutProps) {
   // In the order the owner put them on the Posts page, with new ones first.
-  const find: Find = (how) => content.posts.find({ ...how, sort: { postOrder: 1 } });
+  const find: Find = (how) => content.posts.find({ ...how, sort: { order: 1 } });
   return (
     <section>
       <h1 class="visually-hidden">{settings.site.title ?? "My site"}</h1>

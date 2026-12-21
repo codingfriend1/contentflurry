@@ -695,7 +695,9 @@ export async function importWordPress(
   function arrangePosts() {
     if (!posts.some((item) => item.menu_order)) return;
     const now = broker.find(p, "site", { drafts: true, limit: 1 })[0];
-    if (!now || now.data.postOrder) return;
+    const orders = now?.data.orders;
+    const kept = orders && typeof orders === "object" && !Array.isArray(orders) ? orders : {};
+    if (!now || (kept as Record<string, unknown>).posts) return;
     // As WordPress lists them: by that number, and the newest first where it's the same.
     const when = (item: WpItem) => item.date_gmt ?? item.date ?? "";
     const ids = [...posts]
@@ -704,7 +706,7 @@ export async function importWordPress(
     siteDoc = broker.updateDraft(
       p,
       now.id,
-      { postOrder: ids },
+      { orders: { ...kept, posts: ids } },
       { baseVersionId: now.versionId, message: "Imported from WordPress" },
     );
   }

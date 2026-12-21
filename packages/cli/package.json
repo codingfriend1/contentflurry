@@ -1,7 +1,15 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "releases": [
+    {
+      "version": "0.29.0",
+      "changes": [
+        "Pages, categories, tags and the kinds of content you add can be put in an order of your own, the way posts could. Under Content, choose Put all … in order, and drag. Your theme decides where the order shows.",
+        "In a narrow window, the Update button in the editor no longer runs off the edge of the screen.",
+        "For theme makers: posts in your own order are now listed with sort: { order: 1 }, the same as every other type. sort: { postOrder: 1 } no longer follows that order, so change it in your theme. The order you gave your posts is kept."
+      ]
+    },
     {
       "version": "0.28.0",
       "changes": [

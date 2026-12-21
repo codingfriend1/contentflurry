@@ -49,8 +49,6 @@ export const owns = (p: Principal, item: Origin): boolean =>
 /** The date a post shows and is sorted by. Filled in when it goes live, unless someone chose one. */
 export const dateField = "publishedAt";
 
-/** What a list of posts is ordered by to follow the order the site gives all its posts, its own `postOrder`. */
-export const sitePostOrder = "postOrder";
 /**
  * What a list of any type is ordered by to follow the order the owner gave it on its page in the
  * admin (D-197), unless the type has a field of that name. Kept in the site's `orders`, by type.

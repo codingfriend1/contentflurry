@@ -250,10 +250,9 @@ export const builtInTypes: Record<string, TypeDef> = {
         label: "Ask search engines not to list this site",
         help: "For a site that isn't ready yet. Anyone with the address can still open it.",
       }),
-      // Put in order on the Posts page, not with the settings.
-      postOrder: postOrder("Order of all posts"),
-      // Of everything else, by type: { pages: [ids] }. Put in order on each type's page too.
-      orders: f.json({ label: "Order of other content" }),
+      // The order of all of each type, by type: { posts: [ids] }. Put in order on each type's page,
+      // not with the settings.
+      orders: f.json({ label: "Order of each kind of content" }),
     },
   }),
 };

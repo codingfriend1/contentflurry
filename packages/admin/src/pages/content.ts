@@ -63,7 +63,6 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     options,
     fieldInput,
     notFor,
-    postOrderInput,
     typeOrderInput,
   } = admin;
   const { plural, singular, titleOf } = typeWords(broker);
@@ -177,17 +176,14 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     return c.redirect(`/admin/content/${c.req.param("type")}?${view}`, 303);
   });
 
-  // One order for all of a type, kept with the site's settings, so it's saved, published and undone
-  // with them (D-197). Posts keep theirs in `postOrder`, the rest in `orders` by type. Themes ask
-  // for it with `sort: { order: 1 }`.
-  const orderField = (type: string) => (type === "posts" ? "postOrder" : "orders");
+  // One order for all of a type, kept with the site's settings in `orders`, so it's saved, published
+  // and undone with them (D-197). Themes ask for it with `sort: { order: 1 }`.
   const arrangingAll = async (type: string): Promise<AdminItem | null> => {
-    if (!contentTypes().some(([t]) => t === type) || !broker.types.site?.fields[orderField(type)])
-      return null;
+    if (!contentTypes().some(([t]) => t === type) || !broker.types.site?.fields.orders) return null;
     try {
       const site = await content.site.get({ query: {}, drafts: true });
       return site &&
-        covers(broker.fieldAccess(me(), { id: site.id }).edit, orderField(type)) &&
+        covers(broker.fieldAccess(me(), { id: site.id }).edit, "orders") &&
         broker.may(me(), "publish", { id: site.id })
         ? site
         : null;
@@ -212,7 +208,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       lede: `Put your ${many} in the order your site lists them. It's live when you save.`,
       body: html`<form method="post" action="/admin/content/${type}/order" class="card">
         ${hidden(c)}<input type="hidden" name="_version" value="${site.saved.version}" />
-        ${type === "posts" ? postOrderInput(site, site.postOrder) : typeOrderInput(type, ordersOf(site)[type])}
+        ${typeOrderInput(type, ordersOf(site)[type])}
         <div class="actions"><button class="primary">Save</button></div>
       </form>`,
     });
@@ -228,15 +224,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     const { [type]: _, ...others } = ordersOf(site);
     await content.site.update(
       site.id,
-      type === "posts"
-        ? { postOrder: order }
-        : {
-            orders: order
-              ? { ...others, [type]: order }
-              : Object.keys(others).length
-                ? others
-                : null,
-          },
+      { orders: order ? { ...others, [type]: order } : Object.keys(others).length ? others : null },
       { version: String(body._version), message: `Put the ${plural(type).toLowerCase()} in order` },
     );
     await content.site.publish(site.id);

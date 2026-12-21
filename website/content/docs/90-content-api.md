@@ -69,7 +69,7 @@ A field or option that doesn't exist is an error, so a slip such as `{ titel: "S
 |---|---|
 | `{ publishedAt: -1 }` | The newest |
 | `{ "insights.reads": -1 }` | The most read. `views`, `likes` and events such as `insights.hearts` work too |
-| `{ order: 1 }` | The owner's own order for all of a type. `postOrder` works for posts too |
+| `{ order: 1 }` | The owner's own order for all of a type |
 | `{ categories: 1 }` | The owner's order for the category in `query` |
 
 ## On an item
