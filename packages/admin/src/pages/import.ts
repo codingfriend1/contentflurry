@@ -110,7 +110,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
           html`<label for="files">Export file, ending in .xml</label>
           <input id="files" name="files" type="file" accept=".xml,text/xml,application/xml" multiple required />`,
           html`<label class="check"><input type="checkbox" name="images" value="1" checked /> Copy its images. The file only says where they are, so your old site has to be online</label>
-          <label class="check"><input type="checkbox" name="addresses" value="1" checked /> Keep the email addresses of people who commented. Nobody sees them. Someone who signs in here with the same address can edit and delete what they wrote, and hears when someone answers</label>`,
+          <label class="check"><input type="checkbox" name="addresses" value="1" checked /> Keep the email addresses of people who commented. Your site never shows them. Someone who signs in here with the same address can edit and delete what they wrote, and hears when someone answers</label>`,
           welcome,
         )}
         <p>If your posts have custom fields, you choose where each goes before anything is copied.</p>

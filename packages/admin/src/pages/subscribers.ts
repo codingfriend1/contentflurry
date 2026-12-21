@@ -301,7 +301,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
           }
           ${shown < 500 ? loadMore(`${link({ shown: shown + step })}#n${rows.length + 1}`, step, total - rows.length) : ""}
           ${unconfirmed && !q ? html`<p class="muted">${countPeople(unconfirmed)} asked and ${unconfirmed === 1 ? "hasn't" : "haven't"} confirmed yet. Addresses that aren't confirmed in ${unconfirmedDays} days are deleted.</p>` : ""}
-          ${total && !q ? html`<div class="actions">${button(c, "/admin/subscribers/download", "Download the list")}</div>` : ""}</section>`,
+          ${total && !q ? html`<div class="actions">${button(c, "/admin/subscribers/download", "Download the list")}<a class="button quiet" href="/admin/export#subscribers">Move them to WordPress</a></div>` : ""}</section>`,
     });
   });
 

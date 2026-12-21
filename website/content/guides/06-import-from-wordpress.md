@@ -131,7 +131,7 @@ They keep their names, dates and answers. IP addresses, websites and profile pic
 
 **You won't see them until you turn on [comments](/guides/comments).**
 
-With a file, you choose whether to keep the commenters' email addresses. Nobody sees them. They let someone who signs in with the same address edit what they wrote, and [hear about answers](/guides/comments#from-wordpress).
+With a file, you choose whether to keep the commenters' email addresses. Your site never shows them. They let someone who signs in with the same address edit what they wrote, and [hear about answers](/guides/comments#from-wordpress).
 
 ## Email subscribers
 

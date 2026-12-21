@@ -5,7 +5,7 @@
     {
       "version": "0.27.0",
       "changes": [
-        "You can take your site to WordPress. Settings, Export to WordPress makes a file with your posts, pages, categories, tags, menus, comments and your own fields, and lists what to do with it there. WordPress fetches your images from your site. Email addresses aren't in the file. See https://contentflurry.com/guides/export-to-wordpress."
+        "You can take your site to WordPress. Settings, Export to WordPress makes a file with your posts, pages, categories, tags, menus, comments and your own fields, and lists what to do with it there. WordPress fetches your images from your site. The file has the email addresses of people who commented, so keep it safe. Your email subscribers get a file of their own, for MailPoet, FluentCRM or Newsletter. See https://contentflurry.com/guides/export-to-wordpress."
       ]
     },
     {

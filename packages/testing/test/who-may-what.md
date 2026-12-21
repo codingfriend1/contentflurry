@@ -90,6 +90,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/export | asks | asks | no | no | no | no | no | sign in |
 | POST /admin/export/file | asks | asks | no | no | no | no | no | sign in |
 | POST /admin/export/plugin | asks | asks | no | no | no | no | no | sign in |
+| POST /admin/export/subscribers | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/find.json | yes | yes | yes | yes | yes | yes | yes | sign in |
 | GET /admin/fixes | yes | yes | yes | yes | yes | yes | yes | sign in |
 | GET /admin/groups | yes | yes | no | no | no | yes | no | sign in |

@@ -95,7 +95,7 @@ const { xml, plugin, steps, notes } = toWordPress(broker, me, "https://example.c
 - `plugin` is PHP that adds the site's own content types, or null. WordPress skips a type it doesn't know. [`zip.ts`](src/zip.ts) packs it.
 - `steps` are settings the file can't carry, and `notes` says what stays behind.
 
-It only has what `me` can read, and never an email address or the name of an account (D-242).
+It only has what `me` can read, with the email addresses of people who commented, and never the name of an account (D-242). Subscribers go to an email plugin, in a file of their own that the admin makes.
 
 ## Fetching
 

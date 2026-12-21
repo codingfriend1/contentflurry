@@ -7,7 +7,8 @@ import type { Admin } from "../tools.ts";
 
 /** Taking the site to WordPress. */
 export function exportRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, page, hidden, notFor, originOf } = admin;
+  const { broker, me, page, hidden, button, notFor, originOf } = admin;
+  const { subscribers } = broker;
   const mayTake = () => broker.may(me(), "write", "settings");
   const addressIn = (c: Context) => {
     const { address } = formData(c);
@@ -19,6 +20,23 @@ export function exportRoutes(app: Hono, admin: Admin): void {
       "Content-Disposition": `attachment; filename="${name}"`,
       "Cache-Control": "no-store",
     });
+
+  /** WordPress's own file has no place for them, so an email plugin there takes them. */
+  const forEmailPlugins = (c: Context) => html`<section class="card" id="subscribers">
+    <h2>Your ${countOf(subscribers.count(), "email subscriber")}</h2>
+    <p>These go into an email plugin for WordPress, in a file of their own. Everyone in it agreed to your emails.</p>
+    ${button(c, "/admin/export/subscribers", "Download subscribers")}
+    <h3>Where to import it</h3>
+    <dl>
+      <dt><a href="https://wordpress.org/plugins/mailpoet/" target="_blank" rel="noopener noreferrer">MailPoet</a></dt>
+      <dd>Open <strong>MailPoet → Subscribers → Import</strong> and upload the file. Choose a list and the status <strong>Subscribed</strong>.</dd>
+      <dt><a href="https://wordpress.org/plugins/fluent-crm/" target="_blank" rel="noopener noreferrer">FluentCRM</a></dt>
+      <dd>Open <strong>All Contacts → Import → CSV file</strong>. Set <strong>New Contact Status</strong> to subscribed.</dd>
+      <dt><a href="https://wordpress.org/plugins/newsletter/" target="_blank" rel="noopener noreferrer">Newsletter</a></dt>
+      <dd>Add its free <a href="https://www.thenewsletterplugin.com/documentation/addons/extended-features/advanced-import/" target="_blank" rel="noopener noreferrer">Import/Export addon</a>, and match <strong>Email</strong> with its email field.</dd>
+    </dl>
+    <p class="muted">Once they're there, turn off subscribers here, so nobody gets two emails.</p>
+  </section>`;
 
   app.get("/admin/export", (c) =>
     mayTake()
@@ -34,7 +52,8 @@ export function exportRoutes(app: Hono, admin: Admin): void {
               <button class="primary">Prepare my file</button>
             </form>
           </section>
-          <p class="muted">Members, subscribers, staff accounts, email addresses, your theme and what plugins do stay here. You can download your subscribers under <a href="/admin/subscribers">Audience → Subscribers</a>.</p>`,
+          <p class="muted">The file has the email addresses of people who commented, so keep it safe and delete it when you're done. Your theme, member accounts and what plugins do stay here.</p>
+          ${subscribers.count() ? forEmailPlugins(c) : ""}`,
         })
       : notFor(c, "export the site", "manage settings"),
   );
@@ -105,6 +124,18 @@ export function exportRoutes(app: Hono, admin: Admin): void {
     broker.imports.takeOut(me(), "WordPress");
     const { xml } = toWordPress(broker, me(), addressIn(c));
     return send(c, "for-wordpress.xml", "text/xml; charset=utf-8", xml);
+  });
+  // One column without quotes, which every plugin can read whatever it takes for a separator. Without
+  // quotes, a spreadsheet could take an address that starts with a sign for a formula.
+  app.post("/admin/export/subscribers", (c) => {
+    const list = subscribers.exported(me()).filter((s) => /^[\p{L}\p{N}_]/u.test(s.email));
+    const lines = ["Email", ...list.map((s) => s.email)];
+    return send(
+      c,
+      "subscribers-for-wordpress.csv",
+      "text/csv; charset=utf-8",
+      `${lines.join("\n")}\n`,
+    );
   });
   app.post("/admin/export/plugin", (c) => {
     broker.imports.takeOut(me(), "WordPress");

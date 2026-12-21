@@ -223,3 +223,32 @@ describe("signing in to the admin by email", () => {
     expect(JSON.stringify(broker.activity.find(owner, {}))).not.toContain(sam);
   });
 });
+
+it("gives the subscribers in a file that every WordPress email plugin reads", async () => {
+  const me = new Browser();
+  me.session = `${sessionCookie}=${broker.sessions.start(owner.id)}`;
+  expect(await me.text("/admin/export")).not.toContain("Download subscribers");
+  broker.subscribers.saveSettings(owner, {
+    types: ["posts"],
+    place: "footer",
+    perDay: 100,
+    heading: "New posts by email",
+    intro: "",
+    sendAt: "",
+    opening: "",
+    footer: "",
+    color: "#2f6f5e",
+    logo: true,
+    pictures: true,
+  });
+  broker.subscribers.bringOver(owner, { emails: ["ben@example.com", "cy@example.com"] });
+  const page = await me.text("/admin/export");
+  expect(page).toContain("Your 2 email subscribers");
+  const res = await me.send("/admin/export/subscribers", { _csrf: await me.csrf() });
+  expect(res.headers.get("content-disposition")).toContain("subscribers-for-wordpress.csv");
+  expect((await res.text()).trim().split("\n").sort()).toEqual([
+    "Email",
+    "ben@example.com",
+    "cy@example.com",
+  ]);
+});
