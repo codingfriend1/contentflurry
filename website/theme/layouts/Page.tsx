@@ -1,8 +1,9 @@
 import { type Layout, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
 import { Docs, Examples } from "./Docs.tsx";
+import { News } from "./News.tsx";
 
 // Pages whose content is made from other documents rather than their own text.
-const built: Record<string, Layout> = { guides: Docs, docs: Docs, examples: Examples };
+const built: Record<string, Layout> = { guides: Docs, docs: Docs, examples: Examples, news: News };
 
 export function Page({ doc, ...page }: LayoutProps) {
   if (!doc) return NotFound();

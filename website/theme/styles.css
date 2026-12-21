@@ -1014,3 +1014,24 @@ fieldset {
   border-radius: 12px;
   box-shadow: var(--shadow);
 }
+.news ul {
+  list-style: none;
+  padding: 0;
+  margin: 2rem 0 0;
+}
+.news li {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--line);
+}
+.news h2 {
+  margin: 0.25rem 0;
+  font-size: 1.3rem;
+}
+.news li p {
+  margin: 0;
+}
+.news time,
+.when {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
