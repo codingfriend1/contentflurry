@@ -43,7 +43,7 @@ The first backup is sent right away, and then each new one. An image is sent onl
 
 ### Your recovery key
 
-Backups are locked before they leave. Your server keeps only the key that locks them. The recovery key, which opens them, is shown to you once and never kept on the server. So neither the storage company nor someone who breaks into your server can read what's stored.
+Backups are locked before they leave. Your server keeps only the key that locks them. The recovery key, which opens them, is shown to you once and never kept on the server. That's meant to keep what's stored unreadable for the storage company, and for someone who breaks into your server.
 
 **If you lose both the server and the recovery key, nobody can open the backups**, and that includes us. You can make a new key while the server is still running. Everything is then sent again, locked with the new one. Keep the old key for as long as you want to open the older backups.
 

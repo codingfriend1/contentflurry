@@ -4,7 +4,7 @@ section: Get started
 order: 6
 summary: No code and no experience needed. You describe the site, Claude builds it, and Hostinger puts it online.
 ---
-You don't need to know how websites work. You'll set up three things once, then paste one message, and Claude does the technical part. Take it one step at a time. Nobody can see your site until step 6.
+You don't need to know how websites work. You'll set up three things once, then paste one message, and Claude does the technical part. Take it one step at a time. Your site stays on your computer until step 6.
 
 **What you need**
 
@@ -88,7 +88,7 @@ Say what you'd change, the way you'd tell a person:
 - “Let people sign up for a class, with room for 12.”
 - “Copy the posts from my old WordPress site.”
 
-You can't break anything by asking. If you don't like a change, say “undo that”.
+If you don't like a change, say “undo that”.
 
 ## 6. Put it online
 
@@ -137,4 +137,5 @@ Tell Claude what you see, or paste a picture of your screen. That works for almo
 
 - **Never type a password or card number in a conversation with Claude.** It doesn't need them.
 - **Say no if something would be deleted or paid for**, unless you asked for it.
-- ContentFlurry is young. It's fine for a blog or a small site. Don't use it yet for things that must stay secret, such as medical records.
+- **Check what Claude made** before you put it online. It can make mistakes, and it's your site.
+- **ContentFlurry is young**, and comes [as is](/disclaimer), without warranty. Don't use it yet for things that must stay secret, such as medical records, or for a site you couldn't afford to lose.

@@ -2,9 +2,11 @@
 title: Security
 section: Why ContentFlurry
 order: 4
-summary: What protects your site today, and how to report a problem.
+summary: How ContentFlurry is made to protect your site, its limits today, and how to report a problem.
 ---
-Most WordPress sites that get hacked are hacked through a plugin, because every plugin runs with full access to everything. ContentFlurry starts from the opposite end: nothing gets access it wasn't given.
+Many attacks on websites come through plugins, which on most systems run with full access to the site. ContentFlurry starts from the other end: a plugin is made to get only what you give it.
+
+This page says how it's designed to work. No software is free of mistakes, so it isn't a guarantee, and **nobody outside the project has checked ours yet**. Read [what to expect today](#what-to-expect-today) before you rely on it.
 
 ## Who we defend against
 
@@ -14,12 +16,12 @@ Most WordPress sites that get hacked are hacked through a plugin, because every 
 | A malicious theme | The same sandbox: no files, network or secrets, and data only through the broker |
 | An AI agent misled by text on a page | Drafts by default, its own limited permissions, content marked untrusted, activity log, rollback |
 | A visitor attacking forms | Same-site checks, rate limits, validation, plugin forms only on the site's own address |
-| Someone stealing a sign-in | Passkeys only (nothing to phish), hashed session tokens, `httpOnly` `SameSite=Strict` cookies |
+| Someone stealing a sign-in | Passkeys, which resist phishing, hashed session tokens, `httpOnly` `SameSite=Strict` cookies |
 | An author injecting scripts | Structured rich text, escaping by default, and old HTML is cleaned down to a short list of safe elements each time it's drawn |
 
 ## Sign-in
 
-- **Passkeys, no passwords.** Phishing-resistant, nothing to reuse or leak.
+- **Passkeys, no passwords.** They resist phishing, and there's no password to reuse or leak.
 - **No public sign-up for the admin.** People who help run the site join through a one-time invite link that works once, for 7 days. Only a hash of each link is stored.
 - **Sessions** last 30 days and can be ended everywhere at once. Only a hash of the session token is stored.
 - **Adding or removing a passkey** needs a recent sign-in, so a stolen cookie alone can't add an attacker's key.
@@ -98,7 +100,7 @@ Anyone can write a comment, so we treat each as hostile. It's plain text, escape
 
 No telemetry, no third-party requests unless you set up a webhook, email or a plugin that contacts a service, no cookies for visitors until they sign in or press something like a heart, and plugin data that holds personal details (like a subscriber list) is seen only by people who manage the site, and hidden from AI and other plugins unless you grant it by name.
 
-**Site health → Privacy** in the admin lists everything the site keeps about people, why, and for how long. The list is checked against the database on every change to ContentFlurry, so nothing personal can be added without being listed. Ended sign-ins, used links and old activity are deleted automatically. The same page can start a privacy notice for your visitors: a draft that matches your site, with the parts only you know left in square brackets. It names each cookie the site can set, which are only those someone needs for what they did, such as signing in or pressing a heart, and says why the site may keep each thing.
+**Site health → Privacy** in the admin lists everything the site keeps about people, why, and for how long. The list is checked against the database on every change to ContentFlurry, so that something new isn't left out. Ended sign-ins, used links and old activity are deleted automatically. The same page can start a privacy notice for your visitors: a draft from your site's settings, with the parts only you know left in square brackets. It isn't legal advice, so check it against the laws that apply to you. It names each cookie the site can set, which are only those someone needs for what they did, such as signing in or pressing a heart, and says why the site may keep each thing.
 
 ## If you find a problem
 
@@ -106,4 +108,4 @@ No telemetry, no third-party requests unless you set up a webhook, email or a pl
 
 ## What to expect today
 
-ContentFlurry is young. We test it ourselves, also by trying to break in, but nobody else has checked it yet. Until someone has, use it for trying things out, not for a site where a break-in would hurt.
+ContentFlurry is young. We test it ourselves, also by trying to break in, but nobody else has checked it yet. Until someone has, use it for trying things out, not for a site where a break-in would hurt. It comes [as is](/disclaimer), without warranty.

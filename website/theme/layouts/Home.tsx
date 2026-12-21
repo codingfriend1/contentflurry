@@ -11,11 +11,11 @@ export function Home({ options, media }: LayoutProps) {
       <section class="hero">
         <div class="wrap">
           <p class="eyebrow">Open source · Self-hosted · Works with Claude</p>
-          <h1>The better, more secure WordPress alternative, built on Node.js.</h1>
+          <h1>A WordPress alternative built with security in mind, on Node.js.</h1>
           <p class="lede">
-            Plugins can't touch what you didn't allow, visitors aren't tracked, pages load in
-            milliseconds, and sign-in, roles and backups are already done. Claude can help, under
-            the same rules as people.
+            Plugins run in a sandbox and ask before they do anything, visitors aren't tracked unless
+            you add it, and sign-in, roles and backups are already built. Claude can help, with the
+            permissions you give it.
           </p>
           <p class="actions">
             <a class="button primary" href="/guides/install">
@@ -45,16 +45,19 @@ export function Home({ options, media }: LayoutProps) {
 
       <section class="wrap features" aria-label="In short">
         <article class="feature">
-          <h2>Secure</h2>
-          <p>Plugins and themes run in a locked box, and nobody signs in with a password.</p>
+          <h2>Security first</h2>
+          <p>Plugins and themes run in a sandbox, and your team signs in with passkeys.</p>
         </article>
         <article class="feature">
           <h2>Private</h2>
-          <p>Little personal data, no tracking, and people can download or delete theirs.</p>
+          <p>
+            Little personal data and no tracking to start with, and people can download or delete
+            theirs.
+          </p>
         </article>
         <article class="feature">
           <h2>Fast</h2>
-          <p>Pages served in milliseconds, with no JavaScript unless it's needed.</p>
+          <p>Pages are kept ready, and carry no JavaScript unless it's needed.</p>
         </article>
       </section>
 
@@ -70,8 +73,8 @@ export function Home({ options, media }: LayoutProps) {
           <a href="/bloggers">
             <strong>I have a WordPress blog</strong>
             <span>
-              Bring posts, drafts, comments, images and custom fields over. Old addresses keep
-              working.
+              Bring posts, drafts, comments, images and custom fields over, and send old addresses
+              to the new ones.
             </span>
           </a>
           <a href="/developers">
@@ -84,8 +87,8 @@ export function Home({ options, media }: LayoutProps) {
       <section class="wrap pillars" aria-labelledby="pillars-title">
         <h2 id="pillars-title">Why ContentFlurry</h2>
         <p class="lede">
-          Every choice follows <a href="/guides/values">ten binding values</a>, and the trade-offs
-          are written down in <a href="/guides/design-choices">design choices</a>.
+          Our choices follow <a href="/guides/values">ten values</a>, and the trade-offs are written
+          down in <a href="/guides/design-choices">design choices</a>.
         </p>
         <div class="pillar-grid">
           {pillars.map((p) => (
@@ -101,9 +104,10 @@ export function Home({ options, media }: LayoutProps) {
               ) : null}
               {p.wide ? (
                 <p class="muted">
-                  In 2025, 91% of the 11,334 new WordPress vulnerabilities were in plugins, and the
-                  worst were attacked within about 5 hours (
-                  <a href={patchstack}>Patchstack, State of WordPress Security in 2026</a>).
+                  Why it matters: Patchstack, a security company, counted 11,334 new vulnerabilities
+                  in WordPress and its plugins and themes in 2025, 91% of them in plugins. For those
+                  attacked most, the median time to the first attack was 5 hours (
+                  <a href={patchstack}>State of WordPress Security in 2026</a>).
                 </p>
               ) : null}
               <a href={p.link}>
@@ -115,7 +119,7 @@ export function Home({ options, media }: LayoutProps) {
       </section>
 
       <section class="wrap proof" id="proof" aria-labelledby="proof-title">
-        <h2 id="proof-title">Proof, not promises</h2>
+        <h2 id="proof-title">What we measured</h2>
         <dl>
           <div>
             <dt>3 ms</dt>
@@ -144,17 +148,23 @@ export function Home({ options, media }: LayoutProps) {
           </div>
         </dl>
         <p class="muted">
-          Measured on December 19, 2026 with the same made-up blog in both: 500 posts and 1,245
-          comments, WordPress 7.2 with its default theme and no cache plugin, and ContentFlurry with
-          Editorial. <a href={`${repo}/tree/main/scripts/compare-wordpress`}>Run it yourself</a>. A
-          real blog, <a href="https://revelationsingrace.com">revelationsingrace.com</a>, scores 100
-          on PageSpeed for phone and desktop since it moved off WordPress, and this website is built
-          with ContentFlurry too.
+          One test we ran ourselves on December 19, 2026, with the same made-up blog in both: 500
+          posts and 1,245 comments, WordPress 7.2 with its default theme and no cache plugin, and
+          ContentFlurry with Editorial. A cache plugin makes WordPress faster. Your results depend
+          on your host, theme, plugins and content.{" "}
+          <a href={`${repo}/tree/main/scripts/compare-wordpress`}>Run it yourself</a>. A real blog,{" "}
+          <a href="https://revelationsingrace.com">revelationsingrace.com</a>, scored 100 on
+          PageSpeed for phone and desktop when we tested it in December 2026, after it moved off
+          WordPress. This website is built with ContentFlurry too.
         </p>
       </section>
 
       <section class="wrap compare" id="compare" aria-labelledby="compare-title">
         <h2 id="compare-title">Compared with WordPress</h2>
+        <p class="muted">
+          How we see it in December 2026, for each one as it comes. Plugins can change much of what
+          WordPress does.
+        </p>
 
         <table>
           <thead>
@@ -195,8 +205,10 @@ export function Home({ options, media }: LayoutProps) {
           </li>
         </ol>
         <p class="note">
-          ContentFlurry is an early build. It's ready to try and to build on; for an important site,
-          test your move first and keep your WordPress backup.
+          ContentFlurry is an early build, and nobody outside the project has checked its security
+          yet. It's ready to try and to build on. Don't rely on it yet for a site where a break-in
+          or lost data would hurt, and keep your WordPress backup. It comes “as is”:{" "}
+          <a href="/disclaimer">what that means</a>.
         </p>
       </section>
     </>

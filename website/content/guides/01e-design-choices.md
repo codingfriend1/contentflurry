@@ -12,7 +12,7 @@ Every significant decision is recorded in the project's decision log with the re
 
 ## A WebAssembly sandbox for themes and plugins
 
-**Chose:** QuickJS compiled to WebAssembly, the same sandbox for both. **Over:** running plugins in the main process (WordPress, most Node.js CMSs) or in Node.js worker threads. **Why:** a worker thread can still reach the network and the files. A WebAssembly sandbox can only do what it's handed. One sandbox means one set of escape tests to maintain.
+**Chose:** QuickJS compiled to WebAssembly, the same sandbox for both. **Over:** running plugins in the main process (WordPress, most Node.js CMSs) or in Node.js worker threads. **Why:** a worker thread can still reach the network and the files. A WebAssembly sandbox is made to do only what it's handed. One sandbox means one set of escape tests to maintain.
 
 ## Structured content, not HTML
 
@@ -24,7 +24,7 @@ Every significant decision is recorded in the project's decision log with the re
 
 ## Passkeys first, and no passwords
 
-**Chose:** passkeys, with one-time links for invites and lost keys. Signing in by email is there for sites that turn it on, but it never opens sensitive changes. **Over:** passwords, or an auth framework. **Why:** nothing to phish or reset, no email setup, and no personal data required.
+**Chose:** passkeys, with one-time links for invites and lost keys. Signing in by email is there for sites that turn it on, but it never opens sensitive changes. **Over:** passwords, or an auth framework. **Why:** passkeys resist phishing, there's nothing to reset, no email setup, and no personal data required.
 
 ## Roles that only add
 
@@ -44,7 +44,7 @@ Every significant decision is recorded in the project's decision log with the re
 
 ## Server-rendered pages, no JavaScript by default
 
-**Chose:** themes render HTML on the server; pages ship no JavaScript unless a feature needs it. **Over:** a single-page app or a client-side framework. **Why:** fast, accessible, cacheable pages that work everywhere, and a smaller attack surface.
+**Chose:** themes render HTML on the server; pages ship no JavaScript unless a feature needs it. **Over:** a single-page app or a client-side framework. **Why:** fast, accessible, cacheable pages, and a smaller attack surface.
 
 ## License
 

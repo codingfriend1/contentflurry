@@ -48,7 +48,7 @@ When there's a newer version, choose **Update** on that page. Your site asks for
 1. Downloads the new version from npm into its data folder. Your site keeps running, and the version you have isn't touched.
 2. Makes a backup. You'll find it under **Backups** as "Taken before an update".
 3. Switches over and checks that your home page, the admin and a few other pages still open, and that your theme and the plugins you turned on still work. Visitors may wait a few seconds.
-4. If something fails, goes back to the version and the data you had, and tells you why. When it's a plugin or your theme, it names it, so you can ask Claude to fix it and then try again.
+4. If a check fails, goes back to the version and the data you had, and tells you why. When it's a plugin or your theme, it names it, so you can ask Claude to fix it and then try again.
 
 The new version stays in use when the site restarts, and also if you deploy your site's folder again with an older version in it. Once that folder has the same version or a newer one, the folder's version is used.
 
@@ -56,12 +56,12 @@ The button needs npm, which comes with Node.js, and a server that can reach regi
 
 ### What an update may change
 
-Before you press Update, the page lists what's new and says whether the way your data is stored changes. What you wrote and what your site collected is never deleted by an update, and what you approved stays approved.
+Before you press Update, the page lists what's new and says whether the way your data is stored changes. An update is made to keep what you wrote, what your site collected and what you approved. It makes a backup first, in case something goes wrong.
 
-Your plugins and themes keep working too. This holds for every version after 0.26.0:
+We also aim to keep your plugins and themes working. This is how we work on every version after 0.26.0. It's a goal, [not a guarantee](/disclaimer):
 
-- **Nothing written for your site stops working without notice.** When there's a new way to do something, the old way works for at least one more version. What's new in an update says what's changing, what to write instead and the version that stops accepting the old way.
-- **Small updates change nothing you have to act on.** From 0.27.1 to 0.27.2 is always safe. Only a step in the middle number, such as from 0.27 to 0.28, can end an old way, and what's new says so.
+- **We say so before an old way ends.** When there's a new way to do something, we plan to keep the old way for at least one more version. What's new in an update says what's changing, what to write instead and the version that stops accepting the old way.
+- **Small updates shouldn't need anything from you**, such as from 0.27.1 to 0.27.2. We end an old way only in a step of the middle number, such as from 0.27 to 0.28, and what's new says so.
 - **Every version is tried on a site first.** We install the version before it, fill a site with posts, comments, plugins, a theme and hearts, update it, and check that its pages read the same.
 
 One thing can still ask for you: a plugin that wants to do more than you allowed waits until you say yes.
