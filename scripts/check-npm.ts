@@ -2,53 +2,16 @@
 // folder far from this repository, then the new site has to start and answer. A small registry on
 // this computer hands out our two packages and sends every other request on to npm.
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { localNpm, say } from "./local-npm.ts";
 
-const root = new URL("..", import.meta.url).pathname;
-const dist = join(root, "dist/npm");
 const pm = process.argv[2] ?? "npm";
-const say = (line: string) => process.stdout.write(`${line}\n`);
-const npmjs = "https://registry.npmjs.org";
 
-const registry = createServer((req, res) => {
-  const origin = `http://localhost:${(registry.address() as AddressInfo).port}`;
-  const path = decodeURIComponent((req.url ?? "/").split("?")[0] as string).slice(1);
-  const ours = ["contentflurry", "create-contentflurry"].includes(path);
-  if (path.startsWith("@contentflurry/")) {
-    // Bundled inside, so nobody's computer should ever ask for one.
-    say(`Something asked npm for ${path}`);
-    process.exitCode = 1;
-    res.writeHead(404).end("{}");
-  } else if (path.endsWith(".tgz") && readdirSync(dist).includes(path)) {
-    res.end(readFileSync(join(dist, path)));
-  } else if (ours) {
-    const manifest = JSON.parse(
-      readFileSync(join(root, "build/npm", path, "package.json"), "utf8"),
-    );
-    const file = `${path}-${manifest.version}.tgz`;
-    const integrity = `sha512-${createHash("sha512")
-      .update(readFileSync(join(dist, file)))
-      .digest("base64")}`;
-    manifest.dist = { tarball: `${origin}/${file}`, integrity };
-    res.setHeader("Content-Type", "application/json");
-    res.end(
-      JSON.stringify({
-        name: path,
-        "dist-tags": { latest: manifest.version },
-        versions: { [manifest.version]: manifest },
-      }),
-    );
-  } else res.writeHead(307, { Location: `${npmjs}${req.url}` }).end();
-});
-await new Promise<void>((ready) => registry.listen(0, "127.0.0.1", ready));
-
+const registry = await localNpm();
 const home = mkdtempSync(join(tmpdir(), "cf-npm-"));
-const registryUrl = `http://localhost:${(registry.address() as AddressInfo).port}/`;
+const registryUrl = registry.url;
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   npm_config_registry: registryUrl,
@@ -145,6 +108,5 @@ try {
   say("A new site installs, starts and answers.");
 } finally {
   registry.close();
-  registry.closeAllConnections();
   rmSync(home, { recursive: true, force: true });
 }

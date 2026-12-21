@@ -20,6 +20,7 @@ import { logActivity } from "./access-log.ts";
 import { type Cdn, type CdnRequest, startCdn } from "./cdn.ts";
 import { fillSizes, startChores } from "./chores.ts";
 import { stopLink } from "./comment-pages.ts";
+import type { Broken } from "./extensions/extensions.ts";
 import type { NpmKeys } from "./extensions/npm-signature.ts";
 import { SitePlugins } from "./extensions/plugins.ts";
 import { SiteThemes } from "./extensions/themes.ts";
@@ -53,6 +54,8 @@ export interface Site {
   runPluginJobs?: () => Promise<void>;
   /** The public address from CONTENTFLURRY_PUBLIC_URL or the config, if either is set. */
   publicUrl: string | undefined;
+  /** Themes and plugins that don't work with this version, so an update can go back (D-240). */
+  broken(): Broken[];
   /**
    * Starts no more jobs, and waits for the ones under way, such as an email being sent, for this long at
    * most. Pages still work. `close` comes after it.
@@ -337,6 +340,11 @@ export async function createSite(
     pluginVersions,
     ...(runPluginJobs ? { runPluginJobs } : {}),
     publicUrl,
+    broken: () => [
+      ...themes.broken(),
+      ...[...folders.problems].map(([entry, why]) => ({ what: `the plugin in ${entry}`, why })),
+      ...pluginVersions.broken(),
+    ],
     finish: timers.finish,
     close,
   };

@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-239**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-241**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -244,6 +244,7 @@ Add a decision to the subject it belongs to, with the next number: **D-239**. Wh
 - **D-171. What comes from npm has to carry npm's signature.** A checksum comes from the same place as the file, so it only shows that the file arrived whole. npm's keys are part of ContentFlurry, because a key that's asked for could be changed as well. When npm gets a new key, a site has to be updated by hand once.
 - **D-098. A site asks npm for new versions only when the owner wants it to.** It says nothing about itself.
 - **D-099. Updating swaps the version inside the running process.** Many hosts don't restart a site that stops. If a page stops working, everything goes back.
+- **D-240. An update is a promise: what worked before works after.** People run plugins and themes nobody here has seen. So an old way of writing one keeps working for at least one version, with a warning in the log that names the file, what to write instead and the version it ends in. It only ends in a step of the middle number. An update that would stop a plugin that's on, or the theme, goes back and says which one. `scripts/check-update.ts` updates a site made with the version people have, for every change. Nothing was promised before 0.26.0.
 - **D-083. Two packages on npm, with ours inside.** There's one thing to install and one version to know, and no inner name for a stranger to take.
 
 ## The admin

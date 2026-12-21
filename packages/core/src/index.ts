@@ -282,6 +282,7 @@ export {
 export { PluginStorage, storageTag } from "./data/plugin-storage.ts";
 export { prefixProblem } from "./data/prefix.ts";
 export { mostRemembered, mostRememberedDays } from "./data/remembered.ts";
+export { latestVersion } from "./data/schema.ts";
 export {
   checkStorage,
   explainTrouble,

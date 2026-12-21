@@ -29,7 +29,7 @@ import {
   readThemeSources,
   themeSourceLimits,
 } from "@contentflurry/render";
-import { type ExtensionOptions, type Newest, SiteExtensions } from "./extensions.ts";
+import { type Broken, type ExtensionOptions, type Newest, SiteExtensions } from "./extensions.ts";
 import { type Files, sameFiles } from "./merge.ts";
 
 /** A theme on npm as the site last saw it, for the owner to look at before using it. */
@@ -81,6 +81,7 @@ const fromNpm = (t: NpmPackage): Offered => ({
 export class SiteThemes extends SiteExtensions {
   protected readonly limits = themeSourceLimits;
   private renderer: Renderer | undefined;
+  private unusable: string | null = null;
   private readonly folder: string;
   private readonly fonts: Record<string, Buffer>;
   private readonly builtIn: Offered[];
@@ -387,16 +388,23 @@ export class SiteThemes extends SiteExtensions {
     return this.renderer;
   }
 
+  /** Why the theme the owner chose isn't what the site shows, if it isn't. */
+  broken(): Broken[] {
+    return this.unusable ? [{ what: "your theme", why: this.unusable }] : [];
+  }
+
   /** The theme the site should serve: the owner's chosen version, or the folder if it can't be used. */
   live(): LoadedTheme {
     const version = this.broker.extensions.active("theme");
     // Only said here, since a theme that's already in use has to keep working.
     const problem = themeIdProblem(this.sources()["theme.json"]);
     if (problem) this.log.warn("The theme's id can't be used", { problem });
+    this.unusable = null;
     if (version) {
       try {
         return compileTheme(version.files, this.fontsOf(version.source));
       } catch (err) {
+        this.unusable = err instanceof Error ? err.message : String(err);
         this.log.error("Theme version could not be used; serving the original theme", {
           version: version.id,
           ...errorFields(err),

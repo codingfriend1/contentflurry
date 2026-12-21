@@ -27,6 +27,13 @@ export interface ExtensionOptions {
   npmKeys?: NpmKeys | undefined;
 }
 
+/** A theme or plugin that doesn't work with the version that runs, for whoever updates the site (D-240). */
+export interface Broken {
+  /** Such as `the plugin “reactions”`. */
+  what: string;
+  why: string;
+}
+
 /** The newest version of something in use that this site knows, from npm or from ContentFlurry. */
 export interface Newest {
   label: string;

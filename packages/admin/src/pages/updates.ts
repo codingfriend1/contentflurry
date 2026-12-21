@@ -1,4 +1,4 @@
-import { olderVersion } from "@contentflurry/core";
+import { latestVersion, olderVersion } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { when } from "../dates.ts";
@@ -67,11 +67,21 @@ export function updateRoutes(app: Hono, admin: Admin): void {
                     : html`<p>This version doesn't say what changed. <a href="https://github.com/codingfriend1/contentflurry/commits/main" target="_blank" rel="noopener noreferrer">See every change on GitHub</a>.</p>`
                 }
               </section>
+              <section class="card"><h2>What an update does to your site</h2>
+                <ul><li>${
+                  next.database === undefined || next.database === null
+                    ? "It may change how your data is stored. Nothing you wrote or collected is deleted."
+                    : next.database > latestVersion
+                      ? "It changes how your data is stored. Nothing you wrote or collected is deleted. An older version can't read it afterward, so going back means putting back the backup."
+                      : "Your data stays stored as it is."
+                }</li>
+                <li>Your theme, plugins, settings and what you approved stay as they are. If a plugin that's on or your theme doesn't work with the new version, the update stops, says which one and why, and your site stays as it was.</li></ul>
+              </section>
               <section class="card"><h2>How to update</h2>
                 ${oldNode ? html`<p class="warning">This version needs Node.js ${oldNode} or newer, and your server has ${process.versions.node}. <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Get a newer Node.js</a> first, or choose it in your host's settings.</p>` : ""}
                 ${
                   updater && !oldNode
-                    ? html`<p>Your site makes a backup, installs the new version and checks that your pages still open. If they don't, it goes back to ${version} by itself. Visitors may wait a few seconds while it switches.</p>
+                    ? html`<p>Your site makes a backup, installs the new version and checks that your pages, theme and plugins still work. If they don't, it goes back to ${version} by itself. Visitors may wait a few seconds while it switches.</p>
                       <form method="post" action="/admin/updates/install" data-busy="Starting…">${hidden(c)}<input type="hidden" name="version" value="${next.version}" /><button class="primary">Update to ${next.version}</button></form>
                       <details class="update-manual"><summary>Update it yourself instead</summary>${manual}</details>`
                     : manual

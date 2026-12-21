@@ -33,6 +33,7 @@ jobs:
       - run: pnpm build:extension
       - run: pnpm build:npm
       - run: node scripts/check-npm.ts
+      - run: node scripts/check-update.ts
   browser:
     # The same site a person would use, in the Chrome that GitHub's Linux machines come with.
     runs-on: ubuntu-latest

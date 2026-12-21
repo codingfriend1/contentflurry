@@ -60,7 +60,8 @@ pnpm build:editor      # rebuild the admin's scripts after changing packages/adm
 pnpm site:doctor       # run `contentflurry doctor` on the fixture site
 pnpm dev               # serve the fixture site at http://localhost:4321
 pnpm build:extension   # build dist/contentflurry.mcpb for the Claude desktop app
-pnpm build:npm         # build the two npm packages; `node scripts/check-npm.ts` installs and tries them
+pnpm build:npm         # build the two npm packages; `node scripts/check-npm.ts` installs and tries them,
+                       # and `node scripts/check-update.ts` updates a site made with the version before
 pnpm website:build     # build contentflurry.com into website/dist
 pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a WordPress site in
 ```
@@ -90,7 +91,7 @@ pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a Wo
 
 - Adding a runtime dependency (include: what it replaces, size, maintenance, license).
 - Changing anything in the invariants list, what `packages/core/src/access` opens or keeps closed, or the security model.
-- Changing a public API (plugin SDK, theme SDK, REST, MCP, CLI) in a breaking way.
+- Changing a public API (plugin SDK, theme SDK, REST, MCP, CLI) in a breaking way. The old way has to keep working for at least one version, with a warning (D-240).
 - Changing the license or the name.
 - Deleting data in a database upgrade (`upgrades` in `schema.ts`) or changing backup/restore behavior.
 

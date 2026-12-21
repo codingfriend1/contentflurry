@@ -152,6 +152,7 @@ describe("checking for new versions", () => {
       version: "0.5.0",
       releases: [],
       node: null,
+      database: null,
     });
     expect(readNewRelease(null)).toBeNull();
   });
