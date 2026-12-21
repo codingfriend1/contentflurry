@@ -1,0 +1,27 @@
+name: Releases
+# A person publishes to npm, so this looks every hour and after each merge for versions on npm
+# without a GitHub release, and makes them from the release notes in packages/cli/package.json.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: releases
+permissions:
+  contents: write
+jobs:
+  releases:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Each tag points at the first commit with its version, so the whole history is needed.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node scripts/github-releases.ts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
