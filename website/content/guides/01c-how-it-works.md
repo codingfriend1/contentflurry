@@ -31,9 +31,9 @@ Text is kept as a structured document, not HTML. That makes it safe to search, m
 
 Themes and plugins are TypeScript, run by QuickJS in WebAssembly. They have no files, network or clock, and limits on time and memory. All they can use is what the core hands them.
 
-## Pages kept ready
+## Page cache
 
-The core remembers what each page used. Change a post, and it clears the pages that show that post.
+Finished pages are cached. Change a post, and only the pages that show it are cleared and built again.
 
 ## Claude
 

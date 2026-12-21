@@ -23,9 +23,9 @@ summary: What makes pages fast, and what we measured.
 
 ## Why it's fast
 
-- **Pages are kept ready.** When you change something, only the pages that show it are drawn again.
+- **Pages are cached.** When you change something, only the pages that show it are built again.
 - **Plain HTML.** There's no JavaScript unless a feature needs it.
 - **No outside requests** unless you add them. Fonts come from your own site.
 - **Pictures in several sizes**, so a phone gets a small one.
 
-[How it works](/guides/how-it-works#pages-kept-ready)
+[How it works](/guides/how-it-works#page-cache)

@@ -155,7 +155,7 @@ Read it aloud: *find recipes of 20 minutes or less, but not this one, quickest f
 
 You'll use the same `content` everywhere: in themes, in plugins, and with the same words in the web API.
 
-**Good to know:** pages are kept ready and redrawn only when something they show changes. You never clear a cache.
+**Good to know:** pages are cached, and built again only when something they show changes. You never clear the cache yourself.
 
 ## 5. Add a feature (5 minutes)
 

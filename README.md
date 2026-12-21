@@ -4,7 +4,7 @@ An open-source publishing platform that keeps what people like about WordPress (
 
 - **Structured content** stored as typed data, not HTML blobs
 - **Sandboxed plugins and themes** with permissions you can read before installing
-- **Fast pages**, kept ready until their content changes
+- **Fast pages**, cached until their content changes
 - **A calm admin** with drafts, and previews on the real site
 - **AI agents as accountable users** that propose changes for human approval through MCP
 - **Runs on one small server** with SQLite; a CDN is optional
