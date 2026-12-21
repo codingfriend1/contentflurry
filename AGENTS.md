@@ -91,7 +91,7 @@ pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a Wo
 
 - Adding a runtime dependency (include: what it replaces, size, maintenance, license).
 - Changing anything in the invariants list, what `packages/core/src/access` opens or keeps closed, or the security model.
-- Changing a public API (plugin SDK, theme SDK, REST, MCP, CLI) in a breaking way. The old way has to keep working for at least one version, with a warning (D-240).
+- Changing a public API (plugin SDK, theme SDK, REST, MCP, CLI) in a breaking way. The old way has to keep working for at least one version. The same change adds the warning and the release note that D-240 describes.
 - Changing the license or the name.
 - Deleting data in a database upgrade (`upgrades` in `schema.ts`) or changing backup/restore behavior.
 

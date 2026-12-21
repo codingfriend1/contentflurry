@@ -1,7 +1,7 @@
 ---
 title: Your own fields and content types
 section: Use your site
-order: 21
+order: 22
 summary: Make types like books and recipes, and add fields to anything you write.
 ---
 ## Make a content type

@@ -1,8 +1,8 @@
 ---
 title: Connect other AI agents
 section: Get started
-order: 9
-summary: Let Claude Code, Codex, Cursor or VS Code work on your site over the web, with a key that has its own limits.
+order: 10
+summary: Let Claude, Codex, Cursor or VS Code work on your site over the web, with a key that has its own limits.
 ---
 The [Claude desktop app](/guides/claude-desktop) runs your site on your own computer. An agent that's somewhere else, or a site that's already online, connects over the web instead. Every ContentFlurry site has an address for that: its own, followed by `/mcp`. It speaks [MCP](https://modelcontextprotocol.io), the standard way for AI agents to use tools.
 
@@ -10,7 +10,7 @@ The [Claude desktop app](/guides/claude-desktop) runs your site on your own comp
 
 In the admin, go to **Staff → Outside tools** and choose **Make a key**. Name it after the agent, choose what it can work with, and make it. You see the key once, so copy it straight away. [More about keys](/docs/web-api).
 
-Contributor is a good start: the agent writes its own drafts and you publish them.
+The Writer role is a good start: the agent writes its own drafts and you publish them.
 
 ## 2. Connect the agent
 
@@ -59,7 +59,15 @@ bearer_token_env_var = "MY_SITE_KEY"
 
 Keep the key out of a project's own files, so it isn't shared with the code.
 
-Agents that only connect by signing in, such as connectors on claude.ai and in ChatGPT, don't work with a key. Signing in isn't built yet.
+**Claude, in the app or at claude.ai.** Your site has to be online first.
+
+1. Open [Claude's connectors](https://claude.ai/customize/connectors), press **+** and choose **Add custom connector**.
+2. Type a name, and your site's address with `/mcp` after it. Choose **Continue**.
+3. Choose **API key** as the way to sign in, and paste the key. Have it sent as `Authorization: Bearer`. Choose **Add**.
+
+To use a new key later, remove the connector and add it again.
+
+An agent that can only connect by signing in, and has no place for a key, doesn't work yet.
 
 ## 3. Try it
 

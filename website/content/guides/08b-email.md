@@ -1,7 +1,7 @@
 ---
 title: Email
 section: Use your site
-order: 14
+order: 15
 summary: Connect a mail account so your site can send invites and tell you when something needs you.
 ---
 Your site works without email. Connect a mail account and it can do more:

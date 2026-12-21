@@ -67,7 +67,7 @@ One object. Take what you need from it, such as `({ doc, content })`.
 | `path`, `locale` | The page's address, and its language |
 | `now`, `today` | The time (UTC), and the day where the site is |
 | `siteUrl` | The site's address without a slash at the end, or null |
-| `options` | The plugin's settings. |
+| `options` | What the owner chose in your settings |
 | `settings.site` | The site's own, such as `settings.site.title` |
 | `money(1250, "USD")` | `$12.50` |
 | `log("…")` | Writes a line to the site's log |
@@ -143,7 +143,7 @@ Whoever is using the site right now.
 |---|---|
 | `groups.get(name)` | One of yours, with `label`, `what` and `join`, or null |
 | `groups.find()` | All of yours |
-| `groups.create({ name, label, what, join })`, `groups.update(name, words)`, `groups.remove(name)` | Needs `groups:create` |
+| `groups.create({ name, label, what, join })`, `groups.update(name, words)`, `groups.remove(name)` | Groups your definition doesn't name. The owner approves it |
 | `groups.get(name).members.add([{ email, until }])` | At most 1,000 at a time |
 | `groups.get(name).members.remove([{ email }])` | |
 | `groups.get(name).members.has({ email })` | True or false |

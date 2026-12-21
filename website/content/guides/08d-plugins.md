@@ -1,7 +1,7 @@
 ---
 title: Plugins
 section: Use your site
-order: 18
+order: 19
 summary: Add a contact form, hearts or books, update them, and see what people sent.
 ---
 A plugin adds something to your site, such as a form. It can only do what you allow, and it runs in a sandbox with no access to your files or passwords. It can only contact the outside services you approve.
@@ -74,7 +74,7 @@ Some plugins work with another company's service, such as Mailchimp. Before you 
 
 If the service needs a key, choose **Add it** and paste the key. ContentFlurry stores it encrypted and adds it to each request itself. The plugin never gets it, and it's only sent to the address you added it for. Removing the plugin deletes the key.
 
-Choose **Settings** to see its latest requests: when, to which address, and whether it worked. What was sent isn't kept, since it could be about someone. If it's about your visitors, mention the service in your privacy notice. **Privacy** lists these plugins for you.
+Choose **Settings** to see its latest requests: when, to which address, and whether it worked. What was sent isn't kept, since it could be about someone. If it's about your visitors, mention the service in your privacy notice. **Site health → Privacy** lists these plugins for you.
 
 ## See what's read
 

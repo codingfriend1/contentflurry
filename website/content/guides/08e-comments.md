@@ -1,7 +1,7 @@
 ---
 title: Comments
 section: Use your site
-order: 16
+order: 17
 summary: Let readers talk with you under your posts, without spam taking over and without collecting more about them than you need.
 ---
 Readers can write under your posts and answer each other. Comments are off until you turn them on.
@@ -53,7 +53,7 @@ Your site also limits how fast one person can post: 5 comments in 10 minutes, 50
 
 ## Stop comments on one page
 
-Open the page, choose **Publish**, then **Stop new comments**. The ones already there still show. **Take comments again** opens it up.
+Open the page, choose **Status**, then **Stop new comments**. The ones already there still show. **Take comments again** opens it up.
 
 To turn comments off everywhere, use **Content → Comments → Settings**. They disappear from your site and are kept, so you can turn them on again.
 
@@ -70,6 +70,6 @@ Under **Content → Comments → Settings** you see how many comments still have
 - What they wrote, the name they typed, when, and which member wrote it. A comment from an old site can have an email address instead, until its writer signs in. Never an internet address, a website or a picture from elsewhere.
 - Deleting an account deletes its comments for good. So does deleting a page forever.
 
-**Settings → Privacy** lists this, and the privacy notice it drafts for you has a part about comments.
+**Site health → Privacy** lists this, and the privacy notice it drafts for you has a part about comments.
 
 Restoring a [backup](/guides/backups) leaves comments as they are now, so one that someone deleted doesn't come back. On a new server with no members, the backup brings them.

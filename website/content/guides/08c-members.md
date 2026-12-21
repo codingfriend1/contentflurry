@@ -1,7 +1,7 @@
 ---
 title: Members
 section: Use your site
-order: 15
+order: 16
 summary: Give visitors an account and keep pages just for them, with no passwords and as little personal information as possible.
 ---
 Members are visitors with an account on your public site. They're separate from your [staff](/guides/people-and-sign-in), who run it: a member can never open the admin.
@@ -20,7 +20,7 @@ The themes that come with ContentFlurry show a **Sign in** link once members are
 
 ## Keep a page for members
 
-Open a page or post, go to **Publish**, and under **Who can open it** choose **Only members**. Visitors who open its address are asked to sign in, and go on to the page when they have.
+Open a page or post, go to **Status**, and under **Who can open it** choose **Only members**. Visitors who open its address are asked to sign in, and go on to the page when they have.
 
 Once the page is live, the same place has a button that opens it to everyone, or closes it again. That counts at once, even with changes waiting to be published.
 
@@ -99,9 +99,9 @@ You can give this job to someone else without letting them run the site. Under *
 - The [comments](/guides/comments#what-s-kept) they wrote, if you turned those on, and whether they want email about answers.
 - Where they're signed in, for 30 days: the kind of browser and device, never the internet address.
 
-- Orders and other records a plugin keeps about them, with the groups they are in and any list of people a plugin has them on, such as a shop's customers. When you delete a member, their details come out of those records and the rest stays for your books: what was bought, when and for how much. Details the law needs on a record, such as a business buyer's name on an invoice, stay until the law no longer needs it. Choose where your business keeps its books under **Settings → Privacy**, which brings that place's years and a link to its rule, and change the years there if the law changes. The same card takes a guest's details out by their email address, for someone who bought something and asked to be forgotten.
+- Orders and other records a plugin keeps about them, with the groups they are in and any list of people a plugin has them on, such as a shop's customers. When you delete a member, their details come out of those records and the rest stays for your books: what was bought, when and for how much. Details the law needs on a record, such as a business buyer's name on an invoice, stay until the law no longer needs it. Choose where your business keeps its books under **Site health → Privacy**, which brings that place's years and a link to its rule, and change the years there if the law changes. The same card takes a guest's details out by their email address, for someone who bought something and asked to be forgotten.
 
-The activity log says that a member did something, but never who by name or address. **Settings → Privacy** lists all of this, and its ready-made privacy notice covers it.
+The activity log says that a member did something, but never who by name or address. **Site health → Privacy** lists all of this, and its ready-made privacy notice covers it.
 
 Backups hold members too. Restoring one keeps pages closed if only members can open them now. It also leaves your members as they are now, so nobody you deleted or banned comes back. On a new server with no members yet, the backup brings them back, and they sign in again.
 

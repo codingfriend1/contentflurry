@@ -59,7 +59,7 @@ webhooks: {
 - **Whoever sent the form** can go in or out: `await user.joinGroups(["supporters"], { until })` and `await user.leaveGroups(["supporters"])`.
 - **Only your own groups.** You can't see the owner's or another plugin's.
 
-Need groups you can't name ahead, such as one for each course? Ask for `groups:create`, then use `groups.create({ name: "autumn", label: "Autumn course" })`.
+Need groups you can't name ahead, such as one for each course? Use `groups.create({ name: "autumn", label: "Autumn course" })`.
 
 ## Keep a list of your own
 
