@@ -252,3 +252,12 @@ it("gives the subscribers in a file that every WordPress email plugin reads", as
     "cy@example.com",
   ]);
 });
+
+it("shows only the path before an address in the editor, not the site's name", async () => {
+  const me = new Browser();
+  me.session = `${sessionCookie}=${broker.sessions.start(owner.id)}`;
+  const { id } = broker.createDraft(owner, "posts", { title: "Garlic", slug: "garlic" });
+  expect(await me.text(`/admin/edit/${id}`)).toContain(
+    '<span id="f-slug-before">/blog/</span><input id="f-slug"',
+  );
+});
