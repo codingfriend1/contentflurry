@@ -105,11 +105,15 @@ describe("theme sandbox escape suite", () => {
       const code = `
         import { runInSandbox } from ${JSON.stringify(new URL("../src/sandbox.ts", import.meta.url).href)};
         const out = await runInSandbox({
-          entry: 'globalThis.__cf_call("now", "{}"); for (let i = 0; i < 1.5e7; i++); globalThis.__cf_result = "done";',
+          entry: 'globalThis.__cf_call("now", "{}"); for (let i = 0; i < 3e6; i++); globalThis.__cf_result = "done";',
           modules: {},
-          host: () => void console.log("working"),
+          // Answers a second later, so the code is sure to be under way when it's held.
+          host: () => {
+            console.log("working");
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+          },
           input: {},
-          limits: { timeoutMs: 3000, clockMs: 5000 },
+          limits: { timeoutMs: 1000, clockMs: 5000 },
         }).catch((err) => err.kind);
         console.log(out);
       `;
@@ -125,7 +129,7 @@ describe("theme sandbox escape suite", () => {
       await new Promise((ended) => child.on("close", ended));
       return said.trim().split("\n").at(-1);
     };
-    expect(await Promise.all([held(3800), held(6000)])).toEqual(["done", "timeout"]);
+    expect(await Promise.all([held(2000), held(6000)])).toEqual(["done", "timeout"]);
   }, 20_000);
 
   it("stops an endless loop", async () => {
