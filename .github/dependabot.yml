@@ -1,0 +1,16 @@
+# Proposes updates as pull requests. Actions are pinned to commit ids, so this is how they move on.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      # One pull request for the small updates, so a month brings few to read.
+      minor-and-patch:
+        update-types: [minor, patch]
