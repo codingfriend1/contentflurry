@@ -175,15 +175,64 @@ site.broker.redirects.save(owner, "/docs/votes-and-polls", "/docs/count-what-peo
 const report = await exportSite(here, join(here, "dist"), publicUrl, env, log);
 copyFileSync(join(here, "favicon.svg"), join(report.outDir, "favicon.svg"));
 
+// Every page as Markdown too, for AI agents and other tools: beside the page, listed in llms.txt, and
+// all in one file. Links lead to the Markdown of a page, and pictures are left as their description.
+const markdown = articles
+  .toSorted((a, b) => (a.type === b.type ? a.order - b.order : a.type === "docs" ? -1 : 1))
+  .map(({ type, slug, title, summary, text }) => ({
+    type,
+    title,
+    summary,
+    url: `${publicUrl}/${type}/${slug}.md`,
+    text: `# ${title}\n\n> ${summary}\n\n${text
+      .replace(/!\[([^\]]*)\]\(\.\.\/images\/[^)]*\)/g, "(Picture: $1)")
+      .replace(/\]\(\/(guides|docs)\/([\w-]+)/g, `](${publicUrl}/$1/$2.md`)
+      .replace(/\]\(\/(?=docs|guides|openapi)/g, `](${publicUrl}/`)
+      .trim()}\n`,
+  }));
+for (const { url, text } of markdown)
+  writeFileSync(join(report.outDir, new URL(url).pathname), text);
+const index = (type: Article["type"]) =>
+  markdown
+    .filter((page) => page.type === type)
+    .map(({ title, url, summary }) => `- [${title}](${url}): ${summary}`)
+    .join("\n");
+writeFileSync(
+  join(report.outDir, "llms.txt"),
+  `# ContentFlurry
+
+> An open-source publishing system made to be built and run with AI: a WordPress alternative on Node.js and SQLite, with sandboxed plugins and themes.
+
+Building a site for someone? Read ${publicUrl}/docs/for-ai-agents.md first. ${publicUrl}/llms-full.txt has every page below in one file.
+
+## Docs: themes, plugins and the web API
+
+${index("docs")}
+
+## Guides: using and hosting a site
+
+${index("guides")}
+
+## More
+
+- [Web API in OpenAPI 3.1](${publicUrl}/openapi.json): for a small example site
+- [Source](https://github.com/codingfriend1/contentflurry): with the built-in themes and plugins to copy
+`,
+);
+writeFileSync(
+  join(report.outDir, "llms-full.txt"),
+  markdown.map(({ url, text }) => `<!-- ${url} -->\n${text}`).join("\n\n"),
+);
+
 // The example API, for tools. Those that run in a browser read it from their own website.
 writeFileSync(join(report.outDir, "openapi.json"), `${JSON.stringify(api, null, 2)}\n`);
 appendFileSync(
   join(report.outDir, "_headers"),
-  "\n/openapi.json\n  Access-Control-Allow-Origin: *\n",
+  "\n/openapi.json\n  Access-Control-Allow-Origin: *\n/*.md\n  Content-Type: text/plain; charset=utf-8\n/*.txt\n  Content-Type: text/plain; charset=utf-8\n",
 );
 appendFileSync(
   join(report.outDir, ".htaccess"),
-  '\n<IfModule mod_headers.c>\n  <Files "openapi.json">\n    Header set Access-Control-Allow-Origin "*"\n  </Files>\n</IfModule>\n',
+  '\nAddType "text/plain; charset=utf-8" .md .txt\n<IfModule mod_headers.c>\n  <Files "openapi.json">\n    Header set Access-Control-Allow-Origin "*"\n  </Files>\n</IfModule>\n',
 );
 rmSync(dataDir, { recursive: true, force: true });
 process.stdout.write(`Built ${report.pages} pages and ${report.files} files in ${report.outDir}\n`);

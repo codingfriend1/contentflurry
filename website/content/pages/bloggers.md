@@ -38,6 +38,8 @@ Editorial, the built-in theme, is made for writing: clear type, three color kits
 
 Ask Claude to draft a post, find every post that mentions your old address, or describe the images that have no description. It works through its own account and writes drafts; you decide what goes live. [Use it with Claude](/guides/claude-desktop)
 
+Never set up a website yourself? Claude can do that part too. [Follow the steps](/guides/build-with-claude)
+
 ## What it costs
 
 ContentFlurry is free. It runs on a small server or a few-dollar hosting plan that runs Node.js, and your whole blog is one folder you can back up by copying. [Publish and host](/guides/publish-and-host)

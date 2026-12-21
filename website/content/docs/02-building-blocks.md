@@ -13,6 +13,8 @@ There are three places to put code. Start with the question on the left.
 | Add something visitors or editors can use | [A plugin](#widget) |
 | Work with the site from another app | [The web API](#web-api) |
 
+**A few words used everywhere here:** the *owner* is whoever runs the site, a *visitor* is anyone who opens it, and the *admin* is where the owner writes, at `/admin`.
+
 New to how these work together? See [How it fits together](/docs/how-it-fits-together).
 
 ## Everywhere
@@ -65,7 +67,7 @@ export function Event({ doc }: LayoutProps) {
 
 [Layouts](/docs/layouts)
 
-### Setting
+### Theme setting
 
 Something the owner can change without code, with a live preview. It goes in `theme.json`.
 
@@ -128,7 +130,7 @@ actions: {
 
 [Forms and actions](/docs/forms-and-actions)
 
-### Event
+### Something to count
 
 Hearts, stars, downloads or "Did this help?". Each time counts, or each person once.
 
@@ -138,7 +140,9 @@ insights: { hearts: { label: "Hearts", onePer: "browser" } }
 
 [Count what people do](/docs/count-what-people-do)
 
-### Setting
+### Plugin setting
+
+Something the owner can change, such as the words it shows.
 
 ```ts
 settings: {

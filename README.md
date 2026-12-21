@@ -17,7 +17,7 @@ An early build: ready to try and contribute to, but not yet for sites where a br
 
 - Writing: a visual editor with autosave, drafts of live pages, previews, scheduling, history and compare
 - Design: two themes with settings and a live preview, menus, and themes of your own
-- Plugins: sandboxed, with permissions the owner approves, and eight to start with
+- Plugins: sandboxed, with permissions the owner approves, and five to start with: a contact form, related posts, hearts and stars, reader statistics and Mailchimp
 - People: passkeys, roles down to single fields, teams, access that ends, and an activity log
 - Claude: its own account that proposes changes, and never goes beyond the person it works for
 - Other tools: a web API with keys, and signed webhooks
@@ -29,6 +29,8 @@ An early build: ready to try and contribute to, but not yet for sites where a br
 The [roadmap](docs/roadmap.md) has the full list, and what comes next.
 
 ## Start a site
+
+**Don't code?** Claude can build your site and put it online: [follow the steps](https://contentflurry.com/guides/build-with-claude).
 
 With Node.js 24.11 or newer:
 
@@ -118,7 +120,9 @@ pnpm test
 
 ## For AI agents
 
-Start with [AGENTS.md](AGENTS.md).
+Building a site for someone? Read [this page](https://contentflurry.com/docs/for-ai-agents.md) first. Every page of the docs is also plain Markdown, listed in [llms.txt](https://contentflurry.com/llms.txt).
+
+Changing ContentFlurry itself? Start with [AGENTS.md](AGENTS.md).
 
 ## Security
 

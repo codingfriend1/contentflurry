@@ -1,12 +1,14 @@
 ---
 title: Use it with Claude
 section: Get started
-order: 8
+order: 9
 summary: Add ContentFlurry to the Claude desktop app and run your site by asking.
 ---
 ContentFlurry comes as an extension for the Claude desktop app. Claude starts your site, and you can manage it by asking in plain language.
 
 ## Install the extension
+
+Want Claude to build a site for you, and you don't code? [Start here instead](/guides/build-with-claude). It needs no extension.
 
 There's no ready-made download yet, so for now you build the extension from the source. You need Node.js 24.11 or newer, git, and pnpm (turn it on with `corepack enable`).
 
@@ -67,4 +69,4 @@ Claude Code and other agents [connect to your site's address with a key](/guides
 
 ## The tools Claude gets
 
-For developers, the extension is an MCP server with these tools: `site_get`, `content_find`, `content_get`, `content_search`, `content_create`, `content_update`, `content_publish`, `content_schedule`, `content_versions`, `content_restore`, `media_find`, `media_get`, `media_update`, `media_move`, `media_tag`, `media_create`, `content_preview`, `rules_suggest`, `theme_files`, `theme_propose`, `plugins_files`, `plugins_propose` and `admin_open`. Each call is checked against Claude's roles, and anything read from the site is marked as untrusted content.
+This part is for developers. The extension is an MCP server with these tools: `site_get`, `content_find`, `content_get`, `content_search`, `content_create`, `content_update`, `content_publish`, `content_schedule`, `content_versions`, `content_restore`, `media_find`, `media_get`, `media_update`, `media_move`, `media_tag`, `media_create`, `content_preview`, `rules_suggest`, `theme_files`, `theme_propose`, `plugins_files`, `plugins_propose` and `admin_open`. Each call is checked against Claude's roles, and anything read from the site is marked as untrusted content.

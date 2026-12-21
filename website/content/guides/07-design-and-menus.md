@@ -1,7 +1,7 @@
 ---
 title: Design and menus
 section: Use your site
-order: 12
+order: 13
 summary: Your theme's settings, menus and switching themes, with no code.
 ---
 ## Customizing your theme
@@ -30,7 +30,7 @@ Your choices stay when you switch themes. If the new theme doesn't have a place,
 
 ## Menus
 
-**Content → Menus** edits your site's main menu. Each link has a label and an address, and you can pick a page from a list. Drag a link by its handle to move it (a link moves with its dropdown items), or use the arrow keys. Indent a link to put it in a dropdown under the one above. **Preview draft** shows the draft menu on your real site before you publish it.
+**Content → Menus** edits your site's main menu. Each link has a label and an address, and you can pick a page from a list. Drag a link by its handle to move it (a link moves with its dropdown items), or use the arrow keys. Indent a link to put it in a dropdown under the one above. **Preview** shows the draft menu on your real site before you publish it.
 
 ## Themes
 

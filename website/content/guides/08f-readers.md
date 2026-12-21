@@ -1,7 +1,7 @@
 ---
 title: See what people read
 section: Use your site
-order: 19
+order: 20
 summary: Count how often each page is read, without cookies and without knowing who your readers are.
 ---
 Your site can count its own readers. No other company is involved, nothing is stored on your readers' devices, and you can't find out who they are. It's off until you turn it on.
@@ -24,7 +24,7 @@ One line for each view: the day, the page, how long, how far down, and whether i
 
 It keeps no name, internet address, browser or time of day. It can't tell whether two views were the same person, so there's no number of different visitors. Each line is deleted after 400 days. How often a page was read in all stays.
 
-Laws differ by country, but tools that store nothing on a device and recognize nobody usually need no cookie banner. Say in your privacy notice that you count readers. **Privacy → Start a privacy notice** has the words.
+Laws differ by country, but tools that store nothing on a device and recognize nobody usually need no cookie banner. Say in your privacy notice that you count readers. **Site health → Privacy → Start a privacy notice** has the words.
 
 ## Count people once a day
 

@@ -47,7 +47,7 @@ The site does the tiresome part: it checks that the form came from itself, and l
 
 ```ts
 ask: async ({ doc, req, content }) => {
-  await content.questions_note.create({ about: doc?.title, text: req.form().text });
+  await content.plugins.questions.note.create({ about: doc?.title, text: req.form().text });
 },
 ```
 

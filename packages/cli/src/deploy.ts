@@ -124,12 +124,13 @@ export async function runDeploy(
 
   if (target === "2") {
     out(`
-Then, in your host's control panel (on Hostinger: Websites → Add website → Push your code, we host it):
+Then, in your host's control panel (on Hostinger: Websites → Create site → Web App):
   1. Connect the GitHub repository with your site, or upload the folder as a zip, without node_modules and data.
   2. Choose Node.js 24 and the npm package manager.
   3. Start file: server.js. There's nothing to build.
   4. Paste the settings above as environment variables, and turn on SSL for ${new URL(url).host}.
-  5. Deploy. Then, from the host's terminal (SSH), run: npx contentflurry setup-link ${siteDir}`);
+  5. Deploy. Then, from the host's terminal (SSH) and with the settings above, run: npx contentflurry setup-link ${siteDir}
+     On Hostinger: https://contentflurry.com/guides/publish-and-host#on-hostinger`);
   } else {
     out(`
 Then, on the server:

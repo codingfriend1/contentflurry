@@ -23,7 +23,7 @@ export const pillars = [
   },
   {
     title: "Private by default",
-    text: "Collect little personal information, track no one, and let people download or delete what you keep about them. Settings writes a privacy notice that matches your site.",
+    text: "Collect little personal information, track no one, and let people download or delete what you keep about them. The admin writes a privacy notice that matches your site.",
     link: "/guides/members",
   },
   {

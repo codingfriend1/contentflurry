@@ -61,6 +61,12 @@ export function Home({ options, media }: LayoutProps) {
       <section class="wrap paths" aria-labelledby="paths-title">
         <h2 id="paths-title">Start where you are</h2>
         <div class="belief-links">
+          <a href="/guides/build-with-claude">
+            <strong>I've never made a website</strong>
+            <span>
+              Describe it, and Claude builds it and puts it online. No code, step by step.
+            </span>
+          </a>
           <a href="/bloggers">
             <strong>I have a WordPress blog</strong>
             <span>
@@ -180,8 +186,8 @@ export function Home({ options, media }: LayoutProps) {
             the admin opens in your browser. <a href="/guides/install">Install guide</a>
           </li>
           <li>
-            <strong>With the Claude desktop app:</strong> add ContentFlurry as an extension and run
-            your site by asking. <a href="/guides/claude-desktop">Claude guide</a>
+            <strong>Without a terminal:</strong> let Claude build your site and put it online for
+            you. <a href="/guides/build-with-claude">Step by step</a>
           </li>
           <li>
             <strong>Coming from WordPress:</strong> import from your site's address or its export

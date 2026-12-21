@@ -1,14 +1,17 @@
 ---
 title: Publish and host
 section: Host
-order: 26
+order: 27
 summary: Run it on a small server, or export plain files to a free static host.
 ---
-There are two ways to put your site online.
+Your site starts on your own computer, where only you can see it. There are two ways to put it online:
+
+- **On a server that runs Node.js.** Everything works. This is what most sites want.
+- **As plain files**, for free. You write on your own computer, and the live site has no forms, search or admin.
 
 ## A Node.js server
 
-ContentFlurry needs only Node.js 24 or later and a folder: one process, one SQLite file, no database server. That fits a small VPS or a Node.js hosting plan, and keeps everything working: the admin, scheduled posts, forms, search and Claude.
+ContentFlurry needs only Node.js 24 or later and a folder: one process, one SQLite file, no database server. That fits a small VPS (a server you rent and look after yourself) or a Node.js hosting plan, and keeps everything working: the admin, scheduled posts, forms, search and Claude.
 
 Run it with `start`, which is made for servers. Like every command here, it runs in your site's folder:
 
@@ -69,13 +72,19 @@ Cloudflare sees who visits, as any service in front of your site does. Say so in
 
 ### On Hostinger
 
-Hostinger's Business and Cloud plans can run Node.js apps ([their guide](https://www.hostinger.com/support/how-to-deploy-a-nodejs-website-in-hostinger/)). Hostinger starts an app by running one JavaScript file. Your site has one ready: `server.js`.
+Claude can do all of this for you: [follow the steps for people who don't code](/guides/build-with-claude). By hand, it goes like this.
 
-1. In hPanel, add a website and choose **Push your code, we host it (Node.js)**. Connect the GitHub repository that holds your site's folder, or upload the folder as a zip without `node_modules` and `data`.
+Hostinger's web and cloud plans run Node.js apps ([their guide](https://www.hostinger.com/support/how-to-deploy-a-nodejs-website-in-hostinger/) says which). You need **Premium** or higher for SSH, which step 5 uses. Hostinger starts an app by running one JavaScript file. Your site has one ready: `server.js`.
+
+1. In [Hostinger's dashboard](https://hpanel.hostinger.com/websites), open **Websites**, choose **Create site** and then **Web App**. Choose **Import your Git repository** to connect the GitHub repository that holds your site's folder, or **Upload your files** for a zip of the folder without `node_modules` and `data`.
 2. Choose **Node.js 24**, the **npm** package manager and the **Other** app type.
 3. Set the entry file to `server.js`. There's nothing to build. Hostinger loads it with `require()`, so a site made before 0.13.1 needs its last line changed to `main(["start", import.meta.dirname], process.env, process.version).then((code) => process.exit(code));`, or the site answers 503.
 4. Add the settings above as environment variables: `CONTENTFLURRY_PUBLIC_URL` (your domain with `https://`), `CONTENTFLURRY_HOST=0.0.0.0`, a long random `CONTENTFLURRY_SECRET`, and a `CONTENTFLURRY_DATA_DIR` outside the website folder, such as `/home/<your-user>/my-site-data`.
-5. Deploy, then sign in with `setup-link` from Hostinger's terminal (SSH).
+5. Deploy. Then [turn on SSH](https://www.hostinger.com/support/1583645-how-to-enable-ssh-access-in-hostinger/) and connect to it, and run this with your domain in both places. It reads the settings from step 4, and prints the link to sign in with:
+
+   ```bash
+   export PATH=/opt/alt/alt-nodejs24/root/usr/bin:$PATH; cd ~/domains/example.com/hbuilds/current/nodejs && node --env-file="$HOME/domains/example.com/hbuilds/config/.env" node_modules/.bin/contentflurry setup-link
+   ```
 
 Because the data folder is outside the website folder, your posts, images and backups stay put when you redeploy. Still, [keep a copy of your backups off the server](/guides/backups#keep-a-copy-off-the-server).
 

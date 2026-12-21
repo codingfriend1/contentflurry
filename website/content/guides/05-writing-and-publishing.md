@@ -1,7 +1,7 @@
 ---
 title: Writing and publishing
 section: Use your site
-order: 10
+order: 11
 summary: Drafts, previews, scheduling, versions and the editor.
 ---
 Open **Content** in the admin to see your posts, pages, categories and any types you've added. Search a list, filter it by status, author, category or tag (or find items with no category or tag), tick several items (or the box at the top for everything shown) to publish, unpublish, add or remove a category or tag, or move them to the trash at once, and use **Load more** to see older items. Lists show the categories and tags each item has, so you can see what a change did; choose one to show only the items that have it.
@@ -90,7 +90,7 @@ A button without an address doesn't show to visitors. The **Status** tab tells y
 
 ## Drafts and previews
 
-Saving never changes the live site. Each save makes a new draft version. **Preview draft** opens the real site with your draft in place, and you can click around it: every page shows the draft until you choose **Leave preview**. That also works for things that aren't a page of their own, like a menu.
+Saving never changes the live site. Each save makes a new draft version. **Preview** opens the real site with your draft in place, and you can click around it: every page shows the draft until you choose **Leave preview**. That also works for things that aren't a page of their own, like a menu.
 
 A preview link works for a day for anyone you send it to, as long as you can still open the draft yourself. If you lose access, so does the link. You can't cancel one link early yet.
 
@@ -139,7 +139,7 @@ Everyone whose role opens images can see every image in the library, including o
 
 ## Check it before you publish
 
-**Publish → Worth a look** lists what could get in a reader's way, and updates as you write:
+**Status → Worth a look** lists what could get in a reader's way, and updates as you write:
 
 - **Pictures with no description.** Type what the picture shows right there, and it's saved with the page. People who can't see the picture hear it read out.
 - **Links to pages that don't exist** on your site, or that aren't published yet. Links to other sites aren't tested, because that would mean contacting them.
@@ -177,13 +177,13 @@ To find the same problems on pages that are already live, open **Content → Wor
 
 ## Publish or schedule
 
-**Publish** makes the draft live. **Schedule** picks a date and time to publish it, in your site's time zone (**Settings → Site**). If you edit a scheduled item before then, your changes go live with it. If someone without publishing rights (like Claude, by default) edits it, the schedule is cancelled, so nothing goes live unreviewed.
+**Publish** makes the draft live. To pick a date and time instead, save it and use **Status → Publish later**. The time goes by your site's time zone (**Settings → Site**). If you edit a scheduled item before then, your changes go live with it. If someone without publishing rights (like Claude, by default) edits it, the schedule is cancelled, so nothing goes live unreviewed.
 
 A post gets its date when it goes live, and keeps it when you change the post later. To show another date, such as for something you wrote years ago, choose it under **Status → Publish date**.
 
 ## Choose who can open a page
 
-In the editor, go to **Publish** and look under **Who can open it**:
+In the editor, go to **Status** and look under **Who can open it**:
 
 - **Everyone.** Anyone who visits your site.
 - **Only members.** Visitors are asked to sign in. You see this choice once your site has [members](/guides/members).
@@ -209,7 +209,7 @@ AI tools can find a short list of your pages and newest posts at `/llms.txt`. It
 
 ## Versions
 
-Every save is a version. **Publish → History** lists them with who made each one. Restore any version as a new draft, then publish it. The site keeps the last 30 versions of each document, and never deletes the live one, the current draft, or a scheduled one.
+Every save is a version. **Status → History** lists them with who made each one. Restore any version as a new draft, then publish it. The site keeps the last 30 versions of each document, and never deletes the live one, the current draft, or a scheduled one.
 
 ## Search on your site
 

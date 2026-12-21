@@ -1,9 +1,11 @@
 ---
 title: Install
 section: Get started
-order: 6
+order: 7
 summary: Get ContentFlurry running on your computer in a few minutes.
 ---
+Never used a terminal? [Let Claude do all of this for you](/guides/build-with-claude).
+
 ## What you need
 
 **Node.js 24.11 or newer.** Check with `node --version`. Get it from [nodejs.org](https://nodejs.org).
@@ -58,7 +60,7 @@ Before you press Update, the page lists what's new and says whether the way your
 
 Your plugins and themes keep working too. This holds for every version after 0.26.0:
 
-- **Nothing written for your site stops working without a warning first.** When there's a new way to do something, the old way works for at least one more version. While your site uses the old way, its log says which file does, what to write instead, and the version that stops accepting it.
+- **Nothing written for your site stops working without notice.** When there's a new way to do something, the old way works for at least one more version. What's new in an update says what's changing, what to write instead and the version that stops accepting the old way.
 - **Small updates change nothing you have to act on.** From 0.27.1 to 0.27.2 is always safe. Only a step in the middle number, such as from 0.27 to 0.28, can end an old way, and what's new says so.
 - **Every version is tried on a site first.** We install the version before it, fill a site with posts, comments, plugins, a theme and hearts, update it, and check that its pages read the same.
 
