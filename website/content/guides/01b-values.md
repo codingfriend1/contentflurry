@@ -2,7 +2,7 @@
 title: Our values
 section: Concepts
 order: 9
-summary: The ten aims behind our design choices, and how we'd know we missed one.
+summary: The nine aims behind our design choices, and how we'd know we missed one.
 ---
 Each value has a test: the sign that we've missed it. They're goals for the project, [not guarantees](/disclaimer).
 
@@ -24,43 +24,37 @@ Plugins and themes run in a sandbox with permissions you approve. Risky work (si
 
 *We missed it if* a plugin can read or change data it didn't ask for, or one person's data shows up in a page cached for everyone.
 
-## 4. Calm, honest UX
-
-One place for each setting. Previews match the live site. Nothing goes live by accident. No notification spam.
-
-*We missed it if* someone can't predict what a button will do.
-
-## 5. Structured, portable content
+## 4. Structured, portable content
 
 Content is typed data, not HTML. The same content feeds pages, feeds, APIs and AI.
 
 *We missed it if* content can only be read by rendering it.
 
-## 6. Easy first step, high ceiling
+## 5. Easy first step, high ceiling
 
 A single file is a complete plugin. A settings file and a folder are a complete site. More power is there when you need it, clearly labeled.
 
 *We missed it if* "hello world" needs more than one file or more than a minute.
 
-## 7. Accessible to everyone
+## 6. Accessible to everyone
 
 The admin and the built-in themes aim for WCAG 2.2 AA, and every admin task works with a keyboard alone.
 
 *We missed it if* any admin task needs a mouse.
 
-## 8. AI under the same rules as people
+## 7. AI under the same rules as people
 
 AI agents get their own accounts, permissions and activity history, exactly like people. They propose; people approve.
 
 *We missed it if* an agent can do something a person with the same role couldn't.
 
-## 9. A boring, stable core
+## 8. A boring, stable core
 
 A small core, versioned APIs, and slow, careful change, so plugin and theme authors don't have to rewrite their work every release.
 
 *We missed it if* plugin authors have to rewrite code for each major version.
 
-## 10. Private by default
+## 9. Private by default
 
 No telemetry. No requests to other companies from the admin or the public site: fonts are hosted with your site, and there are no remote scripts. No tracking of visitors unless the owner adds it.
 
