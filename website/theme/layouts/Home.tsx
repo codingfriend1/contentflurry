@@ -46,7 +46,9 @@ const Picture = ({ image }: { image: MediaData | null }) =>
 export function Home({ options, media }: LayoutProps) {
   return (
     <div class="wrap">
-      <h1>A WordPress alternative built with security in mind.</h1>
+      <h1>
+        <span>ContentFlurry</span> A WordPress alternative built with security in mind.
+      </h1>
       <fieldset class="path">
         <legend class="visually-hidden">What describes you?</legend>
         <label>
