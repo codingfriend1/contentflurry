@@ -94,8 +94,6 @@ cd ~/domains/example.com/hbuilds/current/nodejs
 node --env-file="$HOME/domains/example.com/hbuilds/config/.env" node_modules/.bin/contentflurry setup-link
 ```
 
-> **A 503 on a site made before 0.13.1?** Change the last line of `server.js` to `main(["start", import.meta.dirname], process.env, process.version).then((code) => process.exit(code));`
-
 Then [keep a copy of your backups off the server](/guides/backups#keep-a-copy-off-the-server).
 
 ### Let Cloudflare keep your pages

@@ -13,7 +13,7 @@
 
 ## Status
 
-An early build: ready to try and contribute to, but not yet for sites where a breach would hurt.
+New, and already running a real blog with subscribers and comments. It's ready for blogs and small sites. It hasn't had an outside security audit yet, and it comes [without warranty](https://contentflurry.com/disclaimer).
 
 - Writing: a visual editor with autosave, drafts of live pages, previews, scheduling, history and compare
 - Design: two themes with settings and a live preview, menus, and themes of your own

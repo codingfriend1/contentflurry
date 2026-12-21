@@ -7,7 +7,7 @@ summary: What each does better, as each one comes.
 | | WordPress | ContentFlurry |
 |---|---|---|
 | **Choice** | Tens of thousands of themes and plugins | A young project with a handful of each |
-| **Track record** | More than 20 years | An early build |
+| **Track record** | More than 20 years | New in 2026 |
 | **Plugins** | Run as part of the site, with access to its database and files | Run in a sandbox, and ask for what they use |
 | **Signing in** | Passwords, and more with plugins | Passkeys, and email codes if you want them |
 | **AI** | Building blocks, and features from plugins | Built in, with its own permissions |
