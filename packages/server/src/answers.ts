@@ -7,7 +7,9 @@ import type { WhoAsks } from "./who-asks.ts";
 
 /** What every page is sent with. */
 export const publicHeaders: Record<string, string> = {
-  "Content-Security-Policy": pagePolicy("'self'"),
+  // Only the site itself may show its pages in a frame, so another site can't trick a visitor into
+  // pressing a button, such as a heart, under something else.
+  "Content-Security-Policy": `${pagePolicy("'self'")}; frame-ancestors 'self'`,
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
 };

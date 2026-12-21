@@ -59,6 +59,8 @@ describe("site server", () => {
     const home = await app.request("/");
     expect(home.status).toBe(200);
     expect(home.headers.get("content-security-policy")).toContain("default-src 'self'");
+    // Another site can't show it in a frame, to trick a visitor into pressing something.
+    expect(home.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
     expect(await home.text()).toContain("<!doctype html>");
     // The fixture's own type has a route; the starter theme's `default` layout shows it.
     const sermon = await app.request("/sermons/grace");
