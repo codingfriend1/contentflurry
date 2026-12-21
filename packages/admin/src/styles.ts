@@ -638,6 +638,11 @@ main:has(> .writer) { max-width:none; padding-top:0; }
 .settings-section .field:last-child { margin-bottom:0; }
 .settings-section .stack { display:flex; flex-direction:column; gap:.6rem; align-items:flex-start; }
 body:has(#focus:checked) .writer-bar, body:has(#focus:checked) .title-input, body:has(#focus:checked) .address-line, body:has(#focus:checked) .sr-only { display:none; }
+/* Beside the menu there's no room for the tabs and three buttons in one row. */
+@media (min-width: 50.01rem) and (max-width: 60rem) {
+  .writer-bar-inner { grid-template-areas:"back actions" "tabs tabs"; }
+  .writer-bar .autosave-status { grid-area:tabs; max-width:8.5rem; white-space:normal; text-align:right; }
+}
 @media (max-width: 50rem) {
   .writer-bar { margin:0 -.9rem 1.1rem; padding:.6rem .9rem; }
   .writer-bar-inner { grid-template-columns:minmax(0, 1fr) auto; column-gap:.5rem; grid-template-areas:"back actions" "tabs tabs" "status status"; row-gap:.45rem; }
