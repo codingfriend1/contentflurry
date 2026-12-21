@@ -77,15 +77,17 @@ name: f.text({ eraseOnRequest: true, requiredPreservationDays: 90, autoEraseAfte
 | `requiredPreservationDays` | Only when something requires it: how many days the field stays even when they ask. Left out, it goes right away |
 | `autoEraseAfterDays` | Empty it after this many days, even if nobody asks |
 
-If Ada asks on day 10, her email goes right away. Her name is preserved for 90 days, so the site remembers that she asked and empties it on day 90 by itself. Days count from when the item last changed.
+If Ada asks on day 10, her email goes right away. Her name goes on day 90, by itself. Days count from when the item last changed.
 
 - **These are starting values.** The owner can change the days for every plugin under **Site health → Privacy**, such as when the law changes, and an update of your plugin doesn't undo that.
 - **Write it once** when several fields share it: `const buyer = { eraseOnRequest: true, autoEraseAfterDays: 3650 }`, then `f.email(buyer)` and `f.text(buyer)`.
-- **One of them has to be an `f.email`**, which is how the site finds what's about someone. Keep it at least as long as the others. Make a second address, such as a gift's recipient, an `f.text`.
+- **One of them has to be an `f.email`**, so the site can find what's about someone. Keep it at least as long as the others. A second address, such as a gift's recipient, is an `f.text`.
 - **Preserve only what you must**, such as a delivery address while the parcel can still come back. The owner reads it before they approve your plugin.
 - **When they ask for a copy of their data**, the whole item is in it.
 
-For what has to stay on an invoice, point at the owner's setting. They choose their country on the Privacy page, which sets how many years tax law asks for. When they change it, your plugin follows by itself:
+### What has to stay on an invoice
+
+Point at the owner's setting. They choose their country on the Privacy page, which fills in the years, and your plugin follows:
 
 ```ts
 import { f, settings } from "@contentflurry/plugin-sdk";

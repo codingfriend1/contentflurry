@@ -40,4 +40,7 @@ For a new version, raise both numbers, add to `releases` and publish again. Each
 
 ## Limits
 
-A site takes only the `.ts`, `.tsx` and `.js` files, with `plugin.tsx` or `plugin.ts` at the top: 50 files at most, and 256 KB in all. It never installs other packages, so import only your own files, the plugin SDK, and Preact in interactive parts.
+A site takes `.ts`, `.tsx` and `.js` files, with `plugin.tsx` or `plugin.ts` at the top.
+
+- 50 files, and 256 KB in all.
+- Import only your own files, the plugin SDK, and Preact in interactive parts. A site never installs other packages.

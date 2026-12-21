@@ -46,7 +46,9 @@ content.posts.find({ query: { categories: { slug: options.category } } });
 
 > Read your posts (published), only where categories has what you choose under “Category” (“grace” until you do)
 
-When they pick another category, the plugin reads that one instead, without a new approval. With an empty setting it finds nothing. Pass the setting as it is: after `options.category || "news"`, ContentFlurry can't tell, and asks for all posts.
+When they pick another category, no new approval is needed. With an empty setting it finds nothing.
+
+> Pass the setting as it is. After `options.category || "news"`, ContentFlurry can't tell, and asks for all posts.
 
 ## Say it yourself
 
@@ -56,7 +58,7 @@ Sometimes only the running code knows, such as when a setting picks the content 
 const items = await content[options.type].find();
 ```
 
-Then list it. It's added to what ContentFlurry finds, and reads the same as [a role](/guides/people-and-sign-in#your-own-roles):
+Then list it. It's added to what ContentFlurry finds, and reads the same as [a role](/guides/roles-and-teams#make-a-role):
 
 ```ts
 permissions: [
@@ -106,11 +108,11 @@ These tables aren't content:
 
 ## The owner can allow less
 
-On the **Plugins** page, **Let it do less** limits a plugin to a role. It then does only what both its own list and that role allow, down to single fields and conditions. Lists leave out what it may no longer see, so write your plugin to work with an empty one.
+**Plugins → Let it do less** limits a plugin to a role, down to single fields. Lists then leave out what it may no longer see, so write your plugin to work with an empty one.
 
 ## What needs none
 
-Your own types, events, counts, groups and kinds of people. The owner still reads about them, since ContentFlurry works that out from your plugin: pages it adds, services it contacts, code it runs in visitors' browsers, and how often it runs by itself.
+Your own types, events, counts, groups and kinds of people. The owner still reads which pages your plugin adds, which services it contacts, and how often it runs by itself.
 
 ## Limits
 

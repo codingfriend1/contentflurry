@@ -30,7 +30,7 @@ For pictures beside the text, videos, boxes and buttons, see [the editor](/guide
 
 **Save draft** keeps your work. Visitors don't see it.
 
-**Preview** opens your real site with the draft in it. Click around: every page shows it until you choose **Leave preview**. It works for menus too. You can send the preview link to someone. It works for a day, as long as you can still open the draft yourself. You can't cancel one link early yet.
+**Preview** opens your real site with the draft in it. Click around, and choose **Leave preview** when you're done. You can send the link to someone. It works for a day.
 
 ## 4. Publish it
 
@@ -38,9 +38,9 @@ Press **Publish** at the top. You see the address and who can open the post, and
 
 ![The Status tab of a new post: its address, who can open it, and the Publish now button.](../images/publish-a-post.png)
 
-**Later instead?** Save it, then choose a date and time under **Status → Publish later**. It goes by your site's time zone, which is under **Settings → Site**. If you edit it before then, your changes go live with it. If someone who may not publish edits it, such as Claude, the schedule is cancelled, so nothing goes live that nobody checked.
+**Later instead?** Save it, then choose a time under **Status → Publish later**. If someone who may not publish edits it before then, such as Claude, the schedule is cancelled.
 
-**Another date on it?** A post shows the day it first went live. For something you wrote years ago, choose the day under **Status → Publish date**.
+**Another date on it?** Choose the day under **Status → Publish date**, such as for something you wrote years ago.
 
 ## 5. Change it later
 

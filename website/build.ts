@@ -139,7 +139,7 @@ publish("design", {
       ),
       posts: picture(
         "admin-posts.png",
-        "A list of 500 posts in the admin, with search and filters by category and tag.",
+        "The posts of a garden blog in the admin, with search and filters by category and tag.",
       ),
     },
   },

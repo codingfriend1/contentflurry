@@ -2,65 +2,68 @@
 title: Design and menus
 section: Manage your site
 order: 1
-summary: Your theme's settings, menus and switching themes, with no code.
+summary: Change how your site looks, with no code.
 ---
-## Customizing your theme
+## Customize your theme
 
-**Design** opens your current theme, with a preview of your home page. **Customize** shows the settings your theme offers, and each theme chooses its own. Editorial offers three color sets made for it and checked for readability, plus layout choices such as a centered header, topics on the home page and the article width. It can also switch to dark colors for visitors whose phone or computer is set to dark. That's off until you turn it on, so check that your logo shows on both first. Starter lets you pick each color, with a readability check, and a body font. The preview beside the settings shows your home page as you change them. Fonts are hosted with your site, so visitors' browsers never contact another company.
+Open **Design → Customize**. A preview shows your home page as you change things. Each theme has its own settings:
 
-Each theme keeps its own settings. Switch to another theme and back, and your settings for it come back. A theme you've customized shows "Your settings are saved", with **Erase settings** to start it from its defaults again. **Reset to defaults** on the Customize page does the same for the theme in use. Old settings stay in the design's history, so you can restore them.
+| Theme | What it's like | What you can change |
+|---|---|---|
+| **Editorial** | A magazine, with a lead story and topics | Three color sets, the header, the home page and the article width |
+| **Starter** | A plain blog that puts words first | Every color, checked for readability, and the font |
+
+Both can turn dark for visitors whose device is. Check first that your logo shows on both.
+
+Settings stay with their theme, so they're back when you switch back. **Reset to defaults** starts over.
 
 ## Plugin places
 
-Your theme has a few named places where plugins can show. Both built-in themes have four: the top of every page, the start of every article, the end of every article and the bottom of every page. Each plugin starts in a place that suits it, so there's nothing to set up.
+Your theme has places where plugins show. The built-in themes have four: the top and bottom of every page, and the start and end of every article.
 
-To change that, open **Design → Plugin places**. It lists each place and what's in it, beside a preview of your site.
+Open **Design → Plugin places** to change them:
 
-- **Drag** a plugin by its dots to another place, or above or below another plugin. It changes on every page as soon as you let go. Places it doesn't fit are dimmed, and Escape puts it back.
-- **Or use its menu and arrows**, which do the same from a keyboard.
-- **Options** shows for plugins that let you choose something for each place, such as how many posts a list has.
-- **Show once more** puts a plugin with options in another place too, with other choices. Pick **Nowhere** to take that one away again.
-- **Hide** a plugin by dragging it to **Not showing** or picking **Nowhere**. It waits under **Not showing** and nothing it collected is lost.
+- **Move** a plugin by its dots, or with its menu and arrows. It changes right away.
+- **Hide** it by picking **Nowhere**. Nothing it collected is lost.
+- **Choose its options**, such as how many posts a list has.
+- **Show once more** puts it in a second place, with other options.
 
-Some plugins only offer the places they fit. Related posts needs an article, and the contact form shows only on your contact page.
+**Only on one page?** Hide it here, and add it to that page's text with [**+ Block**](/guides/the-editor#blocks).
 
-To show a plugin on one page only, hide it here, then put it in the text of that page with [**+ Block**](/guides/the-editor#blocks).
-
-Your choices stay when you switch themes. If the new theme doesn't have a place, its plugins wait under **Not showing**, and **Home** and **Design** tell you so you can pick another. If you switch back, they return to where they were.
+If you switch to a theme without one of your places, its plugins wait under **Not showing**, and **Home** tells you.
 
 ## Menus
 
-**Content → Menus** edits your site's main menu. Each link has a label and an address, and you can pick a page from a list. Drag a link by its handle to move it (a link moves with its dropdown items), or use the arrow keys. Indent a link to put it in a dropdown under the one above. **Preview** shows the draft menu on your real site before you publish it.
+Open **Content → Menus**:
 
-## Themes
+1. Add a link, with a label and an address or a page from the list.
+2. Drag it where you want it. Indent it to make a dropdown.
+3. **Preview** it on your real site, then publish.
 
-Below your current theme, **Design** shows your site's own theme and the themes that come with ContentFlurry, each with a live preview of your home page, plus any versions Claude has proposed. Switching keeps all your content. You can preview a version, switch to it, and switch back at any time. Your theme's own folder always stays as the original, so there's always a way back.
+## Switch themes
 
-ContentFlurry comes with two themes:
+**Design** shows every theme you have, each with your own home page. Preview one, switch, and switch back any time. Your content stays.
 
-- **Editorial**: a magazine-style home page with a lead story, topics and your latest articles, with older ones behind **Show more**. Articles have large pictures, and long ones get a table of contents.
-- **Starter**: a plain blog that puts the words first, with dates in the margin and small pictures. You choose each color yourself. It's also a good starting point for your own theme.
+## Get a theme from npm
 
-### Get a theme from npm
+Anyone can publish a theme on npm, a public library of code.
 
-npm is a public library of code where anyone can publish a theme.
+1. Find one among the [ContentFlurry themes on npm](https://www.npmjs.com/search?q=keywords:contentflurry-theme), and copy its name.
+2. Paste it under **Design → Get a theme from npm**, and choose **Look it up**. Nothing changes yet.
+3. See your site in it, and who made it. Then choose **Use this theme**.
 
-1. Open the [ContentFlurry themes on npm](https://www.npmjs.com/search?q=keywords:contentflurry-theme) and copy the name of the one you want.
-2. Open **Design**, paste it under **Get a theme from npm** and choose **Look it up**. Nothing changes on your site yet.
-3. Look at your own site in it, and read who made it and what it can do. If you trust them, choose **Use this theme**. ContentFlurry asks for your passkey first, unless you used it in the last five minutes.
+> **Use only themes from people you trust.** ContentFlurry doesn't check them. A theme can't see drafts, files, passwords or who your visitors are, but it decides everything visitors see. It can also show pictures from other sites, which then see your visitors' addresses.
 
-You need to be someone who manages the site. ContentFlurry doesn't check these themes. They can't see drafts, files, passwords or who your visitors are. But a theme decides everything visitors see, and it can show pictures from other sites, which then see your visitors' addresses. So use only ones from people you trust.
+## Update your theme
 
-The theme stays on the Design page when you switch to another one. **Remove** takes it off the list, and keeps your settings for it in case you add it again.
+The built-in themes update with ContentFlurry. If yours is older, **Home** says so:
 
-### Updating your theme
+1. Choose **See the update** to read what's new and preview it.
+2. Choose **Update theme**. Your content, menus and settings stay.
+3. Changed your mind? Choose **Go back**.
 
-New versions of these themes arrive when you update ContentFlurry. If your site uses an older copy, **Home** and **Design** say so. Choose **See the update** to read what's new and preview your site with it. Visitors see nothing until you choose **Update theme**. Your content, menus and theme settings stay as they are, and **Go back** on the Design page returns to the version before.
+For a theme from npm, choose **Check for a new version**.
 
-For a theme from npm, choose **Check for a new version**. If **Check for new versions** is on under **Site health → Updates**, your site also looks once a day. Nothing changes until you say so.
+**Did Claude change your theme?** Those changes come along. If both changed the same lines, you choose: ask Claude to combine them, or use the new version without its changes.
 
-If Claude changed your theme, those changes come along. When Claude and the new version changed the same lines, ContentFlurry doesn't guess which to keep. You can ask Claude to combine them, with words to copy on the page, or use the new version without Claude's changes.
-
-If your site has used the same theme since the start and Claude hasn't changed it, there's nothing to do: it always uses the newest version.
-
-To build your own, see [Build a theme](/docs/first-theme).
+To make your own, [build a theme](/docs/first-theme).

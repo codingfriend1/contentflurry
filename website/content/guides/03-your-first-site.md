@@ -2,74 +2,64 @@
 title: Your first site
 section: Getting started
 order: 3
-summary: Make a site folder, run it, and sign in to its admin.
+summary: Run it, set it up, and know what's in its folder.
 ---
-[Installing](/guides/install) makes your site's folder. Here's what's in it and how to use it.
-
-## Run it
-
-In your site's folder:
+In the folder that [the installer](/guides/install) made:
 
 ```bash
 npm run dev
 ```
 
-Your site is at http://localhost:4321, and its admin opens in your browser already signed in. If another site is using that address, it picks the next free one and tells you. To choose one yourself, set `CONTENTFLURRY_PORT=8080`.
+Your site is at [localhost:4321](http://localhost:4321), and its admin opens already signed in.
 
 ## Set it up
 
-The first time, the admin walks you through three short steps. You can leave any of them for later, and **Home** reminds you.
+The admin asks for three things. Skip any of them for now, and **Home** reminds you.
 
-1. **Your passkey**, so you can sign in again with your fingerprint, face or device PIN.
-2. **Your content**: copy a WordPress site in, or start with an empty one.
-3. **Your site**: its name, what it's about, and its time zone.
+1. **Your passkey**, to sign in again with your fingerprint, face or PIN.
+2. **Your content.** Copy a WordPress site in, or start empty.
+3. **Your site**: its name, what it's about and its time zone.
 
-## Site settings
+More is under **Settings → Site**:
 
-**Settings → Site** has the rest:
+- your logo and browser icon
+- how dates look
+- which page shows first
+- how search engines show your site, or whether they should leave it out for now
 
-- **Site name**, **tagline**, **logo** and **browser icon**. Until you choose an icon, browsers show ContentFlurry's.
-- **Time zone** and **how dates look**. The time zone decides the day shown on a post, and the times you see in the admin.
-- **Show this page first** puts a page of yours at your site's address instead of the theme's home page. Your posts are then listed where their addresses start, such as `/blog`.
-- **Search engines**: a title, description and picture for your home page in search results and shared links, and a switch that asks search engines not to list your site while you build it.
+## Write something
 
-These are saved like any other content, so you can try them as a draft, publish, and go back. Where posts, categories and tags live is under **Settings → Addresses**.
+Open **Content → Posts** and choose **New post**. [Writing and publishing](/guides/writing-and-publishing) shows the rest.
 
-## Settings
+## Sign in again
 
-`contentflurry.config.ts` holds the site's settings:
-
-```ts
-export default {
-  site: { defaultLocale: "en", locales: ["en"] },
-  theme: "@contentflurry/theme-editorial",
-  plugins: [],
-  content: {},
-};
-```
-
-`theme` can be a built-in theme (`@contentflurry/theme-editorial` or `@contentflurry/theme-starter`) or a folder of your own, like `"./theme"`.
-
-## Sign in again later
-
-Once you've added a passkey, go to http://localhost:4321/admin/login and choose **Sign in with a passkey**. The page shows your site's logo from its settings, or its name. If you ever lose every passkey, run this in your site's folder:
+Go to [localhost:4321/admin](http://localhost:4321/admin). If you lose every passkey, this prints a new link:
 
 ```bash
 npx contentflurry setup-link
 ```
 
-It prints a one-time link that signs you in as the owner so you can add a new one. Only someone who can run commands on the computer can do this, which is the point.
+## The settings file
 
-## What's in the folder
+```ts contentflurry.config.ts
+export default {
+  site: { defaultLocale: "en", locales: ["en"] },
+  theme: "@contentflurry/theme-editorial", // or theme-starter, or "./theme"
+  plugins: [], // your own, such as "./plugins/cooked"
+  content: {}, // your own content types
+};
+```
+
+## The folder
 
 | Path | What it is |
 |---|---|
-| `contentflurry.config.ts` | Settings: theme, plugins, your own content types |
-| `data/site.db` | The database: content, versions, people, settings |
-| `data/media/` | Uploaded and imported images |
-| `data/backups/` | Daily and manual backups |
-| `theme/`, `plugins/` | Your own theme and plugins, if you have them |
-| `package.json` | Which version of ContentFlurry the site uses |
+| `contentflurry.config.ts` | The settings file |
+| `theme/`, `plugins/` | Your own, if you have them |
+| `data/site.db` | Your content, people and settings |
+| `data/media/` | Images |
+| `data/backups/` | Backups |
+| `package.json` | Which version of ContentFlurry you use |
 | `server.js` | For hosts that start a site by running one file |
 
-If you keep the folder in git, `data/` stays out of it. It holds drafts, names and sign-ins, so never put it somewhere public.
+> **Never put `data/` somewhere public.** It holds drafts, names and sign-ins. Git leaves it out.

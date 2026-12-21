@@ -32,7 +32,7 @@ These lose nothing, so they happen by themselves, after a backup:
 
 ## Take it out, or anything else
 
-What was there stays saved, but no longer shows. **Site health** lists it, with how many items have it and how to get it back: put the field back, or add `renamedFrom` to the one that replaced it.
+What was there stays saved, but no longer shows. **Site health** lists it. To get it back, put the field back, or add `renamedFrom` to the one that replaced it.
 
 ## Make it required
 

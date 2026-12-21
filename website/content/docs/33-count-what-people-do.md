@@ -91,9 +91,9 @@ To count more than one at once, give a `value`: `insights.record("minutes", { id
 
 ## Count each person once
 
-- **`"browser"`** keeps a random number in the visitor's browser once they press something. The site stores it scrambled, differently for each item and event, so nothing shows that two came from the same person.
-- **`"member"`** counts members who are signed in, and nobody else. It's the same person on their phone and their computer. What they did is erased with their account, and the totals stay.
-- **`"day"`** counts each visitor once a day and puts nothing in their browser. For the rest of that day the site keeps a scrambled mark, made from their internet address and browser. The owner turns this on under **Settings → Readers**, and until then every time counts.
+- **`"browser"`** keeps a random number in the visitor's browser once they press something. The site stores it scrambled, so nothing shows that two came from the same person.
+- **`"member"`** counts only members who are signed in, also across devices. What they did is erased with their account, and the totals stay.
+- **`"day"`** counts each visitor once a day and puts nothing in their browser. The owner turns it on under [**Settings → Readers**](/guides/readers#count-people-once-a-day), and until then every time counts.
 - **`["member", "browser"]`** uses the first one that applies.
 
 Recording it again changes what they said, and never counts them twice.

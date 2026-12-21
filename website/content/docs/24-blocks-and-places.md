@@ -90,7 +90,9 @@ What people type stays ordinary text. Search finds it, and if the owner switches
 
 ## Style plugins
 
-A plugin can end up in any place, so style its class to look right in all of them, such as `.cf-contact`. `.cf-answers` is around a widget with buttons that change it, and a pressed one has `aria-pressed="true"`.
+Each has a class, such as `.cf-contact`. It can end up in any place, so make it look right in all of them.
+
+A widget with buttons that change it is inside `.cf-answers`, and a pressed button has `aria-pressed="true"`.
 
 ## Suggest what goes with it
 

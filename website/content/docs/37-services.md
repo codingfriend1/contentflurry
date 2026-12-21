@@ -96,7 +96,7 @@ signs: { style: "hmac", header: "X-Hub-Signature-256", prefix: "sha256=" },
 
 ### What to return
 
-A webhook runs on the server, and what it returns goes to the service that called. No visitor's browser sees the code or the answer. The service only wants to know whether its message arrived, so you usually return nothing, and any data you do return is ignored:
+Usually nothing. The service only wants to know whether its message arrived:
 
 | Your code | The service gets | What most services do |
 |---|---|---|
@@ -104,9 +104,7 @@ A webhook runs on the server, and what it returns goes to the service that calle
 | Throws | 500 | Send it again later |
 | Returns `{ status: 503 }`, or any status from 400 to 599 | That status | Send it again later |
 
-Return early to ignore a message you don't need, and let errors throw, so you get another try.
-
-To change what visitors see, save something, such as `paid: true` on the order. Pages that show the order have it from then on.
+Return early to ignore a message, and let errors throw, so you get another try. To change what visitors see, save something, such as `paid: true` on the order.
 
 ## Keep a picture
 
@@ -120,6 +118,12 @@ Put `image.id` in a `media` field. The same picture saved again is the same imag
 
 ## Limits
 
-A request can take 10 seconds. One call can make 10 of them, and wait 30 seconds in all. An answer can be 1 MB, an image 10 MB, and a message to a webhook 512 KB. A plugin can make 500 requests an hour, and get 120 messages a minute. A message whose signature doesn't match is turned away first, so it doesn't count.
+| | |
+|---|---|
+| One request | 10 seconds |
+| One call of your code | 10 requests, 30 seconds in all |
+| One plugin | 500 requests an hour, and 120 messages a minute |
+| An answer | 1 MB, or 10 MB for an image |
+| A message to a webhook | 512 KB |
 
 Google's APIs need a sign-in instead of a key. See [Connect to Google](/docs/connect-to-google).

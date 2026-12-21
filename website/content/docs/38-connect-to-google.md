@@ -36,4 +36,7 @@ Then use `services.google.get(…)` as with [any service](/docs/services).
 
 ## If Google says creating keys isn't allowed
 
-Your project is in an organization that blocks it, which is how new organizations start. Either make the project with a personal Google account that isn't in an organization, or have someone who manages the organization turn off `iam.disableServiceAccountKeyCreation` and `iam.managed.disableServiceAccountKeyCreation` for this one project, in [Organization policies](https://console.cloud.google.com/iam-admin/orgpolicies). [Google explains it here](https://docs.cloud.google.com/organization-policy/manage-baseline-constraints).
+Your project is in an organization that blocks it. Do one of these:
+
+- Make the project with a personal Google account.
+- Have whoever manages the organization turn off two rules for this project, in [Organization policies](https://console.cloud.google.com/iam-admin/orgpolicies): `iam.disableServiceAccountKeyCreation` and `iam.managed.disableServiceAccountKeyCreation`. [Google explains it here](https://docs.cloud.google.com/organization-policy/manage-baseline-constraints).

@@ -72,7 +72,9 @@ const customer = await people.customers.create({ email });
 await customer.joinGroups(["vip"]);
 ```
 
-It's a list of addresses, and nothing more. Someone is forgotten `days` after you last called `create` for them. The owner sees the list under **Audience**, and can erase anyone there. Keep what they bought in [an order](/docs/orders-and-stock#an-order).
+- **It's only addresses.** Keep what they bought in [an order](/docs/orders-and-stock#an-order).
+- **`days`** after you last called `create` for someone, they're forgotten.
+- **The owner** sees the list under **Audience**, and can erase anyone there.
 
 ## Find people
 

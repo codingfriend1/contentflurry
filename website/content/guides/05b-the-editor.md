@@ -4,46 +4,69 @@ section: Write and publish
 order: 2
 summary: Put pictures beside the text, and add videos, boxes, buttons and forms.
 ---
-Press **Focus** next to the text to hide everything else while you write. Prefer Markdown? Choose **Edit as Markdown instead** below the text.
+Press **Focus** to hide everything but the text. To write in Markdown, choose **Edit as Markdown instead**.
 
 ## Images in the text
 
-Choose **Image** above the body to add one. It goes before the paragraph the cursor is in, or after it when you're at its end. Then click it, and a bar above the text says where it goes and how wide it is:
+Choose **Image** above the text. Then click the picture, and a bar says where it goes and how wide it is:
 
-- **Left** or **Right** puts it at that side with the text around it, and some space in between. **Center** puts it in the middle, on its own.
-- **Small**, **Medium** and **Large** are about a third, a half and two thirds of the text's width. **Full width** is the whole of it, so there's no room for text beside it.
+| | |
+|---|---|
+| **Left**, **Right** | At that side, with the text around it |
+| **Center** | In the middle, on its own |
+| **Small**, **Medium**, **Large** | A third, a half or two thirds of the text's width |
+| **Full width** | All of it |
 
-On a phone there's no room for text beside an image, so it goes between the paragraphs. Drag an image to move it to another paragraph.
+Drag a picture to move it. On a phone, it goes between the paragraphs.
 
-In Markdown, it's after the image, alone on its line: `![A boat](/media/…){.right .small}`. Use `.left` or `.right`, and `.small`, `.medium` or `.large`.
+In Markdown:
+
+```md
+![A boat](/media/…){.right .small}
+```
 
 ## Blocks
 
-Choose **+ Block** above the body, or type `/` on an empty line, for everything you can add.
+Choose **+ Block** above the text, or type `/` on an empty line.
 
 ![The list that opens with + Block, with a callout, a button and a banner in it.](../images/add-a-block.png)
 
-Four blocks make part of a page stand out:
+| Block | What it's for |
+|---|---|
+| Callout | A note, a tip or a warning in a box |
+| Button | A link that's easy to press |
+| Banner | A title, a sentence and a button together |
+| Row of features | Short points side by side |
+| Video | A YouTube or Vimeo player |
 
-| Block | What it's for | In Markdown |
-|---|---|---|
-| Callout | A box for a note, a tip or a warning | `::: callout`, `::: callout tip` or `::: callout warning`, then the text, then `:::` |
-| Button | A link that's easy to press | `[Sign up](/join){.button}` alone on its line |
-| Banner | A title, a sentence and a button together | `::: banner`, then what goes in it, then `:::` |
-| Row of features | Short points side by side, one under another on a phone | `::: features`, then a heading and a sentence for each, then `:::` |
+Type in them in place. To leave one, press Enter on an empty line.
 
-You type into them in place. When the cursor is in one, a bar above the text changes it: the kind of callout, where a button goes, or how many features are in the row. Press Enter on an empty line to leave a block.
+In Markdown:
+
+```md
+::: callout tip
+Water in the morning.
+:::
+
+[Sign up](/join){.button}
+
+https://www.youtube.com/watch?v=…
+```
+
+`::: callout`, `::: callout warning`, `::: banner` and `::: features` work the same way.
+
+> **Forgot a button's address?** Visitors don't see it until it has one. The **Status** tab tells you.
 
 ### Videos
 
-**Video** shows a YouTube or Vimeo player. Choose it and paste the video's address, or paste the address on an empty line. Any form of it works, also a Short, a live stream, or one shared from a certain minute. In Markdown, it's the address alone on its line. Visitors see a picture with the video's title and a play button, and the player loads from YouTube or Vimeo only when they press it. Until then, neither company learns that someone opened the page. The player is YouTube's private one, which sets no tracking cookies.
+Paste a video's address on an empty line. Visitors see a picture and a play button, and nothing loads from YouTube or Vimeo until they press it.
 
 ### Blocks from your theme and plugins
 
-Your theme may have blocks of its own in the same list, such as **Key points** in Editorial. In Markdown, that one is `::: key-points`. If you switch to a theme without it, the words stay and look like the rest of the text.
+They're in the same list. Your theme may have its own, such as **Key points** in Editorial. If you switch to a theme without it, the words stay.
 
-You can also put **what a plugin shows** in the text, such as the contact form. Each plugin that's turned on has its own line in the same list. In Markdown, it's `::plugin contact` alone on its line. It shows once on a page, so it won't come again at the bottom. If the plugin is turned off, visitors see nothing there, and the editor keeps its spot for when it's back.
+Each plugin that shows something is there too, such as the contact form. In Markdown, it's a line of its own:
 
-Your theme decides how they look. They belong to your content, so they stay when you switch themes.
-
-A button without an address doesn't show to visitors. The **Status** tab tells you if you forgot one.
+```md
+::plugin contact
+```

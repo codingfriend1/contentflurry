@@ -1,110 +1,93 @@
 ---
 title: Subscribers
 section: Manage your site
-order: 5
-summary: Let people get your new posts by email, sent from your own mail account, with no newsletter service.
+order: 6
+summary: Email people your new posts, from your own mail account.
 ---
-People can leave their email address, and your site writes to them when you publish something new. They need no account, so they aren't [members](/guides/members). Your own mail account sends the emails, and no other company gets the list.
-
-Subscribers are off until you turn them on.
+People leave their email address, and your site writes to them when you publish. They need no account, and no newsletter company gets your list.
 
 ## Turn them on
 
-1. Set up [email](/guides/email).
-2. Open **Audience → Subscribers**. Choose what they hear about. Posts are ticked to start with.
-3. Choose where the form shows, such as the bottom of every page. It also has a page of its own at `/subscribe`, for a menu or a button. If you have a page of your own at that address, yours is the one that shows.
-4. Set the most emails your site may send in 24 hours. [More about that below](#how-many-you-can-send).
-5. Choose [when the emails go out](#what-goes-out-and-when).
+1. [Set up email](/guides/email).
+2. Open **Audience → Subscribers** and choose what people hear about. Posts are ticked to start with.
+3. Choose where the form shows. It also has its own page at `/subscribe`.
+4. Set the [most emails a day](#how-many-you-can-send).
+5. Choose [when they go out](#what-goes-out-and-when).
 6. Press **Turn on subscribers**, and choose [how the emails look](#how-the-emails-look).
 
 Try it with your own address first.
 
-## How someone gets on the list
-
-They type their address, and your site emails them a button to press. They're on the list once they press it. So nobody can sign up someone else, and you don't write to addresses that don't exist. If they never press it, their address is deleted after 3 days.
+**Nobody can sign up someone else.** People are on the list once they press a button in an email. If they don't, their address is deleted after 3 days.
 
 ## Bring over a list you have
 
-Choose **Bring over a list** under **Audience → Subscribers**, and give it a CSV file from the service you used.
+Under **Audience → Subscribers**, choose **Bring over a list** and give it a CSV file:
 
-- **MailPoet:** in WordPress, open **MailPoet → Subscribers → Export**. Choose the list and keep the email and status fields. Choose **CSV**, not Excel.
-- **Mailchimp:** open **Audience → Export audience** and choose **Export CSV**. Mailchimp emails you when it's ready. Use the file of subscribed contacts.
-- **Anything else:** any CSV file with a column of email addresses.
+| From | How to get the file |
+|---|---|
+| MailPoet | In WordPress, **MailPoet → Subscribers → Export**. Keep the email and status fields, and choose **CSV** |
+| Mailchimp | **Audience → Export audience → Export CSV**. Use the file of subscribed contacts |
+| Anything else | Any CSV file with a column of email addresses |
 
-You see how many people would be added before anything happens. If the file says who unsubscribed, bounced or never confirmed, they're left out. Someone who stopped on one of your lists there is left out too. MailPoet calls people “inactive” when it hasn't seen them open an email for a long time, and they're left out as well.
+You see how many people would be added first. Those who unsubscribed, bounced or never confirmed are left out.
 
-Those who are added don't have to confirm again, so bring over only people who asked for these emails. They hear nothing until you publish the next new thing. Turn off the emails of the old service first, so nobody gets two.
+- **Bring over only people who asked for these emails.** They don't have to confirm again.
+- **Turn off the old service's emails first**, so nobody gets two.
+- **Do it again any time** with a file you just exported. Nobody is added twice.
 
-**You can do it again.** While your old site still runs, export the list again later and bring it over. New people are added, and nobody is there twice. If someone on your list here has stopped in the new file, you can take them off in the same step.
-
-Always use a file you just exported. Someone who stops here is deleted, so your site can't recognize them in an old file.
+> Don't use an old file. Someone who stopped here is deleted, so your site can't recognize them in it.
 
 ## What goes out, and when
 
-When something goes live for the first time, everyone on the list gets one email with its title, its summary and a link. If it has no summary, it's the start of the text.
+When something goes live for the first time, everyone gets an email with its title, summary and a link.
 
-Under **Audience → Subscribers → Settings**, you choose when:
+Under **Audience → Subscribers → Settings**, choose:
 
-- **10 minutes after each one.** This is how it starts out.
-- **Once a day**, at a time you choose. Everything new since the last time goes out in one email, and a day with nothing new has no email. The time goes by your site's time zone. What you publish in the last 10 minutes before it waits for the next day.
+- **10 minutes after each one**, which is how it starts.
+- **Once a day**, at a time you pick. Everything new goes in one email.
 
-An email can't be taken back, so there are always 10 minutes to notice a mistake. Until it goes out, **Audience → Subscribers** has **Don't send it**. Taking the page down stops it too. The email says what the page says when it's sent, so a typo you fix before then is fixed there as well.
+**Made a mistake?** Until it goes out, choose **Don't send it** under **Audience → Subscribers**, or take the page down. An email can't be taken back.
 
-Nothing goes out for:
+Nothing goes out for changes to a live page, imported posts, pages that aren't open to everyone, or anything dated more than a day ago.
 
-- changes to something that's already live, or publishing it again
-- what isn't open to everyone
-- what you import from another site
-- anything with a date more than a day ago
-
-In the editor, the **Status** tab says what will happen to this one. You can leave it out before you publish, or send it later if it never went out. A page is never sent twice.
+To leave one post out, open its **Status** tab before you publish.
 
 ## How the emails look
 
-**Audience → Subscribers → Look** shows an email with your newest posts, and what you can change about it:
+Under **Audience → Subscribers → Look**, choose the logo, pictures, button color, and words at the start and end. **Send me this one** shows you the real thing in your own mail app.
 
-- your logo at the top, from your site's settings, or your site's name
-- the cover picture of each post
-- the color of the button, which starts as your theme's main color
-- words at the start and at the end, such as your postal address
+Use a PNG logo if you can, since some mail apps don't show SVG.
 
-**Send me this one** sends it to your own address, which is the best way to see it in a real mail app. Some, like Gmail, don't show a logo in the SVG format, and show your site's name instead. Use a PNG if you can. Outlook's older Windows app doesn't show WebP pictures.
-
-For a design of your own, your theme can [draw the whole email](/docs/comments-search-email#the-email-to-subscribers). Claude can write that for you.
+For your own design, your theme can [draw the whole email](/docs/comments-search-email#the-email-to-subscribers). Claude can write that for you.
 
 ## How many you can send
 
-Mail providers stop an account that sends too many. Your site stays under the number you choose and sends the rest the next day, so a long list takes longer and nobody is missed. Sign-in codes and invites use the same account, so leave some room for them.
+Mail providers stop an account that sends too many. Your site stays under your number and sends the rest the next day. Leave some room for sign-in codes, which use the same account.
 
 | Provider | Emails a day |
 |---|---|
 | Hostinger Email, Business Starter | [1,000](https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email) |
 | Hostinger Email, Business Standard and Premium | 3,000 |
 | Hostinger Email, free or on trial | 100 |
-| Another provider | Look for “sending limit” in its help |
+| Another provider | Look for "sending limit" in its help |
 
-If your domain is less than a month old, Hostinger has [a lower limit](https://www.hostinger.com/support/hostinger-mail-sending-limit-for-newly-registered-domains/) at first. Hostinger [allows newsletters](https://www.hostinger.com/support/1583510-is-mass-mailing-supported-at-hostinger/) to people who asked for them, which everyone on this list did.
+With Hostinger, a domain less than a month old has [a lower limit](https://www.hostinger.com/support/hostinger-mail-sending-limit-for-newly-registered-domains/).
 
-Your site sends about 60 a minute at most. An address that doesn't work is tried a few times over about a day and a half. If several fail one after the other, it waits ten minutes and tells you on Home.
-
-To stay out of spam folders, set up [SPF and DKIM](/guides/email#keeping-messages-out-of-spam) for your domain.
+To stay out of spam folders, [set up SPF and DKIM](/guides/email#keeping-messages-out-of-spam).
 
 ## Stopping
 
-Every email has a link that stops them. It opens a page with one button, and pressing it deletes the address. Mail apps such as Gmail also show an unsubscribe button of their own, if your site has an `https` address. The links keep working after you turn subscribers off.
+Every email has a link that stops them, and it keeps working after you turn subscribers off. Pressing it deletes the address.
 
-If someone writes to you instead, find their address under **Audience → Subscribers** and press **Remove**.
+- **Someone writes to you instead?** Find their address and press **Remove**.
+- **An address stopped existing?** Your mail provider tells you in the mailbox you send from. Remove it by hand.
 
-If an address stops existing, your mail provider sends a message about it to the mailbox you send from. Remove those by hand.
+> Some countries, like the United States, ask for a postal address in emails that sell something. Put yours in the words at the end.
 
 ## What's kept
 
-- The address, when they signed up, and which emails are on their way. Nothing else.
-- Emails have no tracking. Their pictures have the same address for everyone, so your site can't tell who opened one. If you [count readers](/guides/readers), visits from these emails are counted as coming from email, without saying who.
-- Only the owner and managers can see the list. Claude, other tools and plugins can't.
-- **Download the list** gives you a file you can open in a spreadsheet, so you can always take it with you.
-- Restoring a backup leaves the list as it is now, so nobody who stopped comes back.
-
-The draft of a privacy notice under **Site health → Privacy** has a part about this once it's on.
-
-Some countries, like the United States, ask for a postal address in emails that sell something. **Look** has a box for words at the end of every email.
+- **Only** the address, when they signed up, and which emails are on their way.
+- **No tracking.** Your site can't tell who opened an email.
+- **Only the owner and managers** see the list. Claude, tools and plugins can't.
+- **Download the list** any time, and take it with you.
+- **Restoring a backup** leaves the list as it is now, so nobody who stopped comes back.

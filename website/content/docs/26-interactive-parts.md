@@ -40,7 +40,12 @@ import { Interactive } from "@contentflurry/theme-sdk";
 
 ## What it can't do
 
-It runs in a frame of its own, with your theme's styles. It can't see the page around it, read cookies, keep anything after the visitor leaves or load from other websites. That's what makes a stranger's plugin safe to try.
+It runs in a frame of its own, with your theme's styles. It can't:
+
+- see the page around it
+- read cookies
+- keep anything after the visitor leaves
+- load from other websites
 
 ## Do you need it?
 

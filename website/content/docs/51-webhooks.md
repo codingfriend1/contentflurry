@@ -77,7 +77,7 @@ export function isFromMySite(headers, body, secret) {
 
 ## When one doesn't arrive
 
-Your site tries again after 5 seconds, 5 minutes, and then at longer gaps for about a day. If nothing gets through, or the tool answers 410, the webhook stops and your Home page tells you. What happens while it's stopped isn't sent later.
+Your site tries again after 5 seconds, 5 minutes, and then at longer gaps for about a day. Then the webhook stops, and **Home** tells you. What happens while it's stopped isn't sent later. An answer of 410 stops it at once.
 
 Every message is listed for 30 days, with **Send again** next to one that didn't arrive.
 

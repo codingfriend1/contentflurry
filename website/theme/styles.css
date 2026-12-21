@@ -617,7 +617,8 @@ fieldset {
   border-radius: 10px 10px 0 0;
   background: var(--card);
 }
-.code figcaption + pre {
+.code figcaption + pre,
+.code figcaption + .copyable pre {
   margin-top: 0;
   border-radius: 0 0 10px 10px;
 }
@@ -930,10 +931,14 @@ fieldset {
   .top nav {
     gap: 0.9rem;
   }
-  .find span,
   .find kbd,
   .top nav a:last-child {
     display: none;
+  }
+  /* Only the picture shows, and the word is still read out. */
+  .find span {
+    position: absolute;
+    clip-path: inset(50%);
   }
   .wrap,
   .docs {
