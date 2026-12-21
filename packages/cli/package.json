@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.27.0",
+  "version": "0.27.1",
   "releases": [
+    {
+      "version": "0.27.1",
+      "changes": [
+        "In the editor, the start of an address, such as /blog/, is now part of the box you type in."
+      ]
+    },
     {
       "version": "0.27.0",
       "changes": [
