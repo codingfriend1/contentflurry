@@ -5,6 +5,12 @@ import { transform } from "sucrase";
 
 const relImport = /((?:from|import)\s*\(?\s*)(["'])(\.{1,2}\/[^"']+)\.ts\2/g;
 
+/**
+ * Versions before 0.26.0 send every import of these two to their own, also from the version they're
+ * updating to. By another name, the new version gets its own.
+ */
+const oncePointed = /((?:from|import)\s*\(?\s*["']@contentflurry\/(?:core|schema))(["'])/g;
+
 /** Turns a copied package's .ts files into .js, in place, and drops its tests. */
 export function transpileDir(dir: string): void {
   for (const name of readdirSync(dir)) {
@@ -18,7 +24,10 @@ export function transpileDir(dir: string): void {
         transforms: ["typescript"],
         filePath: full,
       }).code;
-      writeFileSync(full.replace(/\.ts$/, ".js"), code.replace(relImport, "$1$2$3.js$2"));
+      writeFileSync(
+        full.replace(/\.ts$/, ".js"),
+        code.replace(relImport, "$1$2$3.js$2").replace(oncePointed, "$1/index$2"),
+      );
       unlinkSync(full);
     } else if (name === "package.json") {
       // Dependency specs point at the build machine's folders; nothing reads them at runtime.
@@ -27,6 +36,8 @@ export function transpileDir(dir: string): void {
       );
       delete pkg.dependencies;
       delete pkg.devDependencies;
+      if (["@contentflurry/core", "@contentflurry/schema"].includes(pkg.name))
+        pkg.exports["./index"] = pkg.exports["."];
       writeFileSync(full, `${JSON.stringify(pkg, null, 2)}\n`);
     }
     // .tsx files are theme code (the theme SDK's included): the sandbox compiles them from source.

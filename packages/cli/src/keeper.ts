@@ -32,6 +32,8 @@ export interface OpenSite {
   backup(p: Principal): Pick<BackupInfo, "name">;
   /** Starts no more jobs and waits for the ones under way. Versions before 0.17.1 have none. */
   finish?(limitMs: number): Promise<void>;
+  /** Themes and plugins that don't work with it. Versions before 0.26.0 don't say. */
+  broken?(): { what: string; why: string }[];
   close(): void;
 }
 
@@ -41,6 +43,7 @@ const openedBy = (site: Site): OpenSite => ({
   fetch: (request, env) => site.app.fetch(request, env as object),
   backup: (p) => site.broker.backups.create(p, "before-update"),
   finish: site.finish,
+  broken: site.broken,
   close: site.close,
 });
 
@@ -126,7 +129,7 @@ export async function keepSite(options: KeeperOptions): Promise<KeptSite> {
       const problem =
         err instanceof InstallError || err instanceof CheckError
           ? err.message
-          : "Something went wrong on the server. Errors has the details";
+          : (saidBy(err) ?? "Something went wrong on the server. Errors has the details");
       writeState(dataDir, {
         ...readState(dataDir),
         trying: null,
@@ -168,6 +171,7 @@ export async function keepSite(options: KeeperOptions): Promise<KeptSite> {
         while (open > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
         await jobs;
         const before = await lookAround(current.fetch, env.publicUrl);
+        const brokenBefore = new Set(current.broken?.().map(({ what }) => what));
         const backup = current.backup(p).name;
         writeState(dataDir, {
           ...readState(dataDir),
@@ -179,6 +183,14 @@ export async function keepSite(options: KeeperOptions): Promise<KeptSite> {
         try {
           next = await openNext();
           await stillThere(next.fetch, before, env.publicUrl);
+          // After its pages were drawn, so a widget that fails on them counts too.
+          const broken = next.broken?.().filter(({ what }) => !brokenBefore.has(what)) ?? [];
+          if (broken.length)
+            throw new CheckError(
+              broken
+                .map(({ what, why }) => `${start(what)} doesn't work with it: ${bare(why)}`)
+                .join(". "),
+            );
           writeState(dataDir, {
             active: { version, dir: name },
             trying: null,
@@ -227,6 +239,15 @@ export async function keepSite(options: KeeperOptions): Promise<KeptSite> {
 }
 
 class CheckError extends Error {}
+
+const start = (text: string) => `${text[0]?.toUpperCase()}${text.slice(1)}`;
+const bare = (text: string) => text.replace(/\.$/, "");
+
+/** What the new version says stopped it. Its errors are its own classes, so only their code tells. */
+const saidBy = (err: unknown): string | null =>
+  err instanceof Error && /^CF-/.test(String((err as { code?: unknown }).code))
+    ? bare(err.message)
+    : null;
 
 const ask = async (fetch: Handler, path: string, publicUrl: string | undefined) =>
   Promise.race([

@@ -196,13 +196,13 @@ export default definePlugin({
     writeFileSync(join(dir, "plugins/broken/plugin.ts"), "export default { name: 'Bad Name' };");
     const log: string[] = [];
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") });
-    const { app, broker, plugins, secret } = await createSite(
-      dir,
-      env,
-      createLogger({ sink: (line) => log.push(line) }),
-    );
+    const site = await createSite(dir, env, createLogger({ sink: (line) => log.push(line) }));
+    const { app, broker, plugins, secret } = site;
     expect((await app.request("/")).status).toBe(200);
     expect(log.join("\n")).toContain("Plugin not loaded");
+    // One that was never approved isn't broken: it did nothing before either.
+    const broken = { what: "the plugin in ./plugins/broken", why: expect.stringMatching(/name/) };
+    expect(site.broken()).toEqual([broken]);
     expect(broker.types["plugins.good.count"]).toBeDefined();
     await expect(plugins.call("good", "actions/ping", {})).rejects.toThrow(/approval/);
 

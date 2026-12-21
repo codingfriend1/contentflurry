@@ -24,6 +24,7 @@ import {
   textWidgetName,
 } from "@contentflurry/plugins";
 import {
+  type Broken,
   type ExtensionOptions,
   type Newest,
   SiteExtensions,
@@ -77,6 +78,8 @@ export class SitePlugins extends SiteExtensions {
   protected readonly limits = { files: 50, bytes: 256 * 1024 };
   private readonly host: PluginHost;
   private readonly folders: Map<string, LoadedPlugin>;
+  /** Why the version the owner chose doesn't load, by plugin. */
+  private readonly unloaded = new Map<string, string>();
   private readonly shelf: readonly ShelfEntry[];
 
   constructor(
@@ -115,6 +118,22 @@ export class SitePlugins extends SiteExtensions {
         });
       }
     }
+  }
+
+  /** Plugins that are on and can't do their work: they don't load, fail, or wait to be approved again. */
+  broken(): Broken[] {
+    const found = new Map<string, string>();
+    for (const [name, why] of this.unloaded)
+      if (this.broker.plugins.state(name).status === "active") found.set(name, why);
+    for (const { plugin, state, unapproved } of this.host.find()) {
+      const { name } = plugin.info;
+      if (found.has(name)) continue;
+      const { status, failures, lastError } = state;
+      if (lastError && (failures > 0 || status === "disabled")) found.set(name, lastError);
+      else if (status === "active" && unapproved.length)
+        found.set(name, "it would stop until you approve it again");
+    }
+    return [...found].map(([name, why]) => ({ what: `the plugin “${name}”`, why }));
   }
 
   /** The built-in plugin called `name`, or null for any other. */
@@ -417,7 +436,9 @@ export class SitePlugins extends SiteExtensions {
       }
       this.useTypes(plugin);
       this.host.save(plugin);
+      this.unloaded.delete(name);
     } catch (err) {
+      this.unloaded.set(name, err instanceof Error ? err.message : String(err));
       this.log.error("Plugin version could not be used", {
         plugin: name,
         ...errorFields(err),

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink } from "@contentflurry/admin";
-import { createLogger, readEnv } from "@contentflurry/core";
+import { createLogger, openDatabase, readEnv } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
 
@@ -67,6 +67,45 @@ describe("plugin versions", () => {
     expect(await (await again.app.request("/")).text()).toContain("Join the list");
     await again.broker.extensions.use(owner, "plugin", "newsletter", null);
     expect(await (await again.app.request("/")).text()).toContain("Get new articles by email");
+  });
+
+  it("says which plugins that are on stopped working, for an update to go back", async () => {
+    const dir = siteDir();
+    const site = await start(dir);
+    const add = async (name: string, more = "") => {
+      const text = hello
+        .replace('name: "hello"', `name: "${name}"`)
+        .replace("widgets:", `${more}widgets:`);
+      const { id } = await site.pluginVersions.propose(agent, name, { "plugin.ts": text }, "Add");
+      await site.broker.extensions.use(owner, "plugin", name, id);
+      site.broker.plugins.approve(owner, name, site.plugins.status(name).plugin.info.permissions);
+    };
+    for (const name of ["old-way", "wants-more", "was-off"]) await add(name);
+    site.broker.plugins.turnOff(owner, "was-off");
+    expect(site.broken()).toEqual([]);
+    site.close();
+
+    // The same plugins, as a version that no longer takes how two were written sees them.
+    const db = openDatabase(join(dir, "data/site.db"));
+    const change = (name: string, from: string, to: string) =>
+      db
+        .prepare("UPDATE extension_versions SET files = replace(files, ?, ?) WHERE name = ?")
+        .run(from, to, name);
+    for (const name of ["old-way", "was-off"]) change(name, "widgets:", "gadgets: {}, widgets:");
+    change(
+      "wants-more",
+      "widgets:",
+      "permissions: [{ can: ['see'], tables: ['posts'] }], widgets:",
+    );
+    db.close();
+    const next = await start(dir);
+    expect(
+      next.broken().map(({ what, why }) => [what, why.includes("gadgets") ? "gadgets" : why]),
+    ).toEqual([
+      ["the plugin “old-way”", "gadgets"],
+      ["the plugin “wants-more”", "it would stop until you approve it again"],
+    ]);
+    next.close();
   });
 
   it("a new plugin from an agent waits for the owner to install and approve it", async () => {

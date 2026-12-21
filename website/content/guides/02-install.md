@@ -45,12 +45,24 @@ When there's a newer version, choose **Update** on that page. Your site asks for
 
 1. Downloads the new version from npm into its data folder. Your site keeps running, and the version you have isn't touched.
 2. Makes a backup. You'll find it under **Backups** as "Taken before an update".
-3. Switches over and checks that your home page, the admin and a few other pages still open. Visitors may wait a few seconds.
-4. If something fails, goes back to the version and the data you had, and tells you why.
+3. Switches over and checks that your home page, the admin and a few other pages still open, and that your theme and the plugins you turned on still work. Visitors may wait a few seconds.
+4. If something fails, goes back to the version and the data you had, and tells you why. When it's a plugin or your theme, it names it, so you can ask Claude to fix it and then try again.
 
 The new version stays in use when the site restarts, and also if you deploy your site's folder again with an older version in it. Once that folder has the same version or a newer one, the folder's version is used.
 
 The button needs npm, which comes with Node.js, and a server that can reach registry.npmjs.org. In the Claude desktop app, ContentFlurry is updated with its extension instead.
+
+### What an update may change
+
+Before you press Update, the page lists what's new and says whether the way your data is stored changes. What you wrote and what your site collected is never deleted by an update, and what you approved stays approved.
+
+Your plugins and themes keep working too. This holds for every version after 0.26.0:
+
+- **Nothing written for your site stops working without a warning first.** When there's a new way to do something, the old way works for at least one more version. While your site uses the old way, its log says which file does, what to write instead, and the version that stops accepting it.
+- **Small updates change nothing you have to act on.** From 0.27.1 to 0.27.2 is always safe. Only a step in the middle number, such as from 0.27 to 0.28, can end an old way, and what's new says so.
+- **Every version is tried on a site first.** We install the version before it, fill a site with posts, comments, plugins, a theme and hearts, update it, and check that its pages read the same.
+
+One thing can still ask for you: a plugin that wants to do more than you allowed waits until you say yes.
 
 ### Update it yourself
 
@@ -60,7 +72,7 @@ Make a backup first (in the admin, under **Site health → Backups**), because a
 npm install --save-exact contentflurry@latest
 ```
 
-Stop the site and start it again to use the new version. If your site is deployed from GitHub, run the command on your own computer instead, push the change and deploy.
+Stop the site and start it again to use the new version. If you have plugins or a theme of your own, run `npx contentflurry plugin test` and `npx contentflurry theme test` before that, since nothing goes back by itself here. If your site is deployed from GitHub, run the command on your own computer instead, push the change and deploy.
 
 If you start an older version on a database that a newer one has changed, ContentFlurry stops and tells you, instead of risking your content.
 

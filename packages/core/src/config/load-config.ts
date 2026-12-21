@@ -16,16 +16,18 @@ let hooked = false;
 function resolveOwnPackages(): void {
   if (hooked) return;
   hooked = true;
-  const own: Record<string, string> = {
-    "@contentflurry/core": new URL("../index.ts", import.meta.url).href,
-    "@contentflurry/schema": import.meta.resolve("@contentflurry/schema"),
-  };
   // In a built bundle the sources are .js; keep the extension the running file has.
-  if (import.meta.url.endsWith(".js"))
-    own["@contentflurry/core"] = new URL("../index.js", import.meta.url).href;
+  const index = import.meta.url.endsWith(".js") ? "index.js" : "index.ts";
+  const schema = import.meta.resolve("@contentflurry/schema/package.json");
+  const own: Record<string, string> = {
+    "@contentflurry/core": new URL(`../${index}`, import.meta.url).href,
+    "@contentflurry/schema": new URL(`src/${index}`, schema).href,
+  };
   registerHooks({
     resolve(specifier, context, next) {
-      const url = own[specifier];
+      // An update opens another version in this process (D-099), and that one has its own copies.
+      const inside = context.parentURL?.includes("/node_modules/contentflurry/");
+      const url = inside ? undefined : own[specifier];
       return url ? { url, shortCircuit: true } : next(specifier, context);
     },
   });

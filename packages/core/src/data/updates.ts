@@ -10,6 +10,8 @@ export interface NewRelease {
   releases: (ThemeRelease & { security: boolean })[];
   /** The oldest Node.js it runs on, when it says. */
   node: string | null;
+  /** The number of the database it uses, when it says. A higher one than here means what's stored changes. */
+  database?: number | null;
 }
 
 /** A version of a package on npm. */
@@ -67,6 +69,7 @@ export function readNewRelease(manifest: unknown): NewRelease | null {
     version?: unknown;
     releases?: unknown;
     engines?: { node?: unknown };
+    database?: unknown;
   } | null;
   if (typeof m !== "object" || m?.name !== "contentflurry") return null;
   // Finished versions only: 0.5.0, never 0.5.0-beta.1.
@@ -75,7 +78,12 @@ export function readNewRelease(manifest: unknown): NewRelease | null {
     typeof m.engines?.node === "string"
       ? /^>=\s*(\d{1,3}(?:\.\d{1,3}){0,2})$/.exec(m.engines.node)?.[1]
       : null;
-  return { version: m.version, releases: releasesIn(m.releases), node: node ?? null };
+  return {
+    version: m.version,
+    releases: releasesIn(m.releases),
+    node: node ?? null,
+    database: Number.isSafeInteger(m.database) ? (m.database as number) : null,
+  };
 }
 
 /** New versions of ContentFlurry: whether to look for them, and installing one (D-098). */

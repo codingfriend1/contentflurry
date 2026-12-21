@@ -101,6 +101,36 @@ describe("updating ContentFlurry from the admin", () => {
     expect(readState(dataDir)).toMatchObject({ active: null, trying: null, last: { ok: false } });
   });
 
+  it("goes back when a plugin or the theme doesn't work with the new version, and says which", async () => {
+    const { dataDir, get, post, settled } = await start((site) => ({
+      ...site,
+      broken: () => [
+        { what: "the plugin “stars”", why: "it needs `insights`." },
+        { what: "your theme", why: "it has no layout" },
+      ],
+    }));
+    expect(await get("/admin/updates")).toContain("It may change how your data is stored");
+    await post("/admin/updates/install", { version: "0.9.0" });
+    await settled();
+    await expect
+      .poll(() => get("/admin/updates"))
+      .toContain(
+        "The plugin “stars” doesn&#39;t work with it: it needs `insights`. Your theme doesn&#39;t work with it: it has no layout. Your site went back to 0.3.0",
+      );
+    expect(readState(dataDir)).toMatchObject({ active: null, last: { ok: false } });
+  });
+
+  it("says what stopped the new version when it can't start", async () => {
+    const { get, post, settled } = await start(() => {
+      throw Object.assign(new Error("Your theme can't be used: no layout."), { code: "CF-THM016" });
+    });
+    await post("/admin/updates/install", { version: "0.9.0" });
+    await settled();
+    await expect
+      .poll(() => get("/admin/updates"))
+      .toContain("Your theme can&#39;t be used: no layout. Your site went back to 0.3.0");
+  });
+
   it("never touches the running site when the download fails", async () => {
     const { dataDir, get, post, settled } = await start(undefined, async () => {
       throw new Error("no such package");

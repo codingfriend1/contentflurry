@@ -5,6 +5,7 @@
 import { execFileSync, execSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { latestVersion } from "../packages/core/src/data/schema.ts";
 import { transpileDir } from "./transpile.ts";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -100,6 +101,8 @@ writeFileSync(
       version: cli.version,
       // What changed, shown in the admin of sites that check for new versions (D-098).
       releases: cli.releases,
+      // So a site can say before an update whether what it stores changes (D-240).
+      database: latestVersion,
       description: "An open-source publishing system made to be built and run with AI.",
       license: cli.license,
       type: "module",

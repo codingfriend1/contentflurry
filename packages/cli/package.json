@@ -1,7 +1,23 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "releases": [
+    {
+      "version": "0.26.0",
+      "changes": [
+        "An update stops when a plugin or your theme doesn't work with the new version. It says which one and why, and your site stays as it was. Before you update, the page says whether the way your data is stored changes. This starts with your next update.",
+        "Insights counts visits as well as views: how many times someone came to a page from somewhere else. It also has a card for what people did, such as pressing a heart or answering a poll.",
+        "Plugins can count something once a day for each visitor, if you turn that on under Readers. Until then, every time counts.",
+        "Hearts, likes, stars, polls and everything plugins counted are kept, and what you approved stays approved. Your site is backed up first.",
+        "This is the last release that changes how plugins and themes are written without a warning first. After it, an old way keeps working for at least one more version. See https://contentflurry.com/guides/install#what-an-update-may-change.",
+        "For developers: insights is one way to count anything. insights.record, insights.undo and insights.recorded replace user.vote, unvote, voted, poll, unpoll and polled, insights.add and insights.subtract, and votes and polls in a plugin's definition, so change your plugins and themes before you update. See https://contentflurry.com/docs/count-what-people-do.",
+        "For developers: insights.get(id) gives views, visits, comments, likes and what each plugin counted, all zero when there's nothing, for any kind of content. In a theme it's never null. This replaces votes and polls in what it gives.",
+        "For developers: groups.get(name).members and teams.get(name).members have add, remove, has and find. They replace addMembers, removeMembers and the like.",
+        "For developers: user.joinGroups and user.leaveGroups take a list, and do all of it or none. They replace joinGroup and leaveGroup. counts.change([...]) replaces counts.add([...]) for several counts at once.",
+        "For developers: a plugin or theme reads its own settings as options. settings.plugin and settings.theme are gone.",
+        "For developers: in a theme, path is null on a page that wasn't found."
+      ]
+    },
     {
       "version": "0.25.0",
       "changes": [
