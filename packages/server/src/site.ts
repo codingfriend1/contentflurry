@@ -304,6 +304,7 @@ export async function createSite(
     publicUrl,
     cdn,
     offsite,
+    backups: !options.noBackups && !options.staticSite,
     webhooks,
     updates,
     log,

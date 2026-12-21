@@ -940,6 +940,29 @@ describe("admin", () => {
     expect(stale).toContain('action="/admin/backups/now"');
     expect((await get("/admin/area/health")).text).toContain("1 off");
 
+    // A site that makes no backups, such as a copy in the demo, isn't told to make one.
+    app = new Hono();
+    mountAdmin(app, {
+      broker,
+      secret: "s",
+      agentId: agent.id,
+      clock: () => time.getTime(),
+      backups: false,
+    });
+    await signIn();
+    const noBackups = (await get("/admin")).text;
+    expect(noBackups).not.toContain("days old");
+    expect(noBackups).not.toContain("Last backup");
+    app = new Hono();
+    mountAdmin(app, {
+      broker,
+      secret: "s",
+      agentId: agent.id,
+      clock: () => time.getTime(),
+      plugins: { find: () => [plugin], status: () => plugin, widgets: { find: () => [] } } as never,
+    });
+    await signIn();
+
     plugin.state.status = "active";
     plugin.state.lastError = null as never;
     broker.backups.create(ownerPrincipal, "manual");

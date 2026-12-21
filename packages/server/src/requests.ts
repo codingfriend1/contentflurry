@@ -68,6 +68,8 @@ export interface OpenSite {
   publicUrl: string | undefined;
   cdn: Cdn | undefined;
   offsite: Offsite | undefined;
+  /** Whether the site makes backups. A copy that doesn't, such as the demo's, isn't warned about them. */
+  backups: boolean;
   webhooks: ReturnType<typeof startWebhooks> | undefined;
   updates: ReturnType<typeof startUpdates> | undefined;
   log: Logger;
@@ -112,6 +114,7 @@ export function answerRequests(site: OpenSite): Hono {
     broker,
     secret,
     ...(offsite ? { offsite } : {}),
+    ...(site.backups ? {} : { backups: false }),
     ...(cdn ? { cdn: { clear: cdn.clear, look: cdn.look } } : {}),
     ...(updates
       ? {
