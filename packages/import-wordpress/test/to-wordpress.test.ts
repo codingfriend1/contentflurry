@@ -223,7 +223,7 @@ describe("a site for WordPress", () => {
     expect(xml).not.toContain("Fullname");
   });
 
-  it("has comments and their answers, without anyone's address", () => {
+  it("has comments and their answers, with the address of whoever wrote them", () => {
     const id = live("posts", { title: "Hello", slug: "hello" });
     broker.mail.save(owner, "secret", {
       host: "smtp.example.com",
@@ -258,7 +258,7 @@ describe("a site for WordPress", () => {
     ]);
     const { xml, counts } = toWordPress(broker, owner, home);
     expect(counts.comments).toBe(2);
-    expect(xml).not.toContain("ben@example.com");
+    expect(xml).toContain("<wp:comment_author_email><![CDATA[ben@example.com]]>");
     expect(xml).toContain("Nice &lt;b&gt;");
     expect(xml).toMatch(/\[Yes\].*?comment_approved><!\[CDATA\[0\]\].*?<wp:comment_parent>1</);
   });

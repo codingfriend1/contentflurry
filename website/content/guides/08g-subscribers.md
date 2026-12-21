@@ -89,5 +89,5 @@ Every email has a link that stops them, and it keeps working after you turn subs
 - **Only** the address, when they signed up, and which emails are on their way.
 - **No tracking.** Your site can't tell who opened an email.
 - **Only the owner and managers** see the list. Claude, tools and plugins can't.
-- **Download the list** any time, and take it with you.
+- **Download the list** any time, or [move it to a WordPress email plugin](/guides/export-to-wordpress#bring-your-subscribers).
 - **Restoring a backup** leaves the list as it is now, so nobody who stopped comes back.

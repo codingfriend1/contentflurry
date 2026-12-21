@@ -78,7 +78,8 @@ const ids = (value: unknown): string[] =>
 
 /**
  * Everything `me` can see, for WordPress. `address` is where this site is online: WordPress fetches the
- * images from there. Nothing about people comes along except the names shown on the site.
+ * images from there. The names in it are the ones shown on the site. Email addresses of
+ * people who commented come along too.
  */
 export function toWordPress(broker: Broker, me: Principal, address: string): WordPressExport {
   if (!/^https?:\/\//i.test(address) || !URL.canParse(address))
@@ -141,7 +142,8 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
   const absolute = (src: string) => (src.startsWith("/media/") ? root + src : src);
 
   // ---- People, by the name they show. What their account is called was never public.
-  const people = new Map<string, { login: string; name: string; number: number }>();
+  const addresses = broker.imports.addresses(me);
+  const people = new Map<string, { login: string; name: string; email: string; number: number }>();
   const writer = (id: string) => {
     const known = people.get(id);
     if (known) return known;
@@ -154,7 +156,8 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
     const taken = new Set([...people.values()].map((one) => one.login));
     let login = base;
     for (let i = 2; taken.has(login); i++) login = `${base}${i}`;
-    const made = { login, name, number: people.size + 1 };
+    const email = addresses.people.get(id) ?? "";
+    const made = { login, name, email, number: people.size + 1 };
     people.set(id, made);
     return made;
   };
@@ -231,7 +234,7 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
     for (const c of written) {
       commentCount++;
       const { utc, here } = dates(c.publishedAt);
-      const xml = `<wp:comment><wp:comment_id>${known.get(c.id)}</wp:comment_id>${tag("wp:comment_author", escapeHtml(c.name || (c.role ? "Author" : "Anonymous")))}${tag("wp:comment_author_email", "")}<wp:comment_author_url></wp:comment_author_url>${tag("wp:comment_author_IP", "")}${tag("wp:comment_date", here)}${tag("wp:comment_date_gmt", utc)}${tag("wp:comment_content", escapeHtml(c.text))}${tag("wp:comment_approved", c.status === "published" ? "1" : "0")}${tag("wp:comment_type", "comment")}<wp:comment_parent>${known.get(c.replyTo ?? "") ?? 0}</wp:comment_parent><wp:comment_user_id>0</wp:comment_user_id></wp:comment>`;
+      const xml = `<wp:comment><wp:comment_id>${known.get(c.id)}</wp:comment_id>${tag("wp:comment_author", escapeHtml(c.name || (c.role ? "Author" : "Anonymous")))}${tag("wp:comment_author_email", addresses.comments.get(c.id))}<wp:comment_author_url></wp:comment_author_url>${tag("wp:comment_author_IP", "")}${tag("wp:comment_date", here)}${tag("wp:comment_date_gmt", utc)}${tag("wp:comment_content", escapeHtml(c.text))}${tag("wp:comment_approved", c.status === "published" ? "1" : "0")}${tag("wp:comment_type", "comment")}<wp:comment_parent>${known.get(c.replyTo ?? "") ?? 0}</wp:comment_parent><wp:comment_user_id>0</wp:comment_user_id></wp:comment>`;
       comments.set(c.doc, [...(comments.get(c.doc) ?? []), xml]);
     }
   } else notes.push("Comments are turned off here, so none are in the file.");
@@ -419,8 +422,8 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
     "<wp:wxr_version>1.2</wp:wxr_version>",
     `<wp:base_site_url>${xmlText(root)}</wp:base_site_url><wp:base_blog_url>${xmlText(root)}</wp:base_blog_url>`,
     ...[...people.values()].map(
-      ({ login, name, number }) =>
-        `<wp:author><wp:author_id>${number}</wp:author_id>${tag("wp:author_login", login)}${tag("wp:author_email", "")}${tag("wp:author_display_name", name)}${tag("wp:author_first_name", "")}${tag("wp:author_last_name", "")}</wp:author>`,
+      ({ login, name, email, number }) =>
+        `<wp:author><wp:author_id>${number}</wp:author_id>${tag("wp:author_login", login)}${tag("wp:author_email", email)}${tag("wp:author_display_name", name)}${tag("wp:author_first_name", "")}${tag("wp:author_last_name", "")}</wp:author>`,
     ),
     ...terms,
     ...imageItems,

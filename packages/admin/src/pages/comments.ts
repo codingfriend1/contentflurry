@@ -104,7 +104,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
       : html`<p role="status"><strong>${forgotten === 0 ? "No old comment came with that address." : `${forgotten} old ${forgotten === 1 ? "comment was" : "comments were"} deleted.`}</strong></p>`;
     if (!n && !said) return "";
     return html`<section class="card" id="addresses"><h2>Addresses from your old site</h2>${said}
-      <p>${n} ${n === 1 ? "comment still has" : "comments still have"} the email address of whoever wrote ${n === 1 ? "it" : "them"}. Nobody sees these. When someone signs in with the same address, their comments become theirs to edit and delete.</p>
+      <p>${n} ${n === 1 ? "comment still has" : "comments still have"} the email address of whoever wrote ${n === 1 ? "it" : "them"}. Your site never shows these. When someone signs in with the same address, their comments become theirs to edit and delete.</p>
       <p class="muted">We don't email these addresses, because your old site may never have checked them.</p>
       <form method="post" action="/admin/comments/addresses" data-confirm="Delete every old comment with this address? It can't be undone." data-confirm-action="Delete them">${hidden(c)}
         <label for="address">Did someone ask to be forgotten? Type their address to delete what they wrote</label>

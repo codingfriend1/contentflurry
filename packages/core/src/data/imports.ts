@@ -25,6 +25,32 @@ export class Imports {
     return new Map(rows.map((r) => [r.externalId, r.localId]));
   }
 
+  /**
+   * The email addresses that go along to another system: by comment, and by who runs the site. A
+   * member's comments have the address of their account.
+   */
+  addresses(p: Principal): { comments: Map<string, string>; people: Map<string, string> } {
+    for (const table of ["settings", "members", "people"])
+      this.host.allow(p, {
+        can: table === "settings" ? "write" : "see",
+        table,
+        to: "take email addresses elsewhere",
+        person: true,
+      });
+    const { db } = this.host;
+    const comments = db.ask<{ id: string; email: string }>(
+      `SELECT c.id, coalesce(c.email, m.email, p.email) AS email FROM comments c
+       LEFT JOIN members m ON m.id = c.member_id
+       LEFT JOIN principals p ON p.id = c.principal_id
+       WHERE coalesce(c.email, m.email, p.email) IS NOT NULL`,
+    );
+    const people = db.principals.find({ kind: "user", email: { $exists: true } }).all();
+    return {
+      comments: new Map(comments.map((c) => [c.id, c.email])),
+      people: new Map(people.map((one) => [one.id, one.email ?? ""])),
+    };
+  }
+
   /** Someone takes the site's content elsewhere. It says so in the activity log. */
   takeOut(p: Principal, where: string): void {
     this.host.allow(p, {

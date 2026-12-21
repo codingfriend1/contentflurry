@@ -46,7 +46,7 @@ Your site also limits how fast one person can post: 5 in 10 minutes, 50 a day, a
 
 ## From WordPress
 
-The [importer](/guides/import-from-wordpress#comments) brings your old comments along. From a file, it can keep each person's email address, which nobody sees.
+The [importer](/guides/import-from-wordpress#comments) brings your old comments along. From a file, it can keep each person's email address, which your site never shows.
 
 When someone signs in with the same address, their old comments are theirs to edit and delete, and they hear about answers. Until then, your site doesn't email them.
 
