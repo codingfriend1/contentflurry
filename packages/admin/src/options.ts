@@ -140,6 +140,8 @@ export interface AdminOptions {
     /** The theme's main color, such as `#2f6f5e`. */
     color(): string;
   };
+  /** False where the site makes no backups, such as a copy in the demo: then nobody is told to make one. */
+  backups?: boolean;
   /** Copies of pages kept by Cloudflare. Without it, it isn't offered. */
   cdn?: {
     /** Clear every copy, or try an account before it's saved. Says what's wrong, if anything. */

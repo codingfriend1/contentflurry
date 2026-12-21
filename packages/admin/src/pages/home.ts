@@ -232,7 +232,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       const days = last
         ? (now() - Date.parse(last.createdAt)) / 86_400_000
         : Number.POSITIVE_INFINITY;
-      if (days > 2)
+      if (days > 2 && options.backups !== false)
         wrong.push(
           html`<li><div><strong>${last ? `The last backup is ${Math.floor(days)} days old.` : "There's no backup yet."}</strong> <span class="muted">Backups run daily while the site is running.</span></div>${button(c, "/admin/backups/now", "Back up now", "primary")}</li>`,
         );
@@ -302,7 +302,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
           soon[0] ? `Next ${localTime(soon[0].at)}` : "Nothing scheduled",
         ),
       );
-    if (manages()) {
+    if (manages() && options.backups !== false) {
       const last = backupsOf(p)[0];
       stats.push(
         stat(
