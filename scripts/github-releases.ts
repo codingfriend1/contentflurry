@@ -1,7 +1,7 @@
 // Makes a GitHub release for each version that's on npm and doesn't have one yet, with the notes
 // from `releases` in packages/cli/package.json, so people who follow the repository hear about
 // updates and security fixes. Each tag points at the first commit on main with that version.
-// CI runs it with GITHUB_TOKEN and GITHUB_REPOSITORY; `--dry-run` only says what it would make.
+// CI runs it with GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_SHA; `--dry-run` only says what it would make.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { npmjs, say } from "./local-npm.ts";
@@ -18,7 +18,10 @@ const token = process.env.GITHUB_TOKEN;
 if (!dryRun && !token) throw new Error("Set GITHUB_TOKEN, or pass --dry-run");
 
 const file = "packages/cli/package.json";
-const { releases } = JSON.parse(readFileSync(file, "utf8")) as { releases: Release[] };
+const { version: here, releases } = JSON.parse(readFileSync(file, "utf8")) as {
+  version: string;
+  releases: Release[];
+};
 
 /** The first commit on this branch whose package.json has each version, oldest first. */
 const firstCommits = new Map<string, string>();
@@ -72,16 +75,30 @@ for (const release of [...newestFirst].reverse()) {
     );
     continue;
   }
-  const answer = await github("/releases", {
-    method: "POST",
-    body: JSON.stringify({
-      tag_name: tag,
-      target_commitish: firstCommits.get(release.version),
-      name: `ContentFlurry ${release.version}`,
-      body: notes(release),
-      make_latest: latest ? "true" : "false",
-    }),
-  });
+  const make = (target?: string) =>
+    github("/releases", {
+      method: "POST",
+      body: JSON.stringify({
+        tag_name: tag,
+        target_commitish: target,
+        name: `ContentFlurry ${release.version}`,
+        body: notes(release),
+        make_latest: latest ? "true" : "false",
+      }),
+    });
+  // GitHub refuses a commit whose workflow files differ from today's, unless its tag is already there.
+  // Then this commit gets the tag, if it still has the same version. Otherwise a person makes the tag.
+  const first = firstCommits.get(release.version);
+  const tagged = (await github(`/git/ref/tags/${tag}`)).ok;
+  let answer = await make(tagged ? undefined : first);
+  const refused = answer.status === 403 || answer.status === 404;
+  if (refused && !tagged) {
+    if (release.version !== here || !process.env.GITHUB_SHA) {
+      say(`GitHub refused ${tag}. Make its tag: git push origin ${first}:refs/tags/${tag}`);
+      continue;
+    }
+    answer = await make(process.env.GITHUB_SHA);
+  }
   if (!answer.ok) throw new Error(`GitHub refused ${tag}: ${answer.status} ${await answer.text()}`);
   say(`Made ${tag}`);
 }
