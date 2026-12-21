@@ -1,21 +1,21 @@
-/* ContentFlurry website: warm neutrals and a calm green, like the admin. */
+/* ContentFlurry website: near-white and a calm green. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fbfaf7, #161513);
+  --bg: light-dark(#fdfdfd, #161513);
   --card: light-dark(#ffffff, #1f1e1b);
-  --text: light-dark(#24221e, #ecebe7);
-  --muted: light-dark(#6b665e, #a8a39b);
-  --line: light-dark(#e7e1d8, #2e2c28);
+  --text: light-dark(#1f211f, #ecebe7);
+  --muted: light-dark(#5f625f, #a8a39b);
+  --line: light-dark(#e4e5e4, #2e2c28);
   --accent: light-dark(#2f6f5e, #7fc3a9);
   --accent-soft: light-dark(#e4efe9, #22342d);
   --accent-text: light-dark(#ffffff, #10241d);
-  --code-bg: light-dark(#f3efe8, #211f1b);
-  --code-comment: light-dark(#6b665e, #a8a39b);
+  --code-bg: light-dark(#f5f6f5, #211f1b);
+  --code-comment: light-dark(#5f625f, #a8a39b);
   --code-keyword: light-dark(#8a3c7c, #dd9fd2);
   --code-string: light-dark(#2a6a45, #9bd1a8);
   --code-name: light-dark(#23599a, #9cc3f0);
   --code-property: light-dark(#8f4a1d, #e5b48c);
-  --shadow: 0 20px 50px -24px light-dark(rgb(60 50 30 / 0.35), rgb(0 0 0 / 0.8));
+  --shadow: 0 20px 50px -24px light-dark(rgb(30 40 35 / 0.35), rgb(0 0 0 / 0.8));
   --radius: 14px;
   --top: 3.75rem;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
