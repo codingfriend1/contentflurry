@@ -1,4 +1,4 @@
-// The words on the home page, kept apart from its markup so they're easy to edit. Every claim here
+// The words on the home page and the code at /docs, kept apart from their markup so they're easy to edit. Every claim here
 // is something ContentFlurry does today, and says what it's made to do, not what we guarantee.
 
 /** The license, said once so the pages can't disagree. */

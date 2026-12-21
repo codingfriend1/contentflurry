@@ -37,7 +37,7 @@ function colors() {
 }
 
 function copyButtons() {
-  for (const code of document.querySelectorAll(".prose pre, pre.command")) {
+  for (const code of document.querySelectorAll(".prose pre")) {
     const button = make("button", { type: "button", className: "copy", textContent: "Copy" });
     button.addEventListener("click", async () => {
       await navigator.clipboard.writeText(code.querySelector("code").textContent);
