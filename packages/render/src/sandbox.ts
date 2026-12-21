@@ -57,7 +57,7 @@ export interface Failure {
   message: string;
   where?: string;
 }
-/** How a run ended. After `broken`, the thread can't be used again. */
+/** How a run ended. After `broken`, the thread isn't used again. */
 export type End = (Failure | { kind: "done"; result: string }) & { broken?: boolean };
 /** What the thread says. */
 export type FromSandbox =
@@ -91,6 +91,19 @@ interface Thread {
   end(): void;
 }
 const idle: Thread[] = [];
+/** One thread is always ready. A second one, about 20 MB, goes after a while without work. */
+const spareMs = 60_000;
+let spare: ReturnType<typeof setTimeout> | undefined;
+
+function rest(thread: Thread): void {
+  idle.push(thread);
+  if (idle.length < 2) return;
+  clearTimeout(spare);
+  spare = setTimeout(() => {
+    while (idle.length > 1) idle.shift()?.end();
+  }, spareMs);
+  spare.unref();
+}
 
 function newThread(): Thread {
   const { port1, port2 } = new MessageChannel();
@@ -243,7 +256,7 @@ function* steps(options: SandboxRun, meanwhile = false): Generator<Promise<void>
       }
     }
   } finally {
-    if (usable && idle.length < maxIdle) idle.push(thread);
+    if (usable && idle.length < maxIdle) rest(thread);
     else thread.end();
   }
 }

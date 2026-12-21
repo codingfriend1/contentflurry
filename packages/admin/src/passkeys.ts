@@ -6,14 +6,10 @@ import {
   type PasskeyInfo,
   type PasskeyToCheck,
 } from "@contentflurry/core";
-import {
-  type AuthenticationResponseJSON,
-  type AuthenticatorTransport,
-  generateAuthenticationOptions,
-  generateRegistrationOptions,
-  type RegistrationResponseJSON,
-  verifyAuthenticationResponse,
-  verifyRegistrationResponse,
+import type {
+  AuthenticationResponseJSON,
+  AuthenticatorTransport,
+  RegistrationResponseJSON,
 } from "@simplewebauthn/server";
 
 // Passkey ceremonies (WebAuthn). The browser proves it holds a key; @simplewebauthn/server checks
@@ -22,6 +18,9 @@ import {
 
 /** The browser's side of it. */
 export const passkeyJs = readFileSync(new URL("../assets/passkey.js", import.meta.url), "utf8");
+
+/** Loaded when someone first signs in, since it takes 6 MB. */
+const webauthn = () => import("@simplewebauthn/server");
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
 const unb64 = (text: string) => new Uint8Array(Buffer.from(text, "base64url"));
@@ -96,7 +95,7 @@ export class Passkeys {
   /** Options for signing in (any passkey on this site) or confirming it's you (only yours). */
   async assertionOptions(rp: Relying, purpose: "signin" | "confirm", principal?: PasskeyOwner) {
     const mine = principal ? this.store.passkeys.find(principal) : [];
-    const options = await generateAuthenticationOptions({
+    const options = await (await webauthn()).generateAuthenticationOptions({
       rpID: rp.rpID,
       userVerification: "required",
       ...(purpose === "confirm" ? { allowCredentials: mine.map((k) => ({ id: k.id })) } : {}),
@@ -125,7 +124,7 @@ export class Passkeys {
     if (!key) return null;
     if (purpose === "confirm" && key.personId !== pending.personId) return null;
     try {
-      const result = await verifyAuthenticationResponse({
+      const result = await (await webauthn()).verifyAuthenticationResponse({
         response,
         expectedChallenge: pending.challenge,
         expectedOrigin: rp.origin,
@@ -150,7 +149,7 @@ export class Passkeys {
   }
 
   async registrationOptions(rp: Relying, principal: PasskeyOwner, site: string) {
-    const options = await generateRegistrationOptions({
+    const options = await (await webauthn()).generateRegistrationOptions({
       rpName: site,
       rpID: rp.rpID,
       userName: principal.name,
@@ -180,7 +179,7 @@ export class Passkeys {
     const pending = this.take(handle, "register");
     if (!pending || pending.personId !== principal.id) return false;
     try {
-      const result = await verifyRegistrationResponse({
+      const result = await (await webauthn()).verifyRegistrationResponse({
         response,
         expectedChallenge: pending.challenge,
         expectedOrigin: rp.origin,

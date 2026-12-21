@@ -1,6 +1,6 @@
 # Roadmap
 
-What ContentFlurry does since **0.27.1**, and what comes next.
+What ContentFlurry does since **0.27.2**, and what comes next.
 
 ## Done
 
@@ -71,7 +71,7 @@ What ContentFlurry does since **0.27.1**, and what comes next.
 - **Signing in for agents that can't use a key**
 - **The admin in other languages**
 - **Docker**
-- **Less memory**: a site takes 200 to 330 MB in [our comparison](../scripts/compare-wordpress/README.md), and small hosting plans limit it
+- **Less memory**: a site takes 170 to 190 MB in [our comparison](../scripts/compare-wordpress/README.md). Keeping drawn pages compressed and loading the admin when someone signs in could save more
 - **Versions in the web API**
 - **Tests**: other browsers, comparing how pages look, and limits on speed
 
