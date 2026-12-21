@@ -13,8 +13,13 @@ import { vendorModules } from "./vendor.ts";
  */
 
 export interface SandboxLimits {
-  /** Wall-clock budget per render. Default 2 s. */
+  /** How long the code itself may work. Time it isn't given the CPU doesn't count (D-205). Default 2 s. */
   timeoutMs: number;
+  /**
+   * The most time on the clock, however busy the computer is. Default 5 s more than `timeoutMs`, or
+   * half a second more for a run that everyone waits for.
+   */
+  clockMs: number;
   /** Heap limit. Default 64 MB. */
   memoryBytes: number;
 }
@@ -67,12 +72,17 @@ export type FromSandbox =
   | { kind: "wait" }
   | End;
 
+/**
+ * How much longer than its own time code may take on the clock: when the computer is busy, and while
+ * the site answers it. Just after starting, on a small shared server, that can be longer than a
+ * theme's whole time, which isn't the theme's doing.
+ */
+const busyMs = 5000;
+/** The same for `runInSandboxNow`, which keeps the whole site waiting. The site's answers come on top. */
+const busyNowMs = 500;
 /** How long QuickJS gets to stop code itself before the thread is ended. */
 const graceMs = 500;
-/**
- * The most time the site's own answers may add to a run. Just after starting, on a small shared
- * server, they can take longer than a theme's whole time, which isn't the theme's doing.
- */
+/** The most time the site's own answers may add to a run that the site waits for. */
 const answeringMs = 5000;
 /** A thread starts in about 10 ms, but the computer may be busy. */
 const startMs = 30_000;
@@ -178,7 +188,9 @@ export function runInSandboxNow(options: Omit<SandboxRun, "later">): string {
  */
 function* steps(options: SandboxRun, meanwhile = false): Generator<Promise<void>, string> {
   const { kind = "theme", later } = options;
-  const limits = { timeoutMs: 2000, memoryBytes: 64 * 1024 * 1024, ...options.limits };
+  const { timeoutMs = 2000, memoryBytes = 64 * 1024 * 1024 } = options.limits ?? {};
+  const { clockMs = timeoutMs + (meanwhile ? busyMs : busyNowMs) } = options.limits ?? {};
+  const limits: SandboxLimits = { timeoutMs, clockMs, memoryBytes };
   // An unexpected server error during a call, kept for the log.
   let hostError: unknown;
   // The code inside isn't trusted: it gets errors written for it, never the server's own.
@@ -203,8 +215,8 @@ function* steps(options: SandboxRun, meanwhile = false): Generator<Promise<void>
       input: JSON.stringify(input) ?? "null",
       later: Boolean(later),
     });
-    let deadline = performance.now() + limits.timeoutMs + graceMs;
-    let answering = 0;
+    let deadline = performance.now() + clockMs + graceMs;
+    let mayAdd = meanwhile ? 0 : answeringMs;
     for (;;) {
       const ms = Math.max(0, deadline - performance.now());
       let said = meanwhile ? undefined : thread.line.hear(ms);
@@ -215,7 +227,7 @@ function* steps(options: SandboxRun, meanwhile = false): Generator<Promise<void>
       if (!said) throw new SandboxError("timeout", `The ${kind} took too long.`);
       if (said.kind === "ready") {
         // A new thread's own start isn't the code's time either.
-        deadline = performance.now() + limits.timeoutMs + graceMs;
+        deadline = performance.now() + clockMs + graceMs;
       } else if (said.kind === "call") {
         const from = performance.now();
         let reply: string;
@@ -224,8 +236,8 @@ function* steps(options: SandboxRun, meanwhile = false): Generator<Promise<void>
         } catch (err) {
           reply = refusal(err);
         }
-        const took = Math.min(performance.now() - from, answeringMs - answering);
-        answering += took;
+        const took = Math.min(performance.now() - from, mayAdd);
+        mayAdd -= took;
         deadline += took;
         thread.line.say(reply);
       } else if (said.kind === "ask") {

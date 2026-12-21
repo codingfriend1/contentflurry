@@ -118,7 +118,7 @@ Your own types, events, counts, groups and kinds of people. The owner still read
 
 | | |
 |---|---|
-| Time for one call | 1 second, not counting services it waits for |
+| Time for one call | 1 second of work. On a busy server it can take up to 6 seconds, not counting services it waits for |
 | Memory | 32 MB |
 | Items from one `find` | 50 unless you say, and 500 at most |
 | Items one change can be about | 1,000 |

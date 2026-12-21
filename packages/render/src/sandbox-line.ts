@@ -50,9 +50,9 @@ export class Line<Out, In> {
       const wait = Atomics.waitAsync(this.#signals, this.#mine, heard, left);
       if (!wait.async) continue;
       // Waiting like this doesn't keep Node running by itself, so a command such as an export would end halfway.
-      const running = setTimeout(() => {}, Math.min(left, 2 ** 31 - 1));
+      const running = setInterval(() => {}, 2 ** 31 - 1);
       await wait.value;
-      clearTimeout(running);
+      clearInterval(running);
     }
   }
 }

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { Worker } from "node:worker_threads";
 import { describe, expect, it, vi } from "vitest";
 import { compileModule, runInSandbox, runInSandboxNow } from "../src/index.ts";
@@ -98,6 +99,35 @@ describe("theme sandbox escape suite", () => {
     await expect(runInSandbox(endless)).rejects.toMatchObject({ kind: "timeout" });
   }, 20_000);
 
+  it("doesn't count time when other programs have the CPU, up to a limit", async () => {
+    // Holding a whole program still is what a busy server does to it, only all at once.
+    const held = async (stillMs: number) => {
+      const code = `
+        import { runInSandbox } from ${JSON.stringify(new URL("../src/sandbox.ts", import.meta.url).href)};
+        const out = await runInSandbox({
+          entry: 'globalThis.__cf_call("now", "{}"); for (let i = 0; i < 3e6; i++); globalThis.__cf_result = "done";',
+          modules: {},
+          host: () => void console.log("working"),
+          input: {},
+          limits: { timeoutMs: 1000, clockMs: 2500 },
+        }).catch((err) => err.kind);
+        console.log(out);
+      `;
+      const child = spawn(process.execPath, ["--input-type=module", "-e", code]);
+      let said = "";
+      child.stdout.on("data", (text) => {
+        if (!said) {
+          child.kill("SIGSTOP");
+          setTimeout(() => child.kill("SIGCONT"), stillMs);
+        }
+        said += text;
+      });
+      await new Promise((ended) => child.on("close", ended));
+      return said.trim().split("\n").at(-1);
+    };
+    expect(await Promise.all([held(1500), held(3500)])).toEqual(["done", "timeout"]);
+  }, 20_000);
+
   it("stops an endless loop", async () => {
     await expect(run("for (;;) {}", { timeoutMs: 200 })).rejects.toMatchObject({ kind: "timeout" });
   });
@@ -119,7 +149,9 @@ describe("theme sandbox escape suite", () => {
       "throw new Proxy({}, { get() { for (;;); }, ownKeys() { for (;;); } })",
     ],
   ])("stops %s, and goes on with the next", async (_what, code) => {
-    await expect(run(code, { timeoutMs: 100 })).rejects.toMatchObject({ kind: "timeout" });
+    await expect(run(code, { timeoutMs: 100, clockMs: 300 })).rejects.toMatchObject({
+      kind: "timeout",
+    });
     expect(await run("return 1 + 1")).toBe("2");
   });
 
