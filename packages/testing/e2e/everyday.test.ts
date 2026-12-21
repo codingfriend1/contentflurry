@@ -72,6 +72,18 @@ describe("the first visit", () => {
 });
 
 describe("writing", () => {
+  it("keeps every button in a narrow window beside the menu", async () => {
+    const draft = s.site.broker.createDraft(s.owner, "posts", { title: "Beans", slug: "beans" });
+    s.site.broker.publish(s.owner, draft.id);
+    const page = await (await s.signedIn({ viewport: { width: 820, height: 640 } })).newPage();
+    await page.goto(`/admin/edit/${draft.id}`);
+    await page.getByRole("textbox", { name: "Body" }).click();
+    await page.keyboard.type("Sow them in May.");
+    await page.locator(".autosave-status", { hasText: "Unsaved" }).waitFor();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(820);
+    await page.context().close();
+  });
+
   it("adds a field, and fills it in on a post", async () => {
     const page = await (await s.signedIn()).newPage();
     await page.goto("/admin/types");
