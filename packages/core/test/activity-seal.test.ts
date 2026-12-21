@@ -79,16 +79,17 @@ describe("the activity log's seals", () => {
 
   it("still fit after old entries go and someone is erased", () => {
     now = "2027-05-30T09:00:00.000Z";
-    const token = site.broker.invites.create(owner, { name: "Ada", roles: ["editor"] });
+    const token = site.broker.invites.create(owner, { name: "Ada B", roles: ["editor"] });
     const { principal: ada } = site.broker.invites.accept(token, {
-      name: "Ada",
+      name: "Ada B",
       device: "Safari on Mac",
     });
     now = "2027-05-30T11:00:00.000Z";
     expect(site.broker.activity.prune()).toBe(3);
     expect(check().broken).toBeNull();
     site.broker.staff.erase(owner, ada.id, { choice: "agreed" });
-    expect(JSON.stringify(site.broker.activity.find(owner).entries)).not.toContain("Ada");
+    // The space keeps a seal, which is random letters, from having the name by chance.
+    expect(JSON.stringify(site.broker.activity.find(owner).entries)).not.toContain("Ada B");
     expect(check().broken).toBeNull();
     now = "2027-12-30T11:00:00.000Z";
     site.broker.activity.prune();
