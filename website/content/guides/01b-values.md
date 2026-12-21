@@ -4,7 +4,7 @@ section: Concepts
 order: 9
 summary: The ten aims behind our design choices, and how we'd know we missed one.
 ---
-This is what we aim for. When a design choice conflicts with a value, we change the choice, or write down why not in the project's decision log. Each value comes with a test: the sign that we've missed it. They're goals for the project, not guarantees to you ([more about that](/disclaimer)).
+Each value has a test: the sign that we've missed it. They're goals for the project, [not guarantees](/disclaimer).
 
 ## 1. You own it
 

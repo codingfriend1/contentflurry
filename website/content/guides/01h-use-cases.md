@@ -22,7 +22,7 @@ Opening hours, a contact form, class sign-ups and pages for members only.
 
 ## A site someone else edits
 
-You build it. They write in the admin, with a role that opens only what they need. [Staff and sign-in](/guides/people-and-sign-in#your-own-roles)
+You build it. They write in the admin, with a role that opens only what they need. [Staff and sign-in](/guides/roles-and-teams#make-a-role)
 
 ## Content for another app
 

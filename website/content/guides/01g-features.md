@@ -16,7 +16,7 @@ summary: What you get, before you add anything.
 
 ## Find anything
 
-![A list of 500 posts in the admin, with search and filters by category and tag.](../images/admin-posts.png)
+![The posts of a garden blog in the admin, with search and filters by category and tag.](../images/admin-posts.png)
 
 Search, filter and sort, also with hundreds of posts. [Find and order your posts](/guides/find-and-order)
 

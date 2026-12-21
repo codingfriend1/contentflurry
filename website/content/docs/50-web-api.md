@@ -94,9 +94,9 @@ Put the `id` you get in an image field, such as `cover`. JPEG, PNG, GIF, WebP an
 
 ## Try it in the admin
 
-Open **Staff → API** in your admin. Every request is there, with your own fields and a **Run** button. It runs as you, so you don't need a key. People without the Staff menu find **API** under their name.
+Open **Staff → API**, or **API** under your name. Every request is there, with your own fields and a **Run** button, and you don't need a key.
 
-It's your real site: reading changes nothing, and the button says when a request does.
+> It's your real site. The button says when a request changes something.
 
 ## Let a tool do the work
 

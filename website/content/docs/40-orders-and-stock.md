@@ -48,7 +48,9 @@ actions: {
 },
 ```
 
-It's up to 10,000 characters, for at most 90 days after the last change. Keep ids and amounts, never a name or an address. Show it in a widget that `answers`, since a page everyone gets doesn't know who's looking.
+- **Up to 10,000 characters**, for at most 90 days after the last change.
+- **Ids and amounts only**, never a name or an address.
+- **Show it in a widget that `answers`.** A page everyone gets doesn't know who's looking.
 
 ## An order
 

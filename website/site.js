@@ -50,6 +50,9 @@ function copyButtons() {
     code.replaceWith(box);
     box.append(code, button);
   }
+  // So a keyboard can scroll a line that's too long.
+  for (const code of document.querySelectorAll("pre"))
+    if (code.scrollWidth > code.clientWidth) code.tabIndex = 0;
 }
 
 /** Marks the heading being read in "On this page". */

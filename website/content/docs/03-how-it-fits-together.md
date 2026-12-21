@@ -25,7 +25,7 @@ Your site has one core. Everything else asks it for what it needs.
 
 - **The core** comes with ContentFlurry. It has the database, the sign-ins, the keys and the network.
 - **Your theme** gets content from the core and turns it into pages.
-- **Your plugins** add features. Each one runs in a sandbox, so it can't open files, read the database or call another company by itself. It asks the core, which checks what the owner approved.
+- **Your plugins** add features. Each one runs in a sandbox, and asks the core for everything. The core checks what the owner approved.
 
 **All three run on the server.** A visitor's browser gets the finished page, never your code. The one exception is an [interactive part](/docs/interactive-parts), which runs in the browser.
 
@@ -46,19 +46,18 @@ Most features are one side telling another that something happened. Find yours b
 
 ## Calling a service
 
-Your plugin asks another company something, and waits for the answer. “Make a payment page for $24” is a call.
+Your plugin asks another company something, and waits for the answer:
 
 ```ts
+// "Make a payment page for $24."
 const answer = await services.stripe.post("/v1/checkout/sessions", { form });
 ```
 
-Your plugin says what to ask. The core adds the owner's secret key and sends it, so your plugin never sees the key.
+The core adds the owner's secret key, so your plugin never sees it.
 
 ## What a webhook is
 
-Some answers take a while. A buyer may need five minutes to find their card. Your plugin can't wait that long, and asking “have they paid yet?” every second would be silly.
-
-So you give the company an address on your site, and it sends a message there when something happens. That message is a **webhook**. It's like leaving your phone number instead of staying on the line.
+A buyer may need five minutes to find their card, and your plugin can't wait that long. So the company sends a message to an address on your site when something happens. That message is a **webhook**. It's like leaving your phone number instead of staying on the line.
 
 ```ts
 webhooks: {
@@ -66,7 +65,7 @@ webhooks: {
 },
 ```
 
-The word is used in both directions, which confuses everyone:
+The word is used in both directions:
 
 - **Coming in:** Stripe tells your plugin. You write it under `webhooks` in the plugin.
 - **Going out:** your site tells a tool such as a team chat. The owner adds it in the admin, under **Staff → Outside tools**.
@@ -97,6 +96,6 @@ Visitor     Your plugin     The core      Stripe
 
 **Only your plugin hears the webhook.** Its address has your plugin's name in it, `/_hook/shop/paid`, so the core hands it to that one and doesn't announce it to others.
 
-**To tell other plugins, send an event.** Once you know the order is paid, `events.send("order-paid", …)` reaches each plugin that listens, such as one that counts sales. They hear it in your words, and never need to know about Stripe.
+**To tell other plugins, send an event.** `events.send("order-paid", …)` reaches each plugin that listens, such as one that counts sales. They never need to know about Stripe.
 
 [Sell with Stripe](/docs/sell-with-stripe) has the whole plugin to copy.
