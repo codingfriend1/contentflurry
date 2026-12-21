@@ -1,6 +1,6 @@
-# WordPress import
+# WordPress import and export
 
-Copies a WordPress site in, from its address or from the files it exported.
+Copies a WordPress site in, from its address or from the files it exported, and [takes a site back there](#the-way-back).
 
 ```ts
 await importWordPress(broker, me, "https://example.com", { publish: true });
@@ -82,6 +82,20 @@ Anything left out stays behind, and so does a value that doesn't fit. The report
 ## What stays behind
 
 Usernames and email addresses of accounts, and the IP addresses, websites and pictures of people who commented. Their email address is kept with their comment, unless `addresses` is `false`. A post that had a password arrives as a draft.
+
+## The way back
+
+```ts
+const { xml, plugin, steps, notes } = toWordPress(broker, me, "https://example.com");
+```
+
+[`to-wordpress.ts`](src/to-wordpress.ts) writes the file that WordPress's own importer reads, and [`blocks.ts`](src/blocks.ts) writes each text as WordPress's editor would. Our own import reads the same file, so a test takes a post there and back.
+
+- `address` is where the site is online. WordPress fetches the images from there.
+- `plugin` is PHP that adds the site's own content types, or null. WordPress skips a type it doesn't know. [`zip.ts`](src/zip.ts) packs it.
+- `steps` are settings the file can't carry, and `notes` says what stays behind.
+
+It only has what `me` can read, and never an email address or the name of an account (D-242).
 
 ## Fetching
 

@@ -24,7 +24,7 @@ An early build: ready to try and contribute to, but not yet for sites where a br
 - Members: accounts for visitors with no passwords, comments, and pages only they can open
 - Subscribers: people get your new posts by email, from your own mail account
 - Email, through a mail account you already have: invites, and a note when something needs you
-- Moving and keeping: WordPress import, daily backups, updates from the admin, and export to plain files
+- Moving and keeping: WordPress import and export, daily backups, updates from the admin, and export to plain files
 
 The [roadmap](docs/roadmap.md) has the full list, and what comes next.
 
