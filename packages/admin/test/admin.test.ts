@@ -1012,6 +1012,19 @@ describe("admin", () => {
     expect(await res.text()).toContain("private network");
   });
 
+  it("makes a file for WordPress, says what to do with it, and notes the download", async () => {
+    expect((await get("/admin/export")).text).toContain('value="http://localhost"');
+    const page = await (await post("/admin/export", { address: "https://a.example" })).text();
+    expect(page).toContain("Your file is ready");
+    expect(page).toContain("%postname%");
+    const file = await post("/admin/export/file", { address: "https://a.example" });
+    expect(file.headers.get("content-disposition")).toContain("for-wordpress.xml");
+    expect(await file.text()).toContain("<wp:base_site_url>https://a.example</wp:base_site_url>");
+    expect((await get("/admin/activity")).text).toContain("content for WordPress");
+    const wrong = await post("/admin/export", { address: "my site" });
+    expect(await wrong.text()).toContain("isn&#39;t a web address");
+  });
+
   it("imports an export file someone chose, and says what's wrong with another", async () => {
     const { text } = await get("/admin/import");
     const send = async (name: string, content: string) => {

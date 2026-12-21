@@ -12,6 +12,7 @@ import { commentRoutes } from "./pages/comments.ts";
 import { contentRoutes } from "./pages/content.ts";
 import { editorRoutes } from "./pages/editor.ts";
 import { emailRoutes } from "./pages/email.ts";
+import { exportRoutes } from "./pages/export.ts";
 import { fixRoutes } from "./pages/fixes.ts";
 import { groupRoutes } from "./pages/groups.ts";
 import { homeRoutes } from "./pages/home.ts";
@@ -71,6 +72,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     ruleRoutes,
     typeRoutes,
     importRoutes,
+    exportRoutes,
     activityRoutes,
     privacyRoutes,
     updateRoutes,

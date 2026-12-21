@@ -231,6 +231,7 @@ Add a decision to the subject it belongs to, with the next number: **D-241**. Wh
 - **D-056. It doesn't start with a mistake that matters**, such as a weak secret or no HTTPS, and says how to fix each one.
 - **D-057. `contentflurry deploy` asks and explains, and writes no files.** So a secret can't be committed by accident.
 - **D-042. Any site can be exported as plain files.** A small one needs no server, and every owner can leave.
+- **D-242. A site can leave for WordPress, with what its own importer reads.** The file is WordPress's export format, so nothing has to be installed there, except a small plugin when the site has content types of its own. It carries what visitors read and nobody's email address, not even with comments: a file on someone's computer is easy to lose. Images aren't in it. WordPress fetches them, so only those on live pages can go. Only a person who manages settings can make one, and the activity log says so.
 - **D-144. Every backup is complete.** It's compressed, with images linked. Saving only what changed would take less room, but one lost piece would break all that follow.
 - **D-038. A restore happens in place, in one step**, after a backup of how things are now.
 - **D-093. Backups elsewhere are locked before they leave, with a key only the owner has.** The site's own secret is lost with the server, and known to whoever breaks into it.

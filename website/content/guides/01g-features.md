@@ -55,6 +55,6 @@ The same calls work in themes and plugins, and other apps have a [web API](/docs
 
 - **One folder** has the whole site: settings, a database file and your pictures.
 - **Daily backups**, and one click to go back.
-- **Plain files** whenever you want to leave.
+- **A file for WordPress**, or plain files, whenever you want to leave. [How](/guides/export-to-wordpress)
 
 [Backups and restore](/guides/backups)

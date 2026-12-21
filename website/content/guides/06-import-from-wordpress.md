@@ -4,7 +4,7 @@ section: Getting started
 order: 5
 summary: Copy a WordPress site in, with its old addresses.
 ---
-Go to **Settings → Import from WordPress**. You don't need a plugin.
+Go to **Settings → Import from WordPress**. You don't need a plugin. You can also [go back](/guides/export-to-wordpress).
 
 ## Two ways
 

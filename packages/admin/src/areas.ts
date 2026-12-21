@@ -315,6 +315,11 @@ export function adminAreas(admin: Session) {
           blurb: "Copy posts, pages and images from a WordPress site.",
         },
         {
+          label: "Export to WordPress",
+          href: "/admin/export",
+          blurb: "Take your posts, pages and images to a WordPress site.",
+        },
+        {
           label: "Compare with old site",
           href: "/admin/compare",
           blurb: "Check imported pages against the originals.",

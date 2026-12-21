@@ -6,4 +6,7 @@ export type { ConvertContext } from "./html.ts";
 export { htmlToDoc, imageSources } from "./html.ts";
 export type { ImportCount, ImportOptions, ImportReport } from "./import.ts";
 export { canHold, importWordPress, readWordPress, writersOf } from "./import.ts";
+export type { WordPressExport, WordPressStep } from "./to-wordpress.ts";
+export { toWordPress } from "./to-wordpress.ts";
 export type { KindChoice, WordPressSite, WpItem, WpKind } from "./wordpress.ts";
+export { zipOf } from "./zip.ts";

@@ -28,4 +28,4 @@ This is how we see it in December 2026. Plugins can change much of what WordPres
 - you want Claude to help, with limits you set
 - you like building with TypeScript
 
-[Bring your WordPress site](/guides/import-from-wordpress), and keep the old one until you're happy.
+[Bring your WordPress site](/guides/import-from-wordpress), and keep the old one until you're happy. You can [take it back](/guides/export-to-wordpress) later.

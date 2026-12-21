@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.26.1",
+  "version": "0.27.0",
   "releases": [
+    {
+      "version": "0.27.0",
+      "changes": [
+        "You can take your site to WordPress. Settings, Export to WordPress makes a file with your posts, pages, categories, tags, menus, comments and your own fields, and lists what to do with it there. WordPress fetches your images from your site. Email addresses aren't in the file. See https://contentflurry.com/guides/export-to-wordpress."
+      ]
+    },
     {
       "version": "0.26.1",
       "changes": [

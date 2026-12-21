@@ -25,6 +25,19 @@ export class Imports {
     return new Map(rows.map((r) => [r.externalId, r.localId]));
   }
 
+  /** Someone takes the site's content elsewhere. It says so in the activity log. */
+  takeOut(p: Principal, where: string): void {
+    this.host.allow(p, {
+      can: "write",
+      table: "settings",
+      to: "take the site's content elsewhere",
+      person: true,
+    });
+    this.host.change(() =>
+      this.host.audit(p, "content.export", "site", `Downloaded the site's content for ${where}`),
+    );
+  }
+
   record(p: Principal, source: string, externalId: string, localId: string): void {
     this.host.allow(p, { can: "write", table: "settings", to: "import content" });
     this.host.db.imports.put({ source, externalId, localId });

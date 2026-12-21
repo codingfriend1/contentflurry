@@ -417,6 +417,10 @@ export const errorCodes = {
     message: "What was read from the old site was kept for {minutes} minutes, and that has passed.",
     fix: "Nothing was copied. Start the import again.",
   },
+  "CF-IMP007": {
+    message: "“{address}” isn't a web address, so WordPress couldn't fetch your images from it.",
+    fix: "Give the address visitors use for this site, such as https://example.com.",
+  },
   // Themes and plugins alike. {what} is which of the two.
   "CF-EXT001": {
     message: "“{name}” isn't the name of an npm package.",
