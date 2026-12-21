@@ -53,13 +53,13 @@ export class TeamService {
       case "remove":
         broker.teams.remove(p, id);
         return null;
-      case "findMembers":
+      case "members.find":
         return known().members;
-      case "addMembers":
+      case "members.add":
         return members((ids, asked) => {
           for (const id of asked) ids.add(id);
         });
-      case "removeMembers":
+      case "members.remove":
         return members((ids, asked) => {
           for (const id of asked) ids.delete(id);
         });

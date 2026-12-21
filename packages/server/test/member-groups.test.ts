@@ -16,21 +16,21 @@ export default definePlugin({
   actions: {
     gave: async ({ req, groups }) => {
       const { email, until } = req.form();
-      await groups.get("supporters").addMembers([{ email, until: until || null }]);
+      await groups.get("supporters").members.add([{ email, until: until || null }]);
     },
-    stopped: ({ req, groups }) => groups.get("supporters").removeMembers([{ email: req.form().email }]),
-    other: ({ req, groups }) => groups.get(req.form().group).addMembers([{ email: req.form().email }]),
+    stopped: ({ req, groups }) => groups.get("supporters").members.remove([{ email: req.form().email }]),
+    other: ({ req, groups }) => groups.get(req.form().group).members.add([{ email: req.form().email }]),
     mine: async ({ req, user }) => ({
       message: String(req.form().stop
-        ? await user.leaveGroup("supporters")
-        : await user.joinGroup("supporters", { until: "2099-01-01" })),
+        ? await user.leaveGroups(["supporters"])
+        : await user.joinGroups(["supporters"], { until: "2099-01-01" })),
     }),
     course: async ({ req, groups }) => {
       const { does, email } = req.form();
       if (does === "make") await groups.create({ name: "autumn", label: "Autumn course" });
       if (does === "call") await groups.update("autumn", { label: "Fall course", join: "/fall" });
       if (does === "end") await groups.remove("autumn");
-      if (email) await groups.get("autumn").addMembers([{ email }]);
+      if (email) await groups.get("autumn").members.add([{ email }]);
     },
     tell: async ({ groups }) => {
       const group = await groups.get("supporters");
@@ -38,8 +38,8 @@ export default definePlugin({
         group: [group.name, group.label],
         all: (await groups.find()).map((g) => g.name),
         none: await groups.get("gold"),
-        has: await group.hasMember({ email: "SAM@example.com" }),
-        members: await groups.get("supporters").findMembers({ limit: 5 }),
+        has: await group.members.has({ email: "SAM@example.com" }),
+        members: await groups.get("supporters").members.find({ limit: 5 }),
       };
     },
   },

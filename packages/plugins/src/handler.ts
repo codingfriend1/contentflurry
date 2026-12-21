@@ -6,6 +6,8 @@ export type Visitor = "guest" | "member" | null;
 /** One visitor, by the number in their own browser. `keep` is set once something is stored with it. */
 export interface Voter {
   key: VoterKey;
+  /** Their internet address and browser, for what counts once a day. */
+  place?: string;
   keep?: boolean;
   /** Set once something was recorded that this visitor sees differently from now on. */
   mine?: boolean;
@@ -86,16 +88,16 @@ const value = await run(Object.freeze({
       later("saveImage", "media.create", { service: from, path, options }),
   }),
   options,
-  settings: Object.freeze({ plugin: options, get site() { return call("site"); } }),
+  settings: Object.freeze({ get site() { return call("site"); } }),
   user: Object.freeze({
     isSignedIn: signedIn ?? null,
     get me() { return call("member"); },
     get: (name) => call("recall", { name }),
     set: (name, value) => call("remember", { name, value }),
-    joinGroup: async (name, { until } = {}) => call("joinGroup", { verb: "addMembers", name, until }),
+    joinGroups: async (names, { until } = {}) => call("joinGroups", { verb: "members.add", names, until }),
     email: async (message) => call("emailUser", message),
     subscribe: async (email) => call("subscribe", { email }),
-    leaveGroup: async (name) => call("joinGroup", { verb: "removeMembers", name }),
+    leaveGroups: async (names) => call("joinGroups", { verb: "members.remove", names }),
   }),
   actions: Object.freeze(
     Object.fromEntries(
@@ -114,7 +116,7 @@ const value = await run(Object.freeze({
   insights: Object.freeze(insightsFor((verb, ask) => call("insights", { verb, ask }))),
   counts: new Proxy({}, {
     get: (_, name) =>
-      name === "add"
+      name === "change"
         ? (changes) => call("adjust", { changes })
         : {
             get: (id) => {

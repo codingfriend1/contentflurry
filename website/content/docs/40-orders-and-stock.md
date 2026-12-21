@@ -26,7 +26,7 @@ Two people can't both get the last one. None goes below 0.
 | `counts.places.add(id, 1, { max: 20 })` | The same the other way: null when it's full |
 | `counts.stock.set(id, 12)` | Sets one |
 | `counts.stock.get(id)` | Reads one, or several with `get(ids)`. 0 when never set |
-| `counts.add([{ name: "stock", id, by: -1 }, …])` | Several at once, all or nothing, such as a whole cart |
+| `counts.change([{ name: "stock", id, by: -1 }, …])` | Several at once, all or nothing, such as a whole cart |
 
 ## A cart
 

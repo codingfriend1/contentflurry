@@ -21,6 +21,8 @@ export function privacyNotice(site: {
   comments: boolean;
   /** Whether an active plugin lets visitors choose something, such as a heart, or keeps something for them, such as a cart. */
   votes: boolean;
+  /** Whether a plugin's events count once a day, from an address and a browser. */
+  days?: boolean;
   /** Whether people can get new pages by email. */
   subscribers: boolean;
   /** How long each view of a page is kept, or null while they aren't counted. */
@@ -78,7 +80,7 @@ ${cookies.join("\n")}`
   }
 
 Our server notes each request, with a shortened version of your internet address, to keep the site working and safe. Our hosting company, [name of your host], may keep its own logs.
-${site.viewDays ? `\nWe count how often each page is read: the day, how long and how far down, which website or app the visit came from, and whether it was on a phone, a tablet or a computer. We store nothing on your device for this, and we can't tell who you are or that two visits were yours. We delete each count after ${site.viewDays} days. If your browser asks not to be tracked, we don't count you.\n` : ""}
+${site.viewDays ? `\nWe count how often each page is read: the day, how long and how far down, which website or app the visit came from, and whether it was on a phone, a tablet or a computer. We store nothing on your device for this, and we can't tell who you are or that two visits were yours. We delete each count after ${site.viewDays} days. If your browser asks not to be tracked, we don't count you.\n` : ""}${site.days ? "\nWhen you do something we count once a day, such as downloading a file, we make a scrambled mark from your internet address and browser, so we don't count it twice. We can't turn it back into either, it isn't used for anything else, and we delete it the next day. That's in our legitimate interest.\n" : ""}
 [If your pages include videos, maps or other things from another company, say so here: that company can see that you opened the page. Otherwise delete this paragraph.]
 ${plugins.length ? `\n## Other features of this site\n\n${plugins.join("\n")}\n` : ""}
 ${

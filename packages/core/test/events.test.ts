@@ -124,6 +124,28 @@ describe("events", () => {
     expect(all(a)?.events).toEqual({ "hearts:heart": 1 });
   });
 
+  it("count once a day without a cookie when the owner turns that on, and forget the next day", () => {
+    const said = { documentId: a, choice: "", value: 1, details: {} };
+    const ann = { day: "203.0.113.7\nFirefox" };
+    broker.insights.turnDays(owner, true);
+    broker.insights.record(hearts, "shares", said, ann);
+    broker.insights.record(hearts, "shares", said, ann);
+    broker.insights.record(hearts, "shares", said, { day: "203.0.113.8\nFirefox" });
+    expect(all(a)?.events["hearts:shares"]).toBe(2);
+    const marks = () => db.eventMarks.all().map(({ mark }) => mark);
+    expect(marks()).toHaveLength(2);
+    expect(marks().join()).not.toContain("203");
+    press("heart", a, "browser");
+    now = new Date("2026-12-02T12:00:00Z");
+    broker.insights.rank();
+    // Only the browser's own is left.
+    expect(marks()).toHaveLength(1);
+    broker.insights.record(hearts, "shares", said, ann);
+    expect(all(a)?.events["hearts:shares"]).toBe(3);
+    broker.insights.turnDays(owner, false);
+    expect(marks()).toHaveLength(1);
+  });
+
   it("are only for what's live, and go when the page is deleted for good", () => {
     const draft = broker.createDraft(owner, "posts", { title: "c", slug: "c" }).id;
     expect(press("heart", draft, "one")).toBe(false);

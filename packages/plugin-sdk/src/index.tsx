@@ -91,8 +91,6 @@ export interface PluginContext<
   /** What the owner chose in the plugin's settings, or your defaults. */
   options: Readonly<S>;
   settings: {
-    /** The same as `options`. */
-    plugin: Readonly<S>;
     /** The site's own, such as `settings.site.title`. */
     // biome-ignore lint/suspicious/noExplicitAny: each field has a type of its own
     site: Readonly<{ title?: string; tagline?: string; logo?: string; [field: string]: any }>;
@@ -122,11 +120,11 @@ export interface PluginContext<
      */
     set(name: string, value: unknown): void;
     /**
-     * Put whoever sent this form in one of your groups, such as `await user.joinGroup("supporters",
+     * Put whoever sent this form in your groups, such as `await user.joinGroups(["supporters"],
      * { until: "2027-12-19" })`. False when they aren't signed in. In actions. You aren't told who it was.
      */
-    joinGroup(name: string, options?: { until?: string | null }): Promise<boolean>;
-    leaveGroup(name: string): Promise<boolean>;
+    joinGroups(names: string[], options?: { until?: string | null }): Promise<boolean>;
+    leaveGroups(names: string[]): Promise<boolean>;
     /**
      * Send an email that puts them on the list for new posts once they confirm. Without an address, it
      * goes to the member who's signed in.
@@ -139,7 +137,7 @@ export interface PluginContext<
     email(message: { subject: string; text: string }): Promise<boolean>;
   };
   /**
-   * Your own groups of members, such as `await groups.get("supporters").addMembers([{ email, until }])`.
+   * Your own groups of members, such as `await groups.get("supporters").members.add([{ email, until }])`.
    * Name the ones you always have in `groups` in the definition, and make others, such as one for each
    * course. Not in a widget, and a check can only read.
    */
@@ -188,11 +186,11 @@ export interface PluginContext<
   counts: {
     /**
      * Change several, all or nothing, such as taking everything in a cart out of stock with
-     * `counts.add(cart.map((id) => ({ name: "stock", id, by: -1 })))`. Returns what each became, or null
+     * `counts.change(cart.map((id) => ({ name: "stock", id, by: -1 })))`. Returns what each became, or null
      * when one would go below 0 or past its `max`, and then nothing changed. Two people can't both get
      * the last one.
      */
-    add(changes: CountChange[]): number[] | null;
+    change(changes: CountChange[]): number[] | null;
   } & { [name: string]: Count };
   /**
    * Small things you keep for yourself between calls, such as `storage.set("last-sync", now)`: up to 200
@@ -611,9 +609,10 @@ export interface EventSettings {
   details?: Record<string, (string | number)[]>;
   /**
    * Who it counts once: each `"browser"`, or each `"member"` who's signed in, and nobody else. A list means
-   * the first that applies, such as `["member", "browser"]`. Without it, every one counts.
+   * the first that applies, such as `["member", "browser"]`. `"day"` is once a day for each visitor, with
+   * nothing kept in their browser, once the owner turns that on. Without it, every one counts.
    */
-  onePer?: "browser" | "member" | ("browser" | "member")[];
+  onePer?: "browser" | "member" | "day" | ("browser" | "member" | "day")[];
 }
 
 /** The site's own, such as `posts.published`, or another plugin's, such as `shop:order-paid`. */
@@ -678,7 +677,7 @@ export interface Count {
   add(id: string, by?: number, options?: { max?: number }): number | null;
 }
 
-/** One of the changes in `counts.add`. */
+/** One of the changes in `counts.change`. */
 export interface CountChange {
   /** Which number, such as `stock`: lowercase letters, digits and dashes. */
   name: string;

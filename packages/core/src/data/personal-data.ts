@@ -139,9 +139,9 @@ export const personalData = {
     kept: "Until they stop the emails, which every one has a link for. At most {unconfirmedDays} days for someone who never confirms",
   },
   eventMarks: {
-    what: "What visitors press, such as a heart: which page and which answer, never when. Beside it is a scrambled number, which doesn't say who it was or that two came from the same person. For what only members can press, it's which member",
+    what: "What visitors press, such as a heart: which page and which answer, never when. Beside it is a scrambled number, which doesn't say who it was or that two came from the same person. For what only members can press, it's which member. For what counts once a day, once the owner turns that on, the number is made from their internet address and browser",
     why: "To count each person once, and let them take it back. The number is made from one their own browser keeps.",
-    kept: "Until they take it back, the page is deleted for good, or the member deletes their account. A browser keeps its number for a year",
+    kept: "Until they take it back, the page is deleted for good, or the member deletes their account. What counts once a day is deleted the next day. A browser keeps its number for a year",
   },
   keptAbout: {
     what: "Items about one person that a plugin or your site keeps, such as orders: what's in them, with that person's email address",

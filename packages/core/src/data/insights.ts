@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -29,8 +29,11 @@ export interface Totals {
   events: Record<string, Total>;
 }
 
-/** Who an event counts once: each browser, or each member. A list means the first that applies. */
-export const eventPeople = ["browser", "member"] as const;
+/**
+ * Who an event counts once: each browser, each member, or whoever has the same address and browser on
+ * one day. A list means the first that applies.
+ */
+export const eventPeople = ["browser", "member", "day"] as const;
 export type EventPerson = (typeof eventPeople)[number];
 
 /** What a plugin says about one of its events. */
@@ -82,6 +85,8 @@ export type VoterKey = string;
 export interface EventWho {
   browser?: VoterKey | undefined;
   member?: string | undefined;
+  /** Their internet address and browser. It's never stored, and what's made from it goes the next day. */
+  day?: string | undefined;
 }
 
 /** On one item. A number beyond this is more likely a mistake. */
@@ -131,6 +136,8 @@ export class Insights {
   /** What's counted now. The plugin host knows. */
   counted: () => Counted[] = () => [];
   private before: string | undefined;
+  /** Never stored, so after its day, or a restart, nobody can make the same mark again. */
+  private salt: { day: string; secret: string } | undefined;
 
   constructor(host: InsightsHost) {
     this.host = host;
@@ -240,6 +247,7 @@ export class Insights {
    * the same for everyone until then, and drawn again only if something changed.
    */
   rank(): void {
+    this.saltOf(this.host.today());
     const now = this.now(null);
     // What's about the whole site isn't in any list.
     now.delete("");
@@ -277,7 +285,7 @@ export class Insights {
     // Not in the activity log: that's for what people who run the site do.
     this.host.tx(() => {
       if (whose) {
-        const mark = markOf(whose, here);
+        const mark = this.markOf(whose, here);
         const before = this.db.eventMarks.find({ ...here, mark }).first();
         if (before && isDeepStrictEqual(sayingOf(before), { choice, value, details })) return;
         if (before) this.add(here, sayingOf(before), -1);
@@ -292,7 +300,7 @@ export class Insights {
   undo(p: Principal, name: string, documentId: string, whose: EventWho): boolean {
     const here = { plugin: pluginOf(p), name, documentId };
     if (!this.isLive(documentId)) return false;
-    const mine = this.db.eventMarks.find({ ...here, mark: markOf(whose, here) });
+    const mine = this.db.eventMarks.find({ ...here, mark: this.markOf(whose, here) });
     this.host.tx(() => {
       const before = mine.first();
       if (!before) return;
@@ -305,8 +313,64 @@ export class Insights {
   /** What they recorded, or null. The choice is empty when there was none. */
   recorded(p: Principal, name: string, documentId: string, whose: EventWho): string | null {
     const here = { plugin: pluginOf(p), name, documentId };
-    const row = this.db.eventMarks.find({ ...here, mark: markOf(whose, here) }).first();
+    const row = this.db.eventMarks.find({ ...here, mark: this.markOf(whose, here) }).first();
     return row?.choice ?? null;
+  }
+
+  /** Whether events may count once a day without a cookie: only once the owner said so. */
+  countsDays(): boolean {
+    return this.db.dayMarks.get() !== null;
+  }
+
+  turnDays(p: Principal, on: boolean): void {
+    this.host.allow(p, {
+      can: "write",
+      table: "settings",
+      to: "change what the site counts",
+      person: true,
+    });
+    if (on === this.countsDays()) return;
+    this.host.change(() => {
+      if (on) this.db.dayMarks.save({ since: this.host.now() });
+      else {
+        this.db.dayMarks.remove();
+        this.forgetDays();
+      }
+      this.host.audit(
+        p,
+        "insights.settings",
+        "days",
+        on ? "Started counting people once a day" : "Stopped counting people once a day",
+      );
+    });
+  }
+
+  private forgetDays(): void {
+    this.db.eventMarks.find({ mark: { $gte: "day:", $lt: "day;" } }).remove();
+    this.salt = undefined;
+  }
+
+  /** The secret of one day. The first time it's needed on another day, what the last one made goes. */
+  private saltOf(day: string): string {
+    if (this.salt?.day !== day) {
+      this.forgetDays();
+      this.salt = { day, secret: randomBytes(32).toString("base64url") };
+    }
+    return this.salt?.secret ?? "";
+  }
+
+  /** A member's is their id, so it goes with them. Any other can't be traced to someone, or to another. */
+  private markOf(
+    { member, browser, day }: EventWho,
+    { plugin, name, documentId }: { plugin: string; name: string; documentId: string },
+  ): string {
+    if (member) return member;
+    const made = (of: string) =>
+      createHash("sha256")
+        .update([of, plugin, name, documentId].join("\n"))
+        .digest("base64url")
+        .slice(0, 22);
+    return browser ? made(browser) : `day:${made(`${this.saltOf(this.host.today())}\n${day}`)}`;
   }
 
   private isLive(id: string): boolean {
@@ -447,14 +511,3 @@ function pluginOf(p: Principal): string {
   if (p.kind !== "plugin") throw new Error("Only a plugin has events of its own.");
   return p.id;
 }
-
-/** A member's is their id, so it goes with them. A browser's can't be traced to it, or to another of its marks. */
-const markOf = (
-  { member, browser = "" }: EventWho,
-  { plugin, name, documentId }: { plugin: string; name: string; documentId: string },
-) =>
-  member ??
-  createHash("sha256")
-    .update([browser, plugin, name, documentId].join("\n"))
-    .digest("base64url")
-    .slice(0, 22);

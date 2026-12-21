@@ -136,17 +136,17 @@ describe("teams", () => {
     const [ann, ben] = [person("Ann"), person("Ben")];
     const api = teams(owner);
     await api.create({ name: "editors", label: "Editors", roles: ["editor"] });
-    await api.get("editors").addMembers([{ id: ann.id }, { id: ben.id }]);
-    await api.get("editors").removeMembers([{ id: ben.id }]);
-    expect(await api.get("editors").findMembers()).toEqual([{ id: ann.id, name: "Ann" }]);
-    expect(await api.get("editors").hasMember(ben)).toBe(false);
+    await api.get("editors").members.add([{ id: ann.id }, { id: ben.id }]);
+    await api.get("editors").members.remove([{ id: ben.id }]);
+    expect(await api.get("editors").members.find()).toEqual([{ id: ann.id, name: "Ann" }]);
+    expect(await api.get("editors").members.has(ben)).toBe(false);
     expect(await people(owner).staff.find({ query: { role: "editor" } })).toMatchObject([
       { name: "Ann" },
     ]);
 
     const changed = await api.update("editors", { label: "Copy desk" });
     expect(changed).toMatchObject({ name: "editors", label: "Copy desk", roles: ["editor"] });
-    expect(await changed.findMembers()).toHaveLength(1);
+    expect(await changed.members.find()).toHaveLength(1);
     await expect(api.create({ name: "editors", label: "Others" })).rejects.toThrow(
       /already called/,
     );
@@ -154,7 +154,7 @@ describe("teams", () => {
 
     await api.remove("editors");
     expect(await api.get("editors")).toBeNull();
-    await expect(api.get("editors").addMembers([ann])).rejects.toEqual(code("CF-DOC001"));
+    await expect(api.get("editors").members.add([ann])).rejects.toEqual(code("CF-DOC001"));
   });
 
   it("keep working when they were made before they had names", async () => {

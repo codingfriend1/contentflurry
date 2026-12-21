@@ -399,6 +399,11 @@ CREATE TABLE event_marks (
   PRIMARY KEY (plugin, name, document_id, mark)
 );
 CREATE INDEX event_marks_by_mark ON event_marks (mark);
+CREATE TABLE day_marks (
+  id INTEGER NOT NULL,
+  since TEXT NOT NULL,
+  PRIMARY KEY (id)
+);
 UPDATE votes SET name = 'thumbs' WHERE plugin = 'plugin:reactions' AND name = 'likes';
 UPDATE plugins SET approved = replace(approved, '"votes:likes:Likes"', '"votes:thumbs:Likes"') WHERE name = 'reactions';
 INSERT INTO events (plugin, name, document_id, day, part, choice, value)

@@ -213,18 +213,20 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
   it("lets a theme show how often something was chosen, and draws those pages again", async () => {
     const own = compileTheme({
       "index.tsx": `import { defineTheme } from "@contentflurry/theme-sdk";
-const Home = async ({ content, insights }) => {
+const Home = async ({ content, insights, path }) => {
+  if (!path) return <p>No page: {String(path)}</p>;
   const posts = await content.posts.find({ with: { insights: true }, sort: { "insights.shop:thumbs": -1 } });
   return <ul>{posts.map((p) => <li>{p.title}: {JSON.stringify(p.insights)}</li>)}
     <li>Same: {String(JSON.stringify(await insights.get(posts[0].id)) === JSON.stringify(posts[0].insights))}</li>
     <li>Off: {posts[0].insights["shop:thumbs"]} {(await insights.get(posts[0].id))["other:hearts"]}</li>
-    <li>Nobody: {JSON.stringify(await insights.get("draft-id"))}</li></ul>;
+    <li>Hidden: {JSON.stringify(await insights.get("draft-id"))}</li></ul>;
 };
 export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts: { home: Home, notFound: Home } });`,
     });
     const post = publish("posts", { title: "Soup", slug: "soup" });
     const r = new Renderer({ broker, theme: own, clock });
     const shown = async () => (await r.render("/")).html?.replaceAll("&quot;", '"');
+    expect((await r.render("/nowhere")).html).toContain("No page: null");
     broker.insights.rank();
     const zero = '"views":0,"visits":0,"reads":0,"likes":0';
     // No plugin counts anything.
@@ -245,7 +247,7 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
     const html = await shown();
     expect(html).toContain(start);
     expect(html).toContain("Same: true");
-    expect(html).toContain("Nobody: null");
+    expect(html).toContain(`Hidden: {${zero},"shop:thumbs":0`);
     const shop: Principal = { id: "plugin:shop", kind: "plugin", name: "shop" };
     const said = { documentId: post.id, choice: "", value: 1, details: {} };
     broker.insights.record(shop, "thumbs", said, { browser: "one" });

@@ -186,7 +186,7 @@ services: {
 
 ```ts
 const supporters = groups.get("supporters");
-await supporters.addMembers([{ email, until: "2027-12-31" }]);
+await supporters.members.add([{ email, until: "2027-12-31" }]);
 await user.email({ subject: "Thank you", text: "You're in!" });
 ```
 

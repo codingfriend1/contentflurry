@@ -140,9 +140,9 @@ export class PageReads {
           this.broker.get(this.viewer, id); // Only for a page this visitor can open.
         } catch {
           this.tags.add(`doc:${id}`);
-          return null;
+          return this.insights.nothing();
         }
-        return this.insights.of([id]).get(id) ?? null;
+        return this.insights.of([id]).get(id);
       }
       default:
         throw new SandboxError("error", `Unknown host function ${name}`);

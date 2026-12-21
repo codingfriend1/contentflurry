@@ -119,7 +119,7 @@ export class Asks {
     email: (by, args) => this.people.email(by, args),
     // `user`: whoever sent the form.
     member: (by) => this.people.me(by),
-    joinGroup: (by, args) => this.people.join(by, args),
+    joinGroups: (by, args) => this.people.join(by, args),
     emailUser: (by, args) =>
       by.member || by.still
         ? this.people.email(by, { ...given(args), to: by.member?.email })

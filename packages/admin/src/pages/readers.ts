@@ -1,7 +1,8 @@
 import { viewAfterSeconds, viewDays } from "@contentflurry/core";
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { shortDate } from "../dates.ts";
+import { andList } from "../role-words.ts";
 import type { Admin } from "../tools.ts";
 
 /** Counting how often pages are read (D-176): the switch, and what came of it lately. */
@@ -9,6 +10,21 @@ export function readersRoutes(app: Hono, admin: Admin): void {
   const { page, broker, me, button, options, fail } = admin;
   const number = (n: number) => n.toLocaleString("en");
   const people = (n: number) => (n === 1 ? "1 read" : `${number(n)} reads`);
+
+  /** For plugins that count something once a day for each visitor, without a cookie (D-239). */
+  const days = (c: Context) => {
+    const on = broker.insights.countsDays();
+    const uses = broker.insights
+      .counted()
+      .flatMap(({ events }) => Object.values(events))
+      .filter(({ onePer }) => onePer?.includes("day"))
+      .map(({ label }) => `“${label}”`);
+    if (!on && !uses.length) return "";
+    return html`<section class="card" id="days"><h2>Count people once a day</h2>
+      <p>${uses.length ? `Your plugins can count ${andList(uses)} once a day for each visitor. ` : ""}${on ? "That's on." : "Until you turn that on, every time counts."}</p>
+      <p class="muted">Nothing is put on their device. Your site makes a scrambled mark from their internet address and browser, and deletes it the next day. Some laws count that as personal data, so say it in your privacy notice.</p>
+      <div class="actions">${on ? button(c, "/admin/readers/days-off", "Stop counting once a day") : button(c, "/admin/readers/days-on", "Count once a day")}</div></section>`;
+  };
 
   app.get("/admin/readers", (c) => {
     const { views } = broker;
@@ -27,7 +43,7 @@ export function readersRoutes(app: Hono, admin: Admin): void {
         body: html`${options.site?.showsMostRead?.() ? html`<p class="warning" role="status"><strong>Your theme has a list of what's read most.</strong> Until you turn this on, it shows the newest first.</p>` : ""}
           <section class="card"><h2>What it counts</h2>${how}
             <div class="actions">${button(c, "/admin/readers/on", "Count readers", "primary")}</div></section>
-          ${summary.views ? clear() : ""}`,
+          ${days(c)}${summary.views ? clear() : ""}`,
       });
     function clear() {
       return html`<section class="card"><h2>What was counted before</h2>
@@ -49,7 +65,7 @@ export function readersRoutes(app: Hono, admin: Admin): void {
           }
           ${summary.leftOut ? html`<p class="muted">Left out: ${number(summary.leftOut)} by robots, or too many from one place.</p>` : ""}</section>
         <section class="card"><h2>What it counts</h2>${how}
-          <div class="actions">${button(c, "/admin/readers/off", "Stop counting")}${button(c, "/admin/readers/clear", "Delete all counts", "danger", "Delete every count of how often pages were read? Lists of what's read most start over too. This can't be undone.")}</div></section>`,
+          <div class="actions">${button(c, "/admin/readers/off", "Stop counting")}${button(c, "/admin/readers/clear", "Delete all counts", "danger", "Delete every count of how often pages were read? Lists of what's read most start over too. This can't be undone.")}</div></section>${days(c)}`,
     });
   });
 
@@ -58,6 +74,8 @@ export function readersRoutes(app: Hono, admin: Admin): void {
     try {
       if (action === "clear") broker.views.clear(me());
       else if (action === "on" || action === "off") broker.views.turn(me(), action === "on");
+      else if (action === "days-on" || action === "days-off")
+        broker.insights.turnDays(me(), action === "days-on");
       else return c.notFound();
       return c.redirect("/admin/readers", 303);
     } catch (err) {

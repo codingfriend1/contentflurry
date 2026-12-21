@@ -169,7 +169,7 @@ export class Drawing {
     const visitor =
       this.staticSite || !this.broker.members.settings() ? null : member ? "member" : "guest";
     const input = {
-      path,
+      path: layout === "notFound" ? null : path,
       view,
       more,
       locale,
