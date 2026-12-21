@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,4 +80,22 @@ describe("desktop extension start-up", () => {
       await app.close();
     }
   }, 30000);
+
+  it("stops when Claude closes, so no site is left running", async () => {
+    const child = spawn(process.execPath, [join(import.meta.dirname, "../src/main.ts")], {
+      env: {
+        ...process.env,
+        CONTENTFLURRY_SITE_DIR: join(mkdtempSync(join(tmpdir(), "cf-desktop-")), "site"),
+        CONTENTFLURRY_PORT: "4640",
+      },
+      stdio: ["pipe", "ignore", "pipe"],
+    });
+    let log = "";
+    for await (const chunk of child.stderr) {
+      log += chunk;
+      if (log.includes("site running")) child.stdin.end();
+    }
+    expect(log).toContain("site running");
+    expect(child.exitCode ?? (await once(child, "exit"))[0]).toBe(0);
+  }, 20_000);
 });

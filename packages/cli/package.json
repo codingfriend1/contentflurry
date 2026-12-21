@@ -7,7 +7,8 @@
       "changes": [
         "A theme made from a built-in one shows the colors and fonts it starts with right away. Before, they only showed once you had saved something under Design.",
         "The log no longer warns that a plugin wasn't allowed to read a page when it only showed something on it.",
-        "A new site has an AGENTS.md, which tells Claude and other AI agents where the docs are and what never to touch. You can also make a site in a folder that Claude or a code editor opened first."
+        "A new site has an AGENTS.md, which tells Claude and other AI agents where the docs are and what never to touch. You can also make a site in a folder that Claude or a code editor opened first.",
+        "In the Claude app, your site stops when you quit Claude. It could go on running unseen."
       ]
     },
     {
