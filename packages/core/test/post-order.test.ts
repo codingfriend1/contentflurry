@@ -80,10 +80,10 @@ describe("the order of all posts", () => {
       broker.createDraft(owner, "site", { title: "Bakery" }).id,
     );
     const list = (way: 1 | -1 = 1) =>
-      broker.find(owner, "posts", { sort: { postOrder: way } }).map((d) => d.slug);
-    const arrange = (postOrder: unknown) => {
+      broker.find(owner, "posts", { sort: { order: way } }).map((d) => d.slug);
+    const arrange = (posts: unknown) => {
       const { versionId } = broker.get(owner, settings.id);
-      broker.updateDraft(owner, settings.id, { postOrder }, { baseVersionId: versionId });
+      broker.updateDraft(owner, settings.id, { orders: { posts } }, { baseVersionId: versionId });
       broker.publish(owner, settings.id);
     };
     return { broker, post, list, arrange };
@@ -104,15 +104,25 @@ describe("the order of all posts", () => {
     const { broker, post } = site();
     post("first", 1);
     post("second", 2);
-    expect(broker.find(owner, "posts", { sort: { postOrder: 1 } }).map((d) => d.slug)).toEqual([
+    expect(broker.find(owner, "posts", { sort: { order: 1 } }).map((d) => d.slug)).toEqual([
       "second",
       "first",
     ]);
   });
 
+  it("still follows it by its old name, for themes made before", () => {
+    const { post, arrange, broker } = blog();
+    const [knead, bake] = [post("knead", 1), post("bake", 2)];
+    arrange([knead, bake]);
+    expect(broker.find(owner, "posts", { sort: { postOrder: 1 } }).map((d) => d.id)).toEqual([
+      knead,
+      bake,
+    ]);
+  });
+
   it("says that such a list also changes with the site's settings", () => {
     const { broker } = blog();
-    expect(broker.typesIn("posts", {}, { postOrder: 1 })).toEqual(["posts", "site"]);
+    expect(broker.typesIn("posts", {}, { order: 1 })).toEqual(["posts", "site"]);
   });
 });
 
@@ -148,7 +158,7 @@ describe("the order the site gives any type", () => {
   it("keeps each type's order apart, and goes by when they were made without one", () => {
     const { broker, page, list, arrange } = pages();
     const [about, menu] = [page("about"), page("menu")];
-    for (const odd of [{ posts: [menu, about] }, "x", { pages: "x" }, { pages: [1, null] }]) {
+    for (const odd of [{ tags: [menu, about] }, "x", { pages: "x" }, { pages: [1, null] }]) {
       arrange(odd);
       expect(list()).toEqual(["about", "menu"]);
     }

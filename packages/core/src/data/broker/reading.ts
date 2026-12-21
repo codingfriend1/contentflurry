@@ -9,7 +9,7 @@ import { isTest, type Plain, signs } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { Images } from "../images/images.ts";
 import { orderSql } from "../insights.ts";
-import { dateField, originOf, siteOrder, sitePostOrder, trashDays } from "./helpers.ts";
+import { dateField, originOf, siteOrder, trashDays } from "./helpers.ts";
 import { People } from "./people.ts";
 import type {
   Data,
@@ -247,7 +247,7 @@ export abstract class Reading extends People {
       const site = this.may(p, "read", "site")
         ? this.find(p, "site", { limit: 1, fields: [] })[0]
         : null;
-      params.push(JSON.stringify(site ? this.arranged(p, site.id, posts ? undefined : type) : []));
+      params.push(JSON.stringify(site ? this.arranged(p, site.id, type) : []));
       const back = way === "ASC" ? "DESC" : "ASC";
       const date = def.fields[dateField]
         ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
@@ -331,7 +331,8 @@ export abstract class Reading extends People {
 
   /** Whether `sort: { [field]: 1 }` on `type` follows the order the site gives all of it. */
   private ordersBySite(type: string, field: string | undefined): boolean {
-    if (field === sitePostOrder) return type === "posts";
+    // Themes made before 0.29.0 ask for the order of all posts by its old name (D-240).
+    if (field === "postOrder") return type === "posts";
     return field === siteOrder && !this.typeDef(type).fields[siteOrder];
   }
 

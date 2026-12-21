@@ -171,21 +171,26 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
   }
 
   /**
-   * The posts filed under a category or tag, or all of them for the site, to put in order by hand.
-   * Rows with numbers, so it works without scripts; `client/menu.ts` adds the dragging.
+   * The posts filed under a category or tag, to put in order by hand. Rows with numbers, so it
+   * works without scripts; `client/menu.ts` adds the dragging.
    */
   function postOrderInput(doc: { id: string; type: string } | null, value: unknown): Html {
-    const all = doc?.type === "site";
     const field = Object.entries(broker.types.posts?.fields ?? {}).find(
       ([, f]) => f.kind === "reference" && f.to === doc?.type,
     )?.[0];
-    const filed = all ? itemsOf("posts") : doc && field ? itemsOf("posts", field, doc.id) : [];
-    return orderRows("posts", value, filed, all ? "Order of all posts" : "Order of its posts", all);
+    const filed = doc && field ? itemsOf("posts", field, doc.id) : [];
+    return orderRows("posts", value, filed, "Order of its posts", false);
   }
 
   /** All of a type to put in order by hand, kept in the site's `orders` (D-197). */
   const typeOrderInput = (type: string, value: unknown): Html =>
-    orderRows(type, value, itemsOf(type), `Order of all ${plural(type).toLowerCase()}`, false);
+    orderRows(
+      type,
+      value,
+      itemsOf(type),
+      `Order of all ${plural(type).toLowerCase()}`,
+      type === "posts",
+    );
 
   /**
    * Rows to put items in order. What has no place yet goes where a list shows it: first and newest

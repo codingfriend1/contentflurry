@@ -286,7 +286,7 @@ describe("a site for WordPress", () => {
       live("pages", { title: "Visit", slug: "visit" }),
     ];
     const sow = live("posts", { title: "Sow", slug: "sow" });
-    live("site", { title: "Garden", postOrder: [sow], orders: { pages: [visit, about] } });
+    live("site", { title: "Garden", orders: { posts: [sow], pages: [visit, about] } });
     const { xml } = toWordPress(broker, owner, home);
     const place = (title: string) =>
       new RegExp(`CDATA\\[${title}\\]\\]></title>.*?<wp:menu_order>(\\d+)`).exec(xml)?.[1];

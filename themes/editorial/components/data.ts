@@ -10,7 +10,7 @@ export type Find = (how: { limit: number; with: { categories: true } }) => Promi
 export const postsInOrder =
   ({ content }: Page): Find =>
   (how) =>
-    content.posts.find({ ...how, sort: { postOrder: 1 } });
+    content.posts.find({ ...how, sort: { order: 1 } });
 
 /** The category to show on a post: the most specific one, skipping catch-alls used by every post. */
 export function mainCategory(post: Doc, counts: Counts): Doc | undefined {

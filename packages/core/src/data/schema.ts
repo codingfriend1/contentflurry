@@ -429,6 +429,17 @@ ALTER TABLE popularity ADD COLUMN visits INTEGER NOT NULL DEFAULT 0;
 UPDATE popularity SET shown = '{}',
   visits = (SELECT COUNT(*) FROM views v WHERE v.document_id = popularity.document_id AND v.source <> 'internal');
 `,
+  // 0.29.0: the order of all posts joins those of the other types, in the site's `orders`.
+  `
+UPDATE versions SET data = json_set(data, '$.orders', json_set(
+    CASE WHEN json_type(data, '$.orders') = 'object' THEN json(json_extract(data, '$.orders')) ELSE json('{}') END,
+    '$.posts', json(json_extract(data, '$.postOrder'))))
+  WHERE json_type(data, '$.postOrder') = 'array'
+    AND document_id IN (SELECT id FROM documents WHERE type = 'site');
+UPDATE versions SET data = json_remove(data, '$.postOrder')
+  WHERE json_type(data, '$.postOrder') IS NOT NULL
+    AND document_id IN (SELECT id FROM documents WHERE type = 'site');
+`,
 ];
 
 /** The version of a database that has everything. */
