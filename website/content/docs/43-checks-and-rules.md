@@ -46,7 +46,7 @@ suggests: {
 },
 ```
 
-The owner reads it in plain words, changes it if they like, and turns it on. From then on it's [their rule](/guides/writing-and-publishing#make-it-a-rule), and it stays if they remove your plugin.
+The owner reads it in plain words, changes it if they like, and turns it on. From then on it's [their rule](/guides/check-before-publishing#make-it-a-rule), and it stays if they remove your plugin.
 
 | `op` | For |
 |---|---|

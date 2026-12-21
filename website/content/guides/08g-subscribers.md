@@ -1,7 +1,7 @@
 ---
 title: Subscribers
 section: Use your site
-order: 18
+order: 23
 summary: Let people get your new posts by email, sent from your own mail account, with no newsletter service.
 ---
 People can leave their email address, and your site writes to them when you publish something new. They need no account, so they aren't [members](/guides/members). Your own mail account sends the emails, and no other company gets the list.

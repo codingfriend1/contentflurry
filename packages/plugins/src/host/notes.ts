@@ -52,6 +52,7 @@ export class Notes {
       tags.add(`plugin:${info.name}`);
       if (!texts.length || !this.host.isActive(info.name)) continue;
       const principal = this.host.principalAbout(info.name, page.type);
+      if (!this.host.broker.may(principal, drafts ? "see" : "read", page.type)) continue;
       try {
         this.host.broker.get(principal, page.id, { drafts });
       } catch {

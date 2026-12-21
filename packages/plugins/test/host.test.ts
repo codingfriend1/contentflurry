@@ -361,6 +361,8 @@ export default definePlugin({
     expect((await visit()).match(/It is 00:30/g)).toHaveLength(1);
     now = new Date("2026-12-14T00:01:00Z");
     expect((await visit()).match(/It is 01:00/g)).toHaveLength(1);
+    // It may not read pages and never asked to, so showing one is no refusal.
+    expect(JSON.stringify(broker.activity.find(owner))).not.toContain("request.denied");
     broker.plugins.turnOff(owner, "hours");
     expect(await home()).not.toContain("It is");
     expect(await visit()).not.toContain("It is");

@@ -562,16 +562,31 @@ img {
   margin: 0.3rem 0;
 }
 .prose table {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   width: 100%;
+  margin: 1.4rem 0;
   font-size: 0.95rem;
+  line-height: 1.5;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
 .prose th,
 .prose td {
   border-bottom: 1px solid var(--line);
-  padding: 0.5rem 0.6rem;
+  padding: 0.65rem 0.9rem;
   text-align: left;
   vertical-align: top;
+}
+.prose table :is(th, td) > p {
+  margin: 0;
+}
+.prose th:empty {
+  padding: 0;
+}
+.prose tr:last-child > td {
+  border-bottom: 0;
 }
 .pager {
   display: grid;
@@ -784,4 +799,103 @@ img {
   display: block;
   border: 1px solid var(--line);
   border-radius: 12px;
+}
+
+/* Pictures of the admin stand out from the page, whose color is nearly the same. */
+.prose figure img,
+.prose p > img {
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.28);
+}
+
+/* Guides, for people who use a site. Room to breathe, and steps that are easy to keep your place in. */
+.for-everyone .prose h2 {
+  margin-top: 3rem;
+  padding-top: 1.6rem;
+  border-top: 1px solid var(--line);
+  font-size: 1.6rem;
+  line-height: 1.25;
+}
+.for-everyone .prose > h2:first-child {
+  margin-top: 1.5rem;
+}
+.for-everyone .prose ol {
+  list-style: none;
+  counter-reset: step;
+  margin: 1.2rem 0;
+  padding: 0;
+}
+.for-everyone .prose ol > li {
+  counter-increment: step;
+  position: relative;
+  min-height: 1.9rem;
+  margin: 0.8rem 0;
+  padding-left: 2.7rem;
+}
+.for-everyone .prose ol > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.8rem;
+  text-align: center;
+}
+.for-everyone .prose ol > li > p:first-child {
+  margin-top: 0;
+}
+.for-everyone .toc {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.for-everyone .toc ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  list-style: none;
+  padding: 0;
+}
+.for-everyone .toc a {
+  display: block;
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.for-everyone .toc a:hover {
+  border-color: var(--accent);
+}
+.starts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1rem;
+  list-style: none;
+  margin: 2rem 0 1rem;
+  padding: 0;
+}
+.starts a {
+  display: block;
+  height: 100%;
+  padding: 1.2rem 1.3rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--text);
+  text-decoration: none;
+}
+.starts a:hover {
+  border-color: var(--accent);
+}
+.starts strong {
+  display: block;
+  color: var(--accent);
+  font-size: 1.1rem;
 }

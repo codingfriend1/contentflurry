@@ -3,6 +3,8 @@
 import {
   appendFileSync,
   copyFileSync,
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -175,6 +177,14 @@ site.broker.redirects.save(owner, "/docs/votes-and-polls", "/docs/count-what-peo
 const report = await exportSite(here, join(here, "dist"), publicUrl, env, log);
 copyFileSync(join(here, "favicon.svg"), join(report.outDir, "favicon.svg"));
 
+// The extension for the Claude app, to download. `pnpm website:release` makes it first.
+const extension = join(here, "..", "dist", "contentflurry.mcpb");
+if (existsSync(extension)) {
+  mkdirSync(join(report.outDir, "downloads"), { recursive: true });
+  copyFileSync(extension, join(report.outDir, "downloads", "contentflurry.mcpb"));
+} else
+  process.stdout.write("No Claude extension to download: run `pnpm website:release` for it.\n");
+
 // Every page as Markdown too, for AI agents and other tools: beside the page, listed in llms.txt, and
 // all in one file. Links lead to the Markdown of a page, and pictures are left as their description.
 const markdown = articles
@@ -232,7 +242,7 @@ appendFileSync(
 );
 appendFileSync(
   join(report.outDir, ".htaccess"),
-  '\n<IfModule mod_headers.c>\n  <FilesMatch "\\.(md|txt)$">\n    Header set Content-Type "text/plain; charset=utf-8"\n  </FilesMatch>\n  <Files "openapi.json">\n    Header set Access-Control-Allow-Origin "*"\n  </Files>\n</IfModule>\n',
+  '\n<IfModule mod_headers.c>\n  <FilesMatch "\\.(md|txt)$">\n    Header set Content-Type "text/plain; charset=utf-8"\n  </FilesMatch>\n  <Files "contentflurry.mcpb">\n    Header set Content-Type "application/octet-stream"\n    Header set Content-Disposition "attachment"\n  </Files>\n  <Files "openapi.json">\n    Header set Access-Control-Allow-Origin "*"\n  </Files>\n</IfModule>\n',
 );
 rmSync(dataDir, { recursive: true, force: true });
 process.stdout.write(`Built ${report.pages} pages and ${report.files} files in ${report.outDir}\n`);

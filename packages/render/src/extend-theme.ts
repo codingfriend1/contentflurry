@@ -1,4 +1,4 @@
-import { ContentFlurryError } from "@contentflurry/core";
+import { ContentFlurryError, designCss, parseThemeOptions } from "@contentflurry/core";
 
 type Files = Record<string, string>;
 type Json = Record<string, unknown>;
@@ -21,11 +21,25 @@ export const extendsTheme = (files: Files): string | null => {
 /** `components/Shell.tsx` as `components/Shell.original.tsx`. */
 const originalName = (path: string) => path.replace(/\.(?=\w+$)/, ".original.");
 
+/** The CSS for the colors and fonts a theme.json starts with. A mistake in it is reported when it's compiled. */
+function startingLook(own: Files): string {
+  const options = Object.entries((jsonOf(own).options ?? {}) as Json).filter(([, o]) => o !== null);
+  try {
+    return designCss(
+      {},
+      parseThemeOptions(JSON.stringify({ options: Object.fromEntries(options) })),
+    );
+  } catch {
+    return "";
+  }
+}
+
 /**
  * A theme made of another one and the files that differ (D-174):
  * - A file with the same path takes the place of the other's, for everything that imports it. It can
  *   import the one it replaces as `./Shell.original.tsx`.
- * - Styles go after the other's, so a rule here wins.
+ * - Styles go after the other's, so a rule here wins. In between are the colors and fonts that this
+ *   theme.json starts with, which the other's styles don't know.
  * - In theme.json, what's here wins, one setting, block or place at a time. `null` takes one away.
  *
  * What comes out is a whole theme, so nothing after this has to know.
@@ -38,7 +52,9 @@ export function extendTheme(base: Files, own: Files): Files {
     const stem = name.slice(name.lastIndexOf("/") + 1).replace(/\.\w+$/, "");
     if (/\.[jt]sx?$/.test(path) && path in own && code.includes(stem)) files[name] = text;
   }
-  files["styles.css"] = [base["styles.css"], own["styles.css"]].filter(Boolean).join("\n");
+  files["styles.css"] = [base["styles.css"], startingLook(own), own["styles.css"]]
+    .filter(Boolean)
+    .join("\n");
   const [theirs, { extends: _, ...mine }] = [jsonOf(base), jsonOf(own)];
   const parts = (name: string) => {
     const both = { ...(theirs[name] as Json), ...(mine[name] as Json) };

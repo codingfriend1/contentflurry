@@ -10,16 +10,15 @@ ContentFlurry comes as an extension for the Claude desktop app. Claude starts yo
 
 Want Claude to build a site for you, and you don't code? [Start here instead](/guides/build-with-claude). It needs no extension.
 
-There's no ready-made download yet, so for now you build the extension from the source. You need Node.js 24.11 or newer, git, and pnpm (turn it on with `corepack enable`).
+1. **[Download the extension](/downloads/contentflurry.mcpb)** (about 10 MB, for Mac and Windows).
+2. Open the file. Claude shows what it is and asks whether to install it.
+3. Choose a folder for your site. It can be an empty one: ContentFlurry sets it up.
 
-```bash
-git clone https://github.com/codingfriend1/contentflurry.git
-cd contentflurry
-pnpm i
-pnpm build:extension
-```
+If opening the file does nothing, go to **Settings → Desktop app** in Claude, choose **Manage** next to **Extensions**, then **Advanced settings → Install Extension…**, and pick the file.
 
-Then double-click `dist/contentflurry.mcpb` (or drag it into Claude's window) and choose a site folder. It can be an empty folder: ContentFlurry sets it up.
+There's nothing else to install. Claude may say that the extension isn't checked by Anthropic, since it comes from this website. You can also [build it from the source](https://github.com/codingfriend1/contentflurry/tree/main/packages/desktop).
+
+**To update it,** download it again and open it the same way. Your site stays in its folder.
 
 ## Things to ask
 
@@ -42,7 +41,7 @@ Claude works through its own account, and what it may do is listed on the admin'
 - create and edit drafts, and look at a document's history,
 - propose changes to a theme or plugin, which you review and switch on.
 
-It can't publish, change people or settings, or see private data that plugins keep (like messages from your contact form). You can change its role so it publishes. It can never delete. When Claude drafts something, it replies with a private preview link. It's also told what's [worth fixing](/guides/writing-and-publishing), such as a link to a page that doesn't exist, so it can correct that first. Nothing goes live until it's published.
+It can't publish, change people or settings, or see private data that plugins keep (like messages from your contact form). You can change its role so it publishes. It can never delete. When Claude drafts something, it replies with a private preview link. It's also told what's [worth fixing](/guides/check-before-publishing), such as a link to a page that doesn't exist, so it can correct that first. Nothing goes live until it's published.
 
 ## Limit what Claude can reach
 

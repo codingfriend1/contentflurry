@@ -1,7 +1,7 @@
 ---
 title: Import from WordPress
 section: Use your site
-order: 12
+order: 17
 summary: Copy a WordPress site in, keeping every old link working.
 ---
 There are two ways, both under **Settings → Import from WordPress**. You don't need a plugin for either.
@@ -33,7 +33,7 @@ The file only says where your images are, so keep the old site online until the 
 
 What wasn't public stays that way:
 
-- Private posts are set to **Only my team**, so they're live but [only people who work on your site can open them](/guides/writing-and-publishing#choose-who-can-open-a-page).
+- Private posts are set to **Only my team**, so they're live but [only people who work on your site can open them](/guides/who-can-find-it#choose-who-can-open-a-page).
 - Drafts and posts waiting for review arrive as drafts.
 - So do posts with a password, because pages here don't have passwords. To keep one for [members](/guides/members) or your team, choose that before you publish it.
 - A scheduled post is scheduled again if you leave **Publish what's published** ticked. If its time has passed, it's a draft.
@@ -67,7 +67,7 @@ A terminal can't ask where your [other content types](#other-content-types) and 
 - [Comments](#comments), if you leave that ticked.
 - [Hearts and likes](#hearts-and-likes), if your old site counted them in a custom field.
 - Images, in every size WordPress made, stored in your site.
-- The order you gave all posts there by hand, such as with a plugin for that, if you haven't [put them in order](/guides/writing-and-publishing#put-all-your-posts-in-order) here.
+- The order you gave all posts there by hand, such as with a plugin for that, if you haven't [put them in order](/guides/find-and-order#put-all-your-posts-in-order) here.
 - The site's name, tagline, logo, browser icon, time zone and main menu, if you haven't set your own. Every post shows the same day as before.
 - Formatting, turned into structured content: headings, lists, quotes, tables, video embeds and footnotes. Posts an old plugin kept as Markdown are recognized and formatted too.
 - Sound and video players, question-and-answer boxes, definition lists, and tables with merged cells or pictures. These are kept as **HTML blocks**. Files they play still load from the old site, so copy those before you switch it off.
@@ -136,7 +136,7 @@ If you only need a short list to choose from, without pages, pick the **New: Cho
 
 If your old theme or a plugin counted hearts or likes on each post, the count is in the export file. It's listed with your custom fields, with **Hearts in the Reactions plugin** chosen. They then count like the ones people give here, also in a list of what's liked most.
 
-- **Add the [Reactions](/guides/plugins#hearts-likes-and-stars) plugin** to show them, before or after the import.
+- **Add the [Reactions](/guides/hearts-and-related-posts#hearts-likes-and-stars) plugin** to show them, before or after the import.
 - **Import again before you switch over**, and only the hearts people gave since are added.
 - **Nobody knows who gave the old ones**, so someone who gave one there can give another here.
 - **Ratings and numbers of visits** can't come over this way. A count of ratings doesn't say how good they were, and visits are [counted differently here](/guides/readers).

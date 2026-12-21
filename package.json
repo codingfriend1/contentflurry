@@ -20,7 +20,8 @@
     "build:npm": "node scripts/build-editor.ts && node scripts/build-npm.ts",
     "contentflurry": "node packages/cli/src/bin.ts",
     "build:editor": "node scripts/build-editor.ts",
-    "website:build": "pnpm --filter contentflurry-website build"
+    "website:build": "pnpm --filter contentflurry-website build",
+    "website:release": "pnpm build:extension && pnpm website:build"
   },
   "devDependencies": {
     "@anthropic-ai/mcpb": "2.1.2",

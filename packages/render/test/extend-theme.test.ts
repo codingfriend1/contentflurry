@@ -50,6 +50,22 @@ describe("a theme that builds on another", () => {
     expect(json(files).options).not.toHaveProperty("accent");
   });
 
+  it("starts with the colors its own theme.json gives, which its styles can still change", () => {
+    const accent = {
+      kind: "color",
+      label: "Links",
+      cssVar: "--cf-color-accent",
+      default: "#3f6b3c",
+    };
+    const files = extendTheme(base, {
+      "styles.css": "b { color: blue }",
+      "theme.json": JSON.stringify({ extends: "starter", options: { accent, wide: null } }),
+    });
+    expect(files["styles.css"]).toMatch(
+      /^a \{ color: red \}\n:root \{\n {2}--cf-color-accent: #3f6b3c;\n\}\n+b \{ color: blue \}$/,
+    );
+  });
+
   it("keeps the replaced file beside the new one when that uses it", () => {
     const own = 'import { Shell as Original } from "./Shell.original.tsx";';
     const files = extendTheme(base, { "components/Shell.tsx": own });

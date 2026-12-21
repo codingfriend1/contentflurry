@@ -1,6 +1,6 @@
 {
   "name": "create-contentflurry",
-  "version": "0.26.0",
+  "version": "0.26.1",
   "description": "Make a ContentFlurry site with one command.",
   "license": "MIT",
   "type": "module",
