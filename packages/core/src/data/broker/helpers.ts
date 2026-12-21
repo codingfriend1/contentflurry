@@ -51,6 +51,11 @@ export const dateField = "publishedAt";
 
 /** What a list of posts is ordered by to follow the order the site gives all its posts, its own `postOrder`. */
 export const sitePostOrder = "postOrder";
+/**
+ * What a list of any type is ordered by to follow the order the owner gave it on its page in the
+ * admin (D-197), unless the type has a field of that name. Kept in the site's `orders`, by type.
+ */
+export const siteOrder = "order";
 
 /** UUIDv7: ids that sort by when they were made. */
 export function uuidv7(now = Date.now()): string {

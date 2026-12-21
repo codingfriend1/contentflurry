@@ -279,6 +279,19 @@ describe("a site for WordPress", () => {
       `<![CDATA[_menu_item_menu_item_parent]]></wp:meta_key><wp:meta_value><![CDATA[${parent}]]>`,
     );
   });
+
+  it("numbers pages and posts in the order someone gave them", () => {
+    const [about, visit] = [
+      live("pages", { title: "About", slug: "about" }),
+      live("pages", { title: "Visit", slug: "visit" }),
+    ];
+    const sow = live("posts", { title: "Sow", slug: "sow" });
+    live("site", { title: "Garden", postOrder: [sow], orders: { pages: [visit, about] } });
+    const { xml } = toWordPress(broker, owner, home);
+    const place = (title: string) =>
+      new RegExp(`CDATA\\[${title}\\]\\]></title>.*?<wp:menu_order>(\\d+)`).exec(xml)?.[1];
+    expect([place("Visit"), place("About"), place("Sow")]).toEqual(["1", "2", "1"]);
+  });
 });
 
 describe("a text as WordPress's blocks", () => {

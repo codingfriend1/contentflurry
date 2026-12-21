@@ -1,3 +1,4 @@
+import { builtInTypes, f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
@@ -112,5 +113,94 @@ describe("the order of all posts", () => {
   it("says that such a list also changes with the site's settings", () => {
     const { broker } = blog();
     expect(broker.typesIn("posts", {}, { postOrder: 1 })).toEqual(["posts", "site"]);
+  });
+});
+
+describe("the order the site gives any type", () => {
+  function pages() {
+    const broker = new Broker({ db: openDatabase(":memory:") });
+    const settings = broker.publish(
+      owner,
+      broker.createDraft(owner, "site", { title: "Bakery" }).id,
+    );
+    const page = (slug: string) =>
+      broker.publish(owner, broker.createDraft(owner, "pages", { title: slug, slug }).id).id;
+    const list = (way: 1 | -1 = 1) =>
+      broker.find(owner, "pages", { sort: { order: way } }).map((d) => d.slug);
+    const arrange = (orders: unknown) => {
+      const { versionId } = broker.get(owner, settings.id);
+      broker.updateDraft(owner, settings.id, { orders }, { baseVersionId: versionId });
+      broker.publish(owner, settings.id);
+    };
+    return { broker, page, list, arrange };
+  }
+
+  it("lists pages in the order the site gives them, with new ones at the end", () => {
+    const { page, list, arrange } = pages();
+    const [about, menu] = [page("about"), page("menu")];
+    expect(list()).toEqual(["about", "menu"]);
+    arrange({ pages: [menu, about] });
+    page("visit");
+    expect(list()).toEqual(["menu", "about", "visit"]);
+    expect(list(-1)).toEqual(["visit", "about", "menu"]);
+  });
+
+  it("keeps each type's order apart, and goes by when they were made without one", () => {
+    const { broker, page, list, arrange } = pages();
+    const [about, menu] = [page("about"), page("menu")];
+    for (const odd of [{ posts: [menu, about] }, "x", { pages: "x" }, { pages: [1, null] }]) {
+      arrange(odd);
+      expect(list()).toEqual(["about", "menu"]);
+    }
+    const tag = broker.publish(
+      owner,
+      broker.createDraft(owner, "tags", { name: "Rye", slug: "rye" }).id,
+    );
+    expect(broker.find(owner, "tags", { sort: { order: 1 } }).map((d) => d.id)).toEqual([tag.id]);
+  });
+
+  it("follows the order of all posts too", () => {
+    const { broker } = pages();
+    const post = (slug: string, day: number) =>
+      broker.publish(
+        owner,
+        broker.createDraft(owner, "posts", {
+          title: slug,
+          slug,
+          publishedAt: `2026-01-0${day}T00:00:00.000Z`,
+        }).id,
+      ).id;
+    post("old", 1);
+    post("new", 2);
+    expect(broker.find(owner, "posts", { sort: { order: 1 } }).map((d) => d.slug)).toEqual([
+      "new",
+      "old",
+    ]);
+  });
+
+  it("sorts by a type's own field called order, when it has one", () => {
+    const types = {
+      ...builtInTypes,
+      steps: type.collection({
+        title: "name",
+        fields: { name: f.text(), order: f.int({ indexed: true }) },
+      }),
+    };
+    const broker = new Broker({ db: openDatabase(":memory:"), types });
+    for (const [name, order] of [
+      ["second", 2],
+      ["first", 1],
+    ] as const)
+      broker.publish(owner, broker.createDraft(owner, "steps", { name, order }).id);
+    expect(broker.find(owner, "steps", { sort: { order: 1 } }).map((d) => d.data.name)).toEqual([
+      "first",
+      "second",
+    ]);
+    expect(broker.typesIn("steps", {}, { order: 1 })).toEqual(["steps"]);
+  });
+
+  it("says that such a list also changes with the site's settings", () => {
+    const { broker } = pages();
+    expect(broker.typesIn("pages", {}, { order: 1 })).toEqual(["pages", "site"]);
   });
 });

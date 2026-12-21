@@ -89,11 +89,12 @@ Each has `views`, `visits`, `reads` and `likes`. What a plugin counts has its na
 
 ## The owner's own order
 
-The owner can put [all posts](/guides/find-and-order#put-all-your-posts-in-order) or [the posts of a category](/guides/find-and-order#put-a-series-in-order) in order by hand. Follow it like this:
+The owner can put [all posts](/guides/find-and-order#put-all-your-posts-in-order), [all of any other type](/guides/find-and-order#put-pages-or-anything-else-in-order) or [the posts of a category](/guides/find-and-order#put-a-series-in-order) in order by hand. Follow it like this:
 
 ```ts
-await content.posts.find({ sort: { postOrder: 1 } });
+await content.posts.find({ sort: { order: 1 } });
+await content.pages.find({ sort: { order: 1 } });
 await content.posts.find({ query: { categories: doc.id }, sort: { categories: 1 } });
 ```
 
-Until they do, you get the newest first.
+What the owner hasn't placed yet comes first and newest first among posts, and last and oldest first in everything else. A type with a field of its own called `order` is sorted by that field instead.

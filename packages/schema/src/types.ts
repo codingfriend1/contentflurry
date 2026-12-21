@@ -252,6 +252,8 @@ export const builtInTypes: Record<string, TypeDef> = {
       }),
       // Put in order on the Posts page, not with the settings.
       postOrder: postOrder("Order of all posts"),
+      // Of everything else, by type: { pages: [ids] }. Put in order on each type's page too.
+      orders: f.json({ label: "Order of other content" }),
     },
   }),
 };

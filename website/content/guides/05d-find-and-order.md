@@ -36,6 +36,15 @@ This is the order on your home page:
 
 A post you add later comes first, until you give it a place.
 
+## Put pages or anything else in order
+
+Pages, categories, tags and the kinds of content you add can have an order of their own too, such as the books on a shelf:
+
+1. Open them under **Content**, and choose **Put all … in order**.
+2. Drag each one to its place, and choose **Save**.
+
+One you add later goes at the end. Your theme decides where this order shows.
+
 ## Bring back something you deleted
 
 Open **Content → Trash** and choose **Restore**. It's a draft again, with its whole history, until you publish it.

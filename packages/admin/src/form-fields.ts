@@ -179,35 +179,59 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     const field = Object.entries(broker.types.posts?.fields ?? {}).find(
       ([, f]) => f.kind === "reference" && f.to === doc?.type,
     )?.[0];
+    const filed = all ? itemsOf("posts") : doc && field ? itemsOf("posts", field, doc.id) : [];
+    return orderRows("posts", value, filed, all ? "Order of all posts" : "Order of its posts", all);
+  }
+
+  /** All of a type to put in order by hand, kept in the site's `orders` (D-197). */
+  const typeOrderInput = (type: string, value: unknown): Html =>
+    orderRows(type, value, itemsOf(type), `Order of all ${plural(type).toLowerCase()}`, false);
+
+  /**
+   * Rows to put items in order. What has no place yet goes where a list shows it: first and newest
+   * first among all posts (`newFirst`), last and oldest first everywhere else (D-191, D-197).
+   */
+  function orderRows(
+    type: string,
+    value: unknown,
+    filed: Doc[],
+    legend: string,
+    newFirst: boolean,
+  ): Html {
     const order = Array.isArray(value) ? value.filter((x) => typeof x === "string") : [];
-    const filed = all ? postsIn() : doc && field ? postsIn(field, doc.id) : [];
     const date = (d: Doc) => String(d.data.publishedAt ?? d.createdAt);
-    // What has no place yet goes where a list shows it: first and newest first among all posts,
-    // last and oldest first in a series (D-191, D-197).
     const place = (d: Doc) =>
-      order.includes(d.id) ? order.indexOf(d.id) : all ? -1 : order.length;
-    const byDate = (a: Doc, b: Doc) => (date(a) < date(b) ? -1 : 1) * (all ? -1 : 1);
+      order.includes(d.id) ? order.indexOf(d.id) : newFirst ? -1 : order.length;
+    const byDate = (a: Doc, b: Doc) => (date(a) < date(b) ? -1 : 1) * (newFirst ? -1 : 1);
     const rows = filed.sort((a, b) => place(a) - place(b) || byDate(a, b));
     // One this person can't see keeps its place. One that was taken out of here loses it.
     const seen = new Set([
       ...rows.map((d) => d.id),
-      ...broker.choices(me(), "posts", order).map((o) => o.id),
+      ...broker.choices(me(), type, order).map((o) => o.id),
     ]);
     const kept = order.filter((id) => !seen.has(id));
     const before = (id: string) =>
-      rows.filter((d) => (order.includes(d.id) ? place(d) < order.indexOf(id) : all)).length;
+      rows.filter((d) => (order.includes(d.id) ? place(d) < order.indexOf(id) : newFirst)).length;
+    const one = singular(type);
+    const many = plural(type).toLowerCase();
+    const title = broker.types[type]?.title ?? "title";
+    const later = newFirst
+      ? "Your theme can list them in this order, such as on your home page. Posts you add later go first."
+      : type === "posts"
+        ? "The first one is read first. Posts you add later go at the end."
+        : `Your theme can list them in this order. Any ${one} you add later goes at the end.`;
     return html`<fieldset class="field menu post-order" id="order">
-      <legend>${all ? "Order of all posts" : "Order of its posts"}</legend>
+      <legend>${legend}</legend>
       <input type="hidden" name="post_order" value="1" />
       ${kept.map((id) => html`<input type="hidden" name="order_id" value="${id}" /><input type="hidden" name="order_place" value="${before(id) + 0.5}" />`)}
       ${
         rows.length
           ? html`<label class="toggle"><input type="checkbox" name="order_on" value="1" ${order.length ? "checked" : ""} /> Use my own order</label>
-      <p class="muted">Drag the ⠿ handle, or use the up and down arrow keys on it. ${all ? "Your theme can list them in this order, such as on your home page. Posts you add later go first." : "The first one is read first. Posts you add later go at the end."} Turn this off to go by date again.</p>
+      <p class="muted">Drag the ⠿ handle, or use the up and down arrow keys on it. ${later} Turn this off to go by date again.</p>
       <table>
-        <thead><tr><th scope="col">Order</th><th scope="col">Post</th><th scope="col">Date</th></tr></thead>
+        <thead><tr><th scope="col">Order</th><th scope="col">${broker.kinds.called(type).one}</th><th scope="col">Date</th></tr></thead>
         <tbody>${rows.map((d, i) => {
-          const name = String(d.data.title || "Untitled");
+          const name = String(d.data[title] || "Untitled");
           return html`<tr>
             <td><input type="hidden" name="order_id" value="${d.id}" /><input name="order_place" data-place type="number" min="0" step="any" value="${i + 1}" aria-label="Place of ${name}" /></td>
             <td><a href="/admin/edit/${d.id}" data-label>${name}</a></td>
@@ -215,19 +239,19 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
           </tr>`;
         })}</tbody>
       </table>`
-          : html`<p class="muted">Once there are posts here, you can put them in order.</p>`
+          : html`<p class="muted">Once there are ${many} here, you can put them in order.</p>`
       }
     </fieldset>`;
   }
 
-  /** Posts filed under this, or all of them, with drafts for who can see them. */
-  const postsIn = (field?: string, id?: string): Doc[] => {
+  /** Items of a type, or those filed under something, with drafts for who can see them. */
+  const itemsOf = (type: string, field?: string, id?: string): Doc[] => {
     try {
       const query = field && id ? { [field]: id } : {};
-      return broker.find(me(), "posts", { query, drafts: true, limit: 1000 });
+      return broker.find(me(), type, { query, drafts: true, limit: 1000 });
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
-      return []; // Someone who can't see posts here has none to put in order.
+      return []; // Someone who can't see them here has none to put in order.
     }
   };
 
@@ -438,5 +462,13 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     }
   }
 
-  return { fieldShown, settingsPicker, menuInput, postOrderInput, fieldInput, mediaInput };
+  return {
+    fieldShown,
+    settingsPicker,
+    menuInput,
+    postOrderInput,
+    typeOrderInput,
+    fieldInput,
+    mediaInput,
+  };
 }
