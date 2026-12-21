@@ -31,7 +31,7 @@ What a plugin's code asks the site for comes in one place, [`asks.ts`](src/host/
 
 [`permissions.ts`](src/permissions.ts) turns both into asks, one text for each thing the owner approves. About content, an ask holds a role's permission as JSON. `isAllowed` says whether what was approved already covers one, so an update that needs no more doesn't wait.
 
-The rest can't be left out by mistake or on purpose, because it comes from the definition itself: kinds of content that get pages, checks before publishing, events it reacts to and sends, schedules, what it lets visitors vote on, code it runs in their browsers, and services it contacts.
+The rest can't be left out by mistake or on purpose, because it comes from the definition itself: kinds of content that get pages, checks before publishing, events it reacts to and sends, schedules, what it counts, code it runs in their browsers, and services it contacts.
 
 `describePermission` writes the line the owner reads. `permissionsOf` turns what was approved into the [permissions](../core/src/access/README.md) of a role, so the broker treats a plugin like anyone else. When the owner keeps it within a role, `principalOf` adds that role as a second one it has to satisfy. A plugin runs once everything it asks for is approved. A new version that asks for more waits again.
 
@@ -43,7 +43,7 @@ A widget with `answers: true` has forms that change the widget, for the visitor 
 2. A form in it goes to `/_p/<plugin>/<action>`, with the widget and the page in the address. The site finds the page itself, runs the action, and draws the widget again for this visitor.
 3. [`answerScript`](../core/src/net/page-policy.ts) puts that in the page. Without scripts, it opens as a page of its own.
 
-`user.vote` and `user.poll` count each browser once. The plugin gets totals, and what the visitor who's asking chose. The number that tells browsers apart stays with [the server](../server/src/plugin-forms.ts), and only what's hashed from it is [stored](../core/src/data/votes.ts).
+`insights.record` counts an event with `onePer` once for each browser or member (D-239). The plugin gets totals, and what the visitor who's asking chose. The number that tells browsers apart stays with [the server](../server/src/plugin-forms.ts), and only what's hashed from it is [stored](../core/src/data/insights.ts).
 
 ## Code in the browser
 

@@ -82,10 +82,10 @@ A site exported as files has only the first view, so leave the links out when `s
 
 ```tsx
 const posts = await content.posts.find({ limit: 5, with: { insights: true } });
-const hearts = posts[0]?.insights.votes["reactions:hearts"] ?? 0;
+const hearts = posts[0]?.insights["reactions:hearts"] ?? 0;
 ```
 
-Each has `views`, `reads`, `likes`, `votes` and `polls`. What a plugin counts has its name in front, and isn't there while that plugin is off. For the page you're on, use `await insights.get(doc.id)`.
+Each has `views`, `visits`, `reads` and `likes`. What a plugin counts has its name in front, and is 0 while that plugin is off. For the page you're on, use `await insights.get(doc.id)`.
 
 ## The owner's own order
 

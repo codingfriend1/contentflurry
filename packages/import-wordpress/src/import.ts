@@ -731,20 +731,20 @@ export async function importWordPress(
     for (const { key, field, items } of found) {
       const choice = options.fields?.get(key);
       if (!choice) continue;
-      if ("votes" in choice) {
+      if ("event" in choice) {
         let [brought, on] = [0, 0];
         for (const item of items) {
           const id = done.get(filled.get(item)?.key ?? "");
           const count = Number(item.fields?.[key]);
           if (!id || !Number.isInteger(count) || count < 1) continue;
-          broker.votes.bring(p, choice.votes, id, count);
+          broker.insights.bring(p, choice.event, id, count);
           brought += count;
           on++;
         }
         notes.add(
           `“${field.label}” came over: ${brought.toLocaleString("en")} on ${on === 1 ? "one item" : `${on} items`}.`,
         );
-        const { plugin } = choice.votes;
+        const { plugin } = choice.event;
         if (on && !report.steps.some((step) => step.plugin === plugin))
           report.steps.push({
             about: "plugin",
@@ -842,7 +842,7 @@ export async function importWordPress(
   }
 
   // So lists and themes know of the old hearts at once.
-  if ([...(options.fields?.values() ?? [])].some((choice) => "votes" in choice))
+  if ([...(options.fields?.values() ?? [])].some((choice) => "event" in choice))
     broker.insights.rank();
 
   // ---- Publish, then send old addresses to the new ones. Redirects to drafts start working once

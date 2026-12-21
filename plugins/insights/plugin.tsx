@@ -107,6 +107,17 @@ const Bars = (props: { label: string; rows: Part[]; words: Record<string, string
   );
 };
 
+/** What plugins counted, such as hearts and downloads. */
+const Events = ({ rows }: { rows: { event: string; label: string; total: number }[] }) =>
+  rows.length > 0 && (
+    <Layout.Card title="What people did">
+      <Chart.Bars
+        label="How often each happened"
+        bars={rows.map(({ label, total }) => ({ name: label, value: total }))}
+      />
+    </Layout.Card>
+  );
+
 const RangeLinks = ({ days, page }: { days: string; page?: string }) => (
   <Layout.Choices
     label="Range of days"
@@ -126,9 +137,10 @@ async function headline({ insights }: Ctx, range: Ranges, id?: string) {
   const days = new Map(
     (await insights.find({ ...range.now, ...query, by: "day" })).map((d) => [d.day, d] as const),
   );
-  const each = range.all.map((d) => days.get(d) ?? { views: 0, reads: 0 });
+  const each = range.all.map((d) => days.get(d) ?? { views: 0, visits: 0, reads: 0 });
   return {
     now,
+    happened: <Events rows={await insights.find({ ...range.now, ...query, by: "event" })} />,
     tiles: (
       <Chart.Stats>
         <Chart.Stat
@@ -136,6 +148,12 @@ async function headline({ insights }: Ctx, range: Ranges, id?: string) {
           value={now.views}
           {...(before ? { previous: before.views } : {})}
           trend={each.map((d) => d.views)}
+        />
+        <Chart.Stat
+          label="Visits"
+          value={now.visits}
+          {...(before ? { previous: before.visits } : {})}
+          trend={each.map((d) => d.visits)}
         />
         <Chart.Stat
           label="Reads"
@@ -174,6 +192,7 @@ async function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Rang
             count. Check that counting is on under <a href="/admin/readers">Readers</a>.
           </p>
         </Layout.Card>
+        {top.happened}
         <SearchSection ctx={ctx} days={range.all} />
       </>
     );
@@ -242,6 +261,7 @@ async function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Rang
           <Split label="On what" rows={await parts("device")} words={devices} />
         </Layout.Card>
       </Layout.Columns>
+      {top.happened}
       <SearchSection ctx={ctx} days={range.all} />
       {leftOut > 0 && (
         <p class="muted">
@@ -271,6 +291,7 @@ async function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: strin
         {back}
         <RangeLinks days={days} page={id} />
         <Layout.Card title="No views of this page in these days" />
+        {top.happened}
       </>
     );
   const path = about.url ?? about.page;
@@ -301,6 +322,7 @@ async function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: strin
           <Bars label="How they found it" rows={await parts("source")} words={sources} />
         </Layout.Card>
       </Layout.Columns>
+      {top.happened}
       <Layout.Card title="Before and after">
         {before.length > 0 && (
           <Numbers
@@ -324,7 +346,7 @@ async function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: strin
 
 export default definePlugin({
   name: "insights",
-  version: "1.2.4",
+  version: "1.3.0",
   description:
     "Adds a page of charts to the admin: what's read, where readers came from, how far they got and on what, and how people find you in Google if you connect Search Console.",
   settings: {

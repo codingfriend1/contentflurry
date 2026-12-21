@@ -212,7 +212,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
                     : html`<button class="primary" name="action" value="approve" aria-label="${waits ? "Approve and turn on" : "Turn on"} ${label}">${waits ? "Approve and turn on" : "Turn on"}</button>`
                 }
               </form>
-              ${hasSettings(name) || hasServices(name) || Object.keys(votesOf(name)).length ? html`<a class="button" href="/admin/plugins/${name}/settings" aria-label="${label} settings">Settings</a>` : ""}
+              ${hasSettings(name) || hasServices(name) || Object.keys(eventsOf(name)).length ? html`<a class="button" href="/admin/plugins/${name}/settings" aria-label="${label} settings">Settings</a>` : ""}
               ${live?.replaces ? html`<form method="post" action="/admin/plugins/${name}/use" class="inline" data-confirm="Go back to ${label} as it was before the update? You can update again at any time." data-confirm-action="Go back">${hidden(c)}<button name="version" value="${live.replaces}" aria-label="Go back to ${label} before the update">Go back</button></form>` : ""}
               ${source && shelf?.offersNpm && !ready ? html`<form method="post" action="/admin/plugins/npm/check" class="inline" data-busy="Asking npm…">${hidden(c)}<button name="plugin" value="${name}" aria-label="Check for a new version of ${label}">Check for a new version</button></form>` : ""}
               ${folder || !shelf ? "" : html`<form method="post" action="/admin/plugins/${name}/remove" class="inline" data-confirm="Remove ${label} from your site? What it collected is kept, and you can add it again at any time." data-confirm-action="Remove">${hidden(c)}<button class="quiet" aria-label="Remove ${label}">Remove</button></form>`}
@@ -433,7 +433,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
           <div class="actions"><button class="primary">Save settings</button><a class="button" href="/admin/plugins">Cancel</a></div></form></section>`
             : ""
         }
-        ${votesCard(c, name)}
+        ${eventsCard(c, name)}
         ${servicesCards(c, name, service)}
         ${
           Object.keys(saved).length
@@ -442,24 +442,25 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
         }`,
     });
   };
-  /** What visitors pressed, for the pages with the most (D-167). */
-  const votesCard = (c: Context, name: string) => {
-    const asked = Object.entries(votesOf(name)).map(([vote, { label, choices }]) => ({
-      vote,
+  /** How often the plugin's events happened, for the pages with the most (D-239). */
+  const eventsCard = (c: Context, name: string) => {
+    const all = Object.entries(eventsOf(name)).map(([event, { label, choices, onePer }]) => ({
+      event,
       label,
       several: choices !== undefined,
-      top: broker.votes.forOwner(me(), name, vote),
+      once: onePer !== undefined,
+      top: broker.insights.forOwner(me(), { plugin: name, name: event }),
     }));
-    if (!asked.length) return "";
-    const pressed = asked.filter(({ top }) => top.length);
-    return html`<section class="card" id="votes"><h2>What visitors chose</h2>
-      <p class="muted">Each browser counts once. Nobody can see who it was.</p>
-      ${pressed.length ? "" : html`<p>Nothing yet. It shows here when someone presses something.</p>`}
-      ${pressed.map(
-        ({ vote, label, several, top }) => html`<h3>${label}</h3>
+    if (!all.length) return "";
+    const happened = all.filter(({ top }) => top.length);
+    return html`<section class="card" id="counted"><h2>What it counts</h2>
+      ${all.some(({ once }) => once) ? html`<p class="muted">What people press counts once for each of them. Nobody can see who it was here.</p>` : ""}
+      ${happened.length ? "" : html`<p>Nothing yet. It shows here once something is counted.</p>`}
+      ${happened.map(
+        ({ event, label, several, top }) => html`<h3>${label}</h3>
         <div class="table-wrap"><table><thead><tr><th>Page</th><th>How many</th>${several ? html`<th>Which</th>` : ""}</tr></thead><tbody>${top.map(
           ({ id, title, total, by }) =>
-            html`<tr><td><a href="/admin/edit/${id}">${title}</a></td><td>${total}</td>${
+            html`<tr><td>${id ? html`<a href="/admin/edit/${id}">${title}</a>` : "The whole site"}</td><td>${total}</td>${
               several
                 ? html`<td>${Object.entries(by)
                     .sort(([, a], [, b]) => b - a)
@@ -468,7 +469,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
                 : ""
             }</tr>`,
         )}</tbody></table></div>
-        <form method="post" action="/admin/plugins/${name}/votes" data-confirm="Clear “${label}” on every page? It starts again at 0, and can't be undone." data-confirm-action="Clear">${hidden(c)}<input type="hidden" name="vote" value="${vote}" /><button class="quiet">Clear “${label}”</button></form>`,
+        <form method="post" action="/admin/plugins/${name}/counted" data-confirm="Clear “${label}” everywhere? It starts again at 0, and can't be undone." data-confirm-action="Clear">${hidden(c)}<input type="hidden" name="event" value="${event}" /><button class="quiet">Clear “${label}”</button></form>`,
       )}</section>`;
   };
   /** Let a plugin do less with content than it asked for: no more than a role, which the owner makes. */
@@ -490,18 +491,15 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
         <div class="actions"><button name="action" value="within">Save</button></div>
       </form></details>`;
   };
-  const votesOf = (name: string): Record<string, { label: string; choices?: string[] }> => {
-    if (!options.plugins?.has(name)) return {};
-    const { votes, polls } = options.plugins.status(name).plugin.info;
-    return { ...votes, ...polls };
-  };
-  app.post("/admin/plugins/:name/votes", (c) => {
+  const eventsOf = (name: string) =>
+    options.plugins?.has(name) ? options.plugins.status(name).plugin.info.insights : {};
+  app.post("/admin/plugins/:name/counted", (c) => {
     const name = c.req.param("name");
-    const vote = String(formData(c).vote ?? "");
-    if (!Object.hasOwn(votesOf(name), vote)) return c.notFound();
-    broker.votes.clear(me(), name, vote);
+    const event = String(formData(c).event ?? "");
+    if (!Object.hasOwn(eventsOf(name), event)) return c.notFound();
+    broker.insights.clear(me(), { plugin: name, name: event });
     broker.insights.rank();
-    return c.redirect(`/admin/plugins/${name}/settings?done=cleared#votes`, 303);
+    return c.redirect(`/admin/plugins/${name}/settings?done=cleared#counted`, 303);
   });
   const hasSettings = (name: string) =>
     Boolean(options.plugins?.has(name)) &&
@@ -536,7 +534,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/plugins/:name/settings", (c) => {
     const name = c.req.param("name");
-    if (!hasSettings(name) && !hasServices(name) && !Object.keys(votesOf(name)).length)
+    if (!hasSettings(name) && !hasServices(name) && !Object.keys(eventsOf(name)).length)
       return c.notFound();
     return pluginSettingsPage(c, name);
   });

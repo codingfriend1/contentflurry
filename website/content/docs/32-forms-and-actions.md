@@ -57,4 +57,4 @@ ask: async ({ doc, req, content }) => {
 - `user.me` is that member, with their `email`. It's only for plugins that [keep things about people](/docs/orders-and-stock#an-order).
 - `await user.subscribe(email)` signs them up for new posts. They get an email to confirm.
 
-Next: [votes and polls](/docs/votes-and-polls), or [email people](/docs/people-and-email).
+Next: [count what people do](/docs/count-what-people-do), or [email people](/docs/people-and-email).

@@ -13,11 +13,15 @@ export type { Content, ContentOf, Fields, FindOptions, Item } from "@contentflur
 export { f, settings } from "@contentflurry/schema/f";
 export type {
   Days,
+  EventBy,
+  EventOptions,
+  EventRow,
   GroupBy,
   GroupOptions,
   Insights,
   InsightsOfDays,
   InsightsRow,
+  RecordOptions,
 } from "@contentflurry/schema/insights";
 
 /**
@@ -118,23 +122,6 @@ export interface PluginContext<
      */
     set(name: string, value: unknown): void;
     /**
-     * Give an item one of your `votes`: `await user.vote(doc.id)`, or `user.vote(doc.id, "hearts")` when
-     * you have several. Each browser counts once. In actions, like `unvote`, `poll` and `unpoll`, and false
-     * when the item isn't live.
-     */
-    vote(id: string, name?: string): Promise<boolean>;
-    unvote(id: string, name?: string): Promise<boolean>;
-    /**
-     * Whether they gave it. False in a page everyone gets: a widget that `answers` draws itself again for
-     * whoever pressed something.
-     */
-    voted(id: string, name?: string): Promise<boolean>;
-    /** Answer one of your `polls`. Answering again changes it. `name` is for when you have several. */
-    poll(id: string, choice: string, name?: string): Promise<boolean>;
-    unpoll(id: string, name?: string): Promise<boolean>;
-    /** What they answered, or null, and always null in a page everyone gets. */
-    polled(id: string, name?: string): Promise<string | null>;
-    /**
      * Put whoever sent this form in one of your groups, such as `await user.joinGroup("supporters",
      * { until: "2027-12-19" })`. False when they aren't signed in. In actions. You aren't told who it was.
      */
@@ -188,9 +175,10 @@ export interface PluginContext<
   /** What was missing, in your own words. Only in `prepare`. */
   missing: string[];
   /**
-   * What's counted about the site's items: `(await insights.get(doc.id)).votes.hearts`. Your own votes,
-   * polls and tallies need nothing. Views, reads and what other plugins count are there when the owner
-   * allowed that. In a widget those are as of the last ten minutes.
+   * Everything that's counted: `await insights.record("hearts", { id: doc.id })` counts one of your own
+   * events, and `(await insights.get(doc.id)).hearts` is how often it happened. Your own need nothing.
+   * Views, reads and what other plugins count are there when the owner allowed that. In a widget those
+   * are as of the last ten minutes.
    */
   insights: InsightsApi;
   /**
@@ -543,18 +531,11 @@ export interface PluginDefinition<
    */
   sends?: Record<string, SentEvent>;
   /**
-   * Tallies you keep for each item, e.g. `{ shares: {} }`, with `insights.add(doc.id, "shares")`. The
-   * owner approves each by its `label`, or its name without one.
+   * The events you count with `insights.record`, on an item of any type or for the whole site, e.g.
+   * `{ hearts: { onePer: "browser", likes: true }, downloads: { details: { file: ["guide.pdf"] } } }`.
+   * The owner approves each by its `label`, or its name without one.
    */
-  insights?: Record<string, { label?: string }>;
-  /** What visitors can give an item once each, e.g. `{ hearts: {} }`, with `user.vote(doc.id)`. */
-  votes?: Record<string, { label?: string }>;
-  /**
-   * Questions visitors answer about an item, e.g. `{ helped: { choices: ["clear", "more"] } }`, with
-   * `user.poll(doc.id, "clear")`. Only a choice can be stored. `likes` names those that say someone likes
-   * the item, such as four and five stars. They count in `insights.likes`, as votes do.
-   */
-  polls?: Record<string, { label?: string; choices: string[]; likes?: string[] }>;
+  insights?: Record<string, EventSettings>;
   /**
    * What you keep for each visitor who hasn't signed in → in words for the owner, and for how many
    * days after it last changed, at most 90, e.g. `{ cart: { what: "what's in their cart", days: 30 } }`.
@@ -618,6 +599,23 @@ export type RuleCondition = { field: string } & (
 );
 
 type ContentEvent = "published" | "updated" | "unpublished" | "trashed";
+/** One of the events a plugin counts. */
+export interface EventSettings {
+  /** What the owner reads. Without it, the name. */
+  label?: string;
+  /** What someone can choose, such as `["1", "2", "3", "4", "5"]`. Only these can be recorded. */
+  choices?: string[];
+  /** That each one says someone likes the item, or which choices do. They count in `insights.likes`. */
+  likes?: boolean | string[];
+  /** Up to 5 details, each with the values it can have, such as `{ plan: ["free", "pro"] }`. */
+  details?: Record<string, (string | number)[]>;
+  /**
+   * Who it counts once: each `"browser"`, or each `"member"` who's signed in, and nobody else. A list means
+   * the first that applies, such as `["member", "browser"]`. Without it, every one counts.
+   */
+  onePer?: "browser" | "member" | ("browser" | "member")[];
+}
+
 /** The site's own, such as `posts.published`, or another plugin's, such as `shop:order-paid`. */
 export type EventName = `${string}.${ContentEvent}` | "media.added" | `${string}:${string}`;
 

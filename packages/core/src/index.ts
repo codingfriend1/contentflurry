@@ -208,7 +208,19 @@ export { openDatabase } from "./data/database.ts";
 export { siteTheme } from "./data/extensions/versions.ts";
 export { type Group, Groups, type GroupWords, type InGroup, isGroupName } from "./data/groups.ts";
 export { maxMediaBytes, sniffImage } from "./data/images/images.ts";
-export { type Counted, Insights, type Totals } from "./data/insights.ts";
+export {
+  type Counted,
+  type CountedEvent,
+  type EventName,
+  type EventPage,
+  type EventPerson,
+  type EventWho,
+  eventPeople,
+  Insights,
+  siteNumbers,
+  type Totals,
+  type VoterKey,
+} from "./data/insights.ts";
 export type { CustomField } from "./data/kinds/fields.ts";
 export type { TypeContents } from "./data/kinds/kinds.ts";
 export type { FieldToPlace, Place } from "./data/kinds/moving.ts";
@@ -306,8 +318,8 @@ export {
   type ViewSummary,
   viewAfterSeconds,
   viewDays,
+  viewGroups,
 } from "./data/views.ts";
-export type { VoteAnswer, VoteCount, VotedPage, VoterKey } from "./data/votes.ts";
 export {
   type Delivery,
   type DeliveryEvent,

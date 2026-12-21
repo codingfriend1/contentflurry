@@ -169,22 +169,22 @@ export default definePlugin({
   version: "1.0.0",
   description: "Adds an “I cooked this” button to recipes.",
 
-  // What visitors can give a recipe, once each.
-  votes: { cooked: { label: "People who cooked it" } },
+  // What it counts, once for each visitor.
+  insights: { cooked: { label: "People who cooked it", onePer: "browser" } },
 
   // What it shows, and where.
   widgets: {
     button: {
       areas: ["article.end"],
       answers: true,
-      render: async ({ doc, user, insights, actions }) => {
+      render: async ({ doc, insights, actions }) => {
         if (doc?.type !== "recipes") return null;
-        const { votes } = await insights.get(doc.id);
-        const mine = await user.voted(doc.id);
+        const { cooked } = await insights.get(doc.id);
+        const mine = await insights.recorded("cooked", { id: doc.id });
         return (
           <form action={actions.cook} method="post">
             <button type="submit">{mine ? "You cooked this!" : "I cooked this"}</button>
-            <span> {votes.cooked} so far</span>
+            <span> {cooked} so far</span>
           </form>
         );
       },
@@ -193,8 +193,8 @@ export default definePlugin({
 
   // What happens when someone presses the button.
   actions: {
-    cook: async ({ doc, user }) => {
-      if (doc) await user.vote(doc.id);
+    cook: async ({ doc, insights }) => {
+      if (doc) await insights.record("cooked", { id: doc.id });
     },
   },
 });

@@ -1,8 +1,9 @@
 // How code asks for content: the same in a theme, a plugin and the admin. It runs in the sandbox too, so
-// it imports only types. Every call goes to the site as a type, a verb and what it's about, and the site
+// it imports only types, and one helper that the sandbox has too. Every call goes to the site as a type, a verb and what it's about, and the site
 // checks who asks (see `ContentService` in the core).
 
-import type { Insights } from "./insights.ts";
+// By the package's own name, which the sandbox knows it by too.
+import { counted, type Insights } from "@contentflurry/schema/insights";
 
 type Plain = string | number | boolean;
 
@@ -69,8 +70,9 @@ export interface FindOptions<K extends Kind = AnyKind, W extends With = With>
   query?: Query & Named<K, Query[string]>;
   /**
    * By an indexed field: 1 is A to Z and oldest first, -1 the other way around. `{ "insights.reads": -1 }`
-   * is what's read most, and `views`, `likes` and a vote such as `"insights.votes.hearts"` work too. `{ postOrder: 1 }` is the order the owner gave all
-   * posts, and `{ categories: 1 }` the one they gave the posts of the category in `query`.
+   * is what's read most, and `views`, `likes` and an event such as `"insights.hearts"` work too.
+   * `{ postOrder: 1 }` is the order the owner gave all posts, and `{ categories: 1 }` the one they gave
+   * the posts of the category in `query`.
    */
   sort?: Record<string, 1 | -1> & Named<K, 1 | -1>;
   /** Default 50, and at most 500. After `find`, `update`, `publish` and `remove` act on every match without one. */
@@ -243,6 +245,7 @@ export function itemsFor(call: ContentCall) {
     for (const value of Object.values(found))
       for (const one of Array.isArray(value) ? value : [value])
         if (one?.id && one.type && "editedAt" in one) item(one);
+    if (found.insights) found.insights = counted(found.insights);
     const { id, type, status } = found;
     // One that was read with its changes is asked about with them too.
     const drafts = status !== "published";
@@ -293,7 +296,7 @@ export function contentFor(call: ContentCall): Content {
             failed,
           ),
         count: async () => all("count"),
-        insights: async () => all("insights"),
+        insights: async () => all("insights").map(counted),
         update: async (data) => all("update", data),
         publish: async () => all("publish"),
         remove: async () => all("remove"),

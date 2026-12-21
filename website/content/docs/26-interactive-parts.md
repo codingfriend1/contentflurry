@@ -49,7 +49,7 @@ Often not:
 | You want | Use |
 |---|---|
 | Something that opens and closes | `<details>` |
-| A button that counts, or a question that leads to another | [Votes and polls](/docs/votes-and-polls) |
+| A button that counts, or a question that leads to another | [Count what people do](/docs/count-what-people-do) |
 | A form | [Forms and actions](/docs/forms-and-actions) |
 | A longer list | [`<ShowMore>`](/docs/lists#show-more) |
 | Something that changes by itself | `<Fresh>`, below |

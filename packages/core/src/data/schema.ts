@@ -374,6 +374,56 @@ CREATE TABLE erase_rules (
   // 0.24.0: what plugins keep gets new names when each one loads (see PluginKinds). Nothing changes here,
   // but this has the site backed up first.
   "",
+  // 0.26.0: votes, polls and tallies are all events, each with a day. Theirs isn't known, so it's empty.
+  // What was brought over from another site was a row for each, called `old-1`, and is one number now.
+  // "likes" counts every heart and the like, so the thumbs up in Reactions has a name of its own.
+  `
+CREATE TABLE events (
+  plugin TEXT NOT NULL,
+  name TEXT NOT NULL,
+  document_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  part TEXT NOT NULL,
+  choice TEXT NOT NULL,
+  value INTEGER NOT NULL,
+  PRIMARY KEY (plugin, name, document_id, day, part, choice)
+);
+CREATE TABLE event_marks (
+  plugin TEXT NOT NULL,
+  name TEXT NOT NULL,
+  document_id TEXT NOT NULL,
+  mark TEXT NOT NULL,
+  choice TEXT NOT NULL,
+  value INTEGER NOT NULL,
+  details TEXT NOT NULL DEFAULT '{}',
+  PRIMARY KEY (plugin, name, document_id, mark)
+);
+CREATE INDEX event_marks_by_mark ON event_marks (mark);
+UPDATE votes SET name = 'thumbs' WHERE plugin = 'plugin:reactions' AND name = 'likes';
+UPDATE plugins SET approved = replace(approved, '"votes:likes:Likes"', '"votes:thumbs:Likes"') WHERE name = 'reactions';
+INSERT INTO events (plugin, name, document_id, day, part, choice, value)
+  SELECT plugin, name, document_id, day, '', '', value FROM tallies;
+INSERT INTO events (plugin, name, document_id, day, part, choice, value)
+  SELECT plugin, name, document_id, CASE WHEN voter GLOB 'old-[0-9]*' AND length(voter) < 22 THEN 'old' ELSE '' END AS day, '', '', COUNT(*)
+  FROM votes GROUP BY plugin, name, document_id, day;
+INSERT INTO events (plugin, name, document_id, day, part, choice, value)
+  SELECT plugin, name, document_id, CASE WHEN voter GLOB 'old-[0-9]*' AND length(voter) < 22 THEN 'old' ELSE '' END AS day, 'choice', value, COUNT(*)
+  FROM votes WHERE value <> 'yes' OR EXISTS (SELECT 1 FROM plugins p WHERE 'plugin:' || p.name = votes.plugin AND instr(p.approved, '"polls:' || votes.name || ':'))
+  GROUP BY plugin, name, document_id, day, value;
+INSERT INTO event_marks (plugin, name, document_id, mark, choice, value)
+  SELECT plugin, name, document_id, voter, CASE WHEN value = 'yes' AND NOT EXISTS (SELECT 1 FROM plugins p WHERE 'plugin:' || p.name = votes.plugin AND instr(p.approved, '"polls:' || votes.name || ':')) THEN '' ELSE value END, 1
+  FROM votes WHERE NOT (voter GLOB 'old-[0-9]*' AND length(voter) < 22);
+DROP TABLE votes;
+DROP TABLE tallies;
+UPDATE plugins SET approved = (SELECT json_group_array(
+  CASE WHEN value GLOB 'insights:*' THEN 'insights:' || substr(value, 10, instr(substr(value, 10), ':')) || substr(value, 9 + instr(substr(value, 10), ':'))
+    WHEN value GLOB 'votes:*' OR value GLOB 'polls:*' THEN 'insights:' || substr(value, 7, instr(substr(value, 7), ':')) || 'browser' || substr(value, 6 + instr(substr(value, 7), ':'))
+    ELSE value END) FROM json_each(plugins.approved))
+  WHERE instr(approved, '"insights:') OR instr(approved, '"votes:') OR instr(approved, '"polls:');
+ALTER TABLE popularity ADD COLUMN visits INTEGER NOT NULL DEFAULT 0;
+UPDATE popularity SET shown = '{}',
+  visits = (SELECT COUNT(*) FROM views v WHERE v.document_id = popularity.document_id AND v.source <> 'internal');
+`,
 ];
 
 /** The version of a database that has everything. */

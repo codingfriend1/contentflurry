@@ -134,7 +134,13 @@ describe("views", () => {
     tags = [];
     broker.insights.rank();
     expect(tags.sort()).toEqual(
-      [`insights:${a}`, `insights:${b}`, "insights:by:views", "insights:by:reads"].sort(),
+      [
+        `insights:${a}`,
+        `insights:${b}`,
+        "insights:by:views",
+        "insights:by:visits",
+        "insights:by:reads",
+      ].sort(),
     );
     expect(order({ most: "reads" })).toEqual(["a", "b", "c"]);
     expect(order({ most: "reads", limit: 1, query: { slug: "b" } })).toEqual(["b"]);
@@ -143,14 +149,35 @@ describe("views", () => {
     expect(tags).toEqual([]);
 
     const stars: Principal = { id: "plugin:stars", kind: "plugin", name: "stars" };
-    broker.votes.cast(stars, "given", b, "5", "one");
-    broker.votes.cast(stars, "given", c, "1", "one");
-    broker.votes.cast(stars, "given", c, "1", "two");
+    const give = (documentId: string, choice: string, browser: string) =>
+      broker.insights.record(
+        stars,
+        "given",
+        { documentId, choice, value: 1, details: {} },
+        { browser },
+      );
+    give(b, "5", "one");
+    give(c, "1", "one");
+    give(c, "1", "two");
     broker.insights.rank();
     expect(order({ most: "likes" })).toEqual(["c", "b", "a"]);
     let on = true;
     broker.insights.counted = () =>
-      on ? [{ plugin: "stars", votes: [], polls: { given: ["4", "5"] }, tallies: [] }] : [];
+      on
+        ? [
+            {
+              plugin: "stars",
+              events: {
+                given: {
+                  label: "Given",
+                  choices: ["1", "4", "5"],
+                  likes: ["4", "5"],
+                  onePer: ["browser"],
+                },
+              },
+            },
+          ]
+        : [];
     tags = [];
     broker.insights.rank();
     expect(tags.sort()).toEqual(
@@ -159,15 +186,16 @@ describe("views", () => {
         `insights:${c}`,
         "insights:counted",
         "insights:by:likes",
-        "insights:by:polls.stars:given",
+        "insights:by:stars:given",
       ].sort(),
     );
-    const shown = () => broker.insights.shown([c]).get(c)?.polls;
+    const shown = () => broker.insights.shown([c]).get(c)?.events;
     expect(shown()).toEqual({ "stars:given": { 1: 2 } });
     // Pages say the same until it's worked out again.
-    broker.votes.cast(stars, "given", c, "1", "three");
+    give(c, "1", "three");
     expect(shown()).toEqual({ "stars:given": { 1: 2 } });
     expect(order({ most: "likes" })).toEqual(["b", "c", "a"]);
+    expect(order({ most: "stars:given" })).toEqual(["c", "b", "a"]);
     // Off, its likes don't count.
     on = false;
     broker.insights.rank();
@@ -284,7 +312,7 @@ describe("views in groups", () => {
     const range = { from: "2026-03-01", to: "2026-03-02" };
 
     expect(broker.views.group(owner, range)).toEqual([
-      { key: "all", views: 4, reads: 2, seconds: 215, depth: 70 },
+      { key: "all", views: 4, visits: 3, reads: 2, seconds: 215, depth: 70 },
     ]);
     expect(broker.views.group(owner, { ...range, by: "day" }).map((r) => [r.key, r.views])).toEqual(
       [
@@ -314,13 +342,13 @@ describe("views in groups", () => {
       broker.views.group(owner, { ...range, by: "page", cameFrom: "/a" }).map((r) => r.title),
     ).toEqual(["b"]);
     expect(broker.views.group(owner, { ...range, by: "site", source: "search" })).toEqual([
-      { key: "Google", views: 1, reads: 1, seconds: 60, depth: 100 },
+      { key: "Google", views: 1, visits: 1, reads: 1, seconds: 60, depth: 100 },
     ]);
     expect(broker.views.group(owner, { ...range, by: "leftOut" })).toEqual([
-      { key: "robot", views: 1, reads: 0, seconds: 0, depth: 0 },
+      { key: "robot", views: 1, visits: 0, reads: 0, seconds: 0, depth: 0 },
     ]);
     expect(broker.views.group(owner, { from: "2026-04-01", to: "2026-04-02" })).toEqual([
-      { key: "all", views: 0, reads: 0, seconds: 0, depth: 0 },
+      { key: "all", views: 0, visits: 0, reads: 0, seconds: 0, depth: 0 },
     ]);
 
     expect(() => broker.views.group(owner, { from: "March", to: "2026-03-02" })).toThrow(

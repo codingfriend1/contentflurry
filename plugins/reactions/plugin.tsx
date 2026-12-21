@@ -5,13 +5,13 @@ import { definePlugin, f, type Insights } from "@contentflurry/plugin-sdk";
 
 const kinds = {
   heart: {
-    vote: "hearts",
+    event: "hearts",
     signs: ["♡", "♥"],
     ask: "Give this a heart",
     one: "heart",
     many: "hearts",
   },
-  like: { vote: "likes", signs: ["👍", "👍"], ask: "Like this", one: "like", many: "likes" },
+  like: { event: "thumbs", signs: ["👍", "👍"], ask: "Like this", one: "like", many: "likes" },
 } as const;
 const stars = ["1", "2", "3", "4", "5"];
 
@@ -21,9 +21,10 @@ interface Given {
   /** How many gave each number of stars. */
   by: Record<string, number>;
 }
-const givenOf = (kind: Kind, { votes, polls }: Insights): Given => {
-  if (kind !== "stars") return { total: votes[kinds[kind].vote] ?? 0, by: {} };
-  const by = polls.stars ?? {};
+const eventOf = (kind: Kind) => (kind === "stars" ? "stars" : kinds[kind].event);
+const givenOf = (kind: Kind, counted: Insights): Given => {
+  if (kind !== "stars") return { total: counted[eventOf(kind)], by: {} };
+  const by: Record<string, number> = counted.stars;
   return { total: Object.values(by).reduce((sum, n) => sum + n, 0), by };
 };
 const average = ({ total, by }: Given) =>
@@ -42,10 +43,13 @@ const said = (
 
 export default definePlugin({
   name: "reactions",
-  version: "1.3.0",
+  version: "1.4.0",
   description: "Lets visitors give a heart, a thumbs up or stars to what you write.",
-  votes: { hearts: {}, likes: {} },
-  polls: { stars: { choices: stars, likes: ["4", "5"] } },
+  insights: {
+    hearts: { onePer: "browser", likes: true },
+    thumbs: { label: "Likes", onePer: "browser", likes: true },
+    stars: { choices: stars, likes: ["4", "5"], onePer: "browser" },
+  },
   settings: {
     kind: f.choice(
       { heart: "A heart", like: "A thumbs up", stars: "One to five stars" },
@@ -83,10 +87,8 @@ export default definePlugin({
         if (doc.type !== "posts" && options.where === "post") return null;
         const { kind } = options;
         const now = givenOf(kind, await insights.get(doc.id));
-        const mine =
-          kind === "stars"
-            ? await user.polled(doc.id)
-            : (await user.voted(doc.id, kinds[kind].vote)) && "yes";
+        const gave = await insights.recorded(eventOf(kind), { id: doc.id });
+        const mine = gave === true ? "yes" : gave;
         const closed = options.members && !user.isSignedIn;
         const count = options.count && now.total > 0 && (
           <p class="cf-count">{said(options, now)}</p>
@@ -149,9 +151,8 @@ export default definePlugin({
       fresh: 600,
       render: async ({ insights, options }) => {
         const { kind } = options;
-        const by = kind === "stars" ? "polls.stars" : `votes.${kinds[kind].vote}`;
         const most = await insights.find({
-          sort: { [by]: -1 },
+          sort: { [eventOf(kind)]: -1 },
           limit: kind === "stars" ? 100 : 10,
         });
         const all = most.map((page) => ({ ...page, ...givenOf(kind, page) }));
@@ -163,7 +164,7 @@ export default definePlugin({
             <ol class="cf-best">
               {best.map((page) => (
                 <li key={page.id}>
-                  <a href={page.url}>{page.title}</a>
+                  {page.url ? <a href={page.url}>{page.title}</a> : page.title}
                   {options.count && <small> {said(options, page)}</small>}
                 </li>
               ))}
@@ -175,18 +176,14 @@ export default definePlugin({
   },
   actions: {
     // Pressing the same one again takes it back. The widget then draws itself again.
-    give: async ({ req, doc, user, options }) => {
+    give: async ({ req, doc, user, options, insights }) => {
       if (!doc) return;
       if (options.members && !user.isSignedIn) return { message: "Sign in to do this." };
-      if (options.kind === "stars") {
-        const { value } = req.form();
-        if (value === (await user.polled(doc.id))) await user.unpoll(doc.id);
-        else await user.poll(doc.id, value);
-        return;
-      }
-      const { vote } = kinds[options.kind];
-      if (await user.voted(doc.id, vote)) await user.unvote(doc.id, vote);
-      else await user.vote(doc.id, vote);
+      const event = eventOf(options.kind);
+      const choice = options.kind === "stars" ? req.form().value : undefined;
+      const gave = await insights.recorded(event, { id: doc.id });
+      if (gave && gave === (choice ?? true)) await insights.undo(event, { id: doc.id });
+      else await insights.record(event, { id: doc.id, choice });
     },
   },
 });

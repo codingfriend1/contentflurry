@@ -6,6 +6,13 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.4.0",
+      "changes": [
+        "See how hearts, thumbs up and stars add up day by day in Insights.",
+        "Thumbs up are counted under a new name, and what you have is kept. Someone who gave one before can give one more."
+      ]
+    },
+    {
       "version": "1.3.0",
       "changes": [
         "Clear what visitors chose, on its Settings page.",

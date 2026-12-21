@@ -110,7 +110,7 @@ On the **Plugins** page, **Let it do less** limits a plugin to a role. It then d
 
 ## What needs none
 
-Your own types, votes, polls, tallies, counts, groups and kinds of people. The owner still reads about them, since ContentFlurry works that out from your plugin: pages it adds, services it contacts, code it runs in visitors' browsers, and how often it runs by itself.
+Your own types, events, counts, groups and kinds of people. The owner still reads about them, since ContentFlurry works that out from your plugin: pages it adds, services it contacts, code it runs in visitors' browsers, and how often it runs by itself.
 
 ## Limits
 

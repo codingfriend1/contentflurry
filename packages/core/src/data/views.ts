@@ -45,6 +45,8 @@ interface ViewHost extends BrokerHost {
   pathOf(documentId: string): string | null;
   /** Whether it's live and anyone may open it. */
   isOpen(documentId: string): boolean;
+  /** Whether it's live and anyone may see it, though it has no page of its own. */
+  isShown(documentId: string): boolean;
   changed(tags: string[]): void;
   /** Whether they may see how often pages are read. Asking isn't an attempt, so it's not logged. */
   seesReaders(p: Principal): boolean;
@@ -93,7 +95,7 @@ export class Views {
     this.host.change(() => {
       this.db.views.every().remove();
       this.db.viewsLeftOut.every().remove();
-      this.db.popularity.every().set({ views: 0, reads: 0 });
+      this.db.popularity.every().set({ views: 0, visits: 0, reads: 0 });
       this.host.audit(p, "views.clear", "views", "Deleted the counts of how often pages were read");
     });
     this.host.rank();
@@ -129,7 +131,11 @@ export class Views {
       if (before) this.db.views.find({ id: view.id }).set({ ...now, read });
       else this.db.views.add({ ...view, ...now, read, day: this.host.today() });
       if (documentId)
-        this.more(documentId, { views: before ? 0 : 1, reads: read && !before?.read ? 1 : 0 });
+        this.more(documentId, {
+          views: before ? 0 : 1,
+          visits: before || view.source === "internal" ? 0 : 1,
+          reads: read && !before?.read ? 1 : 0,
+        });
     });
   }
 
@@ -143,13 +149,16 @@ export class Views {
     );
   }
 
-  private more(documentId: string, { views, reads }: { views: number; reads: number }): void {
+  private more(
+    documentId: string,
+    { views, visits, reads }: { views: number; visits: number; reads: number },
+  ): void {
     const now = this.db.popularity.find({ documentId }).first();
-    if (!now) this.db.popularity.add({ documentId, views, reads });
+    if (!now) this.db.popularity.add({ documentId, views, visits, reads });
     else
       this.db.popularity
         .find({ documentId })
-        .set({ views: now.views + views, reads: now.reads + reads });
+        .set({ views: now.views + views, visits: now.visits + visits, reads: now.reads + reads });
   }
 
   leaveOut(path: string, reason: LeftOut): void {
@@ -175,15 +184,7 @@ export class Views {
    */
   group(p: Principal, q: ViewsQuestion): ViewsRow[] {
     this.host.allow(p, { can: "see", table: "readers", to: "see how often pages are read" });
-    const wrong = (reason: string): never => {
-      throw new ContentFlurryError("CF-READ001", { reason });
-    };
-    if (!day.test(String(q.from)) || !day.test(String(q.to)))
-      wrong("`from` and `to` need to be days like 2026-12-01");
-    if (q.from > q.to) wrong("`from` is after `to`");
-    // Written this way round so a day that doesn't exist is refused too.
-    if (!(Date.parse(q.to) - Date.parse(q.from) <= viewDays * 86_400_000))
-      wrong(`views are kept for ${viewDays} days`);
+    this.checkDays(q);
     if (q.by !== undefined && !(viewGroups as readonly string[]).includes(q.by))
       wrong(`there's no \`by: "${String(q.by)}"\``);
     const inOrder = q.by === "day" || q.by === "depthRange" || q.by === "timeRange";
@@ -199,7 +200,7 @@ export class Views {
           q.from,
           q.to,
         )
-        .map(({ key, n }) => ({ key, views: n, reads: 0, seconds: 0, depth: 0 }));
+        .map(({ key, n }) => ({ key, views: n, visits: 0, reads: 0, seconds: 0, depth: 0 }));
     const where = ["day BETWEEN ? AND ?"];
     const args: string[] = [q.from, q.to];
     for (const [column, value] of [
@@ -220,11 +221,13 @@ export class Views {
       id: string | null;
       path: string;
       views: number;
+      visits: number;
       reads: number;
       seconds: number;
       depth: number;
     }>(
       `SELECT ${key} AS key, MAX(document_id) AS id, MAX(path) AS path, COUNT(*) AS views,
+        COALESCE(SUM(source <> 'internal'), 0) AS visits,
         COALESCE(SUM(read), 0) AS reads, COALESCE(ROUND(AVG(seconds)), 0) AS seconds,
         COALESCE(ROUND(AVG(depth)), 0) AS depth
        FROM views WHERE ${where.join(" AND ")}${q.by ? " GROUP BY 1" : ""}
@@ -242,15 +245,24 @@ export class Views {
     }));
   }
 
+  checkDays({ from, to }: { from: string; to: string }): void {
+    if (!day.test(from) || !day.test(to)) wrong("`from` and `to` need to be days like 2026-12-01");
+    if (from > to) wrong("`from` is after `to`");
+    // Written this way round so a day that doesn't exist is refused too.
+    if (!(Date.parse(to) - Date.parse(from) <= viewDays * 86_400_000))
+      wrong(`views are kept for ${viewDays} days`);
+  }
+
   /** Whether someone may see how often pages are read, and everything else that's counted. */
   mayRead(p: Principal): boolean {
     return this.host.seesReaders(p);
   }
 
-  /** What an item is called and its address, when anyone may open it. */
-  openPage(id: string): { id: string; title: string; url: string } | null {
-    const url = this.host.isOpen(id) ? this.host.pathOf(id) : null;
-    return url === null ? null : { id, title: this.host.titleOf(id), url };
+  /** What an item is called and its address, when anyone may see it. Some have no page of their own. */
+  openPage(id: string): { id: string; title: string; url: string | null } | null {
+    if (this.host.isOpen(id))
+      return { id, title: this.host.titleOf(id), url: this.host.pathOf(id) };
+    return this.host.isShown(id) ? { id, title: this.host.titleOf(id), url: null } : null;
   }
 
   /** The last `days` days in short, for whoever runs the site. */
@@ -320,6 +332,8 @@ export interface ViewsRow {
   /** What the row is about: a day, a source, a path, `75-99` for how far, `1-3` minutes for time. */
   key: string;
   views: number;
+  /** Views that began a visit, since they didn't come from another page of the site. */
+  visits: number;
   reads: number;
   /** On average, rounded. */
   seconds: number;
@@ -330,6 +344,9 @@ export interface ViewsRow {
   url?: string;
 }
 
+const wrong = (reason: string): never => {
+  throw new ContentFlurryError("CF-READ001", { reason });
+};
 const mostRows = viewDays + 1;
 const day = /^\d{4}-\d{2}-\d{2}$/;
 // Buckets of how far and how long, with names that sort the way they read.

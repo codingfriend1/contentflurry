@@ -1,10 +1,10 @@
 import {
   type Data,
+  type EventName,
   fromZoned,
   htmlToText,
   slugify,
   typeName,
-  type VoteAnswer,
 } from "@contentflurry/core";
 import { type FieldDef, f } from "@contentflurry/schema";
 import { readPhp } from "./php.ts";
@@ -41,7 +41,7 @@ export type FieldChoice =
   | { into: string }
   | { add: FieldDef }
   | { link: KindChoice; about?: string }
-  | { votes: VoteAnswer };
+  | { event: EventName };
 
 /** Everything that could be chosen in a field, or `null` when anything could be written in it. */
 export function optionsOf(site: WordPressSite, { key, field }: FoundField): WpItem[] | null {

@@ -138,6 +138,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/places/:plugin/:id | yes | yes | not there | not there | yes | not there | not there | sign in |
 | GET /admin/plugins | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/plugins/:name | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/plugins/:name/counted | not there | not there | not there | not there | not there | not there | not there | sign in |
 | GET /admin/plugins/:name/pages/:page | not there | not there | not there | not there | not there | not there | not there | sign in |
 | POST /admin/plugins/:name/problems | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/plugins/:name/remove | yes | yes | no | no | no | no | no | sign in |
@@ -145,7 +146,6 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/plugins/:name/settings | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/plugins/:name/settings | nothing | nothing | no | no | no | no | no | sign in |
 | POST /admin/plugins/:name/use | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/plugins/:name/votes | not there | not there | not there | not there | not there | not there | not there | sign in |
 | GET /admin/plugins/add/:name | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/plugins/add/:name | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/plugins/npm/add | yes | yes | no | no | no | no | no | sign in |

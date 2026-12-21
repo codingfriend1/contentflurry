@@ -178,8 +178,6 @@ export async function loadPluginFiles(
     const about = erasableFields(t);
     if (about) Object.assign(t.fields[about.emailField] ?? {}, { indexed: true });
   }
-  const both = Object.keys(info.votes).find((name) => Object.hasOwn(info.polls, name));
-  if (both) fail(dir, `"${both}" is in both \`votes\` and \`polls\`. Give one another name`);
   const strange = Object.entries(info.webhooks).find(
     ([, h]) => !Object.hasOwn(info.services, h.from),
   );

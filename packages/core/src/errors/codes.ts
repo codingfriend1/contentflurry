@@ -258,7 +258,7 @@ export const errorCodes = {
   },
   "CF-QRY003": {
     message: "A list can't be in order of `{most}`.",
-    fix: "Use `views`, `reads`, `likes`, or a vote or tally with its plugin's name, such as `votes.reactions:hearts`.",
+    fix: "Use `views`, `visits`, `reads`, `likes`, or an event with its plugin's name, such as `reactions:hearts`.",
   },
   "CF-QRY004": {
     message: "The {type} list can't follow the order of `{field}` without knowing which one.",

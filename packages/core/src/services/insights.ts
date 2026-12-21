@@ -2,7 +2,16 @@ import { type InsightsApi, insightsFor } from "@contentflurry/schema/insights";
 import type { Principal } from "../access/principal.ts";
 import type { Data } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
-import { type Counted, orders, type Totals } from "../data/insights.ts";
+import {
+  type Counted,
+  type CountedEvent,
+  type EventName,
+  noTotals,
+  orders,
+  siteNumbers,
+  type Total,
+  type Totals,
+} from "../data/insights.ts";
 import { type ViewsBy, viewGroups } from "../data/views.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { type Ask, isRecord } from "./ask.ts";
@@ -52,9 +61,13 @@ export class InsightsService {
       case "get":
         return this.get(ask);
       case "find":
+        if (ask.event !== undefined) return this.event(ask);
+        if (ask.by === "event") return this.each(ask);
         return ask.by === undefined ? this.most(ask) : this.groups(ask);
-      case "add":
-        return this.add(ask);
+      case "record":
+      case "undo":
+      case "recorded":
+        return wrong(`insights.${verb} is for a plugin's own code`);
       default:
         return wrong(`there's no insights.${verb}`);
     }
@@ -69,32 +82,49 @@ export class InsightsService {
 
   /** What `sort: { "insights.reads": -1 }` goes by, with the plugin's name for its own. */
   order(asked: string): string {
-    const [, before = "", name = ""] = /^(votes\.|polls\.)?(.+)$/.exec(asked) ?? [];
-    const own = !name.includes(":") && !["views", "reads", "likes"].includes(asked);
-    if (!own) {
-      if (!this.all && !name.startsWith(`${this.me}:`))
-        wrong(
-          `\`${asked}\` isn't the plugin's own, so the plugin needs { can: ["see"], tables: ["readers"] } in its \`permissions\``,
-        );
+    if ((siteNumbers as readonly string[]).includes(asked)) {
+      if (!this.all) this.refuseOthers(asked);
       return asked;
     }
-    const counted = this.counted().find(({ plugin }) => plugin === this.me);
-    const names = before
-      ? before === "votes."
-        ? (counted?.votes ?? [])
-        : Object.keys(counted?.polls ?? {})
-      : (counted?.tallies ?? []);
-    if (!names.includes(name))
-      wrong(
-        this.me
-          ? `\`${asked}\` isn't something the plugin counts`
-          : `\`${asked}\` needs the name of a plugin, such as \`votes.reactions:hearts\``,
-      );
-    return `${before}${this.me}:${name}`;
+    const { plugin, name } = this.eventNamed(asked);
+    return `${plugin}:${name}`;
+  }
+
+  /** The event a plugin calls that: its own by its name, and another's with that plugin's name in front. */
+  private eventNamed(asked: string): EventName {
+    if (asked.includes(":")) {
+      const [plugin = "", name = ""] = asked.split(":");
+      if (!this.all && plugin !== this.me) this.refuseOthers(asked);
+      return { plugin, name };
+    }
+    const own = this.counted().find(({ plugin }) => plugin === this.me)?.events ?? {};
+    if (!this.me)
+      wrong(`\`${asked}\` needs the name of a plugin in front, such as \`reactions:hearts\``);
+    if (!Object.hasOwn(own, asked)) wrong(`\`${asked}\` isn't in the plugin's \`insights\``);
+    return { plugin: this.me ?? "", name: asked };
+  }
+
+  private refuseOthers(asked: string): never {
+    return wrong(
+      `\`${asked}\` isn't the plugin's own, so the plugin needs { can: ["see"], tables: ["readers"] } in its \`permissions\``,
+    );
   }
 
   private counted(): Counted[] {
     return this.broker.insights.counted();
+  }
+
+  /** Every event whoever asks may read about, by the name they know it by. */
+  private events(): { full: string; called: string; is: CountedEvent }[] {
+    return this.counted()
+      .filter(({ plugin }) => this.all || plugin === this.me)
+      .flatMap(({ plugin, events }) =>
+        Object.entries(events).map(([name, is]) => ({
+          full: `${plugin}:${name}`,
+          called: plugin === this.me ? name : `${plugin}:${name}`,
+          is,
+        })),
+      );
   }
 
   private totals(ids: readonly string[] | null): Map<string, Totals> {
@@ -103,35 +133,25 @@ export class InsightsService {
     const own = this.me ? insights.now(ids, this.me) : new Map<string, Totals>();
     if (!this.all) return own;
     const shown = insights.shown(ids);
-    for (const [id, { votes, polls, tallies }] of own) {
-      const then = shown.get(id);
-      shown.set(id, {
-        ...(then ?? { views: 0, reads: 0, likes: 0 }),
-        votes: { ...then?.votes, ...votes },
-        polls: { ...then?.polls, ...polls },
-        tallies: { ...then?.tallies, ...tallies },
-      });
+    const mine = Object.keys(this.counted().find((c) => c.plugin === this.me)?.events ?? {});
+    for (const id of new Set([...own.keys(), ...shown.keys()])) {
+      const then = shown.get(id) ?? noTotals();
+      const events = { ...then.events };
+      // What was taken back since isn't there any more.
+      for (const name of mine) delete events[`${this.me}:${name}`];
+      shown.set(id, { ...then, events: { ...events, ...own.get(id)?.events } });
     }
     return shown;
   }
 
   /** Only what's counted now, 0 where there's nothing yet, by the names whoever asks knows. */
-  private shape(t: Totals | undefined): Data {
+  private shape(t: Totals = noTotals()): Data {
     const out: Data = this.all
-      ? { views: t?.views ?? 0, reads: t?.reads ?? 0, likes: t?.likes ?? 0 }
+      ? Object.fromEntries(siteNumbers.map((name) => [name, t[name]]))
       : {};
     if (this.all) this.options.onRead?.("insights:counted");
-    const votes: Record<string, number> = {};
-    const polls: Record<string, Record<string, number>> = {};
-    for (const c of this.counted()) {
-      if (!this.all && c.plugin !== this.me) continue;
-      const called = (name: string) => (c.plugin === this.me ? name : `${c.plugin}:${name}`);
-      for (const name of c.votes) votes[called(name)] = t?.votes[`${c.plugin}:${name}`] ?? 0;
-      for (const name of Object.keys(c.polls))
-        polls[called(name)] = t?.polls[`${c.plugin}:${name}`] ?? {};
-      for (const name of c.tallies) out[called(name)] = t?.tallies[`${c.plugin}:${name}`] ?? 0;
-    }
-    return { ...out, votes, polls };
+    for (const { full, called, is } of this.events()) out[called] = t.events[full] ?? nothing(is);
+    return out;
   }
 
   /** The items a question is about, or null for everything. */
@@ -156,23 +176,16 @@ export class InsightsService {
     }
     if (typeof ask.id === "string") return this.of([ask.id]).get(ask.id) ?? {};
     this.notOnPages("several items together change");
-    const all: Totals = { views: 0, reads: 0, likes: 0, votes: {}, polls: {}, tallies: {} };
+    const all = noTotals();
     for (const t of this.totals(ids).values()) {
-      all.views += t.views;
-      all.reads += t.reads;
-      all.likes += t.likes;
-      addTo(all.votes, t.votes);
-      addTo(all.tallies, t.tallies);
-      for (const [name, by] of Object.entries(t.polls)) {
-        const sum = all.polls[name] ?? {};
-        all.polls[name] = sum;
-        addTo(sum, by);
-      }
+      for (const name of siteNumbers) all[name] += t[name];
+      for (const [name, total] of Object.entries(t.events))
+        all.events[name] = plus(all.events[name], total);
     }
     return this.shape(all);
   }
 
-  /** The pages everyone can open with the most of something. */
+  /** What everyone can open with the most of something. */
   private most(ask: Ask): Data[] {
     const [[by, way] = [], ...more] = Object.entries(isRecord(ask.sort) ? ask.sort : {});
     if (!by || more.length || way !== -1)
@@ -193,6 +206,64 @@ export class InsightsService {
       if (found.length === limit) break;
     }
     return found;
+  }
+
+  /** Every event that happened, with the words the owner knows it by. */
+  private each(ask: Ask): Data[] {
+    this.notOnPages("events change");
+    const days = this.daysOf(ask);
+    const events = new Map(this.events().map((e) => [e.full, e]));
+    const found = new Map<string, number>();
+    for (const { event, n } of this.broker.insights.sums("'all'", {
+      ids: this.which(ask),
+      ...days,
+    }))
+      if (events.has(event)) found.set(event, (found.get(event) ?? 0) + n);
+    return [...found]
+      .filter(([, total]) => total > 0)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, Math.max(Math.floor(Number(ask.limit) || 50), 1))
+      .map(([full, total]) => {
+        const e = events.get(full);
+        return { event: e?.called, label: e?.is.label, total };
+      });
+  }
+
+  /** The days asked about, when there are any. */
+  private daysOf({ from, to }: Ask): { days?: { from: string; to: string } } {
+    if (from === undefined && to === undefined) return {};
+    const days = { from: String(from), to: String(to) };
+    this.broker.views.checkDays(days);
+    return { days };
+  }
+
+  /** One event in groups, such as by the file that was downloaded. */
+  private event(ask: Ask): Data[] {
+    const { event, by, limit } = ask;
+    this.notOnPages("events change");
+    if (typeof event !== "string") return wrong("`event` is the name of one, such as `downloads`");
+    const named = this.eventNamed(event);
+    const is = this.events().find(({ full }) => full === `${named.plugin}:${named.name}`)?.is;
+    const ways = [
+      "day",
+      "page",
+      ...(is?.choices ? ["choice"] : []),
+      ...Object.keys(is?.details ?? {}).map((name) => `details.${name}`),
+    ];
+    // A plugin that's off counts nothing.
+    if (!is) return [];
+    if (typeof by !== "string" || !ways.includes(by))
+      return wrong(`\`${event}\` can be grouped by ${ways.map((way) => `"${way}"`).join(", ")}`);
+    const rows = this.broker.insights
+      .group(named, by, { ids: this.which(ask), ...this.daysOf(ask) })
+      .map(({ key, n }): Data => {
+        const page = by === "page" ? this.broker.views.openPage(key) : null;
+        return { [by]: key, [event]: n, ...page };
+      });
+    // Only what anyone may open has a title there, and the rest isn't told about.
+    const told = by === "page" ? rows.filter((row) => row.id) : rows;
+    const most = Math.floor(Number(limit) || (by === "day" ? told.length : 50));
+    return told.slice(0, Math.max(most, 1));
   }
 
   private groups(ask: Ask): Data[] {
@@ -218,42 +289,35 @@ export class InsightsService {
     });
     if (by === "leftOut") return rows.map(({ key, views }) => ({ leftOut: key, views }));
     const found = rows.map(({ key, ...row }) => ({ ...(by ? { [by]: key } : {}), ...row }) as Data);
-    // Tallies have a day and an item, and nothing about where someone came from.
+    // Events have a day and an item, and nothing about where someone came from.
     if ((by && by !== "day" && by !== "page") || Object.keys(only).length) return found;
-    const own = `${this.me}:`;
-    const called = (name: string) => (name.startsWith(own) ? name.slice(own.length) : name);
-    const names = this.counted().flatMap((c) => c.tallies.map((t) => called(`${c.plugin}:${t}`)));
+    const events = this.events();
+    const called = new Map(events.map((e) => [e.full, e.called]));
+    const none = () => Object.fromEntries(events.map((e) => [e.called, nothing(e.is)]));
     const at = new Map(found.map((row) => [by ? row[by] : "all", row]));
-    for (const row of found) for (const name of names) row[name] = 0;
-    for (const { key, name, n } of this.broker.insights.tallied(days, by ?? null, ids)) {
-      const row = at.get(key) ?? {
-        day: key,
+    for (const row of found) Object.assign(row, none());
+    const key = by === "day" ? "day" : by === "page" ? "document_id" : "'all'";
+    for (const sum of this.broker.insights.sums(key, { ids, days })) {
+      // An item nobody viewed in these days isn't in a list of what was viewed.
+      if (!at.has(sum.key) && by !== "day") continue;
+      const row = at.get(sum.key) ?? {
+        day: sum.key,
         views: 0,
+        visits: 0,
         reads: 0,
         seconds: 0,
         depth: 0,
-        ...Object.fromEntries(names.map((name) => [name, 0])),
+        ...none(),
       };
-      // An item nobody viewed in these days isn't in a list of what was viewed.
-      if (!at.has(key) && by !== "day") continue;
-      if (!at.has(key)) found.push(row);
-      at.set(key, row);
-      row[called(name)] = n;
+      if (!at.has(sum.key)) found.push(row);
+      at.set(sum.key, row);
+      const name = called.get(sum.event);
+      if (!name) continue;
+      row[name] = sum.choice
+        ? { ...(row[name] as Record<string, number>), [sum.choice]: sum.n }
+        : sum.n;
     }
     return by === "day" ? found.sort((a, b) => (String(a.day) < String(b.day) ? -1 : 1)) : found;
-  }
-
-  private add(ask: Ask): number | null {
-    const { id, tally, by } = ask;
-    const mine = this.counted().find(({ plugin }) => plugin === this.me);
-    if (typeof tally !== "string" || !mine?.tallies.includes(tally))
-      return wrong(
-        `\`${String(tally)}\` isn't a tally in the plugin's \`insights\`. Views, reads and votes can't be added to`,
-      );
-    if (typeof id !== "string") return wrong("it needs the id of an item, such as `doc.id`");
-    if (!Number.isSafeInteger(by) || Math.abs(by as number) > 1_000_000)
-      return wrong("a tally changes by whole numbers");
-    return this.broker.insights.add(this.p, id, tally, by as number);
   }
 
   private notOnPages(what: string): void {
@@ -264,6 +328,12 @@ export class InsightsService {
   }
 }
 
-const addTo = (sum: Record<string, number>, more: Record<string, number>) => {
-  for (const [name, n] of Object.entries(more)) sum[name] = (sum[name] ?? 0) + n;
-};
+const nothing = (is: CountedEvent): Total => (is.choices ? {} : 0);
+
+/** Two totals together. An event that got choices later can have been a number before. */
+function plus(a: Total | undefined, b: Total): Total {
+  if (typeof b === "number") return (typeof a === "number" ? a : 0) + b;
+  const sum = typeof a === "object" ? { ...a } : {};
+  for (const [name, n] of Object.entries(b)) sum[name] = (sum[name] ?? 0) + n;
+  return sum;
+}

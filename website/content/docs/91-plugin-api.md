@@ -23,8 +23,7 @@ export default definePlugin({
 | `settings` | [What the owner can change](/docs/plugin-settings) |
 | `widgets` | [What it shows](/docs/widgets) |
 | `actions` | [What its forms do](/docs/forms-and-actions) |
-| `votes`, `polls` | [Hearts, stars and questions](/docs/votes-and-polls) |
-| `insights` | [Tallies it keeps](/docs/insights#keep-a-tally) |
+| `insights` | [Events it counts](/docs/count-what-people-do) |
 | `events`, `sends` | [What it hears, and what it tells other plugins](/docs/events-and-schedules) |
 | `schedules` | [What runs by itself](/docs/events-and-schedules#schedules) |
 | `services`, `webhooks` | [Other companies' APIs](/docs/services) |
@@ -95,10 +94,6 @@ Whoever is using the site right now.
 |---|---|
 | `user.isSignedIn` | True or false. Null on a site without members, and when nobody is waiting |
 | `user.me` | The member who sent the form, with `email`. Only for a plugin with fields that [`eraseOnRequest`](/docs/fields#erase-what-says-who-someone-is) |
-| `user.vote(id, name)`, `user.unvote(id, name)` | Gives one of your votes, or takes it back |
-| `user.voted(id, name)` | Whether they gave it |
-| `user.poll(id, choice, name)`, `user.unpoll(id, name)` | Answers one of your polls, or takes it back |
-| `user.polled(id, name)` | What they answered, or null |
 | `user.get(name)`, `user.set(name, value)` | What you [remember](/docs/orders-and-stock#a-cart) for them |
 | `user.joinGroup(name, { until })`, `user.leaveGroup(name)` | One of your groups |
 | `user.subscribe(email)` | Asks them to confirm they want new posts |
@@ -118,11 +113,14 @@ Whoever is using the site right now.
 
 | Call | What it does |
 |---|---|
-| `insights.get(id)` | `{ views, reads, likes, votes, polls }`, and your tallies |
-| `insights.get({ from, to })` | Views, reads, `seconds` and `depth` in some days |
+| `insights.get(id)` | `{ views, visits, reads, likes }`, and your events |
+| `insights.get({ from, to })` | Views, visits, reads, `seconds` and `depth` in some days |
 | `insights.find({ from, to, by })` | The same in [groups](/docs/insights#chart-readers-over-time) |
 | `insights.find({ sort, limit })` | What has the most |
-| `insights.add(id, tally, by)`, `insights.subtract(id, tally, by)` | Changes one of your tallies |
+| `insights.find({ event, by })` | [One event in groups](/docs/insights#one-event-in-groups) |
+| `insights.record(event, { id, choice, value, details })` | [Counts one of your events](/docs/count-what-people-do) |
+| `insights.undo(event, { id })` | Takes back what this visitor recorded |
+| `insights.recorded(event, { id })` | What this visitor recorded, or null |
 
 ## people
 
@@ -184,7 +182,8 @@ Whoever is using the site right now.
 | Read content | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Change content | | ✓ | ✓ | | |
 | Calling a service, emails | | ✓ | ✓ | | |
-| `user.vote`, `user.set` | | ✓ | | | |
+| `insights.record`, without `onePer` | | ✓ | ✓ | | |
+| `insights.record` with `onePer`, `user.set` | | ✓ | | | |
 | People and groups | | ✓ | ✓ | read | ✓ |
 
 ## What to import

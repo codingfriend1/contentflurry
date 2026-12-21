@@ -110,7 +110,8 @@ export class Asks {
       ),
     insights: (by, args) => {
       const { verb, ask } = given(args);
-      if (verb === "add") notWhileWaiting(by, "insights.add");
+      if (verb === "record" || verb === "undo" || verb === "recorded")
+        return this.visitor.event(by, verb, ask);
       return this.content.insights(by.p, by.tags).call(String(verb), given(ask));
     },
     people: (by, args) => this.people.call(by, args),
@@ -127,7 +128,6 @@ export class Asks {
       const email = given(args).email ?? by.member?.email;
       return this.people.call(by, { kind: "subscribers", verb: "create", ask: { email } });
     },
-    vote: (by, args) => this.visitor.vote(by, args),
     recall: (by, args) => this.visitor.remember(by, "recall", args),
     remember: (by, args) => this.visitor.remember(by, "remember", args),
     stored: ({ p, tags }, args) => {

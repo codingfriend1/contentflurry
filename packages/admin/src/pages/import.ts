@@ -27,7 +27,7 @@ import { readFields } from "../read-form.ts";
 import { andList, countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
-import { fieldAnswers, fieldQuestions, likeAnswers } from "./import-fields.ts";
+import { fieldAnswers, fieldQuestions, likeAnswers, pressed } from "./import-fields.ts";
 import { typeAnswers, typeQuestions } from "./import-types.ts";
 import { missingPages } from "./theme.ts";
 
@@ -65,7 +65,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
         ...Object.keys(info.types)
           .filter((type) => info.types[type]?.route)
           .map((type) => wordsFor(type, info.types[type]).many.toLowerCase()),
-        ...Object.values(info.votes).map(({ label }) => label.toLowerCase()),
+        ...pressed(info.insights).map(([, { label }]) => label.toLowerCase()),
       ];
       return brings.length ? [{ name: info.name, brings }] : [];
     });

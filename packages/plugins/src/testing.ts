@@ -74,11 +74,11 @@ export interface TestView extends Partial<Omit<View, "id">> {
   day?: string;
 }
 
-/** Who is looking or pressing. Each `name` votes once, as each browser does on a site. */
+/** Who is looking or pressing. Each `name` counts once, as each browser does on a site. */
 export interface TestVisitor {
   name?: string;
   member?: boolean;
-  /** A member who's signed in with this address, for `user.me`. */
+  /** A member who's signed in with this address, for `user.me` and what counts once for each member. */
   email?: string;
 }
 
@@ -241,7 +241,7 @@ export async function testPlugin(
     member === undefined ? null : member ? "member" : "guest";
   return {
     call,
-    async widget(widget, { page = "/", area, options: chosen = {}, ...as } = {}) {
+    async widget(widget, { page = "/", area, options: chosen = {}, email, ...as } = {}) {
       const it = Object.hasOwn(widgets, widget) ? widgets[widget] : undefined;
       if (!it) throw new Error(listed(`widget called "${widget}"`, widgets));
       const { problems } = checkSettings(it.options, chosen);
@@ -260,10 +260,10 @@ export async function testPlugin(
           {
             widget: widgetGiven(it, area ?? it.start ?? inTheText, chosen),
             ...on,
-            visitor: kindOf(as),
+            visitor: kindOf(email ? { member: true } : as),
           },
           new Set(),
-          { voter },
+          { voter, member: email ? { id: as.name ?? "sam", email } : null },
         ),
       );
     },

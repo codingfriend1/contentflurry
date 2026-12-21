@@ -291,27 +291,43 @@ export default definePlugin({
   version: "1.0.0",
   description: "For tests.",
   permissions: [{ can: ["email"], tables: ["owner"] }, ${sees.map((name) => `{ can: ["see"], tables: ["${name}"] },`).join("")}],
-  insights: { shares: {} },
-  votes: { hearts: {} },
-  polls: { why: { choices: ["clear", "more"], likes: ["more"] }, stars: { label: "Stars", choices: ["1", "2"] } },
+  insights: {
+    shares: {},
+    hearts: { onePer: "browser", likes: true },
+    why: { choices: ["clear", "more"], likes: ["more"], onePer: "browser" },
+    files: { details: { file: ["a.pdf", "b.pdf"], page: [1, 2] } },
+    joined: { onePer: "member" },
+    both: { onePer: ["member", "browser"] },
+  },
   admin: { stats: { title: "Stats", render: async ({ req, [part("insights")]: insights }: any) => {
     const found = await insights.find({ ...days, from: req.query("from") ?? days.from, by: "day" });
     return <Chart.Line label="Views" x={found.map((d) => d.day)} series={[{ name: "Views", values: found.map((d: any) => d[part("views")]) }]} />;
   } } },
   widgets: {
     views: { render: async ({ [part("insights")]: insights }: any) => (await insights.get(days))[part("views")] },
-    here: { render: async ({ doc, insights, user }) => JSON.stringify([await insights.get(doc.id), await user.voted(doc.id), await user.polled(doc.id, "why")]) },
-    best: { render: async ({ insights }) => (await insights.find({ sort: { "votes.hearts": -1 } })).map((p) => p.title + " " + p.votes.hearts).join() },
-    sneak: { render: ({ doc, insights }) => insights.add(doc.id, "shares") },
+    here: { render: async ({ doc, insights }) => JSON.stringify([await insights.get(doc.id), ...await Promise.all(["hearts", "why", "joined", "both"].map((e) => insights.recorded(e, { id: doc.id })))]) },
+    best: { render: async ({ insights }) => (await insights.find({ sort: { hearts: -1 } })).map((p) => p.title + " " + p.hearts).join() },
+    sneak: { render: ({ doc, insights }) => insights.record("shares", { id: doc.id }) },
   },
   actions: {
-    share: async ({ doc, insights }) => [await insights.add(doc.id, "shares"), await insights.add(doc.id, "shares", 5), await insights.subtract(doc.id, "shares", 2), await insights.subtract(doc.id, "shares", 9)],
-    cheat: ({ doc, insights }) => insights.add(doc.id, "views"),
-    press: async ({ doc, user, req }) => {
-      const { vote, why } = req.form();
-      return vote ? user[vote](doc.id) : user.poll(doc.id, why, "why");
+    share: async ({ doc, insights }) => {
+      const now = [];
+      for (const value of [undefined, 5, -2, -9]) {
+        await insights.record("shares", { id: doc.id, value });
+        now.push((await insights.get(doc.id)).shares);
+      }
+      return now;
     },
-    unclear: ({ doc, user }) => user.poll(doc.id, "clear"),
+    press: ({ doc, insights, req }) => {
+      const { does = "record", event = "hearts", ...said } = req.form();
+      return insights[does](event, { id: doc.id, ...said });
+    },
+    download: async ({ insights, req }) => {
+      const { file } = req.form();
+      await insights.record("files", { details: { file, page: 2 } });
+      return [await insights.find({ event: "files", by: "details.file" }), await insights.find({ by: "event" })];
+    },
+    odd: ({ doc, insights, req }) => insights.record(...JSON.parse(req.form().args)),
     top: async ({ req, [part("content")]: content, [part("insights")]: insights }: any) => {
       const sort = { [req.form().by]: -1 } as const;
       const order = { ["insights." + req.form().by]: -1 } as const;
@@ -327,6 +343,7 @@ export default definePlugin({
 });`,
     });
   const now = "2026-03-02T12:00:00Z";
+  const none = { shares: 0, hearts: 0, why: {}, files: 0, joined: 0, both: 0 };
   const text = (html: string) => html.replaceAll("&quot;", '"');
 
   it("lets an admin page chart views, once the owner allows it, but never a widget", async () => {
@@ -348,17 +365,44 @@ export default definePlugin({
     const at = { page: soup };
     const one = { ...at, name: "one" };
     expect(await t.action("share", {}, one)).toEqual([1, 6, 4, 0]);
-    expect(await t.action("press", { vote: "vote" }, one)).toBe(true);
-    expect(await t.action("press", { vote: "vote" }, { ...at, name: "two" })).toBe(true);
-    await t.action("press", { vote: "vote" }, { page: tea, name: "two" });
-    await t.action("press", { why: "clear" }, one);
-    await t.action("press", { why: "more" }, one);
-    const mine = { shares: 0, votes: { hearts: 2 }, polls: { why: { more: 1 }, stars: {} } };
-    expect(text(await t.widget("here", one))).toContain(JSON.stringify([mine, true, "more"]));
-    expect(text(await t.widget("here", at))).toContain(JSON.stringify([mine, false, null]));
+    expect(await t.action("press", {}, one)).toBe(true);
+    expect(await t.action("press", {}, { ...at, name: "two" })).toBe(true);
+    await t.action("press", {}, { page: tea, name: "two" });
+    await t.action("press", { event: "why", choice: "clear" }, one);
+    await t.action("press", { event: "why", choice: "more" }, one);
+    const mine = { ...none, hearts: 2, why: { more: 1 } };
+    const here = async (who: object) => text(await t.widget("here", who));
+    expect(await here(one)).toContain(JSON.stringify([mine, true, "more", null, null]));
+    expect(await here(at)).toContain(JSON.stringify([mine, null, null, null, null]));
     expect(await t.widget("best")).toContain("Soup 2,Tea 1");
-    await t.action("press", { vote: "unvote" }, one);
-    expect(text(await t.widget("here", one))).toContain('{"hearts":1}');
+    await t.action("press", { does: "undo" }, one);
+    expect(await here(one)).toContain('"hearts":1');
+  });
+
+  it("counts a member once wherever they are, and nobody else when it's for members", async () => {
+    const t = await testPlugin(counts(), { now });
+    const page = t.add("posts", { title: "Soup", slug: "soup" });
+    const guest = { page, name: "one" };
+    const sam = { page, name: "sam", email: "sam@example.com" };
+    expect(await t.action("press", { event: "joined" }, guest)).toBe(false);
+    expect(await t.action("press", { event: "joined" }, sam)).toBe(true);
+    await t.action("press", { event: "joined" }, sam);
+    for (const who of [guest, sam, sam]) await t.action("press", { event: "both" }, who);
+    const seen = JSON.stringify([{ ...none, joined: 1, both: 2 }, null, null, true, true]);
+    expect(text(await t.widget("here", sam))).toContain(seen);
+  });
+
+  it("counts for the whole site without an id, and groups by what details say", async () => {
+    const t = await testPlugin(counts(), { now });
+    await t.action("download", { file: "a.pdf" });
+    await t.action("download", { file: "b.pdf" });
+    expect(await t.action("download", { file: "b.pdf" })).toEqual([
+      [
+        { "details.file": "b.pdf", files: 2 },
+        { "details.file": "a.pdf", files: 1 },
+      ],
+      [{ event: "files", label: "Files", total: 3 }],
+    ]);
   });
 
   it("refuses what it counts about readers until that's allowed, and what nobody declared", async () => {
@@ -366,13 +410,22 @@ export default definePlugin({
     const page = t.add("posts", { title: "Soup", slug: "soup" });
     const at = { page, name: "one" };
     await expect(t.adminPage("stats")).rejects.toThrow(/see how often pages are read/);
-    await expect(t.action("press", { why: "rude" }, at)).rejects.toThrow(/`choices`/);
-    const u = await testPlugin(counts(), { now });
-    const other = u.add("posts", { title: "Soup", slug: "soup" });
-    await expect(u.action("cheat", {}, { ...at, page: other })).rejects.toThrow(
-      /can't be added to/,
+    for (const [args, why] of [
+      [["why", { id: page.id, choice: "rude" }], /isn't one of its `choices`/],
+      [["why", { id: page.id }], /needs a `choice`, such as "clear"/],
+      [["hearts", { id: page.id, choice: "clear" }], /has no `choices`/],
+      [["hearts", { id: page.id, value: -1 }], /Use `insights.undo`/],
+      [["shares", { value: 1.5 }], /whole number/],
+      [["shares", { id: "" }], /`id` is empty/],
+      [["shares", page.id], /takes an object after the name/],
+      [["views", { id: page.id }], /isn't in the plugin's `insights`/],
+      [["files", { details: { file: "sam@example.com" } }], /isn't one of the values/],
+      [["files", { details: { email: "a" } }], /isn't one of its `details`/],
+    ] as const)
+      await expect(t.action("odd", { args: JSON.stringify(args) }, at)).rejects.toThrow(why);
+    await expect(t.action("press", { does: "undo", event: "shares" }, at)).rejects.toThrow(
+      /counts every time/,
     );
-    await expect(u.action("unclear", {}, { ...at, page: other })).rejects.toThrow(/say which/);
     const v = await testPlugin(counts(), { now });
     const third = v.add("posts", { title: "Soup", slug: "soup" });
     await expect(v.widget("sneak", { page: third })).rejects.toThrow(/page or a check/);
@@ -381,9 +434,9 @@ export default definePlugin({
   it("puts things in order only by what the plugin may read", async () => {
     const t = await testPlugin(counts("posts"), { now });
     const page = t.add("posts", { title: "Soup", slug: "soup" });
-    await t.action("press", { vote: "vote" }, { page, name: "one" });
-    expect(await t.action("top", { by: "votes.hearts" })).toEqual([1, 1]);
-    for (const by of ["views", "likes", "votes.reactions:hearts"])
+    await t.action("press", {}, { page, name: "one" });
+    expect(await t.action("top", { by: "hearts" })).toEqual([1, 1]);
+    for (const by of ["views", "likes", "reactions:hearts"])
       await expect(t.action("top", { by })).rejects.toThrow(
         /needs { can: \["see"\], tables: \["readers"\] }/,
       );
@@ -401,10 +454,9 @@ export default definePlugin({
         "plugin.ts": `import { definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({ name: "counts", version: "1.0.0", description: "For tests.", ${what} });`,
       });
-    const choices = 'choices: ["a", "b"]';
     await expect(
-      loadPlugin(says(`votes: { why: {} }, polls: { why: { ${choices} } }`)),
-    ).rejects.toThrow(/in both `votes` and `polls`/);
+      loadPlugin(says('insights: { why: { choices: ["a", "b"], likes: ["c"] } }')),
+    ).rejects.toThrow(/names some of its `choices`/);
     await expect(loadPlugin(says("insights: { views: {} }"))).rejects.toThrow(/can't be called/);
     const t = await testPlugin(says("actions: { all: ({ insights }) => insights.get(undefined) }"));
     await expect(t.action("all")).rejects.toThrow(/needs the id/);
@@ -415,8 +467,8 @@ export default definePlugin({ name: "counts", version: "1.0.0", description: "Fo
     const page = t.add("posts", { title: "Soup", slug: "soup" });
     t.views({ documentId: page.id, day: "2026-03-01" }, { documentId: page.id }, {});
     const at = { page, name: "one" };
-    await t.action("press", { vote: "vote" }, at);
-    await t.action("press", { why: "more" }, at);
+    await t.action("press", {}, at);
+    await t.action("press", { event: "why", choice: "more" }, at);
     await t.action("share", {}, at);
     const [posts, days, pages] = (await t.action("all", {}, at)) as unknown as Record<
       string,
@@ -424,13 +476,23 @@ export default definePlugin({ name: "counts", version: "1.0.0", description: "Fo
     >[][];
     expect(posts).toEqual({
       views: 2,
+      visits: 2,
       reads: 0,
       likes: 2,
-      shares: 0,
-      votes: { hearts: 1 },
-      polls: { why: { more: 1 }, stars: {} },
+      ...none,
+      hearts: 1,
+      why: { more: 1 },
     });
-    expect(days).toEqual({ views: 2, reads: 0, seconds: 60, depth: 100, shares: 0 });
+    expect(days).toEqual({
+      views: 2,
+      visits: 2,
+      reads: 0,
+      seconds: 60,
+      depth: 100,
+      ...none,
+      hearts: 1,
+      why: { more: 1 },
+    });
     expect(pages).toMatchObject([
       { page: page.id, id: page.id, title: "Soup", url: "/blog/soup", views: 2, shares: 0 },
       { page: "/", url: "/", views: 1 },

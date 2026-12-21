@@ -138,10 +138,10 @@ export const personalData = {
     why: "To send them those emails. Nobody is on the list until they press a button in an email to that address.",
     kept: "Until they stop the emails, which every one has a link for. At most {unconfirmedDays} days for someone who never confirms",
   },
-  votes: {
-    what: "What visitors press, such as a heart: which page, which answer, and a scrambled number. Nothing says who it was, when, or that two came from the same person",
-    why: "To count each visitor once, and let them take it back. The number is made from one their own browser keeps.",
-    kept: "Until they take it back, or the page is deleted for good. Their browser keeps its number for a year",
+  eventMarks: {
+    what: "What visitors press, such as a heart: which page and which answer, never when. Beside it is a scrambled number, which doesn't say who it was or that two came from the same person. For what only members can press, it's which member",
+    why: "To count each person once, and let them take it back. The number is made from one their own browser keeps.",
+    kept: "Until they take it back, the page is deleted for good, or the member deletes their account. A browser keeps its number for a year",
   },
   keptAbout: {
     what: "Items about one person that a plugin or your site keeps, such as orders: what's in them, with that person's email address",

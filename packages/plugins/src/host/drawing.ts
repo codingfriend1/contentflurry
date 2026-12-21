@@ -1,6 +1,6 @@
 import { fragmentToHtml } from "../fragment.ts";
-import type { Given, Voter } from "../handler.ts";
-import { type Running, systemPrincipal } from "./running.ts";
+import type { Given } from "../handler.ts";
+import { type Calling, type Running, systemPrincipal } from "./running.ts";
 
 /** Turns what a plugin draws into HTML. */
 export class Drawing {
@@ -16,9 +16,9 @@ export class Drawing {
     handler: string,
     request: Given,
     tags: Set<string>,
-    { from, voter }: { from?: string; voter?: Voter | undefined } = {},
+    { from, ...who }: { from?: string } & Pick<Calling, "voter" | "member"> = {},
   ): Promise<string> {
-    const drawn = await this.host.call(name, handler, request, { still: true, tags, voter });
+    const drawn = await this.host.call(name, handler, request, { still: true, tags, ...who });
     return this.html(name, drawn, tags, from);
   }
 

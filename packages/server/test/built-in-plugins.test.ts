@@ -542,12 +542,17 @@ describe("where plugins show", () => {
     await s.press("/admin/plugins/add/reactions", "/admin/plugins/add/reactions");
     const post = s.broker.bySlug(s.owner, "posts", "soup")?.id ?? "";
     const reactions = { id: "plugin:reactions", kind: "plugin" as const, name: "reactions" };
-    s.broker.votes.cast(reactions, "hearts", post, "yes", "one");
+    s.broker.insights.record(
+      reactions,
+      "hearts",
+      { documentId: post, choice: "", value: 1, details: {} },
+      { browser: "one" },
+    );
     const page = "/admin/plugins/reactions/settings";
     const before = await s.look(page);
     expect(before).toContain("<h3>Hearts</h3>");
     expect(before).not.toContain("<h3>Stars</h3>");
-    await s.press(page, "/admin/plugins/reactions/votes", { vote: "hearts" });
+    await s.press(page, "/admin/plugins/reactions/counted", { event: "hearts" });
     expect(await s.look(page)).toContain("Nothing yet.");
   });
 
