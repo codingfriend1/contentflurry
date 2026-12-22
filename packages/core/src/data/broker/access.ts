@@ -23,7 +23,7 @@ import type { BrokerHost } from "../members.ts";
 import { stopped, stoppedPerson } from "../staff/checks.ts";
 import { Held } from "../staff/held.ts";
 import { type RoleHost, Roles } from "../staff/roles.ts";
-import { listed, originOf } from "./helpers.ts";
+import { originOf, type Where } from "./helpers.ts";
 import { Store } from "./store.ts";
 import {
   type Audience,
@@ -206,19 +206,26 @@ export abstract class Access extends Store {
   }
 
   /** SQL for the items `p` can open, as `opens` says, on a table called `as`. */
-  protected seenSql(p: Principal, type: string, as = "d"): string {
+  protected seenSql(p: Principal, type: string, as = "d"): Where {
     const at = as ? `${as}.` : "";
-    const open = `${at}audience IN (${listed(this.audiencesOf(p, type))})`;
+    const open = {
+      sql: `${at}audience IN (SELECT value FROM json_each(?))`,
+      params: [JSON.stringify(this.audiencesOf(p, type))],
+    };
     const group = this.groupSql(p, type, as);
-    return group ? `${open} AND ${group}` : open;
+    return group
+      ? { sql: `${open.sql} AND ${group.sql}`, params: [...open.params, ...group.params] }
+      : open;
   }
 
-  /** SQL for the items kept for groups `p` is in, on a table called `as`, or "" when groups don't limit them. */
-  protected groupSql(p: Principal, type: string, as = "d"): string {
-    if (!p.member || !this.byGroup(p, type)) return "";
+  /** SQL for the items kept for groups `p` is in, on a table called `as`, or null when groups don't limit them. */
+  protected groupSql(p: Principal, type: string, as = "d"): Where | null {
+    if (!p.member || !this.byGroup(p, type)) return null;
     const at = as ? `${as}.` : "";
-    const groups = (p.groups ?? []).map((g) => `'${g.replaceAll("'", "''")}'`).join(", ");
-    return `(${at}for_group IS NULL${groups ? ` OR ${at}for_group IN (${groups})` : ""})`;
+    return {
+      sql: `(${at}for_group IS NULL OR ${at}for_group IN (SELECT value FROM json_each(?)))`,
+      params: [JSON.stringify(p.groups ?? [])],
+    };
   }
 
   /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */
@@ -578,11 +585,7 @@ export abstract class Access extends Store {
     return this.scopeOf(p, "read", type);
   }
 
-  private scopeOf(
-    p: Principal,
-    ask: "see" | "read",
-    type: string,
-  ): { sql: string; params: string[] } | null {
+  private scopeOf(p: Principal, ask: "see" | "read", type: string): Where | null {
     const scopes = this.everyone(p).map((q) => this.scopeAlone(q, ask, type));
     return scopes.some((scope) => !scope)
       ? null
@@ -592,11 +595,7 @@ export abstract class Access extends Store {
         };
   }
 
-  private scopeAlone(
-    p: Principal,
-    ask: "see" | "read",
-    type: string,
-  ): { sql: string; params: string[] } | null {
+  private scopeAlone(p: Principal, ask: "see" | "read", type: string): Where | null {
     if (this.holdsAlone(p, ask, type)) return { sql: "1 = 1", params: [] };
     const permissions = this.permissionsAbout(p, ask, type);
     if (!permissions.length || this.never(p, ask, type) || this.types[type]?.kind === "singleton")

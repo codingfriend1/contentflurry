@@ -230,6 +230,8 @@ describe("groups of members", () => {
     await give({ email: sam });
     expect((await v.get(image.url)).status).toBe(200);
     expect(await (await v.get("/search?q=quokka")).text()).toContain("Title letters");
+    // A typo is put right from the words on pages kept for the group too.
+    expect(await (await v.get("/search?q=quokkka")).text()).toContain("Title letters");
   });
 
   it("puts whoever is signed in into a group, and tells the plugin nothing about who it was", async () => {
