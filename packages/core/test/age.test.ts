@@ -23,8 +23,30 @@ describe("the age format", () => {
     expect((await all(ageDecrypt(cut(file, 7), key))).toString()).toBe("Hello from age");
   });
 
+  it("opens a backup locked by the code ContentFlurry used before 0.30.0", async () => {
+    // Made with a key used nowhere else.
+    const file = Buffer.from(
+      "YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSAzMnFKalMwOGc0NnExN3d3QzNEZ2VYK3hHYW9RelZjNnNRMjNNQndac0J3CjIwVmJydVlqYStId1lleng2TVg3akoveGZNZVNwN01QVkNIV2E2cEhpRjgKLS0tIHVuanlBTHM1bk9QQ292d3E1TU1lSU1uS1NTWGZ0TDE4c3YxY0UrUnNJajQK0AETFO0bCx7lYMBu87YWf+OXBok6P4tFlwtVlFN4O+ceS4JjxLTrM93uEQBYWOlT4pw/OMx/3maRKvE=",
+      "base64",
+    );
+    const key = "AGE-SECRET-KEY-1SQ2M072KWSDWDUWCZYPXS3NEXK4FXH224XJ9MPGWKVXHE0FNC4NS2FXFZD";
+    expect((await all(ageDecrypt(cut(file, 5), key))).toString()).toBe(
+      "A backup made before 0.30.0",
+    );
+  });
+
+  it("says when reading the file failed, rather than blaming the key", async () => {
+    const keys = await newAgeKeys();
+    const lost = new Error("The connection was lost");
+    async function* broken() {
+      yield Buffer.from("age-encryption.org/v1\n");
+      throw lost;
+    }
+    await expect(all(ageDecrypt(broken(), keys.identity))).rejects.toBe(lost);
+  });
+
   it("locks and opens files of any size", async () => {
-    const keys = newAgeKeys();
+    const keys = await newAgeKeys();
     for (const size of [0, 1, 65_535, 65_536, 65_537, 131_072, 300_000]) {
       const plain = randomBytes(size);
       const locked = await all(ageEncrypt(cut(plain), keys.recipient));
@@ -33,10 +55,10 @@ describe("the age format", () => {
   });
 
   it("refuses another key, and a file that was changed, cut short or added to", async () => {
-    const keys = newAgeKeys();
+    const keys = await newAgeKeys();
     const locked = await all(ageEncrypt(cut(randomBytes(140_000)), keys.recipient));
     const open = (file: Buffer, key = keys.identity) => all(ageDecrypt(cut(file), key));
-    await expect(open(locked, newAgeKeys().identity)).rejects.toThrow(AgeError);
+    await expect(open(locked, (await newAgeKeys()).identity)).rejects.toThrow(AgeError);
     for (const at of [40, 100, 190, 1000, locked.length - 1]) {
       const bad = Buffer.from(locked);
       bad.writeUInt8(bad.readUInt8(at) ^ 1, at);
@@ -47,14 +69,14 @@ describe("the age format", () => {
     await expect(open(Buffer.concat([locked, Buffer.of(0)]))).rejects.toThrow(AgeError);
   });
 
-  it("notices a typing mistake in a key, and ignores spaces and line breaks", () => {
-    const { identity, recipient } = newAgeKeys();
+  it("notices a typing mistake in a key, and ignores spaces and line breaks", async () => {
+    const { identity, recipient } = await newAgeKeys();
     expect(
-      recipientOf(` ${identity.slice(0, 30)}\n${identity.slice(30).toLowerCase()}`),
+      await recipientOf(` ${identity.slice(0, 30)}\n${identity.slice(30).toLowerCase()}`),
     ).toBeNull();
-    expect(recipientOf(` ${identity.slice(0, 30)}\n ${identity.slice(30)} `)).toBe(recipient);
+    expect(await recipientOf(` ${identity.slice(0, 30)}\n ${identity.slice(30)} `)).toBe(recipient);
     const last = identity.at(-1) === "Q" ? "P" : "Q";
-    expect(recipientOf(identity.slice(0, -1) + last)).toBeNull();
-    expect(recipientOf(recipient)).toBeNull();
+    expect(await recipientOf(identity.slice(0, -1) + last)).toBeNull();
+    expect(await recipientOf(recipient)).toBeNull();
   });
 });
