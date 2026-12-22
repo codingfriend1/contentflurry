@@ -1,4 +1,4 @@
-import { type Ask, trashDays } from "@contentflurry/core";
+import { type Operation, trashDays } from "@contentflurry/core";
 import { html } from "hono/html";
 import { typeWords } from "./html.ts";
 import type { Session } from "./tools.ts";
@@ -105,9 +105,9 @@ export function adminAreas(admin: Session) {
       : broker.may(p, "write", "settings");
   };
   /** Whether this person's roles open some of it, or nobody is signed in yet. */
-  const opens = (verb: Ask, on: string) => {
+  const opens = (op: Operation, on: string) => {
     const p = signedIn.getStore();
-    return !p || broker.may(p, verb, on);
+    return !p || broker.may(p, op, on);
   };
   const pluginPages = (): Area[] =>
     (options.plugins?.find() ?? [])

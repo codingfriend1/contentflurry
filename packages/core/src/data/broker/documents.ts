@@ -449,7 +449,12 @@ export abstract class Documents extends RuleLayer {
   private agentLost(id: string, row: DocRow): boolean {
     const agent = this.db.principals.find({ id, kind: "agent" }).first();
     if (!agent) return false;
-    const p: Principal = { id, kind: "agent", name: agent.name, roles: this.held.all(id) };
+    const p: Principal = {
+      id,
+      kind: "agent",
+      name: agent.name,
+      roles: this.roleAssignments.all(id),
+    };
     return !this.holds(p, "publish", row.type, row);
   }
 
@@ -473,7 +478,7 @@ export abstract class Documents extends RuleLayer {
             ? "the draft changed after it was scheduled"
             : // Pausing is how trouble is stopped, so what they set up waits for a person. Access that
               // simply ended was fine when they scheduled it.
-              stoppedPerson(this.lent(), s.createdBy) === "paused"
+              stoppedPerson(this.context(), s.createdBy) === "paused"
               ? "the access of whoever scheduled it is paused"
               : this.agentLost(s.createdBy, this.row(s.documentId))
                 ? "Claude can't publish it any more"

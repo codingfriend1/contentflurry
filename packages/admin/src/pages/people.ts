@@ -83,11 +83,11 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
     broker.roles
       .find(me())
       .filter((r) => r.id !== "owner" && (r.id !== "manager" || isOwner(me())));
-  const roleChecks = (held: readonly string[]) =>
+  const roleChecks = (allRoles: readonly string[]) =>
     html`<fieldset class="checks described choices"><legend>Roles</legend>
       ${givableRoles().map(
         (r) =>
-          html`<label class="check"><input type="checkbox" name="role" value="${r.id}" ${held.includes(r.id) ? "checked" : ""} /> <span><strong>${r.name}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`,
+          html`<label class="check"><input type="checkbox" name="role" value="${r.id}" ${allRoles.includes(r.id) ? "checked" : ""} /> <span><strong>${r.name}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`,
       )}
       <p class="muted">Someone with several roles can do everything any of them allows. <a href="/admin/roles">Compare the roles, or make your own</a></p>
     </fieldset>`;
@@ -134,7 +134,8 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
       .find(me())
       .filter(
         (p) =>
-          !p.held.includes("owner") && (owner || !p.held.includes("manager") || p.id === me().id),
+          !p.allRoles.includes("owner") &&
+          (owner || !p.allRoles.includes("manager") || p.id === me().id),
       );
     const shown = new Set(people.map((p) => p.id));
     const form = !editing || open(editing);
@@ -233,7 +234,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
     const soon = new Date(now() + 30 * 86_400_000).toISOString();
     const closed = people.filter((p) => p.stopped);
     const open = people.filter((p) => !p.stopped);
-    const look = open.filter((p) => p.quiet || (p.endsAt && p.endsAt < soon) || !p.held.length);
+    const look = open.filter((p) => p.quiet || (p.endsAt && p.endsAt < soon) || !p.allRoles.length);
     const rest = open.filter((p) => !look.includes(p));
     const claude = broker.principal({
       id: options.agentId,
@@ -246,8 +247,8 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
             </div>
         ${
           p.id === me().id ||
-          p.held.includes("owner") ||
-          (p.held.includes("manager") && !isOwner(me()))
+          p.allRoles.includes("owner") ||
+          (p.allRoles.includes("manager") && !isOwner(me()))
             ? ""
             : html`<div class="row-actions"><a class="button" href="/admin/staff/${p.id}/access">Change access</a></div>`
         }
@@ -310,7 +311,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       <p class="copy-row"><input readonly class="mono" value="${originOf(c)}/admin/invite/${token}" aria-label="Copy this link and send it" /><button type="button" class="primary" data-copy hidden>Copy link</button></p>
       <p class="muted">Copy this link now: it isn't shown again. It works once, within 7 days. Send it by a private message, not in public.</p></section>`;
   const badgesOf = (p: ReturnType<typeof broker.staff.find>[number]) =>
-    html`${p.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${p.teams.map((g) => html`<span class="badge">In ${g.name}</span> `)}${p.held.length ? "" : html`<span class="badge low">No role</span> `}${accessState(p)}`;
+    html`${p.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${p.teams.map((g) => html`<span class="badge">In ${g.name}</span> `)}${p.allRoles.length ? "" : html`<span class="badge low">No role</span> `}${accessState(p)}`;
   const lastSeen = (at: string | null) =>
     at
       ? `Active ${shortDate(at).replace("Today", "today")}`
@@ -398,8 +399,9 @@ ${accessPreview("What they'll be able to do", start)}
     const self = id === me().id;
     const owner = isOwner(me());
     const locked =
-      !self && (person.held.includes("owner") || (person.held.includes("manager") && !owner));
-    const fixed = self || locked || person.held.includes("owner");
+      !self &&
+      (person.allRoles.includes("owner") || (person.allRoles.includes("manager") && !owner));
+    const fixed = self || locked || person.allRoles.includes("owner");
     const keys = broker.passkeys.find(me(), id).length;
     const teamRoles = broker.teams
       .find(me())
@@ -428,7 +430,7 @@ ${accessPreview("What they'll be able to do", start)}
               ${fixed ? "" : html`<a class="button primary" href="/admin/staff/${id}/access">Change access</a>`}</div></div>
           ${accessTable(broker.accessSummary(me(), { roles: person.roles, teams: person.teams.map((g) => g.id) }))}
           ${sources.length > 1 ? html`<p class="muted">Added together from ${andList(sources)}.</p>` : ""}
-          ${locked ? html`<p class="muted">${person.held.includes("owner") ? "The owner's access can't be changed." : "Only the owner can change a manager."}</p>` : ""}
+          ${locked ? html`<p class="muted">${person.allRoles.includes("owner") ? "The owner's access can't be changed." : "Only the owner can change a manager."}</p>` : ""}
         </section>
         <section class="card">
           <h2>Signing in</h2>

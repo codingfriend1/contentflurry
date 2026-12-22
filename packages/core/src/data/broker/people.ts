@@ -50,7 +50,7 @@ export abstract class People extends Notices {
 
   /** The views of a list that staff keep. */
   readonly savedViews = new SavedViews({
-    ...this.lent(),
+    ...this.context(),
     typeDef: (type) => this.typeDef(type),
     mayList: (p, type) => void this.requireDrafts(p, type),
     managesPeople: (p) => this.holds(p, "write", "people"),
@@ -58,9 +58,9 @@ export abstract class People extends Notices {
 
   protected staffHost(): StaffHost {
     return {
-      ...this.lent(),
+      ...this.context(),
       roles: this.roles,
-      held: this.held,
+      roleAssignments: this.roleAssignments,
       signIns: this.signIns,
       principal: (who) => this.principal(who),
       clock: () => this.clock(),
@@ -83,7 +83,7 @@ export abstract class People extends Notices {
     const rows = this.db.ask<{ id: string; name: string; kind: "user" | "agent" }>(
       "SELECT id, name, kind FROM principals WHERE kind IN ('user', 'agent') AND removed_at IS NULL ORDER BY kind DESC, name",
     );
-    return rows.map((r) => ({ ...r, roles: this.held.all(r.id) }));
+    return rows.map((r) => ({ ...r, roles: this.roleAssignments.all(r.id) }));
   }
 
   /**
@@ -114,7 +114,7 @@ export abstract class People extends Notices {
             name: "",
             ...this.withRoles("role" in who ? [who.role] : (team?.roles ?? [])),
           };
-    const stopped = subject?.kind === "user" ? stoppedPerson(this.lent(), subject.id) : null;
+    const stopped = subject?.kind === "user" ? stoppedPerson(this.context(), subject.id) : null;
     const row = this.row(itemId);
     const doc = this.load(itemId, "head");
     const mine = owns(them, row);

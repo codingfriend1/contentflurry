@@ -2,7 +2,7 @@ import { fixedFirst } from "../broker/helpers.ts";
 import type { BrokerHost } from "../members.ts";
 import type { Roles } from "./roles.ts";
 
-interface HeldHost extends BrokerHost {
+interface RoleAssignmentsHost extends BrokerHost {
   roles: Roles;
   changed(tags: string[]): void;
 }
@@ -11,10 +11,10 @@ interface HeldHost extends BrokerHost {
  * Who holds which roles, and who is in which team. It doesn't ask who may know or change that, so
  * it's only for the broker's own code, which has asked.
  */
-export class Held {
-  private readonly host: HeldHost;
+export class RoleAssignments {
+  private readonly host: RoleAssignmentsHost;
 
-  constructor(host: HeldHost) {
+  constructor(host: RoleAssignmentsHost) {
     this.host = host;
   }
 

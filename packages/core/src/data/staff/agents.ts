@@ -37,12 +37,12 @@ export class Agents {
     if (!agent) throw new ContentFlurryError("CF-DOC001", { what: "agent", id });
     const next = agentRoles(this.host, roles, agent.name);
     this.host.change(() => {
-      this.host.held.set(id, next);
+      this.host.roleAssignments.set(id, next);
       this.host.audit(
         p,
         "principal.roles",
         id,
-        `Gave ${agent.name} the access of ${this.host.held.inWords(next, [])}`,
+        `Gave ${agent.name} the access of ${this.host.roleAssignments.inWords(next, [])}`,
       );
     });
   }
@@ -73,7 +73,7 @@ export class Agents {
       p.for !== undefined &&
       !p.paused &&
       this.opensAdmin(p.id) &&
-      this.host.held.all(p.for.id).includes("owner")
+      this.host.roleAssignments.all(p.for.id).includes("owner")
     );
   }
 

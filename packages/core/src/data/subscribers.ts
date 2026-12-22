@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
 import { typeName } from "../content/type-names.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { plus } from "../query/query.ts";
+import { increment } from "../query/query.ts";
 import type { Database } from "./database.ts";
 import { oneLine } from "./mail.ts";
 import type { BrokerHost } from "./members.ts";
@@ -519,9 +519,9 @@ export class Subscribers {
       }
       this.db.subscriberMail.done(now, id);
       for (const documentId of about ?? [])
-        this.db.mailings.find({ documentId }).set({ sent: plus(1) });
+        this.db.mailings.find({ documentId }).set({ sent: increment(1) });
       const thisHour = now.slice(0, 13);
-      if (!this.db.subscriberHours.find({ hour: thisHour }).set({ sent: plus(1) }))
+      if (!this.db.subscriberHours.find({ hour: thisHour }).set({ sent: increment(1) }))
         this.db.subscriberHours.add({ hour: thisHour, sent: 1 });
     });
   }

@@ -43,15 +43,15 @@ function statement(db: Connection, sql: string): Statement {
 /** What to look for: a value for each column, or a way to compare it, such as `{ $gt: 5 }`. */
 export type Find<R> = { [K in keyof R]?: NonNullable<R[K]> | Test<NonNullable<R[K]>> };
 
-/** A number to add to what's there, such as `plus(1)`. */
-export class Plus {
+/** A number to add to what's there, such as `increment(1)`. */
+export class Increment {
   readonly amount: number;
   constructor(amount: number) {
     this.amount = amount;
   }
 }
-export const plus = (amount: number) => new Plus(amount);
-type Change<R> = { [K in keyof R]?: R[K] | (R[K] extends number ? Plus : never) };
+export const increment = (amount: number) => new Increment(amount);
+type Change<R> = { [K in keyof R]?: R[K] | (R[K] extends number ? Increment : never) };
 
 interface Parts {
   /** Any of these, each a list of tests that must all be true. */
@@ -147,10 +147,10 @@ export class Query<C extends Columns, R = Row<C>> {
     if (!entries.length) return 0;
     const sets = entries.map(([key, value]) => {
       const column = this.column(key);
-      return value instanceof Plus ? `${column} = ${column} + ?` : `${column} = ?`;
+      return value instanceof Increment ? `${column} = ${column} + ?` : `${column} = ?`;
     });
     const to = entries.map(([key, value]) =>
-      value instanceof Plus ? value.amount : this.stored(key, value),
+      value instanceof Increment ? value.amount : this.stored(key, value),
     );
     const update = statement(this.db, `UPDATE ${this.table} SET ${sets.join(", ")}${sql}`);
     return Number(update.run(...to, ...values).changes);

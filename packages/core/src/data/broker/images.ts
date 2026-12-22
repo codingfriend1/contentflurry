@@ -6,10 +6,10 @@ import { trashCutoff, trashJob } from "./helpers.ts";
 /** The image library, which changes pages too, and emptying the trash of both. */
 export abstract class ImageLayer extends Documents {
   readonly images = new Images({
-    ...this.lent(),
+    ...this.context(),
     dir: this.mediaDir,
     shown: new ShownImages({
-      ...this.lent(),
+      ...this.context(),
       version: () => `${this.dataVersion()}:${this.changes}`,
       isCollected: (type) => this.collectedTypes.has(type),
       withoutSensitive: (type, data) =>

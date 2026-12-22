@@ -1,5 +1,5 @@
 import type { Principal } from "../../access/principal.ts";
-import type { Ask } from "../../access/role.ts";
+import type { Operation } from "../../access/role.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { namesImage, swapImage } from "../../media/swap.ts";
@@ -12,9 +12,13 @@ export interface SwapHost extends BrokerHost {
   shown: ShownImages;
   /** An image may be shown in other places than before. */
   forgetShown(): void;
-  holds(p: Principal, verb: Ask, on: string, row?: DocRow): boolean;
-  may(p: Principal, verb: Ask, on: { id: string }): boolean;
-  confirmBefore(p: Principal, steps: readonly (readonly [Ask, string])[], action: string): void;
+  holds(p: Principal, op: Operation, on: string, row?: DocRow): boolean;
+  may(p: Principal, op: Operation, on: { id: string }): boolean;
+  confirmBefore(
+    p: Principal,
+    steps: readonly (readonly [Operation, string])[],
+    action: string,
+  ): void;
   row(id: string): DocRow;
   versionData(version: string): Data;
   /** The field with an item's title, and what one item is called. */

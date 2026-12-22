@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type Database, openDatabase } from "../src/data/database.ts";
 import { type Bound, bind, schemaOf } from "../src/query/bind.ts";
 import { onlyValues } from "../src/query/compare.ts";
-import { ask, plus } from "../src/query/query.ts";
+import { ask, increment } from "../src/query/query.ts";
 import { queue } from "../src/query/queue.ts";
-import { choice, json, number, settings, table, text, time, yesNo } from "../src/query/table.ts";
+import { boolean, json, number, oneOf, settings, table, text, time } from "../src/query/table.ts";
 
 const about = "nothing";
 const restore = "never";
@@ -16,11 +16,11 @@ const tables = {
     columns: {
       id: text().key(),
       person: text(),
-      device: choice("Mac", "Phone").default("Mac"),
+      device: oneOf("Mac", "Phone").default("Mac"),
       seenAt: time(),
       endsAt: time().optional(),
       times: number().default(0),
-      trusted: yesNo().default(false),
+      trusted: boolean().default(false),
       tags: json<string[]>().default([]),
     },
   }),
@@ -32,7 +32,7 @@ const tables = {
   look: settings({
     about,
     restore,
-    columns: { color: text(), dark: yesNo().default(false), problem: text().optional() },
+    columns: { color: text(), dark: boolean().default(false), problem: text().optional() },
   }),
   letters: queue({ about, restore, retry: [60, 600], days: 3, columns: { who: text() } }),
   calls: queue({ about, restore, retry: [60], days: 3, keepDone: true, columns: { who: text() } }),
@@ -67,7 +67,7 @@ describe("finding", () => {
       "v5:v1 v3 v5:3",
       "found",
     ]);
-    db.visits.find({ id: "v1" }).set({ times: plus(1) });
+    db.visits.find({ id: "v1" }).set({ times: increment(1) });
     expect(db.visits.find({ id: "v1" }).first()?.times).toBe(2);
   });
 
@@ -146,7 +146,7 @@ describe("finding", () => {
 
 describe("changing", () => {
   it("changes and removes only what it found, and says how many", () => {
-    expect(db.visits.find({ person: "bo" }).set({ times: plus(10), endsAt: day(9) })).toBe(2);
+    expect(db.visits.find({ person: "bo" }).set({ times: increment(10), endsAt: day(9) })).toBe(2);
     expect(db.visits.find({ id: "v4" }).first()).toMatchObject({ times: 14, endsAt: day(9) });
     expect(db.visits.find({ id: "v4" }).set({ endsAt: null, person: undefined } as never)).toBe(1);
     expect(db.visits.find({ id: "v4" }).first()).toMatchObject({ person: "bo", endsAt: null });
@@ -226,7 +226,7 @@ export function mistakes() {
   // @ts-expect-error a needed column is missing
   db.visits.add({ id: "v9" });
   // @ts-expect-error only numbers can be added to
-  db.visits.every().set({ person: plus(1) });
+  db.visits.every().set({ person: increment(1) });
   // @ts-expect-error it wasn't read
   db.visits.only("id").first()?.person;
   // @ts-expect-error an index on a column that isn't there

@@ -1,7 +1,7 @@
 import type { Principal } from "../../access/principal.ts";
-import type { Ask } from "../../access/role.ts";
+import type { Operation } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { plus } from "../../query/query.ts";
+import { increment } from "../../query/query.ts";
 import type { PluginState } from "../broker/types.ts";
 import { oneLine } from "../mail.ts";
 import type { BrokerHost } from "../members.ts";
@@ -23,8 +23,12 @@ function toPluginState(r: RowOf<"plugins">): PluginState {
 interface PluginHost extends BrokerHost {
   versions: ExtensionVersions;
   ownerMail: OwnerMailQueue;
-  may(p: Principal, verb: Ask, on: string): boolean;
-  confirmBefore(p: Principal, steps: readonly (readonly [Ask, string])[], action: string): void;
+  may(p: Principal, op: Operation, on: string): boolean;
+  confirmBefore(
+    p: Principal,
+    steps: readonly (readonly [Operation, string])[],
+    action: string,
+  ): void;
   changed(tags: string[]): void;
   roleExists(id: string): boolean;
 }
@@ -205,7 +209,7 @@ export class Plugins {
     this.state(name);
     this.host.db.plugins
       .find({ name })
-      .set({ failures: plus(1), lastError: error.slice(0, 500), updatedAt: this.host.now() });
+      .set({ failures: increment(1), lastError: error.slice(0, 500), updatedAt: this.host.now() });
     return this.state(name).failures;
   }
 

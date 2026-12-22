@@ -2,13 +2,13 @@ import { builtInTypes, startingData, type TypeDef } from "@contentflurry/schema"
 import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
-  type Ask,
   about,
   covers,
   type Facts,
   type Fields,
   fieldsIn,
   may,
+  type Operation,
   opening,
   type Permission,
   published,
@@ -21,7 +21,7 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { BrokerHost } from "../members.ts";
 import { stopped, stoppedPerson } from "../staff/checks.ts";
-import { Held } from "../staff/held.ts";
+import { RoleAssignments } from "../staff/role-assignments.ts";
 import { type RoleHost, Roles } from "../staff/roles.ts";
 import { originOf, type Where } from "./helpers.ts";
 import { Store } from "./store.ts";
@@ -61,10 +61,13 @@ export abstract class Access extends Store {
   readonly roles = new Roles(this.roleHost());
 
   /** Who holds which roles, and who is in which team. */
-  protected readonly held = new Held({ ...this.roleHost(), roles: this.roles });
+  protected readonly roleAssignments = new RoleAssignments({
+    ...this.roleHost(),
+    roles: this.roles,
+  });
 
   /** What every subject with a class of its own is given. */
-  protected lent(): BrokerHost {
+  protected context(): BrokerHost {
     return {
       db: this.db,
       now: () => this.now(),
@@ -77,7 +80,7 @@ export abstract class Access extends Store {
 
   protected roleHost(): RoleHost {
     return {
-      ...this.lent(),
+      ...this.context(),
       types: () => this.types,
       typeDef: (type) => this.typeDef(type),
       changed: (tags) => this.emitTags(tags),
@@ -97,7 +100,7 @@ export abstract class Access extends Store {
         opensAdmin: defaults.kind === "agent" && !id.startsWith(keyIdPrefix),
       });
       const roles = defaults.roles ?? (defaults.kind === "agent" ? ["claude"] : []);
-      this.held.set(id, roles);
+      this.roleAssignments.set(id, roles);
       return this.principal(defaults);
     }
     const base = { id, kind: row.kind, name: row.name };
@@ -112,7 +115,7 @@ export abstract class Access extends Store {
       const worksFor = key ? key.madeBy : defaults.for?.id;
       return {
         ...base,
-        ...this.withRoles(this.held.by(id)),
+        ...this.withRoles(this.roleAssignments.by(id)),
         paused: row.pausedAt !== null,
         ...(key && !key.publishes ? { draftsOnly: true } : {}),
         ...(worksFor
@@ -123,7 +126,7 @@ export abstract class Access extends Store {
     if (row.kind !== "user") return { ...defaults, ...base };
     // Looked up each time, so it takes effect at once and nothing has to run when an end date comes.
     if (stopped(row, this.now())) return nothing;
-    return { ...base, ...this.withRoles(this.held.all(id)) };
+    return { ...base, ...this.withRoles(this.roleAssignments.all(id)) };
   }
 
   /** Someone who already has an account. Anyone else can do nothing, and isn't added by being asked about. */
@@ -147,7 +150,9 @@ export abstract class Access extends Store {
 
   /** Whether whoever set a webhook up can still manage the site. Like a key, it doesn't outlast them. */
   protected makerManages(id: string): boolean {
-    return !stoppedPerson(this.lent(), id) && this.holds(this.knownPerson(id), "write", "settings");
+    return (
+      !stoppedPerson(this.context(), id) && this.holds(this.knownPerson(id), "write", "settings")
+    );
   }
 
   // ---------- roles ----------
@@ -257,8 +262,8 @@ export abstract class Access extends Store {
    * The fields that a permission for `all` doesn't open to `p`, so it has to name them (D-228). A person
    * has what their role says. What the site does by itself may save them, and never shows them.
    */
-  private byName(p: Principal, type: string, ask: "see" | "write"): string[] {
-    const free = p.kind === "user" || (p.kind === "system" && ask === "write");
+  private byName(p: Principal, type: string, op: "see" | "write"): string[] {
+    const free = p.kind === "user" || (p.kind === "system" && op === "write");
     return free ? [] : this.sensitiveIn(type);
   }
 
@@ -266,10 +271,10 @@ export abstract class Access extends Store {
     p: Principal,
     type: string,
     permissions: readonly Permission[],
-    ask: "see" | "write",
+    op: "see" | "write",
   ): Fields {
     const every = Object.keys(this.types[type]?.fields ?? {});
-    return fieldsIn(permissions, ask, { every, named: this.byName(p, type, ask) });
+    return fieldsIn(permissions, op, { every, named: this.byName(p, type, op) });
   }
 
   /** Whether that's every field but the sensitive ones, which is all that a page or a search shows. */
@@ -338,31 +343,31 @@ export abstract class Access extends Store {
   }
 
   /** Whether `p` can do this to a document. Without one, to everything of its kind. */
-  protected holds(p: Principal, verb: Ask, on: string, doc?: Origin): boolean {
-    return this.everyone(p).every((q) => this.holdsAlone(q, verb, on, doc));
+  protected holds(p: Principal, op: Operation, on: string, doc?: Origin): boolean {
+    return this.everyone(p).every((q) => this.holdsAlone(q, op, on, doc));
   }
 
-  private holdsAlone(p: Principal, verb: Ask, on: string, doc?: Origin): boolean {
-    if (this.never(p, verb, on)) return false;
+  private holdsAlone(p: Principal, op: Operation, on: string, doc?: Origin): boolean {
+    if (this.never(p, op, on)) return false;
     // What's live on the site is there for anyone, except that a plugin asks before it reads it.
-    if (verb === "read" && p.kind !== "plugin" && this.isPublic(on)) return true;
-    return may(this.who(p), verb, on, doc && this.facts(doc, {}, verb === "read"), this.types[on]);
+    if (op === "read" && p.kind !== "plugin" && this.isPublic(on)) return true;
+    return may(this.who(p), op, on, doc && this.facts(doc, {}, op === "read"), this.types[on]);
   }
 
   /** What's closed to someone whatever their roles say. */
-  private never(p: Principal, verb: Ask, on: string): boolean {
+  private never(p: Principal, op: Operation, on: string): boolean {
     if (p.paused) return true;
     if (p.kind === "user" || p.kind === "system") return false;
     // Nobody is there to confirm, so a sensitive action is for people only.
-    if (this.isSensitive(verb, on)) return true;
-    if (verb === "share") return true;
+    if (this.isSensitive(op, on)) return true;
+    if (op === "share") return true;
     if (p.kind === "plugin") return false;
     return (
-      verb === "delete" ||
-      (verb === "publish" && Boolean(p.draftsOnly)) ||
+      op === "delete" ||
+      (op === "publish" && Boolean(p.draftsOnly)) ||
       // Themes and plugins are code, so a person decides which ones run.
-      ((verb === "write" || verb === "publish") && (on === "themes" || on === "plugins")) ||
-      (verb !== "read" && (reserved as readonly string[]).includes(on))
+      ((op === "write" || op === "publish") && (on === "themes" || on === "plugins")) ||
+      (op !== "read" && (reserved as readonly string[]).includes(on))
     );
   }
 
@@ -371,17 +376,16 @@ export abstract class Access extends Store {
    * kind of content or part of the site, where it's enough that a role opens some of it. The action
    * itself checks again.
    */
-  may(p: Principal, verb: Ask, on: string | { id: string }): boolean {
+  may(p: Principal, op: Operation, on: string | { id: string }): boolean {
     if (typeof on === "string")
       return this.everyone(p).every(
         (q) =>
-          !this.never(q, verb, on) &&
-          (about(this.who(q), verb, on).length > 0 || this.holdsAlone(q, verb, on)),
+          !this.never(q, op, on) &&
+          (about(this.who(q), op, on).length > 0 || this.holdsAlone(q, op, on)),
       );
     const row = this.row(on.id);
     return (
-      this.holds(p, verb, row.type, row) &&
-      (verb !== "publish" || this.othersWaiting(p, row) === null)
+      this.holds(p, op, row.type, row) && (op !== "publish" || this.othersWaiting(p, row) === null)
     );
   }
 
@@ -398,33 +402,33 @@ export abstract class Access extends Store {
   /** Who stops an agent doing something: its own role, or the person it works for. */
   protected stoppedBy(
     p: Principal,
-    verb: Ask,
+    op: Operation,
     on: string,
     doc?: Origin,
   ): "paused" | "role" | "person" | undefined {
     if (p.kind !== "agent") return undefined;
     if (p.paused) return "paused";
-    if (!this.holdsAlone(p, verb, on, doc)) return "role";
-    return this.holds(p, verb, on, doc) ? undefined : "person";
+    if (!this.holdsAlone(p, op, on, doc)) return "role";
+    return this.holds(p, op, on, doc) ? undefined : "person";
   }
 
   /** The permissions of their roles that are about doing this to a kind of content. */
-  protected permissionsAbout(p: Principal, verb: Ask, type: string): Permission[] {
-    return about(this.who(p), verb, type);
+  protected permissionsAbout(p: Principal, op: Operation, type: string): Permission[] {
+    return about(this.who(p), op, type);
   }
 
   /** The ones that open this item, as it is now or as `data`. */
   protected permissionsFor(
     p: Principal,
-    verb: Ask,
+    op: Operation,
     item: Origin & { type: string },
     as: Partial<Facts> = {},
   ): Permission[] {
     return opening(
       this.who(p),
-      verb,
+      op,
       item.type,
-      this.facts(item, as, verb === "read"),
+      this.facts(item, as, op === "read"),
       this.types[item.type],
     );
   }
@@ -585,8 +589,8 @@ export abstract class Access extends Store {
     return this.scopeOf(p, "read", type);
   }
 
-  private scopeOf(p: Principal, ask: "see" | "read", type: string): Where | null {
-    const scopes = this.everyone(p).map((q) => this.scopeAlone(q, ask, type));
+  private scopeOf(p: Principal, op: "see" | "read", type: string): Where | null {
+    const scopes = this.everyone(p).map((q) => this.scopeAlone(q, op, type));
     return scopes.some((scope) => !scope)
       ? null
       : {
@@ -595,13 +599,13 @@ export abstract class Access extends Store {
         };
   }
 
-  private scopeAlone(p: Principal, ask: "see" | "read", type: string): Where | null {
-    if (this.holdsAlone(p, ask, type)) return { sql: "1 = 1", params: [] };
-    const permissions = this.permissionsAbout(p, ask, type);
-    if (!permissions.length || this.never(p, ask, type) || this.types[type]?.kind === "singleton")
+  private scopeAlone(p: Principal, op: "see" | "read", type: string): Where | null {
+    if (this.holdsAlone(p, op, type)) return { sql: "1 = 1", params: [] };
+    const permissions = this.permissionsAbout(p, op, type);
+    if (!permissions.length || this.never(p, op, type) || this.types[type]?.kind === "singleton")
       return null;
     const version =
-      ask === "see"
+      op === "see"
         ? "COALESCE(d.draft_version_id, d.published_version_id)"
         : "d.published_version_id";
     const parts = permissions.map(({ whose, if: conditions }) => {
@@ -708,10 +712,10 @@ export abstract class Access extends Store {
   }
 
   /** Whether someone who runs the site chose to ask for a passkey before this. */
-  protected isSensitive(verb: Ask, on: string): boolean {
-    if (verb !== "publish" && verb !== "delete") return false;
+  protected isSensitive(op: Operation, on: string): boolean {
+    if (op !== "publish" && op !== "delete") return false;
     // Removing a theme is as big a step as choosing one.
-    const action = on === "themes" ? "publish themes" : `${verb} ${on}`;
+    const action = on === "themes" ? "publish themes" : `${op} ${on}`;
     return this.db.sensitiveActions.find({ action }).any();
   }
 
@@ -721,9 +725,9 @@ export abstract class Access extends Store {
    * Changes to people, roles, plugins, Claude and backups always ask, and aren't here, so nobody can
    * turn that off.
    */
-  sensitiveActions(p: Principal): { verb: Ask; on: string; asks: boolean }[] {
+  sensitiveActions(p: Principal): { verb: Operation; on: string; asks: boolean }[] {
     this.allow(p, { can: "see", table: "people", to: "see which actions ask for a passkey" });
-    const one = (verb: Ask, on: string) => ({ verb, on, asks: this.isSensitive(verb, on) });
+    const one = (op: Operation, on: string) => ({ verb: op, on, asks: this.isSensitive(op, on) });
     return [
       ...Object.entries(this.types).flatMap(([type, def]) =>
         this.isCollected(type)
@@ -772,7 +776,11 @@ export abstract class Access extends Store {
    * Stop now if any of these would ask for a passkey partway through, for work done in several
    * steps. Without it, the first steps would be saved and the last one refused.
    */
-  confirmBefore(p: Principal, steps: readonly (readonly [Ask, string])[], action: string): void {
+  confirmBefore(
+    p: Principal,
+    steps: readonly (readonly [Operation, string])[],
+    action: string,
+  ): void {
     if (steps.some(([verb, on]) => this.isSensitive(verb, on))) this.confirmed(p, action);
   }
 

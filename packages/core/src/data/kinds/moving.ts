@@ -1,7 +1,7 @@
 import { type FieldDef, fieldToZod, routeParams, startingData } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
-import type { Ask } from "../../access/role.ts";
+import type { Operation } from "../../access/role.ts";
 import { slugify } from "../../content/slugify.ts";
 import { typeName } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -60,7 +60,11 @@ interface MoveHost extends KindHost {
   fields: Fields;
   backups: Backups;
   defaultLocale: string;
-  confirmBefore(p: Principal, steps: readonly (readonly [Ask, string])[], action: string): void;
+  confirmBefore(
+    p: Principal,
+    steps: readonly (readonly [Operation, string])[],
+    action: string,
+  ): void;
   versionData(id: string): Data;
   insertRefs(documentId: string, versionId: string, data: Data): void;
 }

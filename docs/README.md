@@ -83,18 +83,12 @@ my-site/
 
 ## Our words for common things
 
-The code uses plain English names. Some aren't the ones other projects use:
+The code uses plain English names, and the usual ones where they fit. Two are worth knowing:
 
 | Here | Usually called | Where |
 | --- | --- | --- |
 | broker | data access layer | [`core/src/data`](../packages/core/src/data/README.md) |
-| principal | the current user or actor | [`access/principal.ts`](../packages/core/src/access/principal.ts) |
-| ask, `Ask` | permission action, such as `see` or `publish` | [`access/role.ts`](../packages/core/src/access/role.ts) |
-| `held` | role assignments: who has which roles | [`broker/access.ts`](../packages/core/src/data/broker/access.ts) |
-| `yesNo()` | boolean column | [`query/table.ts`](../packages/core/src/query/table.ts) |
-| `choice()` | enum column | [`query/table.ts`](../packages/core/src/query/table.ts) |
-| `plus(1)`, `Plus` | atomic increment | [`query/query.ts`](../packages/core/src/query/query.ts) |
-| `lent()` | the context the plugin host hands its parts | [`plugins/src/host.ts`](../packages/plugins/src/host.ts) |
+| principal | whoever is acting: a person, an agent, a plugin or the site itself (the usual security term) | [`access/principal.ts`](../packages/core/src/access/principal.ts) |
 
 ## Read next
 

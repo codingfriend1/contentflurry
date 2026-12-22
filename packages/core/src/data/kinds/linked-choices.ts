@@ -1,6 +1,6 @@
 import type { FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
-import { type Ask, all } from "../../access/role.ts";
+import { all, type Operation } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { Data, Doc } from "../broker/types.ts";
 import { PublishStopped } from "../plugin-jobs.ts";
@@ -18,7 +18,11 @@ interface LinkHost extends KindHost {
   kinds: Kinds;
   fields: Fields;
   defaultLocale: string;
-  confirmBefore(p: Principal, steps: readonly (readonly [Ask, string])[], action: string): void;
+  confirmBefore(
+    p: Principal,
+    steps: readonly (readonly [Operation, string])[],
+    action: string,
+  ): void;
   choices(p: Principal, type: string): { id: string; name: string }[];
   createDraft(p: Principal, type: string, data: Data): Doc;
   publish(p: Principal, id: string): unknown;

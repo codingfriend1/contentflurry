@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Connection, type Find, plus, Query } from "./query.ts";
+import { type Connection, type Find, increment, Query } from "./query.ts";
 import { type Columns, type NewRow, number, type Row, type Table, text, time } from "./table.ts";
 
 const minute = 60;
@@ -85,7 +85,7 @@ export class Queue<C extends Columns & Own> extends Query<C> {
       const tries = next.tries + 1;
       // Another program on the same site may have taken it in between.
       const mine = this.find(this.own({ id, nextAt: nextAt as string }));
-      if (mine.set({ tries: plus(1), nextAt: later(now, holdSeconds) } as never))
+      if (mine.set({ tries: increment(1), nextAt: later(now, holdSeconds) } as never))
         return { ...next, tries };
     }
   }
