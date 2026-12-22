@@ -101,7 +101,9 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         : done === "records-wrong"
           ? html`<p class="warning" role="alert">Use a whole number of years from 1 to 30.</p>`
           : done === "keep-wrong"
-            ? html`<p class="warning" role="alert">That wasn't saved. Use whole numbers up to 3650. “Erase after” can't be shorter than “Keep at least”, and the email address has to be kept the longest, so the site can still find the rest when someone asks.</p>`
+            ? html`<p class="warning" role="alert">That wasn't saved. Use whole numbers up to 3650.
+              “Erase after” can't be shorter than “Keep at least”, and the email address has to be kept the longest, so the site can still find
+              the rest when someone asks.</p>`
             : done === "forgot"
               ? html`<p class="notice" role="status">Done. Their details were taken out of ${c.req.query("n") === "1" ? "1 item" : `${Number(c.req.query("n")) || 0} items`}.</p>`
               : done === "forget-wrong"
@@ -110,8 +112,10 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
     return html`<section class="card" id="records">
       <h2>Orders and other records about people</h2>
       ${said}
-      <p>When someone asks to be erased, their details are taken out of orders and other records about them, in every earlier version too. What's left has no name or address: what was bought, when and for how much, for your books.</p>
-      <p>Details the law needs on a record, such as a business buyer's name on an invoice, stay until the law no longer needs the record, then go by themselves.</p>
+      <p>When someone asks to be erased, their details are taken out of orders and other records about them, in every earlier version too.
+        What's left has no name or address: what was bought, when and for how much, for your books.</p>
+      <p>Details the law needs on a record, such as a business buyer's name on an invoice, stay until the law no longer needs the
+        record, then go by themselves.</p>
       <form method="post" action="/admin/privacy/records">${hidden(c)}
         <input type="hidden" name="place_was" value="${place}" />
         <input type="hidden" name="years_was" value="${years}" />
@@ -126,11 +130,13 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         <button type="submit">Save</button>
       </form>
       <h3>How long each detail is kept</h3>
-      <p class="muted">Your plugins start with these days, and you have the last word. They count from when the item last changed. What you change applies within the hour, to what's kept already too.</p>
+      <p class="muted">Your plugins start with these days, and you have the last word. They count from when the item last changed.
+        What you change applies within the hour, to what's kept already too.</p>
       ${broker.records.kept().map(({ type, changed, fields }) => {
         const from = options.plugins?.active().find(({ info }) => Object.hasOwn(info.types, type))
           ?.info.name;
-        return html`<details class="plugin-asks"><summary>${plural(type)}${from ? `, from ${pluginLabel(from)}` : ""}${changed ? ", changed by you" : ""}</summary>
+        return html`<details class="plugin-asks">
+          <summary>${plural(type)}${from ? `, from ${pluginLabel(from)}` : ""}${changed ? ", changed by you" : ""}</summary>
           <form method="post" action="/admin/privacy/keep">${hidden(c)}
             <input type="hidden" name="type" value="${type}" />
             ${fields.map(({ name, autoEraseAfterDays, requiredPreservationDays }) => {
@@ -149,7 +155,8 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
           </form></details>`;
       })}
       <h3>Someone asked to be forgotten</h3>
-      <p class="muted">Such as a guest who bought something. For a member, delete their account on their page under <strong>Audience</strong>, which does this too.</p>
+      <p class="muted">Such as a guest who bought something.
+        For a member, delete their account on their page under <strong>Audience</strong>, which does this too.</p>
       <form method="post" action="/admin/privacy/forget">${hidden(c)}
         <label class="field" for="forget-email">Their email address
           <input id="forget-email" type="email" name="email" required autocomplete="off" /></label>
@@ -234,11 +241,19 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
       body: html`${recordsCard(c)}
         <section class="card">
           <h2>Visitors</h2>
-          <p>ContentFlurry sets no cookies for visitors until they sign in or press something a plugin counts, such as a heart. ${broker.views.since() ? html`It counts <a href="/admin/readers">how often pages are read</a> without knowing who, stores nothing on their device for that,` : "It has no tracking,"} and loads nothing from other companies by itself. Plugins, and videos or other embeds you add to a page, can change that.</p>
-          ${contacts().length ? html`<p>These plugins send things to other companies. If it's about your visitors, say so in your privacy notice:</p><ul>${contacts().map((x) => html`<li><strong>${x.plugin}</strong>: ${x.hosts.join(", ")}</li>`)}</ul>` : ""}
+          <p>ContentFlurry sets no cookies for visitors until they sign in or press something a plugin
+            counts, such as a heart. ${broker.views.since() ? html`It counts <a href="/admin/readers">how often pages are read</a> without knowing who, stores nothing on their device for that,` : "It has no tracking,"} and loads nothing from other companies by itself. Plugins, and videos or other embeds you add to a page, can change that.</p>
+          ${
+            contacts().length
+              ? html`<p>These plugins send things to other companies.
+            If it's about your visitors, say so in your privacy notice:</p>
+            <ul>${contacts().map((x) => html`<li><strong>${x.plugin}</strong>: ${x.hosts.join(", ")}</li>`)}</ul>`
+              : ""
+          }
           ${
             canStartNotice()
-              ? html`<p>Most privacy laws ask you to tell visitors what you keep. This starts a draft page that matches your site. Fill in the parts in [square brackets], check it fits the laws where you are, then publish it.</p>
+              ? html`<p>Most privacy laws ask you to tell visitors what you keep. This starts a draft page that matches your site.
+                Fill in the parts in [square brackets], check it fits the laws where you are, then publish it.</p>
                 ${button(c, "/admin/privacy/notice", "Start a privacy notice")}`
               : ""
           }
@@ -250,7 +265,12 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             (d) =>
               html`<li><div><strong>${d.what}</strong><div>${d.why}</div><div class="muted">Kept: ${kept(d.kept)}</div></div></li>`,
           )}</ul></details>
-          <p class="muted">There are no passwords. ${broker.may(me(), "write", "settings") ? html`Download or erase someone's data in <a href="/admin/staff">Staff</a>.` : html`Download your own data on <a href="/admin/account">your account page</a>.`}</p>
+          <p class="muted">There are no passwords. ${
+            broker.may(me(), "write", "settings")
+              ? html`Download or
+            erase someone's data in <a href="/admin/staff">Staff</a>.`
+              : html`Download your own data on <a href="/admin/account">your account page</a>.`
+          }</p>
         </section>
         <section class="card">
           <h2>Cookies in the admin</h2>
@@ -262,8 +282,18 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         <section class="card">
           <h2>Copies outside the database</h2>
           <ul class="list">
-            <li><div><strong>Backups</strong><div>Hold everything above, as it was that day.</div><div class="muted">Kept: daily ones for a week, then one a week for four weeks. Ones you make by hand stay until you delete them.</div></div></li>
-            <li><div><strong>Server logs</strong><div>Each request, with a shortened address and the id of who was signed in.</div><div class="muted">Kept: as long as your hosting company keeps them</div></div></li>
+            <li>
+              <div><strong>Backups</strong>
+              <div>Hold everything above, as it was that day.</div>
+              <div class="muted">Kept: daily ones for a week, then one a week for four weeks. Ones you make by hand stay until you delete them.</div>
+              </div>
+              </li>
+            <li>
+              <div><strong>Server logs</strong>
+              <div>Each request, with a shortened address and the id of who was signed in.</div>
+              <div class="muted">Kept: as long as your hosting company keeps them</div>
+              </div>
+              </li>
           </ul>
         </section>`,
     });

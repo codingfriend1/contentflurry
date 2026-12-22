@@ -91,8 +91,11 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
         on
           ? ""
           : html`<section class="card"><h2>How it works</h2>
-              <p>Someone types their address in a form on your site, and presses a button in the email they get. Then they're on the list. That way nobody can sign up someone else.</p>
-              <p>When you publish something new, everyone on the list gets an email with its title, its summary and a link. It goes out through your own mail account, ${mailingWaitMinutes} minutes later or at a time of day you choose, so you have time to stop it. Every email has a link that takes them off the list with one press.</p>
+              <p>Someone types their address in a form on your site, and presses a button in the email they get. Then they're on the list.
+                That way nobody can sign up someone else.</p>
+              <p>When you publish something new, everyone on the list gets an email with its title, its summary and a link.
+                It goes out through your own mail account, ${mailingWaitMinutes} minutes later or at a time of day you choose, so you have time to stop it.
+                Every email has a link that takes them off the list with one press.</p>
               <p>Your site keeps their address and nothing else. It can't tell who opened an email.</p></section>`
       }
       ${
@@ -101,7 +104,10 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
             <section class="card"><h2>What they hear about</h2>
               <fieldset class="checks"><legend class="visually-hidden">What they hear about</legend>
                 ${types.map((t) => html`<label class="check"><input type="checkbox" name="type" value="${t}" ${s.types.includes(t) ? "checked" : ""} /> <span>New ${plural(t).toLowerCase()}</span></label>`)}</fieldset>
-              <p class="muted">Only what everyone can open, once, when it first goes live. Changes to something that's live, what you import, and anything dated more than a day ago send nothing. You can leave a single page out under its <strong>Status</strong> tab.</p></section>
+              <p class="muted">Only what everyone can open, once, when it first goes live.
+                Changes to something that's live, what you import, and anything dated more than a day ago send nothing.
+                You can leave a single page out under its <strong>Status</strong> tab.</p>
+                </section>
             <section class="card"><h2>The form</h2>
               <label>Where it shows <select name="place">${places.map((p) => html`<option value="${p.id}" ${p.id === at ? "selected" : ""}>${p.label}</option>`)}<option value="" ${at ? "" : "selected"}>Nowhere, I'll link to it</option></select></label>
               <p class="muted">It also has a page of its own at <code>/subscribe</code>, for a menu or a button.</p>
@@ -112,18 +118,24 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
                 <label class="check"><input type="radio" name="when" value="soon" ${s.sendAt ? "" : "checked"} /> <span><strong>${mailingWaitMinutes} minutes after each one</strong></span></label>
                 <label class="check"><input type="radio" name="when" value="daily" ${s.sendAt ? "checked" : ""} /> <span><strong>Once a day</strong>, on days with something new, in one email</span></label></fieldset>
               <label class="only-daily">Time of day <input name="sendAt" type="time" value="${s.sendAt || morning}" /></label>
-              <p class="muted">By the clock in ${clockZone().replaceAll("_", " ")}, which you can change in <a href="/admin/singleton/site">your site's settings</a>. What you publish less than ${mailingWaitMinutes} minutes before waits for the next day, so there's always time to stop it.</p></section>
+              <p class="muted">By the clock in ${clockZone().replaceAll("_", " ")}, which you can change in <a href="/admin/singleton/site">your site's settings</a>. What you publish less than ${mailingWaitMinutes} minutes before waits for the next day, so there's always time to stop it.</p>
+                </section>
             <section class="card"><h2>How many</h2>
               <label>The most in 24 hours <input name="perDay" type="number" required min="${perDayLimits.least}" max="${perDayLimits.most}" value="${s.perDay}" /></label>
-              <p class="muted">Mail providers stop an account that sends too many. Choose less than yours allows, because invites and sign-in codes need some too. A longer list gets the rest the next day. <a href="https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email" target="_blank" rel="noreferrer">Hostinger's limit</a> is 1,000 or 3,000 a day, depending on your plan, and 100 on a free trial.</p>
+              <p class="muted">Mail providers stop an account that sends too many.
+                Choose less than yours allows, because invites and sign-in codes need some too.
+                A longer list gets the rest the next day. <a href="https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email" target="_blank" rel="noreferrer">Hostinger's limit</a> is 1,000 or 3,000 a day, depending on your plan, and 100 on a free trial.</p>
               ${on ? "" : html`<p class="muted">You choose their look in the next step.</p>`}</section>
-            <div class="actions"><button class="primary">${on ? "Save" : "Turn on subscribers"}</button>${on ? html`<a class="button quiet" href="/admin/subscribers">Cancel</a>` : ""}</div></form>`
+            <div class="actions"><button class="primary">${on ? "Save" : "Turn on subscribers"}</button>${on ? html`<a class="button quiet" href="/admin/subscribers">Cancel</a>` : ""}</div>
+              </form>`
           : html`<section class="card"><h2>Set up email first</h2><p>The emails go out through a mail account you already have.</p>
             <div class="actions"><a class="button primary" href="/admin/email">Set up email</a></div></section>`
       }
       ${
         on
-          ? html`<section class="card"><h2>Turn subscribers off</h2><p class="muted">The form goes away and nothing more is sent, also not what's on its way. The list is kept, so you can turn it on again.</p>
+          ? html`<section class="card">
+            <h2>Turn subscribers off</h2>
+            <p class="muted">The form goes away and nothing more is sent, also not what's on its way. The list is kept, so you can turn it on again.</p>
             ${button(c, "/admin/subscribers/off", "Turn subscribers off", "danger", "Turn subscribers off? Nothing more is sent until you turn it on again. The list is kept.")}</section>`
           : ""
       }`,
@@ -177,9 +189,13 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
           <section class="card"><h2>Words</h2>
             <label>At the start (optional) <textarea name="opening" rows="2" maxlength="500">${s.opening}</textarea></label>
             <label>At the end (optional) <textarea name="footer" rows="2" maxlength="500">${s.footer}</textarea></label>
-            <p class="muted">Such as your postal address. Some countries, like the United States, ask for one in emails that sell something. The link that stops the emails is always there.</p></section>
+            <p class="muted">Such as your postal address. Some countries, like the United States, ask for one in emails that sell something.
+              The link that stops the emails is always there.</p>
+              </section>
           <div class="actions"><button class="primary">Save and show it</button></div>
-          <p class="muted">Want a design of your own? Ask Claude to add <code>email.tsx</code> to your theme. <a href="https://contentflurry.com/docs/comments-search-email#the-email-to-subscribers" target="_blank" rel="noreferrer">How that works</a></p></form>
+          <p class="muted">Want a design of your
+            own? Ask Claude to add <code>email.tsx</code> to your theme. <a href="https://contentflurry.com/docs/comments-search-email#the-email-to-subscribers" target="_blank" rel="noreferrer">How that works</a></p>
+            </form>
         <section class="card places-preview"><h2>What people get</h2>
           <iframe title="An email with your newest posts" src="/admin/subscribers/preview"></iframe>
           <div class="actions">${button(c, "/admin/subscribers/test", "Send me this one")}</div></section></div>`,
@@ -257,10 +273,14 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
       button(c, `/admin/subscribers/about/${m.documentId}/stop`, text, "", ask);
     const at = html`<a href="/admin/edit/${m.documentId}">${m.title}</a>`;
     if (m.status === "waiting")
-      return html`<li><div class="grow"><strong>${at}</strong><br /><span class="muted">Goes out at ${localTime(m.startsAt)}</span></div>${stop("Don't send it", "Don't email subscribers about this? The page stays live.")}</li>`;
+      return html`<li>
+        <div class="grow"><strong>${at}</strong><br /><span class="muted">Goes out at ${localTime(m.startsAt)}</span></div>${stop("Don't send it", "Don't email subscribers about this? The page stays live.")}</li>`;
     if (m.status === "sending")
-      return html`<li><div class="grow"><strong>${at}</strong><br /><span class="muted">Sending: ${m.sent.toLocaleString("en")} of ${m.total.toLocaleString("en")} so far</span></div>${stop("Stop sending", "Stop sending this? Whoever has it already keeps it, and you can't send it to the rest later.")}</li>`;
-    return html`<li><div class="grow"><strong>${at}</strong><br /><span class="muted">Sent to ${countPeople(m.sent)}${m.sent < m.total ? ` of ${m.total.toLocaleString("en")}` : ""}, ${shortDate(m.startsAt)}</span></div></li>`;
+      return html`<li>
+        <div class="grow"><strong>${at}</strong><br /><span class="muted">Sending: ${m.sent.toLocaleString("en")} of ${m.total.toLocaleString("en")} so far</span></div>${stop("Stop sending", "Stop sending this? Whoever has it already keeps it, and you can't send it to the rest later.")}</li>`;
+    return html`<li>
+      <div class="grow"><strong>${at}</strong><br /><span class="muted">Sent to ${countPeople(m.sent)}${m.sent < m.total ? ` of ${m.total.toLocaleString("en")}` : ""}, ${shortDate(m.startsAt)}</span></div>
+      </li>`;
   };
 
   app.get("/admin/subscribers", (c) => {
@@ -286,18 +306,30 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
       lede: "People who get your new posts by email.",
       actions: html`<div class="actions"><a class="button" href="/admin/subscribers/import">Bring over a list</a><a class="button" href="/admin/subscribers/look">Look</a><a class="button" href="/admin/subscribers/settings">Settings</a></div>`,
       body: html`
-        ${hasPlace ? "" : html`<p class="warning" role="status"><strong>Your theme doesn't have the place you chose for the form.</strong> <a href="/admin/subscribers/settings">Choose another</a></p>`}
+        ${
+          hasPlace
+            ? ""
+            : html`<p class="warning" role="status"><strong>Your theme doesn't have the place
+          you chose for the form.</strong> <a href="/admin/subscribers/settings">Choose another</a></p>`
+        }
         ${perDay ? html`<p class="warning" role="status"><strong>Today's limit of ${settings.perDay.toLocaleString("en")} emails is reached.</strong> The rest goes out by itself as soon as there's room.</p>` : ""}
-        <section class="card"><h2>Emails</h2>${sent.length ? html`<ul class="list">${sent.map((m) => progress(c, m))}</ul>` : html`<p class="muted">Nothing yet. The next thing you publish shows here before it goes out, ${settings.sendAt ? html`once a day at ${settings.sendAt}` : `${mailingWaitMinutes} minutes later`}.</p>`}</section>
+        <section class="card">
+          <h2>Emails</h2>${sent.length ? html`<ul class="list">${sent.map((m) => progress(c, m))}</ul>` : html`<p class="muted">Nothing yet. The next thing you publish shows here before it goes out, ${settings.sendAt ? html`once a day at ${settings.sendAt}` : `${mailingWaitMinutes} minutes later`}.</p>`}</section>
         ${total > 8 || q ? html`<form method="get" action="/admin/subscribers" class="toolbar" role="search" aria-label="Find a subscriber"><label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" value="${q}" maxlength="100" placeholder="Find an email address" aria-label="Find an email address" /></label><button>Search</button></form>` : ""}
         <section class="card"><h2>${q ? "Found" : "On the list"}: ${countPeople(total)}</h2>
           ${
             rows.length
               ? html`<ul class="list">${rows.map(
                   (s, i) =>
-                    html`<li id="n${i + 1}"><div class="grow">${s.email}<br /><span class="muted">${shortDate(s.addedAt)}</span></div>${button(c, `/admin/subscribers/${s.id}/remove`, "Remove", "danger", `Take ${s.email} off the list? They can sign up again.`)}</li>`,
+                    html`<li id="n${i + 1}">
+                      <div class="grow">${s.email}<br /><span class="muted">${shortDate(s.addedAt)}</span></div>${button(c, `/admin/subscribers/${s.id}/remove`, "Remove", "danger", `Take ${s.email} off the list? They can sign up again.`)}</li>`,
                 )}</ul>`
-              : html`<p class="muted">${q ? "Nobody has that in their address." : html`Nobody yet. Try it yourself at <a href="/subscribe">/subscribe</a>, or <a href="/admin/subscribers/import">bring over a list</a> you already have.`}</p>`
+              : html`<p class="muted">${
+                  q
+                    ? "Nobody has that in their address."
+                    : html`Nobody
+                yet. Try it yourself at <a href="/subscribe">/subscribe</a>, or <a href="/admin/subscribers/import">bring over a list</a> you already have.`
+                }</p>`
           }
           ${shown < 500 ? loadMore(`${link({ shown: shown + step })}#n${rows.length + 1}`, step, total - rows.length) : ""}
           ${unconfirmed && !q ? html`<p class="muted">${countPeople(unconfirmed)} asked and ${unconfirmed === 1 ? "hasn't" : "haven't"} confirmed yet. Addresses that aren't confirmed in ${unconfirmedDays} days are deleted.</p>` : ""}
@@ -322,7 +354,8 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
         <section class="card"><h2>Look at it first</h2>
           <form method="post" action="/admin/subscribers/import" enctype="multipart/form-data">${hidden(c)}
             <label>CSV file <input type="file" name="file" accept=".csv,.txt,text/csv,text/plain" required /></label>
-            <p class="muted">Only the addresses are used. Names and anything else in the file are ignored, and the file isn't kept. The next page says who would be added.</p>
+            <p class="muted">Only the addresses are used. Names and anything else in the file are ignored, and the file isn't kept.
+              The next page says who would be added.</p>
             <div class="actions"><button class="primary">Next</button></div></form></section>`,
     });
   };
@@ -377,13 +410,17 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
           <li><span>${countPeople(fresh.length)} to add</span><span class="muted">Such as ${fresh.slice(0, 3).join(", ") || "nobody"}</span></li>
           ${known ? html`<li><span>${countPeople(known)} on your list already</span><span class="muted">Nothing changes for them</span></li>` : ""}
           ${left.map(([why, n]) => html`<li><span>${countPeople(n)} left out</span><span class="muted">The file says “${why}”</span></li>`)}
-          ${unreadable ? html`<li><span>${unreadable === 1 ? "1 row" : `${unreadable.toLocaleString("en")} rows`} left out</span><span class="muted">No address that could work</span></li>` : ""}</ul></section>
+          ${unreadable ? html`<li><span>${unreadable === 1 ? "1 row" : `${unreadable.toLocaleString("en")} rows`} left out</span><span class="muted">No address that could work</span></li>` : ""}</ul>
+            </section>
         ${
           fresh.length || gone.length
-            ? html`<section class="card"><form method="post" action="/admin/subscribers/import">${hidden(c)}<input type="hidden" name="_kept" value="${holdForm(c, changes)}" />
+            ? html`<section class="card">
+              <form method="post" action="/admin/subscribers/import">${hidden(c)}<input type="hidden" name="_kept" value="${holdForm(c, changes)}" />
               ${gone.length ? html`<label class="check"><input type="checkbox" name="takeOff" value="1" checked /> <span>Take ${countPeople(gone.length)} off your list here, because the file says they stopped</span></label>` : ""}
-              <label class="check"><input type="checkbox" name="agreed" value="1" required /> <span>These people asked for emails from this site, and haven't stopped them since</span></label>
-              <p class="muted">They're on the list right away and don't have to confirm again. They hear from you when you publish the next new thing. An old file can have people in it who stopped later, so use a fresh one.</p>
+              <label class="check"><input type="checkbox" name="agreed" value="1" required /> <span>These people asked for emails
+                from this site, and haven't stopped them since</span></label>
+              <p class="muted">They're on the list right away and don't have to confirm again.
+                They hear from you when you publish the next new thing. An old file can have people in it who stopped later, so use a fresh one.</p>
               ${all > perDay ? html`<p class="muted">With ${countPeople(all)} on the list and ${perDay.toLocaleString("en")} emails a day, each new post takes ${Math.ceil(all / perDay)} days to reach everyone. You can change that number in <a href="/admin/subscribers/settings">Settings</a>.</p>` : ""}
               <div class="actions"><button class="primary">${save}</button><a class="button quiet" href="/admin/subscribers">Cancel</a></div></form></section>`
             : html`<p><a class="button" href="/admin/subscribers">Back to subscribers</a></p>`

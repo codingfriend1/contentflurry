@@ -207,18 +207,30 @@ export function themeRoutes(app: Hono, admin: Admin): void {
       frames: true,
       body: html`${
         c.req.query("done") === "page-made"
-          ? html`<section class="card theme-updated" role="status"><h2>Your page is made</h2><p>It's live at <a href="/${c.req.query("page") ?? ""}" target="_blank" rel="noopener">/${c.req.query("page") ?? ""}</a>. Add it to <a href="/admin/singleton/menus">your menu</a> so visitors find it.</p></section>`
+          ? html`<section class="card theme-updated" role="status">
+            <h2>Your page is made</h2>
+            <p>It's live at <a href="/${c.req.query("page") ?? ""}" target="_blank" rel="noopener">/${c.req.query("page") ?? ""}</a>. Add it to <a href="/admin/singleton/menus">your menu</a> so visitors find it.</p>
+            </section>`
           : ""
       }${
         c.req.query("done") === "theme-updated" && live?.replaces
-          ? html`<section class="card theme-updated" role="status"><h2>Your theme is updated</h2><p>${live.note}. Visitors see it now. If something looks wrong, choose <strong>Go back</strong> below.</p></section>`
+          ? html`<section class="card theme-updated" role="status">
+            <h2>Your theme is updated</h2>
+            <p>${live.note}. Visitors see it now. If something looks wrong, choose <strong>Go back</strong> below.</p>
+            </section>`
           : ""
       }
         ${
           fromNpm && c.req.query("done") === "theme-checked" && !newer
-            ? html`<section class="card theme-updated" role="status"><h2>${current?.name ?? "Your theme"} is up to date</h2><p>npm has no newer version.</p></section>`
+            ? html`<section class="card theme-updated" role="status">
+              <h2>${current?.name ?? "Your theme"} is up to date</h2>
+              <p>npm has no newer version.</p>
+              </section>`
             : c.req.query("done") === "theme-removed"
-              ? html`<section class="card theme-updated" role="status"><h2>The theme is removed</h2><p>Your settings for it are kept. To use it again, look it up below.</p></section>`
+              ? html`<section class="card theme-updated" role="status">
+                <h2>The theme is removed</h2>
+                <p>Your settings for it are kept. To use it again, look it up below.</p>
+                </section>`
               : ""
         }
         ${
@@ -247,7 +259,11 @@ export function themeRoutes(app: Hono, admin: Admin): void {
         </section>
         ${
           homeless().length
-            ? html`<section class="card must-choose"><h2>${andList(homeless().map((x) => x.label))} ${homeless().length === 1 ? "isn't" : "aren't"} showing</h2><p>${missingPlaces(homeless())} Nothing is lost.</p><div class="actions"><a class="button primary" href="/admin/places">Choose a place</a></div></section>`
+            ? html`<section class="card must-choose">
+              <h2>${andList(homeless().map((x) => x.label))} ${homeless().length === 1 ? "isn't" : "aren't"} showing</h2>
+              <p>${missingPlaces(homeless())} Nothing is lost.</p>
+              <div class="actions"><a class="button primary" href="/admin/places">Choose a place</a></div>
+              </section>`
             : ""
         }
         ${themeSuggestions(c)}
@@ -280,7 +296,8 @@ export function themeRoutes(app: Hono, admin: Admin): void {
         ${custom ? html`<p class="notice">Your site is using a version of its theme that Claude changed: ${live?.note}.</p>` : ""}
         <section class="card">
           <h2>Changes from Claude</h2>
-          <p class="muted">When Claude changes your theme's code, each change is kept here as a version. Nothing changes on your site until you switch to it.</p>
+          <p class="muted">When Claude changes your theme's code, each change is kept here as a version.
+            Nothing changes on your site until you switch to it.</p>
           ${
             edits.length
               ? html`<ul class="list">${edits.map(
@@ -314,8 +331,22 @@ export function themeRoutes(app: Hono, admin: Admin): void {
       back: ["Theme", "/admin/theme"],
       lede: offer.description,
       frames: true,
-      body: html`${offer.problem ? html`<section class="card error" role="alert"><h2>Your site can't use it</h2><p>It can't be used because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
-        ${offer.inUse ? html`<section class="card"><h2>Your site uses this theme already</h2><p>When there's a newer version, the <a href="/admin/theme">Theme</a> page offers it as an update.</p></section>` : ""}
+      body: html`${
+        offer.problem
+          ? html`<section class="card error" role="alert">
+        <h2>Your site can't use it</h2>
+        <p>It can't be used because ${offer.problem}. Nothing on your site changed.</p>
+        </section>`
+          : ""
+      }
+        ${
+          offer.inUse
+            ? html`<section class="card">
+          <h2>Your site uses this theme already</h2>
+          <p>When there's a newer version, the <a href="/admin/theme">Theme</a> page offers it as an update.</p>
+          </section>`
+            : ""
+        }
         <section class="card current-theme">
           <a class="theme-shot" href="${preview}" target="_blank" rel="noopener" aria-label="Preview ${name} on your site">
             <iframe src="${preview}" title="${name} on your home page" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
@@ -334,7 +365,8 @@ export function themeRoutes(app: Hono, admin: Admin): void {
             <li>Read everything you publish, pages for members too</li>
             <li>Show pictures and players from other sites, which then see your visitors' addresses</li>
           </ul>
-          <p class="muted">It can't see drafts, your files, passwords, or who your visitors and members are. It runs in a sandbox, and can't change your content.</p>
+          <p class="muted">It can't see drafts, your files, passwords, or who your visitors and members are.
+            It runs in a sandbox, and can't change your content.</p>
           ${
             usable
               ? html`<form method="post" action="/admin/theme/npm/use">${hidden(c)}<input type="hidden" name="package" value="${pkg}" /><input type="hidden" name="version" value="${version}" />

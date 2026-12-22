@@ -100,12 +100,16 @@ export function roleRoutes(app: Hono, admin: Admin): void {
                   <p class="muted">No role opens these, so only the owner and managers can work with them.</p>
                   <ul class="list">${closed.map(
                     (t) =>
-                      html`<li><div class="grow"><strong>${typeName(t)}</strong></div><a class="button" href="/admin/roles/type/${t}" aria-label="Choose who works with ${typeName(t).toLowerCase()}">Choose who</a></li>`,
+                      html`<li>
+                        <div class="grow"><strong>${typeName(t)}</strong></div>
+                        <a class="button" href="/admin/roles/type/${t}" aria-label="Choose who works with ${typeName(t).toLowerCase()}">Choose who</a></li>`,
                   )}</ul></section>`
               : ""
           }
           <section class="card"><ul class="rows"><li><a href="/admin/roles/confirm">
-              <span class="grow"><strong>Actions that ask for a passkey</strong><span class="muted">Giving someone access always asks. ${chosen ? `You also chose ${countOf(chosen, "action")}.` : "You can add others, such as publishing pages."}</span></span></a></li></ul></section>`,
+              <span class="grow"><strong>Actions that ask for a passkey</strong><span class="muted">Giving someone access always asks. ${chosen ? `You also chose ${countOf(chosen, "action")}.` : "You can add others, such as publishing pages."}</span></span></a></li>
+                </ul>
+                </section>`,
     });
   });
 
@@ -152,11 +156,11 @@ export function roleRoutes(app: Hono, admin: Admin): void {
           ${
             permissions.length
               ? html`<ul class="list role-lines">${permissions.map(
-                  (
-                    l,
-                  ) => html`<li><div class="grow">${l.words}${l.extra ? html` <span class="muted">Another permission already opens all of this.</span>` : ""}</div>
+                  (l) => html`<li>
+                    <div class="grow">${l.words}${l.extra ? html` <span class="muted">Another permission already opens all of this.</span>` : ""}</div>
                     <div class="row-actions"><a class="button" href="${formOf(role.id, { n: String(l.i), was: l.mark })}" aria-label="Edit: ${l.words}">Edit</a>
-                    ${button(c, `/admin/roles/permission/remove?${new URLSearchParams({ role: role.id, n: String(l.i), was: l.mark })}`, "Remove", "", `Remove this? People with the role lose it straight away. “${l.words}”`)}</div></li>`,
+                    ${button(c, `/admin/roles/permission/remove?${new URLSearchParams({ role: role.id, n: String(l.i), was: l.mark })}`, "Remove", "", `Remove this? People with the role lose it straight away. “${l.words}”`)}</div>
+                      </li>`,
                 )}</ul>`
               : html`<p><strong>No content yet.</strong> <span class="muted">Add a permission for what this role should open.</span></p>`
           }
@@ -281,7 +285,14 @@ export function roleRoutes(app: Hono, admin: Admin): void {
       title: `What ${role.name} opens`,
       heading: permission ? "Change a permission" : "Add a permission",
       back: [role.name, back],
-      body: html`${wrong ? html`<section class="card error" role="alert"><h2>This permission isn't saved yet</h2><p>${wrong}</p></section>` : ""}<form method="post" action="/admin/roles/permission" class="some-form with-preview" data-rule-form="/admin/roles/permission/preview">
+      body: html`${
+        wrong
+          ? html`<section class="card error" role="alert">
+        <h2>This permission isn't saved yet</h2>
+        <p>${wrong}</p>
+        </section>`
+          : ""
+      }<form method="post" action="/admin/roles/permission" class="some-form with-preview" data-rule-form="/admin/roles/permission/preview">
             ${hidden(c)}
             <input type="hidden" name="role" value="${role.id}" />
             ${permission ? html`<input type="hidden" name="n" value="${index}" /><input type="hidden" name="was" value="${markOf(permission)}" />` : ""}
@@ -289,8 +300,10 @@ export function roleRoutes(app: Hono, admin: Admin): void {
             <section class="card"><h2>Which content</h2>
               ${
                 one
-                  ? html`<input type="hidden" name="type" value="${one}" /><input type="hidden" name="table" value="${one}" /><p><strong>${name}</strong> ${permission ? "" : html`<a class="button small" href="${formOf(role.id)}">Choose several kinds</a>`}</p>`
-                  : html`<fieldset class="checks plain kinds"><legend class="sr-only">Kinds of content</legend>${roleTypes().map(([t, words]) => html`<label class="inline"><input type="checkbox" name="table" value="${t}" ${kinds.includes(t) ? "checked" : ""} /> ${words}</label>`)}</fieldset>
+                  ? html`<input type="hidden" name="type" value="${one}" /><input type="hidden" name="table" value="${one}" />
+                    <p><strong>${name}</strong> ${permission ? "" : html`<a class="button small" href="${formOf(role.id)}">Choose several kinds</a>`}</p>`
+                  : html`<fieldset class="checks plain kinds">
+                    <legend class="sr-only">Kinds of content</legend>${roleTypes().map(([t, words]) => html`<label class="inline"><input type="checkbox" name="table" value="${t}" ${kinds.includes(t) ? "checked" : ""} /> ${words}</label>`)}</fieldset>
                     <p class="muted">For only some items or fields, such as the tags but not the body, start with one kind:</p>
                     <p class="kind-links">${roleTypes().map(([t, words]) => html`<a class="button small" href="${formOf(role.id, { type: t })}">${words}</a> `)}</p>`
               }
@@ -307,8 +320,11 @@ export function roleRoutes(app: Hono, admin: Admin): void {
               </fieldset>
               ${
                 one
-                  ? html`<fieldset class="checks plain levels"><legend class="sr-only">Fields</legend>${fields.map(([n, f]) => html`<label class="inline"><input type="checkbox" name="field" value="${n}" ${now.fields?.includes(n) ? "checked" : ""} /> ${fieldName(one, n)}${f.sensitive ? html` <span class="muted">(sensitive)</span>` : ""}</label>`)}
-                      <p class="muted">The title always shows, to tell items apart. To let them see more than they can change, add a second permission that only sees.</p></fieldset>`
+                  ? html`<fieldset class="checks plain levels">
+                    <legend class="sr-only">Fields</legend>${fields.map(([n, f]) => html`<label class="inline"><input type="checkbox" name="field" value="${n}" ${now.fields?.includes(n) ? "checked" : ""} /> ${fieldName(one, n)}${f.sensitive ? html` <span class="muted">(sensitive)</span>` : ""}</label>`)}
+                      <p class="muted">The title always shows, to tell items apart.
+                        To let them see more than they can change, add a second permission that only sees.</p>
+                        </fieldset>`
                   : html`<p class="muted levels">To tick fields, start with one kind of content.</p>`
               }
               <div class="choices published"><label class="check"><input type="checkbox" name="published" value="yes" ${now.fields?.includes(published) ? "checked" : ""} /> <span><strong>Published</strong><span class="muted">Put it live, take it down, or schedule it. “Every field” never includes this one, so it's always your choice.</span></span></label></div>
@@ -322,8 +338,14 @@ export function roleRoutes(app: Hono, admin: Admin): void {
                   ${teams.length ? html`<option value="teams" ${inTeams ? "selected" : ""}>What people in a team made</option>` : ""}
                 </select></label>
                 <div class="whose-teams">${teams.map(([kind, list]) => html`<label class="field">${kind.charAt(0).toUpperCase()}${kind.slice(1)} <select name="in_${kind}" data-picker multiple>${list.map((g) => html`<option value="${g.name}" ${named(kind).includes(g.name) ? "selected" : ""}>${g.name}</option>`)}</select></label>`)}
-                  <p class="muted">${teams.length > 1 ? "With more than one kind, whoever made it has to be in each. " : ""}Their own items aren't added by themselves. <a href="/admin/teams">Teams</a></p></div>
-                ${teams.length ? "" : html`<p class="muted">To open what one team, region or department made, <a href="/admin/teams?new">make a team</a> first.</p>`}
+                  <p class="muted">${teams.length > 1 ? "With more than one kind, whoever made it has to be in each. " : ""}Their own items aren't added by themselves. <a href="/admin/teams">Teams</a></p>
+                    </div>
+                ${
+                  teams.length
+                    ? ""
+                    : html`<p class="muted">To open what one team, region
+                  or department made, <a href="/admin/teams?new">make a team</a> first.</p>`
+                }
               </div>
               <label class="field">Live or not <select name="live">
                 <option value="">Both</option>
@@ -341,7 +363,11 @@ export function roleRoutes(app: Hono, admin: Admin): void {
               }
             </section>
             </div>
-            <aside class="card can-preview"><h2>In plain words</h2><div data-access-preview aria-live="polite"><p>${from || one ? permissionWords(now) : "Choose what it opens."}</p></div>
+            <aside class="card can-preview">
+              <h2>In plain words</h2>
+              <div data-access-preview aria-live="polite">
+              <p>${from || one ? permissionWords(now) : "Choose what it opens."}</p>
+              </div>
               <p class="muted">The published site is the same for everyone. This is about the admin.</p></aside>
             <div class="actions"><button class="primary">Save</button><a class="button quiet" href="${back}">Cancel</a></div>
           </form>`,
@@ -459,10 +485,12 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     return page(c, {
       title: "Actions that ask for a passkey",
       back: ["Roles", "/admin/roles"],
-      lede: html`Before these, people touch their passkey again, unless they did in the last ${confirmMinutes} minutes. It protects your site if someone gets hold of a browser that's signed in.`,
+      lede: html`Before these, people touch their passkey again, unless
+        they did in the last ${confirmMinutes} minutes. It protects your site if someone gets hold of a browser that's signed in.`,
       body: html`<section class="card">
           <h2>Always</h2>
-          <p>Inviting, changing or removing people. Making or changing roles. Changing what Claude can do. Approving a plugin or switching its version. Restoring a backup. Downloading or erasing someone's data.</p>
+          <p>Inviting, changing or removing people. Making or changing roles. Changing what Claude can do.
+            Approving a plugin or switching its version. Restoring a backup. Downloading or erasing someone's data.</p>
           <p class="muted">These can't be turned off, because someone who stole a signed-in browser would turn them off first.</p>
         </section>
         <form method="post" action="/admin/roles/confirm" class="card">
@@ -481,7 +509,8 @@ export function roleRoutes(app: Hono, admin: Admin): void {
           <h3>The whole site</h3><div class="checks" role="group" aria-label="The whole site">
             ${[...actions.keys()].filter(single).map((a) => box(a, site[a] ?? `Publishing ${label(a.split(" ")[1] ?? "").toLowerCase()}`))}
           </div>
-          <p class="muted">Publishing includes unpublishing and scheduling. <strong>Claude and plugins can't do anything ticked here</strong>, even if a role lets them publish, because nobody is there to confirm. Their work waits as a draft.</p>
+          <p class="muted">Publishing includes unpublishing and scheduling. <strong>Claude and plugins can't do
+            anything ticked here</strong>, even if a role lets them publish, because nobody is there to confirm. Their work waits as a draft.</p>
           <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/roles">Cancel</a></div>
         </form>`,
     });
