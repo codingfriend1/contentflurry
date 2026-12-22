@@ -1,7 +1,15 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.30.0",
+  "version": "0.30.1",
   "releases": [
+    {
+      "version": "0.30.1",
+      "changes": [
+        "Email is sent with nodemailer 10.6.10, which fixes how it reads some unusual addresses.",
+        "Page scripts are put into pages without their comments and indents, so every page is smaller.",
+        "For theme makers: nothing changes."
+      ]
+    },
     {
       "version": "0.30.0",
       "changes": [
