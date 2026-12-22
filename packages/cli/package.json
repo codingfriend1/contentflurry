@@ -1,7 +1,14 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.30.1",
+  "version": "0.30.2",
   "releases": [
+    {
+      "version": "0.30.2",
+      "changes": [
+        "Sites on https now tell browsers to use only https with them for a year (Strict-Transport-Security). Sites on http are not changed.",
+        "For theme makers: nothing changes."
+      ]
+    },
     {
       "version": "0.30.1",
       "changes": [
