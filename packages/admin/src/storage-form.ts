@@ -107,32 +107,44 @@ export function storageForm(view: {
       )}${step(
         2,
         "Make a token for that bucket",
-        html`<ol><li>Open ${out(pages.r2Tokens, "R2 API Tokens")}. ${lost("On R2 Overview, under Account Details, choose Manage next to API Tokens. It isn't inside the bucket.")}</li>
+        html`<ol>
+          <li>Open ${out(pages.r2Tokens, "R2 API Tokens")}. ${lost("On R2 Overview, under Account Details, choose Manage next to API Tokens. It isn't inside the bucket.")}</li>
         <li>Choose <strong>Create Account API token</strong>.</li>
         <li>For permissions, choose <strong>Object Read &amp; Write</strong>. Then choose <strong>Apply to specific buckets only</strong> and pick your bucket.</li>
         <li>If it asks how long the token lasts, choose one that doesn't end. Then create it.</li></ol>`,
       )}${step(
         3,
         "Copy three values from the next page",
-        html`<p>Cloudflare shows these only once, so stay on that page until you've saved here. It shows the <strong>Token value</strong> first: <strong>skip that one</strong>. What you need is further down, under the part for S3 clients.</p>
+        html`<p>Cloudflare shows these only once, so stay on that page until you've
+          saved here. It shows the <strong>Token value</strong> first: <strong>skip that one</strong>. What you need is further down, under
+          the part for S3 clients.</p>
         ${field("accessKey", "32 characters. It isn't your account's ID.")}
         ${field("secretKey", "64 characters. It's stored locked, and never shown again.")}
-        ${field("endpoint", html`Ends in r2.cloudflarestorage.com. It's also on ${out(pages.r2, "R2 Overview")}. It doesn't matter if the bucket's name is at the end.`, { placeholder: "https://….r2.cloudflarestorage.com" })}`,
+        ${field(
+          "endpoint",
+          html`Ends in r2.cloudflarestorage.com. It's also on ${out(pages.r2, "R2 Overview")}. It doesn't matter
+          if the bucket's name is at the end.`,
+          { placeholder: "https://….r2.cloudflarestorage.com" },
+        )}`,
       )}`,
     b2: () =>
       html`${step(
         1,
         "Make a bucket",
-        html`<ol><li>Open ${out(pages.b2Buckets, "Backblaze Buckets")} and choose <strong>Create a Bucket</strong>. ${lost("In the menu, under B2 Cloud Storage, choose Buckets.")}</li>
+        html`<ol>
+          <li>Open ${out(pages.b2Buckets, "Backblaze Buckets")} and choose <strong>Create a Bucket</strong>. ${lost("In the menu, under B2 Cloud Storage, choose Buckets.")}</li>
         <li>Give it a name, keep it <strong>Private</strong> and create it.</li>
         <li>Copy the <strong>Endpoint</strong> shown with the bucket.</li>
-        <li>In the bucket's <strong>Lifecycle Settings</strong>, choose to keep only the last version. Otherwise old backups that your site clears out still take up space.</li></ol>
+        <li>In the bucket's <strong>Lifecycle Settings</strong>, choose to keep only the last version.
+          Otherwise old backups that your site clears out still take up space.</li>
+          </ol>
         ${field("bucket", "The name you gave it.", { placeholder: "my-site-backups" })}
         ${field("endpoint", "Shown with the bucket. The middle part is the region.", { placeholder: "s3.us-west-004.backblazeb2.com" })}`,
       )}${step(
         2,
         "Make an application key for that bucket",
-        html`<ol><li>Open ${out(pages.b2Keys, "Backblaze Application Keys")} and choose <strong>Add a New Application Key</strong>. ${lost("In the menu, choose Application Keys.")} The master key at the top of that page doesn't work here.</li>
+        html`<ol>
+          <li>Open ${out(pages.b2Keys, "Backblaze Application Keys")} and choose <strong>Add a New Application Key</strong>. ${lost("In the menu, choose Application Keys.")} The master key at the top of that page doesn't work here.</li>
         <li>Under <strong>Allow Access to Bucket(s)</strong>, pick your bucket. Choose <strong>Read and Write</strong>, and leave the file name prefix and the duration empty.</li>
         <li>Choose <strong>Create New Key</strong>. The applicationKey is shown only once, so stay on that page until you've saved here.</li></ol>
         ${field("accessKey", "The first of the two values. It isn't the name you gave the key.")}
@@ -145,14 +157,41 @@ export function storageForm(view: {
         html`<ol><li>Open ${out(pages.s3Bucket, "Create bucket in Amazon S3")}. ${lost("In S3, choose General purpose buckets, then Create bucket.")}</li>
         <li>Give it a name. Leave <strong>Block all public access</strong> on, and create it.</li></ol>
         ${field("bucket", "The name you gave it.", { placeholder: "my-site-backups" })}
-        ${field("region", html`The code next to the bucket's name in ${out(pages.s3Buckets, "your list of buckets")}, such as eu-west-1.`, { placeholder: "eu-west-1", list: ["us-east-1", "us-east-2", "us-west-1", "us-west-2", "ca-central-1", "eu-central-1", "eu-west-1", "eu-west-2", "eu-west-3", "eu-north-1", "ap-south-1", "ap-southeast-1", "ap-southeast-2", "ap-northeast-1", "sa-east-1"] })}`,
+        ${field(
+          "region",
+          html`The code next to
+          the bucket's name in ${out(pages.s3Buckets, "your list of buckets")}, such as eu-west-1.`,
+          {
+            placeholder: "eu-west-1",
+            list: [
+              "us-east-1",
+              "us-east-2",
+              "us-west-1",
+              "us-west-2",
+              "ca-central-1",
+              "eu-central-1",
+              "eu-west-1",
+              "eu-west-2",
+              "eu-west-3",
+              "eu-north-1",
+              "ap-south-1",
+              "ap-southeast-1",
+              "ap-southeast-2",
+              "ap-northeast-1",
+              "sa-east-1",
+            ],
+          },
+        )}`,
       )}${step(
         2,
         "Make a user that can use only that bucket",
-        html`<ol><li>Open ${out(pages.iamPolicy, "Create policy in Amazon IAM")} and choose <strong>JSON</strong>. ${lost("In IAM, choose Policies, then Create policy.")} Paste this, and put your bucket's name in both places that say YOUR-BUCKET:
-          <div class="copy-row"><textarea readonly class="mono" rows="13" aria-label="The policy">${raw(policy)}</textarea><button type="button" data-copy hidden>Copy</button></div></li>
+        html`<ol>
+          <li>Open ${out(pages.iamPolicy, "Create policy in Amazon IAM")} and choose <strong>JSON</strong>. ${lost("In IAM, choose Policies, then Create policy.")} Paste this, and put your bucket's name in both places that say YOUR-BUCKET:
+          <div class="copy-row"><textarea readonly class="mono" rows="13" aria-label="The policy">${raw(policy)}</textarea><button type="button" data-copy hidden>Copy</button></div>
+            </li>
         <li>Open ${out(pages.iamUser, "Create user in Amazon IAM")}. ${lost("In IAM, choose Users, then Create user.")} Attach the policy you just made. The user doesn't need to sign in to the console.</li>
-        <li>Open the user from ${out(pages.iamUsers, "your list of users")}, then <strong>Security credentials</strong>, then <strong>Create access key</strong>. If it asks what for, choose <strong>Other</strong>.</li></ol>`,
+        <li>Open the user from ${out(pages.iamUsers, "your list of users")}, then <strong>Security credentials</strong>, then <strong>Create access key</strong>. If it asks what for, choose <strong>Other</strong>.</li>
+          </ol>`,
       )}${step(
         3,
         "Copy the two keys",
@@ -164,7 +203,8 @@ export function storageForm(view: {
       html`${step(
         1,
         "Make a bucket and a key",
-        html`<p>With your provider, make a bucket that isn't public. Then make a key that can read, write and list files in only that bucket. If you can choose how long the key lasts, choose one that doesn't end.</p>`,
+        html`<p>With your provider, make a bucket that isn't public. Then make a key that can read, write and list files in only that bucket.
+          If you can choose how long the key lasts, choose one that doesn't end.</p>`,
       )}${step(
         2,
         "Copy these from your provider",
@@ -178,10 +218,16 @@ export function storageForm(view: {
 
   return html`${
     wrong.length || view.trouble
-      ? html`<section class="card storage-problem" role="alert"><h2>${view.trouble ? `We tried it, and ${provider === "other" ? "your storage" : name} said no` : "Not saved yet"}</h2>
+      ? html`<section class="card storage-problem" role="alert">
+        <h2>${view.trouble ? `We tried it, and ${provider === "other" ? "your storage" : name} said no` : "Not saved yet"}</h2>
           ${view.trouble && view.trouble !== "marked" ? html`<p>${view.trouble}</p>` : ""}
           ${wrong.length ? html`<ul class="problem-list">${wrong.map((id) => html`<li><a href="#away-${id}">${labels[id]}</a>: ${problems[id]}</li>`)}</ul>` : ""}
-          ${view.kept ? html`<p class="muted">We've kept the ${labels.secretKey} you pasted for 15 minutes, so you don't need it again unless it's the one that's wrong.</p>` : ""}
+          ${
+            view.kept
+              ? html`<p class="muted">We've kept the ${labels.secretKey} you pasted for 15 minutes, so you don't need it
+            again unless it's the one that's wrong.</p>`
+              : ""
+          }
           ${view.working ? html`<p class="muted">Backups carry on with the settings you had.</p>` : ""}</section>`
       : ""
   }

@@ -148,7 +148,8 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     );
     return html`<fieldset class="menu">
       <legend>Links</legend>
-      <p class="muted">Drag the ⠿ handle to reorder, or change the numbers (2.5 goes between 2 and 3). Put a link in the dropdown of the link above it with "In dropdown". Clear a label to remove that link. The empty rows at the end add new links.</p>
+      <p class="muted">Drag the ⠿ handle to reorder, or change the numbers (2.5 goes between 2 and 3).
+        Put a link in the dropdown of the link above it with "In dropdown". Clear a label to remove that link. The empty rows at the end add new links.</p>
       <input type="hidden" name="menu_rows" value="1" />
       <datalist id="menu-targets">${targets.map((t) => html`<option value="${t.url}">${t.title}</option>`)}</datalist>
       <table>
@@ -286,7 +287,8 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
       <div class="media-current">
         ${
           chosen
-            ? html`<img src="${chosen.url}" alt="" /><div><strong>${chosen.filename}</strong><span class="muted">${chosen.alt ? `Description: ${chosen.alt}` : "No description yet"}</span><a href="/admin/media/${chosen.id}">Edit image details</a></div>`
+            ? html`<img src="${chosen.url}" alt="" />
+              <div><strong>${chosen.filename}</strong><span class="muted">${chosen.alt ? `Description: ${chosen.alt}` : "No description yet"}</span><a href="/admin/media/${chosen.id}">Edit image details</a></div>`
             : current
               ? html`<p class="muted">The chosen image is missing. Choose another.</p>`
               : html`<p class="muted">No image chosen.</p>`
@@ -342,7 +344,9 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
                 : typeof value === "object"
                   ? JSON.stringify(value, null, 2)
                   : String(value);
-    return html`<div class="field read-only"><span class="label">${field.label ?? label(name)} <span class="muted">(read only)</span></span><div class="${empty ? "muted" : ""}">${shown}</div></div>`;
+    return html`<div class="field read-only"><span class="label">${field.label ?? label(name)} <span class="muted">(read only)</span></span>
+      <div class="${empty ? "muted" : ""}">${shown}</div>
+      </div>`;
   }
 
   function fieldInput(
@@ -372,7 +376,10 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
             ? html`data-rich-json="${JSON.stringify(value ?? null)}" data-rich-plugins="${JSON.stringify(textWidgets())}" data-rich-blocks="${JSON.stringify(options.site?.blocks?.() ?? [])}"`
             : ""
         }>${docToMarkdown(value)}</textarea>
-          <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video. To place an image, or for a callout, banner or row of features, see <a href="https://contentflurry.com/guides/writing-and-publishing#blocks" target="_blank" rel="noopener">the guide</a>.</p>
+          <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1].
+            A YouTube link alone on its line shows the video.
+            To place an image, or for a callout, banner or
+            row of features, see <a href="https://contentflurry.com/guides/writing-and-publishing#blocks" target="_blank" rel="noopener">the guide</a>.</p>
           <p class="muted">${
             visual
               ? html`<a href="?markdown">Edit as Markdown instead</a> (save first: unsaved changes are lost)`
