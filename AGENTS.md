@@ -40,7 +40,7 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 - Logging: structured, through the core logger; never `console.log` in committed code; never log secrets or personal data.
 - Formatting and linting: Biome. Don't hand-format.
 - Comments explain why, not what.
-- The data broker is one class in layers: `packages/core/src/data/broker.ts` says which file covers what (D-142). Put a method in the lowest layer that has what it needs.
+- The data broker is one class in layers: `packages/core/src/data/broker.ts` says which file covers what (D-142). Put a method in the lowest layer that has what it needs. When you change an area that is still a layer, move it into a subject class like `members` first, in its own pull request.
 - Tables are described in `packages/core/src/data/tables.ts`, with what each keeps about people and what a restore does with it. Ask them with `db.<table>.find({ … })`; how is in `packages/core/src/query/README.md`. Write SQL only for a question about several tables.
 - In the admin (`packages/admin/src`), each area has a file in `pages/` that adds its addresses, and what they share comes from `tools.ts`. How a page is made is in `packages/admin/src/pages/README.md`. Let errors through: `admin.ts` shows them. Catch one only to answer it differently, such as keeping what was typed. A new page also appears in `packages/testing/test/who-may-what.md`: update it with `pnpm test who-may-what -u`, and read who can use it.
 - What themes and plugins share, from npm to updates, is in `packages/server/src/extensions`, with a README. Only what differs goes in `themes.ts` or `plugins.ts` there.
