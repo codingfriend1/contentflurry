@@ -5,6 +5,9 @@
       "**/*.ts",
       "**/*.tsx",
       "**/*.json",
+      "packages/*/assets/*.css",
+      "packages/core/assets/page/*.js",
+      "packages/admin/assets/passkey.js",
       "!**/node_modules",
       "!**/data/*.db*",
       "!**/dist",
@@ -28,6 +31,19 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["**/*.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDescendingSpecificity": "off"
+          },
+          "complexity": {
+            "noImportantStyles": "off"
+          }
+        }
+      }
+    },
     {
       "includes": [
         "**/contentflurry.config.ts",
