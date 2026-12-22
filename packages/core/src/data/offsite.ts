@@ -174,11 +174,11 @@ export class Offsite {
    * Make a recovery key, to show once. Only the half that locks is kept, and it isn't used until the
    * owner types the other half back, which shows they saved it.
    */
-  newKey(p: Principal): string {
+  async newKey(p: Principal): Promise<string> {
     this.checkMayChange(p);
     if (!this.row())
       throw new ContentFlurryError("CF-BAK001", { reason: "choose where they go first" });
-    const keys: AgeKeys = newAgeKeys();
+    const keys: AgeKeys = await newAgeKeys();
     this.host.db.offsiteSettings.set({ pendingRecipient: keys.recipient });
     return keys.identity;
   }
@@ -187,10 +187,10 @@ export class Offsite {
    * Start using the new recovery key, or with `own` one they already have, from earlier backups or
    * another site. With a different key, everything is sent again to a new folder.
    */
-  confirmKey(p: Principal, typed: string, label: string, own = false): void {
+  async confirmKey(p: Principal, typed: string, label: string, own = false): Promise<void> {
     this.checkMayChange(p);
+    const recipient = await recipientOf(typed);
     const row = this.row();
-    const recipient = recipientOf(typed);
     if (own && !recipient)
       throw new ContentFlurryError("CF-BAK001", {
         reason: "that isn't a recovery key. It starts with AGE-SECRET-KEY-1",

@@ -58,7 +58,7 @@ export async function runRecover(
     const backup = /^\d+$/.test(picked) ? found[Number(picked) - 1] : undefined;
     if (!backup) throw new ContentFlurryError("CF-DOC001", { what: "backup", id: picked });
     const identity = await ask(hidden + t("recoverKey"));
-    if (!recipientOf(identity)) throw new ContentFlurryError("CF-BAK002", {});
+    if (!(await recipientOf(identity))) throw new ContentFlurryError("CF-BAK002", {});
     const settings = readEnv(env);
     const dataDir = resolve(siteDir, settings.dataDir);
     const backupDir = join(dataDir, "backups");

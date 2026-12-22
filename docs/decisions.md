@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-244**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-245**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -233,6 +233,7 @@ Add a decision to the subject it belongs to, with the next number: **D-244**. Wh
 - **D-042. Any site can be exported as plain files.** A small one needs no server, and every owner can leave.
 - **D-242. A site can leave for WordPress, with what its own importer reads.** The file is WordPress's export format, so nothing has to be installed there, except a small plugin when the site has content types of its own. It has the email addresses of people who commented and of writers who sign in by email, as WordPress's own files do, so accounts and comments still belong to someone there. WordPress has no place for subscribers, so they go to an email plugin in a file of their own: one column without quotes, because those plugins don't agree on separators. Images aren't in it. WordPress fetches them, so only those on live pages can go. Only a person who manages settings can make one, and the activity log says so.
 - **D-144. Every backup is complete.** It's compressed, with images linked. Saving only what changed would take less room, but one lost piece would break all that follow.
+- **D-244. Backups are locked in the age format, by the library its author wrote (`age-encryption`).** A mistake there could let someone read a backup, or leave one nobody can open, so the reference code is worth a dependency. Signing a request to S3 or to Google stays our own, on Node's cryptography: a mistake there makes the other side refuse it, and leaks nothing.
 - **D-038. A restore happens in place, in one step**, after a backup of how things are now.
 - **D-093. Backups elsewhere are locked before they leave, with a key only the owner has.** The site's own secret is lost with the server, and known to whoever breaks into it.
 - **D-095. Setting up storage starts with the company.** Each names the same four values differently, so its own words are used, and an error says which box and why.

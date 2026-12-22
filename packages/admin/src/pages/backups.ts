@@ -207,11 +207,11 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     broker.offsite.checkMayChange(me());
     return broker.offsite.get(me()) ? ownKeyPage(c) : c.redirect("/admin/backups/storage");
   });
-  app.post("/admin/backups/key/own", (c) => {
+  app.post("/admin/backups/key/own", async (c) => {
     const { offsite } = options;
     if (!offsite) return c.notFound();
     try {
-      broker.offsite.confirmKey(
+      await broker.offsite.confirmKey(
         me(),
         String(formData(c).key ?? ""),
         new URL(originOf(c)).hostname,
@@ -229,9 +229,9 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       return fail(c, err, { hold: true });
     }
   });
-  app.post("/admin/backups/key", (c) => {
+  app.post("/admin/backups/key", async (c) => {
     if (!options.offsite) return c.notFound();
-    const key = broker.offsite.newKey(me());
+    const key = await broker.offsite.newKey(me());
     return page(c, {
       title: "Your recovery key",
       heading: "Save your recovery key",
@@ -244,11 +244,15 @@ export function backupRoutes(app: Hono, admin: Admin): void {
           <section class="card"><h2>2. Show that you have it</h2>${keyForm(c)}</section>`,
     });
   });
-  app.post("/admin/backups/key/confirm", (c) => {
+  app.post("/admin/backups/key/confirm", async (c) => {
     const { offsite } = options;
     if (!offsite) return c.notFound();
     try {
-      broker.offsite.confirmKey(me(), String(formData(c).key ?? ""), new URL(originOf(c)).hostname);
+      await broker.offsite.confirmKey(
+        me(),
+        String(formData(c).key ?? ""),
+        new URL(originOf(c)).hostname,
+      );
       // A new one, so what's sent first is the site as it is now.
       broker.backups.create(me(), "daily");
       void offsite.send();
