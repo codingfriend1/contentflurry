@@ -71,6 +71,7 @@ What ContentFlurry does since **0.29.0**, and what comes next.
 - **Signing in for agents that can't use a key**
 - **The admin in other languages**
 - **Docker**
+- **An outside security review** of the sandbox, backup encryption, request signing and the permission checks, before many sites depend on them
 - **Less memory**: a site takes 150 to 170 MB in [our comparison](../scripts/compare-wordpress/README.md). Keeping drawn pages compressed and loading the admin when someone signs in could save more
 - **Versions in the web API**
 - **Tests**: other browsers, comparing how pages look, and limits on speed
