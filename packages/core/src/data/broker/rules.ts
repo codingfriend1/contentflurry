@@ -1,5 +1,5 @@
 import type { Principal } from "../../access/principal.ts";
-import type { Ask } from "../../access/role.ts";
+import type { Operation } from "../../access/role.ts";
 import { Publishing } from "../rules/publishing.ts";
 import { Rules } from "../rules/rules.ts";
 import { Search } from "./search.ts";
@@ -9,7 +9,7 @@ import type { DocRow } from "./types.ts";
 export abstract class RuleLayer extends Search {
   /** What has to be right first (D-155). */
   readonly rules = new Rules({
-    ...this.lent(),
+    ...this.context(),
     ...this.forPublishing(),
     types: this.types,
     siteUrl: this.siteUrl,
@@ -20,7 +20,7 @@ export abstract class RuleLayer extends Search {
 
   /** What plugins say about it (D-113), and what didn't go as planned. */
   readonly publishing = new Publishing({
-    ...this.lent(),
+    ...this.context(),
     ...this.forPublishing(),
     ownerMail: this.ownerMail,
     pluginJobs: this.pluginJobs,
@@ -29,8 +29,8 @@ export abstract class RuleLayer extends Search {
 
   private forPublishing() {
     return {
-      holds: (p: Principal, verb: Ask, table: string, record?: DocRow) =>
-        this.holds(p, verb, table, record),
+      holds: (p: Principal, op: Operation, table: string, record?: DocRow) =>
+        this.holds(p, op, table, record),
       row: (id: string) => this.row(id),
       versionData: (id: string) => this.versionData(id),
       titleOf: (type: string) => this.titleOf(type),

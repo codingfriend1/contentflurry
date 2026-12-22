@@ -1,6 +1,5 @@
 export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
 export {
-  type Ask,
   all,
   areas,
   type Can,
@@ -10,6 +9,7 @@ export {
   type If,
   kindNameProblem,
   listed,
+  type Operation,
   type Permission,
   problem as permissionProblem,
   published,

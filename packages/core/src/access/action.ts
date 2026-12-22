@@ -1,5 +1,5 @@
 import type { Origin } from "../data/broker/types.ts";
-import type { Ask } from "./role.ts";
+import type { Operation } from "./role.ts";
 
 /**
  * What someone is about to do, in the words a role uses:
@@ -18,7 +18,7 @@ export type Action = {
   confirm?: boolean;
 } & (
   | {
-      can: Ask;
+      can: Operation;
       table: string;
       /** The record it's about, for a role that only opens some. */
       record?: Origin;

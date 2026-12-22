@@ -58,11 +58,11 @@ export class Broker extends KindLayer {
   readonly members = new Members(this.memberHost());
 
   /** Groups of members, such as Supporters, which open pages kept for them. */
-  readonly groups = new Groups(this.lent());
+  readonly groups = new Groups(this.context());
 
   /** Everyone who uses the public site, by kind, with the kinds plugins keep (D-220). */
   readonly users = new Users({
-    ...this.lent(),
+    ...this.context(),
     forgetAbout: (email, types) => void anonymizeAbout(this.aboutHost(), email, types),
     emailEach: (p, people, message) => this.mailEach(p, people, message),
   });
@@ -72,7 +72,7 @@ export class Broker extends KindLayer {
 
   /** People who get an email when something new is published. */
   readonly subscribers = new Subscribers({
-    ...this.lent(),
+    ...this.context(),
     plugin: (p, verb) => this.users.may(p, verb, "subscribers"),
     mailIsOn: () => this.mail.isOn(),
     zone: () => this.zone(),
@@ -84,7 +84,7 @@ export class Broker extends KindLayer {
 
   /** Where each kind of page lives. */
   readonly addresses = new Addresses({
-    ...this.lent(),
+    ...this.context(),
     usualPrefixes: this.usualPrefixes,
     chosenPrefixes: () => this.chosenPrefixes(),
     forgetPrefixes: () => {
@@ -96,13 +96,13 @@ export class Broker extends KindLayer {
 
   /** Old addresses, and where they lead now. */
   readonly redirects = new Redirects({
-    ...this.lent(),
+    ...this.context(),
     defaultLocale: this.defaultLocale,
     changed: (tags) => this.emitTags(tags),
   });
 
   /** What came from another site. */
-  readonly imports = new Imports(this.lent());
+  readonly imports = new Imports(this.context());
 
   /** Records about people, and how long the law says to keep them. */
   readonly records = new Records({
@@ -117,7 +117,7 @@ export class Broker extends KindLayer {
 
   /** What everyone did here, and who signed in. */
   readonly activity = new Activity({
-    ...this.lent(),
+    ...this.context(),
     record: (event) => this.recordSecurity(event),
     seal: this.activitySeal,
     keepActivityDays: this.keepActivityDays,
@@ -125,29 +125,29 @@ export class Broker extends KindLayer {
 
   /** What went wrong on the server. */
   readonly errors = new Errors({
-    ...this.lent(),
+    ...this.context(),
     record: (event) => this.recordSecurity(event),
     log: this.errorLog,
   });
 
   /** Letting Cloudflare keep copies of pages. */
-  readonly cdn = new Cdn(this.lent());
+  readonly cdn = new Cdn(this.context());
 
   /** Numbers plugins keep, such as stock, changed all or nothing (D-207). */
-  readonly counts = new Counts(this.lent());
+  readonly counts = new Counts(this.context());
 
   /** Small things plugins keep for themselves (D-225). */
   readonly storage = new PluginStorage({
-    ...this.lent(),
+    ...this.context(),
     changed: (tags) => this.emitTags(tags),
   });
 
   /** What plugins keep for visitors who haven't signed in, such as a cart (D-208). */
-  readonly remembered = new Remembered(this.lent());
+  readonly remembered = new Remembered(this.context());
 
   /** What plugins record, every total about an item, and the orders of lists that come from them. */
   readonly insights = new Insights({
-    ...this.lent(),
+    ...this.context(),
     titleOf: (id) => this.liveTitle(id),
     pathOf: (id) => this.livePath(id),
     today: () => this.today(),
@@ -156,7 +156,7 @@ export class Broker extends KindLayer {
 
   /** How often pages are read. */
   readonly views = new Views({
-    ...this.lent(),
+    ...this.context(),
     today: () => this.today(),
     wordsIn: (id) => {
       // It may have been taken down while someone was still reading.
@@ -196,7 +196,7 @@ export class Broker extends KindLayer {
 
   private commentHost(): CommentHost {
     return {
-      ...this.lent(),
+      ...this.context(),
       members: () => this.members,
       looksAfter: (p) => this.holds(p, "write", "comments"),
       mayRead: (p) => this.holds(p, "read", "comments"),
@@ -205,7 +205,7 @@ export class Broker extends KindLayer {
       publicName: (id) => this.staff.publicName(id),
       roleOn: (p, id) => {
         if (this.row(id).createdBy === p.id) return "author";
-        const roles = this.held.all(p.id);
+        const roles = this.roleAssignments.all(p.id);
         return roles.includes("editor") && !roles.includes("owner") && !roles.includes("manager")
           ? "editor"
           : "team";
@@ -221,12 +221,12 @@ export class Broker extends KindLayer {
   }
 
   private aboutHost(): AboutHost {
-    return { ...this.lent(), types: this.types, changed: (tags) => this.emitTags(tags) };
+    return { ...this.context(), types: this.types, changed: (tags) => this.emitTags(tags) };
   }
 
   private memberHost(): MemberHost {
     return {
-      ...this.lent(),
+      ...this.context(),
       record: (event) => this.recordSecurity(event),
       tellOwner: (message) => void this.ownerMail.tell("access", message),
       mailIsOn: () => this.mail.isOn(),

@@ -51,7 +51,7 @@ export type Conditions = Readonly<Record<string, Plain | Test>>;
  * What the site asks before doing something. It's what a permission can open, with two short names:
  * `publish` is writing the field `published`, and `read` is seeing what's live.
  */
-export type Ask = Can | "publish" | "read";
+export type Operation = Can | "publish" | "read";
 
 /** The parts of a site that aren't kinds of content, with what a role can open on each, as a whole. */
 export const areas = {
@@ -65,7 +65,7 @@ export const areas = {
   // Creating one is suggesting it. Publishing is choosing which one the site uses.
   themes: ["see", "create", "publish", "delete"],
   plugins: ["see", "create"],
-} as const satisfies Record<string, readonly Ask[]>;
+} as const satisfies Record<string, readonly Operation[]>;
 
 /**
  * What only the Owner and Manager have: no saved role can hold it, so no role can give itself more.
@@ -194,9 +194,9 @@ export function matches(
 /** Whether it only opens what's live, and never changes that are still waiting. */
 const onlyLive = (p: Permission) => p.if !== true && p.if.published === true;
 
-function says(p: Permission, ask: Ask): boolean {
+function says(p: Permission, op: Operation): boolean {
   const can = (word: Can) => (p.can as readonly Can[]).includes(word);
-  switch (ask) {
+  switch (op) {
     case "write":
       return can("write") && Boolean(p.fields?.some((name) => name !== published));
     case "publish":
@@ -207,15 +207,15 @@ function says(p: Permission, ask: Ask): boolean {
     case "read":
       return can("see") || can("write") || can("delete") || can("share");
     default:
-      return can(ask);
+      return can(op);
   }
 }
 const reaches = (p: Permission, table: string) =>
   p.tables.includes(table) || p.tables.includes(all);
 
 /** The permissions that could open something in this table, whichever record it turns out to be. */
-export const about = (who: Who, ask: Ask, table: string): Permission[] =>
-  who.permissions.filter((p) => says(p, ask) && reaches(p, table));
+export const about = (who: Who, op: Operation, table: string): Permission[] =>
+  who.permissions.filter((p) => says(p, op) && reaches(p, table));
 
 function made(whose: Whose, who: Who, record: Facts): boolean {
   if (whose === "any") return true;
@@ -231,11 +231,11 @@ function made(whose: Whose, who: Who, record: Facts): boolean {
   );
 }
 
-function fits(conditions: If, ask: Ask, record: Facts, def: TypeDef | undefined): boolean {
+function fits(conditions: If, op: Operation, record: Facts, def: TypeDef | undefined): boolean {
   if (conditions === true) return true;
   const { published: live, ...rest } = conditions;
   // Asking for what's live, it is.
-  if (live !== undefined && (ask === "read" ? true : record.published) !== live) return false;
+  if (live !== undefined && (op === "read" ? true : record.published) !== live) return false;
   return (
     !Object.keys(rest).length || (record.data !== undefined && matches(rest, record.data, def))
   );
@@ -247,18 +247,24 @@ function fits(conditions: If, ask: Ask, record: Facts, def: TypeDef | undefined)
  */
 export const opening = (
   who: Who,
-  ask: Ask,
+  op: Operation,
   table: string,
   record: Facts,
   def: TypeDef | undefined,
 ): Permission[] =>
-  about(who, ask, table).filter((p) => made(p.whose, who, record) && fits(p.if, ask, record, def));
+  about(who, op, table).filter((p) => made(p.whose, who, record) && fits(p.if, op, record, def));
 
 /** Whether they can do this to the record. Without one, to every record there is. */
-export const may = (who: Who, ask: Ask, table: string, record?: Facts, def?: TypeDef): boolean =>
+export const may = (
+  who: Who,
+  op: Operation,
+  table: string,
+  record?: Facts,
+  def?: TypeDef,
+): boolean =>
   record
-    ? opening(who, ask, table, record, def).length > 0
-    : about(who, ask, table).some((p) => p.whose === "any" && fits(p.if, ask, {}, def));
+    ? opening(who, op, table, record, def).length > 0
+    : about(who, op, table).some((p) => p.whose === "any" && fits(p.if, op, {}, def));
 
 export type Fields = "all" | readonly string[];
 export const covers = (fields: Fields, name: string): boolean =>
@@ -285,11 +291,11 @@ export function sensitiveProblem(def: Pick<TypeDef, "fields" | "title">): string
  */
 export function fieldsIn(
   permissions: readonly Permission[],
-  ask: "see" | "write",
+  op: "see" | "write",
   { every = [], named = [] }: { every?: readonly string[]; named?: readonly string[] } = {},
 ): Fields {
   const names = permissions
-    .filter((p) => (p.can as readonly Can[]).some((can) => can === "write" || can === ask))
+    .filter((p) => (p.can as readonly Can[]).some((can) => can === "write" || can === op))
     .flatMap((p) => p.fields ?? []);
   if (names.includes(all) && !named.length) return "all";
   const open = names.includes(all) ? every.filter((name) => !named.includes(name)) : [];
@@ -339,22 +345,22 @@ export function problem(p: Permission, { types, teams, had }: World): string | n
   for (const table of tables) {
     if (table === all || (reserved as readonly string[]).includes(table))
       return `only the Owner and Manager can have ${table}`;
-    const area: readonly Ask[] | undefined = Object.hasOwn(areas, table)
+    const area: readonly Operation[] | undefined = Object.hasOwn(areas, table)
       ? areas[table as keyof typeof areas]
       : undefined;
     const def = Object.hasOwn(types, table) ? types[table] : undefined;
     if (!area && !def && had?.includes(table)) continue;
     if (!area && !def) return `there's no table called ${table}`;
     if (area) {
-      const asks: Ask[] = [
+      const ops: Operation[] = [
         ...can.filter((word) => word !== "write" || fields?.includes(all)),
         ...(fields?.includes(published) ? (["publish"] as const) : []),
       ];
-      const wrong = asks.find((ask) => !area.includes(ask));
+      const wrong = ops.find((op) => !area.includes(op));
       if (wrong) return `${table} can't be opened to “${wrong}”. Use ${area.join(", ")}`;
       const some = fields?.some((name) => name !== all && name !== published);
       // Nobody else's image can be deleted by mistake when a role is only about someone's own.
-      const each = table === "images" && asks.every((ask) => ask === "delete");
+      const each = table === "images" && ops.every((op) => op === "delete");
       if ((whose !== "any" && !each) || p.if !== true || some)
         return `${table} can only be opened as a whole`;
       continue;

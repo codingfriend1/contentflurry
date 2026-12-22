@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Action } from "../access/action.ts";
 import type { Principal } from "../access/principal.ts";
-import type { Ask } from "../access/role.ts";
+import type { Operation } from "../access/role.ts";
 import { EmailCodes } from "../accounts/email-codes.ts";
 import { type Device, type PasskeyToCheck, SignIns } from "../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -856,7 +856,7 @@ export class Members {
   // ---------- inside ----------
 
   /** People only. A plugin goes through `users.may`, with the owner's approval for each thing it does. */
-  private manage(p: Principal, action: string, confirm = false, can: Ask = "write"): void {
+  private manage(p: Principal, action: string, confirm = false, can: Operation = "write"): void {
     this.host.allow(p, { can, table: "members", to: action, person: true, confirm });
   }
 

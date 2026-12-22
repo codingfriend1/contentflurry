@@ -1,6 +1,6 @@
 import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
-import type { Ask } from "../../access/role.ts";
+import type { Operation } from "../../access/role.ts";
 import { textOf } from "../../content/search.ts";
 import { scheduler } from "../broker/helpers.ts";
 import type { Data, DocRow } from "../broker/types.ts";
@@ -14,7 +14,7 @@ interface PublishHost extends BrokerHost {
   pluginJobs: PluginJobs;
   /** Whether only a plugin reads and writes this type. */
   isCollected(type: string): boolean;
-  holds(p: Principal, verb: Ask, table: string, record?: DocRow): boolean;
+  holds(p: Principal, op: Operation, table: string, record?: DocRow): boolean;
   row(id: string): DocRow;
   versionData(id: string): Data;
   titleOf(type: string): string;

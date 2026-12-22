@@ -46,7 +46,7 @@ export class Invites {
       checkGiven(this.host, p, roles, teams, name || "Someone");
     }
     const ends = input.principalId ? null : endDate(this.host, input.endsAt, name || "Someone");
-    const as = this.host.held.inWords(roles, teams);
+    const as = this.host.roleAssignments.inWords(roles, teams);
     const token = randomBytes(32).toString("base64url");
     const expires = new Date(Date.parse(this.host.now()) + 7 * 86_400_000).toISOString();
     this.host.change(() => {
@@ -94,7 +94,7 @@ export class Invites {
     if (!row) return null;
     const given = this.given(row);
     const held = fixedFirst([
-      ...new Set([...given.roles, ...given.teams.flatMap((g) => this.host.held.by(g))]),
+      ...new Set([...given.roles, ...given.teams.flatMap((g) => this.host.roleAssignments.by(g))]),
     ]);
     return {
       name: row.name,
@@ -104,7 +104,7 @@ export class Invites {
         name: this.host.roles.label(id),
         description: this.host.roles.about(id),
       })),
-      teams: given.teams.map((g) => this.host.held.teamName(g)),
+      teams: given.teams.map((g) => this.host.roleAssignments.teamName(g)),
       existing: Boolean(row.principalId),
       endsAt: row.accessEndsAt,
     };
@@ -138,9 +138,9 @@ export class Invites {
           endsAt: row.accessEndsAt,
         });
         const given = this.given(row);
-        this.host.held.set(id, given.roles);
-        for (const g of given.teams) this.host.held.join(g, id);
-        const as = this.host.held.inWords(given.roles, given.teams);
+        this.host.roleAssignments.set(id, given.roles);
+        for (const g of given.teams) this.host.roleAssignments.join(g, id);
+        const as = this.host.roleAssignments.inWords(given.roles, given.teams);
         this.host.audit(
           { id, kind: "user", name },
           "person.join",
@@ -176,11 +176,13 @@ export class Invites {
     roles: string[];
     teams: string[];
   } {
-    const byOwner = this.host.held.all(invite.createdBy).includes("owner");
+    const byOwner = this.host.roleAssignments.all(invite.createdBy).includes("owner");
     return {
       roles: invite.roles,
       teams: invite.teamIds.filter(
-        (g) => this.host.held.teamName(g) && (byOwner || !this.host.held.by(g).includes("manager")),
+        (g) =>
+          this.host.roleAssignments.teamName(g) &&
+          (byOwner || !this.host.roleAssignments.by(g).includes("manager")),
       ),
     };
   }

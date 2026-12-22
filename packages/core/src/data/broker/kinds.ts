@@ -9,7 +9,7 @@ import { BackupLayer } from "./backups.ts";
 /** The kinds of content there are, and their fields. */
 export abstract class KindLayer extends BackupLayer {
   private readonly kindHost: KindHost = {
-    ...this.lent(),
+    ...this.context(),
     known: {
       types: this.types,
       own: new Map(usual.map((type) => [type, this.types[type]?.fields ?? {}])),

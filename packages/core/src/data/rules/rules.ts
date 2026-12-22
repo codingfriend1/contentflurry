@@ -1,6 +1,6 @@
 import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
-import type { Ask } from "../../access/role.ts";
+import type { Operation } from "../../access/role.ts";
 import { checksFor, type readyChecks, readyFixes } from "../../checks/ready.ts";
 import {
   cleanRule,
@@ -33,7 +33,7 @@ interface RuleHost extends BrokerHost {
   siteUrl: string | undefined;
   roles: Roles;
   reading: Reading;
-  holds(p: Principal, verb: Ask, table: string, record?: DocRow): boolean;
+  holds(p: Principal, op: Operation, table: string, record?: DocRow): boolean;
   row(id: string): DocRow;
   versionData(id: string): Data;
   titleOf(type: string): string;

@@ -62,9 +62,9 @@ export class Staff {
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
-      held: this.host.held.all(r.id),
-      roles: this.host.held.by(r.id),
-      teams: this.host.held.teams(r.id),
+      allRoles: this.host.roleAssignments.all(r.id),
+      roles: this.host.roleAssignments.by(r.id),
+      teams: this.host.roleAssignments.teams(r.id),
       createdAt: r.createdAt,
       endsAt: r.endsAt,
       stopped: stopped(r, this.host.now()),
@@ -98,7 +98,7 @@ export class Staff {
         publicName: plainName(input.publicName ?? "").slice(0, commentNameLength) || null,
         createdAt: this.host.now(),
       });
-      this.host.held.set(id, input.role ? [input.role] : []);
+      this.host.roleAssignments.set(id, input.role ? [input.role] : []);
       this.host.audit(p, "person.add", id, `Added ${name}`, "Added a person");
     });
     return this.get(p, id) as Person;
@@ -126,8 +126,8 @@ export class Staff {
         name: target.name,
         reason: "the owner can already do everything, and a site always needs one",
       });
-    const now = this.host.held.teams(principalId).map((g) => g.id);
-    const roles = [...new Set(access.roles ?? this.host.held.by(principalId))];
+    const now = this.host.roleAssignments.teams(principalId).map((g) => g.id);
+    const roles = [...new Set(access.roles ?? this.host.roleAssignments.by(principalId))];
     const teams = [...new Set(access.teams ?? now)];
     checkGiven(this.host, p, roles, teams, target.name);
     const before = this.host.db.principals.find({ id: principalId }).first()?.endsAt ?? null;
@@ -138,10 +138,10 @@ export class Staff {
     const ends = same ? before : endDate(this.host, access.endsAt, target.name);
     this.host.change(() => {
       this.host.db.principals.find({ id: principalId }).set({ endsAt: ends });
-      this.host.held.set(principalId, roles);
-      for (const g of now) if (!teams.includes(g)) this.host.held.leave(g, principalId);
-      for (const g of teams) if (!now.includes(g)) this.host.held.join(g, principalId);
-      const as = `${this.host.held.inWords(roles, teams)}${ends ? `, until ${ends.slice(0, 10)}` : ""}`;
+      this.host.roleAssignments.set(principalId, roles);
+      for (const g of now) if (!teams.includes(g)) this.host.roleAssignments.leave(g, principalId);
+      for (const g of teams) if (!now.includes(g)) this.host.roleAssignments.join(g, principalId);
+      const as = `${this.host.roleAssignments.inWords(roles, teams)}${ends ? `, until ${ends.slice(0, 10)}` : ""}`;
       this.host.audit(
         p,
         "person.role",
@@ -283,7 +283,7 @@ export class Staff {
 
   /** What visitors see on someone's posts: their public name, or else their first role. "" once they've left without one. */
   byline(principalId: string): string {
-    const [role] = this.host.held.all(principalId);
+    const [role] = this.host.roleAssignments.all(principalId);
     return this.publicName(principalId) || (role ? this.host.roles.label(role) : "");
   }
 
@@ -344,7 +344,12 @@ export class Staff {
       .oldest("createdAt")
       .all()
       .filter((row) => !stopped(row, this.host.now()))
-      .map(({ id, name, email }) => ({ id, name, email, roles: this.host.held.all(id) }));
+      .map(({ id, name, email }) => ({
+        id,
+        name,
+        email,
+        roles: this.host.roleAssignments.all(id),
+      }));
   }
 
   /** Anyone can see their own; only someone who manages people can see another person's. Never an agent. */
@@ -369,7 +374,7 @@ export class Staff {
       id,
     )[0];
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
-    return { ...row, roles: this.host.held.all(id) };
+    return { ...row, roles: this.host.roleAssignments.all(id) };
   }
 
   /** Everything the site holds about a person, and nothing about anyone else. */
@@ -415,8 +420,8 @@ export class Staff {
         name: row.name,
         publicName: this.publicName(id),
         signInEmail: this.host.db.principals.find({ id }).first()?.email ?? null,
-        roles: this.host.held.by(id).map((r) => this.host.roles.label(r)),
-        teams: this.host.held.teams(id).map((g) => g.name),
+        roles: this.host.roleAssignments.by(id).map((r) => this.host.roles.label(r)),
+        teams: this.host.roleAssignments.teams(id).map((g) => g.name),
         createdAt: row.createdAt,
         removedAt: row.removedAt,
         endsAt: row.endsAt,

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Principal } from "../../access/principal.ts";
-import type { Ask } from "../../access/role.ts";
+import type { Operation } from "../../access/role.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { existing } from "../../errors/existing.ts";
@@ -18,8 +18,8 @@ import { type SwapHost, swapEverywhere } from "./swap-everywhere.ts";
 interface ImageHost extends SwapHost {
   /** The folder they're stored in. A site without one can't add any. */
   dir: string | undefined;
-  holds(p: Principal, verb: Ask, on: string, item?: Origin): boolean;
-  may(p: Principal, verb: Ask, on: string | { id: string }): boolean;
+  holds(p: Principal, op: Operation, on: string, item?: Origin): boolean;
+  may(p: Principal, op: Operation, on: string | { id: string }): boolean;
   /** Tell webhooks and plugins. */
   notify(event: "media.added", about: { id: string }): void;
   /** What changed, so pages that show it are drawn again. */

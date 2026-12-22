@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 import { hashToken } from "../data/broker/helpers.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { Counter } from "../net/counter.ts";
-import { plus, type Query } from "../query/query.ts";
+import { increment, type Query } from "../query/query.ts";
 import type { codeTable } from "./tables.ts";
 
 /** How long a code and its link work, and how many wrong tries a code allows. */
@@ -109,7 +109,7 @@ export class EmailCodes {
         this.#guessed(ip);
         throw new ContentFlurryError("CF-MEM002", {});
       }
-      found.set({ tries: plus(1) });
+      found.set({ tries: increment(1) });
       throw new ContentFlurryError("CF-MEM001", {});
     }
     found.remove();

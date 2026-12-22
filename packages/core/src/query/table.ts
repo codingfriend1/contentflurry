@@ -68,13 +68,13 @@ export const number = () => new Column<number>({ kind: "INTEGER", ...same });
 /** A moment, as the text `toISOString()` gives, so sorting by it is sorting by time. */
 export const time = text;
 /** One of a few words. The database refuses any other. */
-export const choice = <const T extends string>(...words: readonly T[]) =>
+export const oneOf = <const T extends string>(...words: readonly T[]) =>
   new Column<T>({
     kind: "TEXT",
     ...same,
     extra: ` CHECK (@ IN (${words.map((w) => `'${w}'`).join(", ")}))`,
   });
-export const yesNo = () =>
+export const boolean = () =>
   new Column<boolean>({
     kind: "INTEGER",
     // Anything else is left as it is, and then refused for not being a number.

@@ -1,5 +1,5 @@
 import type { Query } from "@contentflurry/schema/content";
-import type { Ask, Fields, Permission } from "../../access/role.ts";
+import type { Fields, Operation, Permission } from "../../access/role.ts";
 import type { Device } from "../../accounts/sign-ins.ts";
 import type { RowOf } from "../tables.ts";
 import type { PackageVersion } from "../updates.ts";
@@ -122,7 +122,7 @@ export interface AccessCheck {
   mine: boolean;
   shared: boolean;
   can: {
-    verb: Exclude<Ask, "create">;
+    verb: Exclude<Operation, "create">;
     allowed: boolean;
     /** What their roles say about this, and whether it covers the item. */
     permissions: (HeldPermission & { applies: boolean })[];
@@ -296,7 +296,7 @@ export interface Person {
   id: string;
   name: string;
   /** Every role that counts for them, also the ones their teams have. */
-  held: string[];
+  allRoles: string[];
   /** The roles given to them, not counting the ones their teams have. */
   roles: string[];
   teams: { id: string; name: string }[];

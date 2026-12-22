@@ -5,16 +5,16 @@ import { type Rule, ruleLevels } from "../checks/rules.ts";
 import { visitDevices, visitSources } from "../net/visit.ts";
 import { forADay, queue } from "../query/queue.ts";
 import {
-  choice,
+  boolean,
   json,
   number,
+  oneOf,
   type Row,
   settings,
   type Table,
   table,
   text,
   time,
-  yesNo,
 } from "../query/table.ts";
 import type { ExtensionBase } from "./broker/types.ts";
 import type { Totals } from "./insights.ts";
@@ -38,7 +38,7 @@ const principals = table({
   restore: "keep",
   columns: {
     id: text().key(),
-    kind: choice("user", "agent", "plugin", "system").about("nothing"),
+    kind: oneOf("user", "agent", "plugin", "system").about("nothing"),
     name: text(),
     /** The name shown on the site, when they chose one (D-138). */
     publicName: text().optional(),
@@ -49,7 +49,7 @@ const principals = table({
     endsAt: time().optional(),
     removedAt: time().optional(),
     /** For Claude: whether it may open the admin signed in as the owner it works for. */
-    opensAdmin: yesNo().default(false),
+    opensAdmin: boolean().default(false),
   },
 });
 
@@ -94,7 +94,7 @@ const apiKeys = table({
     expiresAt: time(),
     lastUsedAt: time().optional(),
     /** Whether it may publish, where its roles allow. */
-    publishes: yesNo().default(false),
+    publishes: boolean().default(false),
   },
 });
 
@@ -226,9 +226,9 @@ const documents = table({
     id: text().key(),
     type: text(),
     locale: text(),
-    status: choice("draft", "published", "published_with_changes", "archived"),
+    status: oneOf("draft", "published", "published_with_changes", "archived"),
     slug: text().optional(),
-    audience: choice("everyone", "members", "team").default("everyone"),
+    audience: oneOf("everyone", "members", "team").default("everyone"),
     publishedVersionId: text().optional(),
     draftVersionId: text().optional(),
     createdBy: text().about("authorship"),
@@ -331,7 +331,7 @@ const savedViews = table({
     type: text(),
     name: text().about("savedViews"),
     query: text().about("savedViews"),
-    shared: yesNo(),
+    shared: boolean(),
   },
 });
 
@@ -359,7 +359,7 @@ const customFields = table({
     field: json<FieldDef & { label: string }>(),
     position: number(),
     /** Out of sight, with what was written in it kept. */
-    removed: yesNo().default(false),
+    removed: boolean().default(false),
   },
 });
 
@@ -370,7 +370,7 @@ const rules = table({
   columns: {
     id: text().key(),
     rule: json<Rule>(),
-    level: choice("waiting", ...ruleLevels),
+    level: oneOf("waiting", ...ruleLevels),
     /** Who suggested it: "agent", or "plugin:<name>:<rule>" (D-115). */
     origin: text().optional(),
   },
@@ -398,7 +398,7 @@ const media = table({
     focusX: number().default(50),
     focusY: number().default(50),
     /** Whether anyone with its address can open it, used on a live page or not. */
-    open: yesNo(),
+    open: boolean(),
     hash: text().unique(),
     /** Widths of its resized copies. Empty until they've been tried. */
     variants: json<number[]>().optional(),
@@ -419,12 +419,12 @@ const extensionVersions = table({
   ],
   columns: {
     id: text().key(),
-    kind: choice("theme", "plugin"),
+    kind: oneOf("theme", "plugin"),
     /** A plugin's name. Always `site` for a theme. */
     name: text(),
     files: json<Record<string, string>>(),
     note: text(),
-    status: choice("proposed", "active", "retired"),
+    status: oneOf("proposed", "active", "retired"),
     createdBy: text().about("authorship"),
     createdAt: time(),
     /** What it was made from, as it was then, so a newer one can be told apart from changes made here. */
@@ -444,7 +444,7 @@ const npmPackages = table({
   about: "nothing",
   restore: "replace",
   columns: {
-    kind: choice("theme", "plugin").key(),
+    kind: oneOf("theme", "plugin").key(),
     package: text().key(),
     version: text().key(),
     files: json<NpmPackage["files"]>(),
@@ -452,9 +452,9 @@ const npmPackages = table({
     about: json<NpmPackage["about"]>(),
     lookedAt: time(),
     /** Someone chose to run this version of a theme. A plugin's permissions are approved instead. */
-    approved: yesNo().default(false),
+    approved: boolean().default(false),
     /** The version the Theme page offers. */
-    listed: yesNo().default(false),
+    listed: boolean().default(false),
   },
 });
 
@@ -463,7 +463,7 @@ const plugins = table({
   restore: "replace",
   columns: {
     name: text().key(),
-    status: choice("pending", "active", "disabled"),
+    status: oneOf("pending", "active", "disabled"),
     approved: json<readonly string[]>().default([]),
     failures: number().default(0),
     lastError: text().optional(),
@@ -654,14 +654,14 @@ const views = table({
     documentId: text().optional(),
     seconds: number(),
     depth: number(),
-    read: yesNo(),
-    source: choice(...visitSources),
+    read: boolean(),
+    source: oneOf(...visitSources),
     /** Which website or app, such as Google, or the name a link gave. */
     site: text(),
     campaign: text(),
     /** The page of this site they came from, when the source is "internal". */
     cameFrom: text(),
-    device: choice(...visitDevices),
+    device: oneOf(...visitDevices),
   },
 });
 
@@ -672,7 +672,7 @@ const viewsLeftOut = table({
   columns: {
     day: text().key(),
     path: text().key(),
-    reason: choice("robot", "many").key(),
+    reason: oneOf("robot", "many").key(),
     count: number(),
   },
 });
@@ -701,7 +701,7 @@ const memberSettings = settings({
   about: "nothing",
   restore: "members",
   columns: {
-    joinBy: choice("anyone", "added"),
+    joinBy: oneOf("anyone", "added"),
     helpAddress: text(),
     waitDays: number(),
   },
@@ -714,12 +714,12 @@ const members = table({
     id: text().key(),
     email: text().unique(),
     /** Whether an email with a code and a link can sign them in. */
-    byEmail: yesNo().default(true),
+    byEmail: boolean().default(true),
     addedAt: time(),
     joinedAt: time().optional(),
     bannedAt: time().optional(),
     /** Whether they hear by email when someone answers their comment. */
-    answers: yesNo().default(true),
+    answers: boolean().default(true),
   },
 });
 
@@ -817,7 +817,7 @@ const memberCodes = codeTable("memberMail");
 const memberHelp = table({
   about: "members",
   restore: "members",
-  columns: { memberId: text().key(), askedAt: time(), readyAt: time(), byMember: yesNo() },
+  columns: { memberId: text().key(), askedAt: time(), readyAt: time(), byMember: boolean() },
 });
 
 const memberMail = queue({
@@ -835,7 +835,7 @@ const memberMail = queue({
 const commentSettings = settings({
   about: "nothing",
   restore: "members",
-  columns: { types: json<string[]>(), approve: choice("first", "every") },
+  columns: { types: json<string[]>(), approve: oneOf("first", "every") },
 });
 
 /**
@@ -854,12 +854,12 @@ const comments = table({
     /** From an old site, until someone signs in with this address. It's then theirs, and this is empty. */
     email: text().optional(),
     principalId: text().optional(),
-    staff: yesNo(),
+    staff: boolean(),
     /** What they were to the page. */
-    staffRole: choice("author", "editor", "team").optional().about("nothing"),
+    staffRole: oneOf("author", "editor", "team").optional().about("nothing"),
     name: text(),
     body: text(),
-    status: choice("waiting", "shown", "removed").about("nothing"),
+    status: oneOf("waiting", "shown", "removed").about("nothing"),
     at: time(),
     editedAt: time().optional(),
     removedAt: time().optional().about("nothing"),
@@ -891,8 +891,8 @@ const subscriberSettings = settings({
     opening: text(),
     footer: text(),
     color: text(),
-    logo: yesNo(),
-    pictures: yesNo(),
+    logo: boolean(),
+    pictures: boolean(),
   },
 });
 
@@ -915,7 +915,7 @@ const mailings = table({
   restore: "keep",
   columns: {
     documentId: text().key(),
-    status: choice("off", "waiting", "sending", "sent"),
+    status: oneOf("off", "waiting", "sending", "sent"),
     startsAt: time(),
     /** The email it's in. What goes out at the same time shares one. */
     email: text().optional(),
@@ -981,7 +981,7 @@ const mailSettings = settings({
     notifyTo: text().about("mailSettings"),
     topics: json<string[]>(),
     /** Whether people who run the site can sign in by email. */
-    signIn: yesNo().default(false),
+    signIn: boolean().default(false),
     problem: text().optional(),
     sentAt: time().optional(),
   },
@@ -1077,7 +1077,7 @@ const updateCheck = settings({
   restore: "keep",
   columns: {
     /** Empty until someone has chosen. */
-    wanted: yesNo().optional(),
+    wanted: boolean().optional(),
     checkedAt: time().optional(),
     latest: text().optional(),
     problem: text().optional(),

@@ -1158,7 +1158,7 @@ describe("admin", () => {
     const kept = /name="_kept" value="([^"]+)"/.exec(text)?.[1] ?? "";
     expect(await (await send(kept)).text()).toContain("4 added");
     const al = broker.staff.find(ownerPrincipal).find((p) => p.name === "Al Old");
-    expect(al).toMatchObject({ held: ["writer"], sessions: [] });
+    expect(al).toMatchObject({ allRoles: ["writer"], sessions: [] });
     expect(["al-1", "al-2", "jo-3", "me-7"].map((slug) => find(slug)?.createdBy)).toEqual([
       al?.id,
       al?.id,

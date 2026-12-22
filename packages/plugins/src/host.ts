@@ -134,18 +134,18 @@ export class PluginHost {
     this.outside =
       options.outside &&
       new Services(options.broker, options.outside.secret, options.outside.request);
-    const lent = this.lent();
-    this.asks = new Asks(lent);
-    this.drawing = new Drawing(lent);
-    this.widgets = new Widgets(lent, this.drawing);
-    this.notes = new Notes(lent);
-    this.settings = new PluginSettings(lent);
-    this.services = new PluginServices(lent);
-    this.forms = new Forms(lent);
-    this.hooks = new Hooks(lent);
-    this.jobs = new Jobs(lent);
-    this.pages = new AdminPages(lent, this.drawing);
-    this.checks = new Checks(lent, this.asks);
+    const context = this.context();
+    this.asks = new Asks(context);
+    this.drawing = new Drawing(context);
+    this.widgets = new Widgets(context, this.drawing);
+    this.notes = new Notes(context);
+    this.settings = new PluginSettings(context);
+    this.services = new PluginServices(context);
+    this.forms = new Forms(context);
+    this.hooks = new Hooks(context);
+    this.jobs = new Jobs(context);
+    this.pages = new AdminPages(context, this.drawing);
+    this.checks = new Checks(context, this.asks);
     this.broker.publishing.setCheck((item, ahead) => this.checks.publish(item, ahead));
     this.broker.groups.declared = () => this.asks.people.allGroups();
     this.broker.users.kinds = () => this.asks.people.kinds();
@@ -167,7 +167,7 @@ export class PluginHost {
   }
 
   /** What the parts above work with. */
-  private lent(): Running {
+  private context(): Running {
     return {
       broker: this.broker,
       log: this.log,

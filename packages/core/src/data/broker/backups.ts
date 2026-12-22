@@ -21,7 +21,7 @@ const fitJob: Principal = {
 export abstract class BackupLayer extends Extensions {
   /** Copies of the whole site. */
   readonly backups = new Backups({
-    ...this.lent(),
+    ...this.context(),
     dirs: { backupDir: this.backupDir, mediaDir: this.mediaDir },
     clock: () => this.clock(),
     failed: () => {
@@ -37,7 +37,7 @@ export abstract class BackupLayer extends Extensions {
 
   /** Where copies of backups are sent. */
   readonly offsite = new Offsite({
-    ...this.lent(),
+    ...this.context(),
     backupDir: this.backupDir,
     failing: (problem) => {
       this.notify("site.backup_failed", {});
@@ -50,7 +50,7 @@ export abstract class BackupLayer extends Extensions {
   });
 
   /** New versions of ContentFlurry. */
-  readonly updates = new Updates(this.lent());
+  readonly updates = new Updates(this.context());
 
   /** The types whose content is the site's own: from its settings file, or made here. */
   private settledTypes(): Record<string, TypeDef> {

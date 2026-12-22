@@ -43,9 +43,9 @@ Add it to `tables` in [`data/tables.ts`](../data/tables.ts), and it's `db.sessio
 | --- | --- |
 | `text()` | a string |
 | `number()` | a whole number |
-| `yesNo()` | `true` or `false` |
+| `boolean()` | `true` or `false` |
 | `time()` | a moment, as `toISOString()` writes it |
-| `choice("draft", "live")` | one of these words |
+| `oneOf("draft", "live")` | one of these words |
 | `json<string[]>()` | anything JSON can say |
 
 Every column needs a value, unless you add one of these:
@@ -106,7 +106,7 @@ db.members.add({ id, email, addedAt: now });      // an error if the key is take
 db.shares.addOnce({ documentId, principalId });   // does nothing if it's there, and says so
 db.addresses.put({ type: "posts", prefix });       // adds it, or changes the one with that key
 db.members.find({ id }).set({ bannedAt: now });
-db.memberCodes.find({ id }).set({ tries: plus(1) });
+db.memberCodes.find({ id }).set({ tries: increment(1) });
 db.sessions.find({ expiresAt: { $lt: now } }).remove();
 ```
 

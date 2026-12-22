@@ -1,10 +1,14 @@
 import type { Principal } from "../../access/principal.ts";
-import type { Ask } from "../../access/role.ts";
+import type { Operation } from "../../access/role.ts";
 import type { PlacementRow } from "../broker/types.ts";
 import type { BrokerHost } from "../members.ts";
 
 interface WidgetHost extends BrokerHost {
-  confirmBefore(p: Principal, steps: readonly (readonly [Ask, string])[], action: string): void;
+  confirmBefore(
+    p: Principal,
+    steps: readonly (readonly [Operation, string])[],
+    action: string,
+  ): void;
   changed(tags: string[]): void;
 }
 

@@ -44,7 +44,7 @@ export class Teams {
     const rows = this.db.teams.oldest("name").all();
     return rows.map((g) => ({
       ...g,
-      roles: this.host.held.by(g.id),
+      roles: this.host.roleAssignments.by(g.id),
       members: this.db.ask<{ id: string; name: string }>(
         "SELECT p.id, p.name FROM team_members m JOIN principals p ON p.id = m.principal_id WHERE m.team_id = ? ORDER BY p.name",
         g.id,
@@ -96,7 +96,7 @@ export class Teams {
     const naming = this.host.roles.naming(p, team);
     this.host.change(() => {
       for (const role of naming) rewriteRole(this.host, p, role, (s) => withTeam(s, team, null));
-      this.host.held.set(id, []);
+      this.host.roleAssignments.set(id, []);
       this.db.teamMembers.find({ teamId: id }).remove();
       this.host.changed(["names"]);
       this.db.teams.find({ id }).remove();
@@ -155,18 +155,18 @@ export class Teams {
       const said = { kind, name, description, updatedAt: at };
       if (before) this.db.teams.find({ id }).set(said);
       else this.db.teams.add({ id, ...said, createdAt: at });
-      host.held.set(id, roles);
+      host.roleAssignments.set(id, roles);
       if (before && name !== before.name)
         for (const role of naming) rewriteRole(host, p, role, (s) => withTeam(s, before, name));
       host.audit(
         p,
         before ? "team.update" : "team.create",
         id,
-        `${before ? "Changed" : "Made"} the team ${name}, with ${host.held.inWords(roles, [])}`,
+        `${before ? "Changed" : "Made"} the team ${name}, with ${host.roleAssignments.inWords(roles, [])}`,
       );
       // Logged on each person, so it shows in their history and goes when they're erased.
       for (const person of joining) {
-        host.held.join(id, person.id);
+        host.roleAssignments.join(id, person.id);
         host.audit(
           p,
           "person.role",
@@ -176,7 +176,7 @@ export class Teams {
         );
       }
       for (const person of leaving) {
-        host.held.leave(id, person.id);
+        host.roleAssignments.leave(id, person.id);
         host.audit(
           p,
           "person.role",

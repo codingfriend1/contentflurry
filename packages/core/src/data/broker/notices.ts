@@ -12,24 +12,24 @@ import type { Data, DocRow, Origin } from "./types.ts";
 /** Telling people and other tools: email to the owner, webhooks, and plugins that listen for events. */
 export abstract class Notices extends Access {
   /** The account the site sends email through. */
-  readonly mail = new Mail({ ...this.lent(), neededBy: () => this.mailNeededBy() });
+  readonly mail = new Mail({ ...this.context(), neededBy: () => this.mailNeededBy() });
 
   /** What the owner is told by email. */
-  readonly ownerMail = new OwnerMailQueue({ ...this.lent(), mail: this.mail });
+  readonly ownerMail = new OwnerMailQueue({ ...this.context(), mail: this.mail });
 
   /** What plugins email people. */
   readonly pluginMail = new PluginMailQueue(this.pluginMailHost());
 
   /** The tools that are told when something happens here. */
   readonly webhooks = new Webhooks({
-    ...this.lent(),
+    ...this.context(),
     ownerMail: this.ownerMail,
     makerManages: (person) => this.makerManages(person),
   });
 
   /** What plugins have to do, and what they gave up on. */
   readonly pluginJobs = new PluginJobs({
-    ...this.lent(),
+    ...this.context(),
     ownerMail: this.ownerMail,
     zone: () => this.zone(),
   });
@@ -39,7 +39,7 @@ export abstract class Notices extends Access {
 
   private pluginMailHost() {
     return {
-      ...this.lent(),
+      ...this.context(),
       mail: this.mail,
       hears: (p: Principal, email: string) => this.hears(p, email),
     };

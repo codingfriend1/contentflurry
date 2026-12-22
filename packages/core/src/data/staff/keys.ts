@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Principal } from "../../access/principal.ts";
-import type { Ask, Can, Permission } from "../../access/role.ts";
+import type { Can, Operation, Permission } from "../../access/role.ts";
 import { published } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { type ApiKey, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "../api-keys.ts";
@@ -14,7 +14,7 @@ import type { StaffHost } from "./host.ts";
 interface KeyHost extends StaffHost {
   accessSummary(p: Principal, choice: { roles: readonly string[] }): AccessSummary;
   /** Whether doing this asks for a passkey, which a key doesn't have. */
-  isSensitive(verb: Ask, on: string): boolean;
+  isSensitive(op: Operation, on: string): boolean;
 }
 
 // Keys are 256 random bits, so a plain hash is enough: there's nothing to guess, unlike a password.
@@ -48,7 +48,7 @@ export class Keys {
     return rows.map((r) => ({
       id: r.principalId,
       name: r.name,
-      roles: this.host.held.by(r.principalId),
+      roles: this.host.roleAssignments.by(r.principalId),
       publish: r.publishes === 1,
       madeBy: { id: r.madeBy, name: r.maker },
       createdAt: r.createdAt,
@@ -86,7 +86,7 @@ export class Keys {
     const token = `${keyPrefix}${randomBytes(32).toString("base64url")}`;
     this.host.change(() => {
       this.host.db.principals.add({ id, kind: "agent", name, createdAt: this.host.now() });
-      this.host.held.set(id, agentRoles(this.host, input.roles, name));
+      this.host.roleAssignments.set(id, agentRoles(this.host, input.roles, name));
       this.host.db.apiKeys.add({
         id: hashKey(token),
         principalId: id,
@@ -100,7 +100,7 @@ export class Keys {
         p,
         "key.create",
         id,
-        `Made the key ${name} for an outside tool, as ${this.host.held.inWords(input.roles, [])}${input.publish ? ", and it can publish" : ""}, for ${input.days} days`,
+        `Made the key ${name} for an outside tool, as ${this.host.roleAssignments.inWords(input.roles, [])}${input.publish ? ", and it can publish" : ""}, for ${input.days} days`,
       );
     });
     return token;
