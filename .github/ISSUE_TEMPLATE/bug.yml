@@ -7,7 +7,7 @@ body:
     attributes:
       label: Version
       description: In the admin, under Site health → Updates, or beside `contentflurry` in your site's package.json.
-      placeholder: "0.29.0"
+      placeholder: "0.30.0"
     validations:
       required: true
   - type: textarea

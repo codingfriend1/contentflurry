@@ -1,7 +1,17 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.29.0",
+  "version": "0.30.0",
   "releases": [
+    {
+      "version": "0.30.0",
+      "changes": [
+        "A sign-in link that was already opened stays used after the server restarts, until it runs out.",
+        "Backups are locked by the age library that the age format's own author wrote. Backups made before open as they always did.",
+        "Backups sent to S3-compatible storage are signed by aws4fetch, a widely used library, in place of our own code.",
+        "When a theme or plugin hits a limit, its sandbox is replaced with a fresh one, instead of being tidied up.",
+        "For theme makers: nothing changes. sort: { postOrder: 1 } still works for posts."
+      ]
+    },
     {
       "version": "0.29.0",
       "changes": [
