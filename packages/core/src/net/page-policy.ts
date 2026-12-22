@@ -2,9 +2,17 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { videoPlayers } from "@contentflurry/schema/video";
 
-/** A script of `assets/page`, as it's put in a page. */
+/**
+ * A script of `assets/page`, as it's put in a page: without its comments, indents and empty lines, which
+ * every page would otherwise carry. The files keep no comment after code and no text over several lines,
+ * which a test checks, so taking whole lines away is safe.
+ */
 const script = (name: string): string =>
-  readFileSync(new URL(`../../assets/page/${name}.js`, import.meta.url), "utf8").trim();
+  readFileSync(new URL(`../../assets/page/${name}.js`, import.meta.url), "utf8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("//"))
+    .join("\n");
 
 /**
  * The five scripts a public page can run, each in its own file there. The first gives each interactive
