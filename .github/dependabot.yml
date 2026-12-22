@@ -14,3 +14,7 @@ updates:
       # One pull request for the small updates, so a month brings few to read.
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # ContentFlurry runs on Node.js 24, so its types stay on 24: newer ones would let code use what 24 lacks.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
