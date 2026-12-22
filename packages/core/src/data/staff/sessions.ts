@@ -1,5 +1,6 @@
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { hashToken } from "../broker/helpers.ts";
 import { guardOwner, stopped, stoppedPerson, worker } from "./checks.ts";
 import type { StaffHost } from "./host.ts";
 
@@ -101,6 +102,19 @@ export class Sessions {
     this.host.change(() => {
       this.host.signIns.endAll(principalId);
       this.host.audit(p, "person.signOut", principalId, "Signed out everywhere");
+    });
+  }
+
+  /**
+   * Use up a sign-in link that works once. It's false when the link was opened before. What's kept is
+   * a hash, until the link runs out at `expiresAt` (ms), so a restart doesn't make it work again.
+   */
+  useLink(id: string, expiresAt: number): boolean {
+    const key = hashToken(id);
+    return this.host.tx(() => {
+      if (this.host.db.usedLinks.find({ id: key }).any()) return false;
+      this.host.db.usedLinks.add({ id: key, expiresAt: new Date(expiresAt).toISOString() });
+      return true;
     });
   }
 

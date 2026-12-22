@@ -128,7 +128,15 @@ describe("the order of all posts", () => {
 
 describe("the order the site gives any type", () => {
   function pages() {
-    const broker = new Broker({ db: openDatabase(":memory:") });
+    // Each thing happens a second after the last, so two pages are never made at the same moment.
+    let time = Date.parse("2026-03-01T12:00:00Z");
+    const broker = new Broker({
+      db: openDatabase(":memory:"),
+      clock: () => {
+        time += 1000;
+        return new Date(time);
+      },
+    });
     const settings = broker.publish(
       owner,
       broker.createDraft(owner, "site", { title: "Bakery" }).id,

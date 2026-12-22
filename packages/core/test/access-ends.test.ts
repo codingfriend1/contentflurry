@@ -11,10 +11,11 @@ const refused = expect.objectContaining({ code: "CF-AUTH001" });
 
 let broker: Broker;
 let time: number;
+let file: string;
 beforeEach(() => {
   time = Date.parse("2026-03-01T12:00:00Z");
-  const db = openDatabase(join(mkdtempSync(join(tmpdir(), "cf-ends-")), "site.db"));
-  broker = new Broker({ db, clock: () => new Date(time) });
+  file = join(mkdtempSync(join(tmpdir(), "cf-ends-")), "site.db");
+  broker = new Broker({ db: openDatabase(file), clock: () => new Date(time) });
   broker.principal(owner);
 });
 
@@ -141,6 +142,21 @@ describe("pausing someone", () => {
     expect(() => broker.staff.pause(alex, kim.id)).toThrow(/only the owner/);
     const { principal: ed } = join_("Ed", ["editor"]);
     expect(() => broker.staff.pause(ed, alex.id)).toThrow(refused);
+  });
+});
+
+describe("a sign-in link that works once", () => {
+  it("stays used after a restart, until it runs out", () => {
+    const ends = time + 10 * 60_000;
+    expect(broker.sessions.useLink("n1", ends)).toBe(true);
+    expect(broker.sessions.useLink("n1", ends)).toBe(false);
+    expect(broker.sessions.useLink("n2", ends)).toBe(true);
+    const restarted = new Broker({ db: openDatabase(file), clock: () => new Date(time) });
+    expect(restarted.sessions.useLink("n1", ends)).toBe(false);
+    // Once it has run out, the link itself is refused, so it isn't kept.
+    time = ends;
+    expect(restarted.pruneSignIns()).toBeGreaterThanOrEqual(2);
+    expect(restarted.sessions.useLink("n1", ends + 60_000)).toBe(true);
   });
 });
 

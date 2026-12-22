@@ -257,7 +257,10 @@ export class Broker extends KindLayer {
 
   pruneSignIns(): number {
     const now = this.now();
-    const sessions = this.signIns.prune() + this.emailSignIn.prune();
+    const sessions =
+      this.signIns.prune() +
+      this.emailSignIn.prune() +
+      this.db.usedLinks.find({ expiresAt: { $lte: now } }).remove();
     const invites = this.db.invites
       .find({ usedAt: { $exists: true } }, { expiresAt: { $lte: now } })
       .remove();

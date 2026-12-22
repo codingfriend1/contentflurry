@@ -11,9 +11,9 @@ import { openDatabase } from "../src/index.ts";
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 
 /** The last version before 0.15.0, and what undoes the changes since. Staff teams were called groups until 0.15.0. */
-const version0143 = latestVersion - 15;
+const version0143 = latestVersion - 16;
 const before0150 = `
-  DROP TABLE events; DROP TABLE event_marks; DROP TABLE day_marks; ALTER TABLE popularity DROP COLUMN visits;
+  DROP TABLE used_links; DROP TABLE events; DROP TABLE event_marks; DROP TABLE day_marks; ALTER TABLE popularity DROP COLUMN visits;
   CREATE TABLE votes (plugin TEXT NOT NULL, name TEXT NOT NULL, document_id TEXT NOT NULL, voter TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (plugin, name, document_id, voter));
   ALTER TABLE erase_requests RENAME TO held_for_tax; DROP TABLE erase_rules;
   ALTER TABLE plugins DROP COLUMN role;
@@ -164,7 +164,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"102 85f09697eca4"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"103 747f395428d4"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
@@ -412,7 +412,8 @@ it("moves the order of all posts in with the order of each other type", () => {
     ${version("v2", "s", { title: "A", postOrder: ["b"] })}
     ${version("v3", "s", { title: "A", postOrder: null })}
     ${version("v4", "c", { name: "Bread", postOrder: ["a"] })}
-    PRAGMA user_version = ${latestVersion - 1};
+    DROP TABLE used_links;
+    PRAGMA user_version = ${latestVersion - 2};
   `);
   old.close();
   const now = openDatabase(path);

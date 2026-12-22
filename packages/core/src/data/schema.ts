@@ -440,6 +440,13 @@ UPDATE versions SET data = json_remove(data, '$.postOrder')
   WHERE json_type(data, '$.postOrder') IS NOT NULL
     AND document_id IN (SELECT id FROM documents WHERE type = 'site');
 `,
+  // 0.30.0: sign-in links that were opened stay used after a restart.
+  `
+CREATE TABLE used_links (
+  id TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  PRIMARY KEY (id)
+);`,
 ];
 
 /** The version of a database that has everything. */
