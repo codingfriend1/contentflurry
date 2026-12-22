@@ -1,0 +1,77 @@
+name: Publish
+# Publishes the version in packages/cli/package.json to npm, then makes its GitHub release. Someone starts
+# it from the Actions tab, and the owner approves the publish step in the `npm` environment. npm trusts
+# this file by name (trusted publishing), so no npm token is kept anywhere.
+on:
+  workflow_dispatch:
+concurrency:
+  group: publish
+permissions:
+  contents: read
+jobs:
+  build:
+    # Builds and tries the packages with no way to publish, so nothing the build runs can.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - id: version
+        name: Stop if this version is already on npm
+        run: |
+          version=$(node -p 'require("./packages/cli/package.json").version')
+          if npm view "contentflurry@$version" version 2>/dev/null | grep -q .; then
+            echo "contentflurry $version is already on npm. Raise the version first."; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build:npm
+      - run: node scripts/check-npm.ts
+      - run: node scripts/check-update.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: dist/npm/*.tgz
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Each release tag points at the first commit with its version, so the whole history is needed.
+          fetch-depth: 0
+      # No registry-url: it would set a GitHub token for npm, which stops npm from using trusted publishing.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist/npm
+      - name: Publish to npm
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          # Trusted publishing needs npm 11.5.1 or later.
+          node -e 'const [a,b]=process.argv[1].split(".").map(Number);if(a<11||(a===11&&b<5))process.exit(1)' "$(npm --version)" \
+            || { echo "npm $(npm --version) is too old for trusted publishing"; exit 1; }
+          npm publish "dist/npm/contentflurry-$VERSION.tgz" --access public --provenance
+          npm publish "dist/npm/create-contentflurry-$VERSION.tgz" --access public --provenance
+      - run: node scripts/github-releases.ts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

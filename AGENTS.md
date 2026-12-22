@@ -71,7 +71,8 @@ pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a Wo
 - **What worked before keeps working** (D-240). 0.26.0 was the last version allowed to break plugins, themes, the web API, Claude's tools or the command without a warning. Adding is always fine.
 - **The version is in three places**: `packages/cli/package.json`, `packages/create-contentflurry/package.json` and `packages/desktop/extension/manifest.json`. The first also has the release notes, newest first, in `releases`. They show in the admin, so write them for the person who owns the site.
 - **A database change is one entry in `upgrades`** in `schema.ts` for everything between two releases. Never change one that's been released.
-- **Before a release**: `pnpm build:npm`, `node scripts/check-npm.ts` and `node scripts/check-update.ts`. A person publishes to npm. Once a version is on npm, `.github/workflows/releases.yml` makes its GitHub release from those notes.
+- **Before a release**: `pnpm build:npm`, `node scripts/check-npm.ts` and `node scripts/check-update.ts`.
+- **To publish**, run the Publish workflow (`.github/workflows/publish.yml`) on main from the Actions tab. It checks and builds both packages, waits for the owner to approve, publishes them to npm with trusted publishing, and makes the GitHub release from those notes.
 
 ## This repository is public
 
