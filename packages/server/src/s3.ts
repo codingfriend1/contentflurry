@@ -1,13 +1,15 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash } from "node:crypto";
 import { type ClientRequest, request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { Readable } from "node:stream";
 import { isPublicAddress, type StorageTrouble } from "@contentflurry/core";
+import { AwsV4Signer } from "aws4fetch";
 import { lookupOf, PrivateAddress, refusedIp } from "./outbound.ts";
 
 /**
  * The few S3 requests backups need: put, get, list and delete. Requests are signed as Amazon
- * describes (Signature Version 4), which R2, B2, Wasabi, MinIO and others understand too.
+ * describes (Signature Version 4), by aws4fetch, which R2, B2, Wasabi, MinIO and others understand too.
+ * They're sent with Node's own requests, so the address is checked where the connection is made.
  */
 export interface S3Account {
   endpoint: string;
@@ -44,16 +46,17 @@ export class StorageError extends Error {
 }
 
 const emptyHash = createHash("sha256").digest("hex");
-const hmac = (key: string | Buffer, text: string) =>
-  createHmac("sha256", key).update(text).digest();
 const encode = (text: string) =>
   encodeURIComponent(text).replace(
     /[!'()*]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
 
-/** The headers that sign a request. `path` is already percent-encoded. */
-export function signRequest(
+/**
+ * The headers that sign a request, by aws4fetch, and the path and query to send them with. `path` is
+ * already percent-encoded. Every header is signed, as in Amazon's own examples.
+ */
+export async function signRequest(
   account: Pick<S3Account, "region" | "accessKey" | "secretKey">,
   request: {
     method: string;
@@ -64,45 +67,26 @@ export function signRequest(
     bodyHash?: string;
   },
   now = new Date(),
-): { headers: Record<string, string>; query: string } {
-  const at = now.toISOString().replace(/[-:]|\.\d{3}/g, "");
-  const day = at.slice(0, 8);
-  const bodyHash = request.bodyHash ?? emptyHash;
-  const headers: Record<string, string> = {
-    ...request.headers,
-    host: request.host,
-    "x-amz-content-sha256": bodyHash,
-    "x-amz-date": at,
-  };
-  const names = Object.keys(headers).sort();
-  const query = Object.entries(request.query ?? {})
-    .map(([k, v]) => [encode(k), encode(v)] as const)
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([k, v]) => `${k}=${v}`)
+): Promise<{ headers: Record<string, string>; path: string }> {
+  const url = new URL(`https://${request.host}${request.path}`);
+  url.search = Object.entries(request.query ?? {})
+    .map(([k, v]) => `${encode(k)}=${encode(v)}`)
+    .sort()
     .join("&");
-  const signed = names.join(";");
-  const canonical = [
-    request.method,
-    request.path,
-    query,
-    ...names.map((n) => `${n}:${headers[n]?.trim()}`),
-    "",
-    signed,
-    bodyHash,
-  ].join("\n");
-  const scope = `${day}/${account.region}/s3/aws4_request`;
-  const text = `AWS4-HMAC-SHA256\n${at}\n${scope}\n${createHash("sha256").update(canonical).digest("hex")}`;
-  const key = hmac(
-    hmac(hmac(hmac(`AWS4${account.secretKey}`, day), account.region), "s3"),
-    "aws4_request",
-  );
-  const signature = createHmac("sha256", key).update(text).digest("hex");
+  const signed = await new AwsV4Signer({
+    method: request.method,
+    url: url.toString(),
+    headers: { ...request.headers, "x-amz-content-sha256": request.bodyHash ?? emptyHash },
+    accessKeyId: account.accessKey,
+    secretAccessKey: account.secretKey,
+    service: "s3",
+    region: account.region,
+    datetime: now.toISOString().replace(/[-:]|\.\d{3}/g, ""),
+    allHeaders: true,
+  }).sign();
   return {
-    query,
-    headers: {
-      ...headers,
-      Authorization: `AWS4-HMAC-SHA256 Credential=${account.accessKey}/${scope},SignedHeaders=${signed},Signature=${signature}`,
-    },
+    headers: { ...Object.fromEntries(signed.headers), host: request.host },
+    path: `${url.pathname}${url.search}`,
   };
 }
 
@@ -121,24 +105,23 @@ export function s3(account: S3Account, options: S3Options = {}): S3 {
   // The address is checked where the connection is made, so a name can't lead inside the network.
   const lookup = lookupOf(allowed);
 
-  const once = (
+  const once = async (
     method: string,
     key: string,
     query: Record<string, string> = {},
     body?: { size: number; sha256: string; open: () => Readable },
-  ) =>
-    new Promise<IncomingMessage>((settle, reject) => {
-      const path = `/${[account.bucket, ...(key ? key.split("/") : [])].map(encode).join("/")}`;
-      const signed = signRequest(account, {
-        method,
-        host: base.host,
-        path,
-        query,
-        ...(body ? { bodyHash: body.sha256 } : {}),
-      });
+  ) => {
+    const signed = await signRequest(account, {
+      method,
+      host: base.host,
+      path: `/${[account.bucket, ...(key ? key.split("/") : [])].map(encode).join("/")}`,
+      query,
+      ...(body ? { bodyHash: body.sha256 } : {}),
+    });
+    return new Promise<IncomingMessage>((settle, reject) => {
       if (refusedIp(base.hostname, allowed)) return reject(describe(new PrivateAddress()));
       const request: ClientRequest = (base.protocol === "https:" ? httpsRequest : httpRequest)(
-        new URL(`${path}${signed.query ? `?${signed.query}` : ""}`, base),
+        new URL(signed.path, base),
         {
           method,
           headers: { ...signed.headers, ...(body ? { "Content-Length": body.size } : {}) },
@@ -166,6 +149,7 @@ export function s3(account: S3Account, options: S3Options = {}): S3 {
       request.on("close", () => source.destroy());
       source.pipe(request);
     });
+  };
 
   // A dropped connection or a busy server is worth a second and third try; a refusal isn't.
   const ask = async (...args: Parameters<typeof once>): Promise<IncomingMessage> => {
