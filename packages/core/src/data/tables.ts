@@ -168,6 +168,13 @@ const shares = table({
   },
 });
 
+/** Sign-in links that work once and were opened, by a hash, until they run out. */
+const usedLinks = table({
+  about: "nothing",
+  restore: "never",
+  columns: { id: text().key(), expiresAt: time() },
+});
+
 /** Actions someone chose to ask for a passkey before, beyond the ones that always do. */
 const sensitiveActions = table({
   about: "nothing",
@@ -1090,6 +1097,7 @@ export const tables = {
   teamMembers,
   roleHolders,
   shares,
+  usedLinks,
   sensitiveActions,
   auditLog,
   activityEnd,

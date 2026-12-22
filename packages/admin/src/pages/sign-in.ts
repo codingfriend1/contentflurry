@@ -22,8 +22,6 @@ export function signInRoutes(app: Hono, admin: Admin): void {
     return title ? html`<p class="sign-in-site">${title}</p>` : "";
   };
 
-  const usedNonces = new Set<string>();
-
   const fromHere = (handler: (c: Context) => Response | Promise<Response>) => (c: Context) =>
     sameSite(c)
       ? handler(c)
@@ -39,8 +37,8 @@ export function signInRoutes(app: Hono, admin: Admin): void {
     const byAgent = checkToken(secret, loginPurpose.agent, n, t, now());
     if (
       !n ||
-      usedNonces.has(n) ||
-      !(byAgent || checkToken(secret, loginPurpose.owner, n, t, now()))
+      !(byAgent || checkToken(secret, loginPurpose.owner, n, t, now())) ||
+      !broker.sessions.useLink(n, Number(t.split(".")[0]))
     ) {
       broker.sessions.failed("An expired, used or altered sign-in link was opened", from(c));
       return page(c, {
@@ -51,7 +49,6 @@ export function signInRoutes(app: Hono, admin: Admin): void {
         <p>Ask Claude to “open the ContentFlurry admin” for a new one.</p></section>`,
       });
     }
-    usedNonces.add(n);
     // The link is the owner's (only Claude and the command line can make one).
     broker.principal(ownerPrincipal);
     setCookie(
