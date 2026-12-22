@@ -41,6 +41,7 @@ One set of rules covers people, Claude, plugins and keys. It's checked in one pl
 
 - **The admin** runs only scripts from your own site, and can't be put in a frame.
 - **Public pages** refuse scripts from themes and plugins, and other sites can't show them in a frame. [Interactive parts](/docs/interactive-parts) run in a frame of their own, where they can't act as you or read cookies.
+- **Only https.** When your site's address starts with `https://`, it tells browsers to use only https with it for a year, so nobody in between can switch a visit to plain http. Your subdomains are left alone, since some may not have https.
 - **Links in text** allow only safe kinds, such as `https` and `mailto`.
 - **Uploads** are checked by their bytes, not their names. SVG isn't accepted.
 

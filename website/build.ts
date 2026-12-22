@@ -209,6 +209,20 @@ site.broker.redirects.save(owner, "/developers", "/docs");
 
 const report = await exportSite(here, join(here, "dist"), publicUrl, env, log);
 copyFileSync(join(here, "favicon.svg"), join(report.outDir, "favicon.svg"));
+// Where to report a security problem (RFC 9116), for someone who finds one on this site rather than
+// in the repository. It runs out a year after each build, so it never points somewhere stale.
+mkdirSync(join(report.outDir, ".well-known"), { recursive: true });
+writeFileSync(
+  join(report.outDir, ".well-known", "security.txt"),
+  [
+    "Contact: https://github.com/codingfriend1/contentflurry/security/advisories/new",
+    `Expires: ${new Date(Date.now() + 365 * 86_400_000).toISOString()}`,
+    "Policy: https://github.com/codingfriend1/contentflurry/security/policy",
+    "Preferred-Languages: en",
+    `Canonical: ${publicUrl}/.well-known/security.txt`,
+    "",
+  ].join("\n"),
+);
 // The video on the home page, as it is: it's no image of the site, so the library doesn't keep it.
 mkdirSync(join(report.outDir, "video"), { recursive: true });
 for (const file of readdirSync(join(here, "content", "video")))

@@ -19,7 +19,7 @@ import { handleErrors } from "./errors.ts";
 import type { SitePlugins } from "./extensions/plugins.ts";
 import type { SiteThemes } from "./extensions/themes.ts";
 import { siteFeeds } from "./feeds.ts";
-import { keepNothingPrivate, oneAddress } from "./front.ts";
+import { httpsOnly, keepNothingPrivate, oneAddress } from "./front.ts";
 import type { Mailer } from "./mail.ts";
 import { agentAddress } from "./mcp.ts";
 import type { memberLetter } from "./member-letters.ts";
@@ -100,6 +100,7 @@ export function answerRequests(site: OpenSite): Hono {
   const app = new Hono();
   noteVisitors(app, site.proxies);
   logRequests(app, log);
+  httpsOnly(app, publicUrl);
   oneAddress(app, publicUrl);
   compressAnswers(app);
   const who = new WhoAsks(broker, Boolean(mail));

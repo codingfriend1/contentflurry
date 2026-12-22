@@ -158,6 +158,21 @@ describe("public-site basics", () => {
     );
   });
 
+  it("tells browsers to use only https for a year when the site's address is https", async () => {
+    const { app } = await site(fixture, { CONTENTFLURRY_PUBLIC_URL: "https://example.com" });
+    for (const path of ["/blog/grace", "/admin", "/nothing"])
+      expect(
+        (await app.request(`https://example.com${path}`)).headers.get("strict-transport-security"),
+      ).toBe("max-age=31536000");
+    // Not while trying it out on the computer, where there's no https.
+    const local = await site(fixture, { CONTENTFLURRY_PUBLIC_URL: "http://localhost:4321" });
+    expect(
+      (await local.app.request("http://localhost:4321/blog/grace")).headers.has(
+        "strict-transport-security",
+      ),
+    ).toBe(false);
+  });
+
   it("shows whose site it is on the admin's sign-in page: its logo, or its name", async () => {
     const { app, broker } = await site();
     const signIn = async () => (await app.request("http://localhost/admin")).text();
