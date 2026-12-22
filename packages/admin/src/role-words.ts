@@ -306,7 +306,10 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
     title: string,
     choice: { roles: readonly string[]; teams?: readonly string[] },
   ) =>
-    html`<aside class="card can-preview"><h2>${title}</h2><div data-access-preview aria-live="polite">${accessTable(broker.accessSummary(me(), choice))}</div></aside>`;
+    html`<aside class="card can-preview">
+      <h2>${title}</h2>
+      <div data-access-preview aria-live="polite">${accessTable(broker.accessSummary(me(), choice))}</div>
+      </aside>`;
 
   // One field's condition. Choices that list several things cover "is" as well as "is one of".
   function conditionInput(

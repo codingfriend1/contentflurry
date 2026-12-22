@@ -35,7 +35,9 @@ export const askList = (asks: readonly PluginAsk[], fresh: readonly string[] = [
 /** The whole plugin in a line, above the list. */
 export const riskSummary = (asks: readonly PluginAsk[]): Html => {
   const risk = riskOfAll(asks);
-  return html`<div class="risk-summary ${risk}">${riskLevel(risk)}<p>${meant[risk]} <span class="muted">The level says what it could do if its code were bad, not that it is.</span></p></div>`;
+  return html`<div class="risk-summary ${risk}">${riskLevel(risk)}<p>${meant[risk]} <span class="muted">The level says what it
+    could do if its code were bad, not that it is.</span></p>
+    </div>`;
 };
 
 /** What to ask before a plugin with a high risk is allowed, or nothing for any other. */

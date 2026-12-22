@@ -23,7 +23,13 @@ export function accountRoutes(app: Hono, admin: Admin): void {
   const publicNameCard = (c: Context, typed?: string, error?: string) => html`
     <section class="card" id="public-name">
       <h2>The name visitors see</h2>
-      <p class="muted">It shows on posts you made and when you reply to comments. Use your name, a username or an email address. ${broker.staff.publicName(me().id) ? "" : html`Until you choose one, your posts say “${broker.staff.byline(me().id)}”, your role here, and replies show your site's name.`}</p>
+      <p class="muted">It shows on posts you made and when you reply to comments.
+        Use your name, a username or an email address. ${
+          broker.staff.publicName(me().id)
+            ? ""
+            : html`Until you choose
+        one, your posts say “${broker.staff.byline(me().id)}”, your role here, and replies show your site's name.`
+        }</p>
       ${error ? html`<p class="warning" role="alert">${error}</p>` : ""}
       <form method="post" action="/admin/account/name" class="hook-form">${hidden(c)}
         <label>Public name <span class="muted">(you can leave it empty)</span> <input name="publicName" maxlength="${commentNameLength}" autocomplete="off" value="${typed ?? broker.staff.publicName(me().id)}" ${error ? html`aria-invalid="true"` : ""} /></label>
@@ -68,9 +74,10 @@ export function accountRoutes(app: Hono, admin: Admin): void {
           ${
             keys.length
               ? html`<ul class="list">${keys.map(
-                  (
-                    k,
-                  ) => html`<li><div><strong>${k.name}</strong><div class="muted">Added ${when(k.createdAt)}${k.lastUsedAt ? `, last used ${when(k.lastUsedAt)}` : ", not used yet"}</div></div>
+                  (k) => html`<li>
+                    <div><strong>${k.name}</strong>
+                    <div class="muted">Added ${when(k.createdAt)}${k.lastUsedAt ? `, last used ${when(k.lastUsedAt)}` : ", not used yet"}</div>
+                    </div>
                     ${fresh ? button(c, `/admin/passkey/${encodeURIComponent(k.id)}/remove`, "Remove", "danger") : ""}</li>`,
                 )}</ul>`
               : html`<p><strong>You have no passkeys yet.</strong> Without one, you'll need a new sign-in link each time.</p>`
@@ -94,7 +101,14 @@ export function accountRoutes(app: Hono, admin: Admin): void {
           <p class="muted">Everything this site holds about you: your account, passkey names, sign-ins, activity, and what you've written and uploaded.</p>
           <p>${button(c, "/admin/account/data", "Download your data")}</p>
         </section>
-        ${options.api ? html`<section class="card"><h2>For developers</h2><p><a href="/admin/api">See and try the API</a>, with what your role allows.</p></section>` : ""}
+        ${
+          options.api
+            ? html`<section class="card">
+          <h2>For developers</h2>
+          <p><a href="/admin/api">See and try the API</a>, with what your role allows.</p>
+          </section>`
+            : ""
+        }
         <section class="card">
           <h2>Signed in</h2>
           <p>${button(c, `/admin/staff/${encodeURIComponent(me().id)}/signout`, "Sign out everywhere")}</p>

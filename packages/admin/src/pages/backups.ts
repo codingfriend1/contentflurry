@@ -52,8 +52,10 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     const a = broker.offsite.get(me());
     if (!a)
       return html`<section class="card"><h2>Keep a copy off this server</h2>
-        <p>If this server is lost, the backups on it are lost too. Your site can send each backup to storage you have an account with, such as Cloudflare R2, Backblaze B2 or Amazon S3.</p>
-        <p class="muted">Backups are locked before they leave. Only a recovery key that you keep can open them: not the storage company, and not someone who breaks into this server.</p>
+        <p>If this server is lost, the backups on it are lost too.
+          Your site can send each backup to storage you have an account with, such as Cloudflare R2, Backblaze B2 or Amazon S3.</p>
+        <p class="muted">Backups are locked before they leave. Only a recovery key that you keep can open them:
+          not the storage company, and not someone who breaks into this server.</p>
         <div class="actions"><a class="button primary" href="/admin/backups/storage">Set it up</a></div></section>`;
     const place = html`<strong>${a.bucket}</strong> at ${providerName(a.endpoint)}`;
     if (!a.on)
@@ -65,9 +67,17 @@ export function backupRoutes(app: Hono, admin: Admin): void {
               <div class="actions">${button(c, "/admin/backups/key", "Make a recovery key", "primary")} <a class="button" href="/admin/backups/key/own">Use one I already have</a> <a class="button quiet" href="/admin/backups/storage">Change the storage</a></div>`
         }</section>`;
     const sending = offsite.sending();
-    return html`<section class="card ${a.problem && !sending ? "error" : ""}"><div class="card-head"><h2>Off this server</h2><a class="button" href="/admin/backups/storage">Change</a></div>
+    return html`<section class="card ${a.problem && !sending ? "error" : ""}">
+      <div class="card-head">
+      <h2>Off this server</h2>
+      <a class="button" href="/admin/backups/storage">Change</a></div>
       ${a.problem && !sending ? html`<p role="alert"><strong>The last backup didn't arrive.</strong> ${a.problem}. It's tried again every hour.</p>` : ""}
-      ${sending ? html`<p role="status">Sending a backup now. The first one takes longest, because it has all your images. You can leave this page. <a href="/admin/backups">Check again</a></p>` : ""}
+      ${
+        sending
+          ? html`<p role="status">Sending a backup now. The first one takes longest, because it has all your images.
+        You can leave this page. <a href="/admin/backups">Check again</a></p>`
+          : ""
+      }
       <dl class="facts mail-facts"><dt>Kept in</dt><dd>${place}</dd>
         <dt>Last arrived</dt><dd>${a.sentAt ? localTime(a.sentAt) : "Nothing yet"}</dd></dl>
       <p class="muted">Daily ones are kept as long as the ones here. Backups you make yourself stay until you delete them in your storage.</p>
@@ -75,7 +85,8 @@ export function backupRoutes(app: Hono, admin: Admin): void {
         ${sending ? "" : button(c, "/admin/backups/send", "Send the newest now")}
         ${button(c, "/admin/backups/key", "Make a new recovery key", "quiet", "Make a new recovery key? Once you've saved it, everything is sent again and locked with it. Keep the old key too, because backups made until then open only with that one.")}
         <a class="button quiet" href="/admin/backups/key/own">Use a key I already have</a>
-        ${button(c, "/admin/backups/away-off", "Stop sending", "danger", "Stop sending backups off this server? What's already in your storage stays there. Keep your recovery key: it still opens those backups, and you can use it again if you set this up later.")}</div></section>`;
+        ${button(c, "/admin/backups/away-off", "Stop sending", "danger", "Stop sending backups off this server? What's already in your storage stays there. Keep your recovery key: it still opens those backups, and you can use it again if you set this up later.")}</div>
+          </section>`;
   };
   const storagePage = (
     c: Context,
@@ -99,7 +110,8 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       return page(c, {
         title: id === "other" ? "Set up your storage" : `Set up ${storageProviders[id].name}`,
         back,
-        lede: html`Keep this page open next to your provider's. Nothing is saved until we've tried it and it works. <a href="/admin/backups/storage?with=choose">Use another company</a>`,
+        lede: html`Keep this page open next to your provider's.
+          Nothing is saved until we've tried it and it works. <a href="/admin/backups/storage?with=choose">Use another company</a>`,
         status: again ? 400 : 200,
         body: storageForm({
           values: saved && using === id ? saved : {},
@@ -198,7 +210,9 @@ export function backupRoutes(app: Hono, admin: Admin): void {
         <form method="post" action="/admin/backups/key/own" class="setup-step card">${hidden(c)}
           <div class="field ${wrong ? "wrong" : ""}"><label for="own-key">Recovery key</label>
             <input id="own-key" name="key" type="password" required maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="own-key-help" ${wrong ? html`aria-invalid="true" autofocus` : ""} />
-            <p class="muted" id="own-key-help">It starts with AGE-SECRET-KEY-1. This server uses it once to work out the half that locks backups, and doesn't keep it.</p></div>
+            <p class="muted" id="own-key-help">It starts with AGE-SECRET-KEY-1.
+              This server uses it once to work out the half that locks backups, and doesn't keep it.</p>
+              </div>
           <p class="muted">If someone else may have seen this key, make a new one instead.</p>
           <div class="actions"><button class="primary">Use this key</button><a class="button quiet" href="/admin/backups">Cancel</a></div></form>`,
     });
@@ -240,7 +254,9 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       body: html`<section class="card"><h2>1. Save it somewhere that isn't this server</h2>
             <p class="copy-row"><input readonly class="mono" value="${key}" aria-label="Your recovery key" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy key</button></p>
             <p>Your password manager is a good place. Printing it works too.</p>
-            <p class="muted"><strong>If you lose both this server and this key, nobody can open your backups.</strong> Anyone who has the key and gets into your storage can read them, so treat it like a password.</p></section>
+            <p class="muted"><strong>If you lose both this server and this key, nobody
+              can open your backups.</strong> Anyone who has the key and gets into your storage can read them, so treat it like a password.</p>
+              </section>
           <section class="card"><h2>2. Show that you have it</h2>${keyForm(c)}</section>`,
     });
   });
@@ -313,17 +329,25 @@ export function backupRoutes(app: Hono, admin: Admin): void {
               ? html`<form method="post" action="/admin/backups/stored/restore" class="storage-form restore-form" data-busy="Bringing the backup back. This can take a few minutes. Keep this page open…">${hidden(c)}
                 <section class="card setup-step"><h2><span>1</span> Choose a backup</h2>
                   <div class="field"><label for="away-which">Which backup?</label>
-                    <select id="away-which" name="id" required>${list.slice(0, 200).map((b) => html`<option value="${b.id}" ${b.id === again?.id ? "selected" : ""}>${when(b.createdAt)} · ${backupReasons[b.reason]}${others ? ` · ${b.site}` : ""}</option>`)}</select></div></section>
+                    <select id="away-which" name="id" required>${list.slice(0, 200).map((b) => html`<option value="${b.id}" ${b.id === again?.id ? "selected" : ""}>${when(b.createdAt)} · ${backupReasons[b.reason]}${others ? ` · ${b.site}` : ""}</option>`)}</select></div>
+                      </section>
                 <section class="card setup-step"><h2><span>2</span> Paste its recovery key</h2>
                   <div class="field ${again?.key ? "wrong" : ""}"><label for="away-recovery">Recovery key</label>
                     <input id="away-recovery" name="key" type="password" required maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="AGE-SECRET-KEY-…" aria-describedby="${again?.key ? "away-recovery-problem " : ""}away-recovery-help" ${again?.key ? html`aria-invalid="true"` : ""} ${again && !again.other ? "autofocus" : ""} />
                     ${again?.key ? html`<p class="field-problem" id="away-recovery-problem">${again.key}</p>` : ""}
-                    <p class="muted" id="away-recovery-help">The one you saved when you set up backups, not the secret key from your storage company. It's used for this and not kept${again ? ", so paste it again" : ""}.</p></div></section>
+                    <p class="muted" id="away-recovery-help">The one you saved when you set up backups, not the secret key from
+                      your storage company. It's used for this and not kept${again ? ", so paste it again" : ""}.</p>
+                      </div>
+                      </section>
                 <section class="card setup-step"><h2><span>3</span> Confirm</h2>
-                  <p>Everything on your site now is replaced: content, settings, theme and plugin versions, and images. People and how they sign in stay as they are.</p>
+                  <p>Everything on your site now is replaced: content, settings, theme and plugin versions, and images.
+                    People and how they sign in stay as they are.</p>
                   <label class="must-tick"><input type="checkbox" id="away-sure" name="confirm" value="yes" required ${again?.sure ? "checked" : ""} /> <span><strong>Yes, replace my site with this backup</strong><br />You have to tick this before you can restore.</span></label></section>
-                <div class="actions"><button class="primary">Restore this backup</button><a class="button quiet" href="/admin/backups">Cancel</a><span class="tick-first">Tick the box in step 3 first.</span></div></form>`
-              : html`<section class="card"><p>${options.offsite.sending() ? "The first backup is still on its way. Come back in a few minutes." : "There are no backups in your storage yet."}</p></section>`
+                <div class="actions"><button class="primary">Restore this backup</button><a class="button quiet" href="/admin/backups">Cancel</a><span class="tick-first">Tick the box in step 3 first.</span></div>
+                  </form>`
+              : html`<section class="card">
+                <p>${options.offsite.sending() ? "The first backup is still on its way. Come back in a few minutes." : "There are no backups in your storage yet."}</p>
+                </section>`
           }`,
     });
   };
@@ -365,7 +389,9 @@ export function backupRoutes(app: Hono, admin: Admin): void {
           ${
             before
               ? html`<section class="card"><h2>Not what you wanted?</h2>
-                  <p>Just before this, your site was backed up as it was then, with ${before.documents} ${before.documents === 1 ? "document" : "documents"}. You can go back to that copy now, or later under <a href="/admin/backups">Backups</a>.</p>
+                  <p>Just before this, your site was backed up
+                    as it was then, with ${before.documents} ${before.documents === 1 ? "document" : "documents"}. You can go back to that copy
+                    now, or later under <a href="/admin/backups">Backups</a>.</p>
                   <form method="post" action="/admin/backups/restore" data-confirm="Go back to your site as it was just before this restore? It's backed up as it is now first." data-confirm-action="Undo the restore" data-busy="Putting your site back…">${hidden(c)}
                     <input type="hidden" name="name" value="${before.name}" /><input type="hidden" name="confirm" value="yes" />
                     <button>Undo this restore</button></form></section>`
@@ -379,15 +405,19 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     return page(c, {
       title: "Backups",
       body: html`<section class="card stack">
-          <p>A backup is a copy of all your content, settings, theme and plugin versions, and images. One is made automatically every day; daily ones are kept for a week, then one a week for a month. Backups you make yourself are kept until you delete the folder.</p>
-          <p class="muted">They're stored in the <code>backups</code> folder inside your site's data folder. Your own theme and plugin folders and <code>contentflurry.config.ts</code> aren't in them, so keep a copy of your site's folder too, such as in Git.</p>
+          <p>A backup is a copy of all your content, settings, theme and plugin versions, and images. One is made automatically every day;
+            daily ones are kept for a week, then one a week for a month. Backups you make yourself are kept until you delete the folder.</p>
+          <p class="muted">They're stored in the <code>backups</code> folder inside your site's data folder.
+            Your own theme and plugin folders and <code>contentflurry.config.ts</code> aren't in them, so keep a copy of your site's folder
+            too, such as in Git.</p>
           <div class="actions">${button(c, "/admin/backups/now", "Back up now", "primary")}</div>
         </section>
         ${awayCard(c)}
         <section class="card">
           <h2>Restore</h2>
           ${list.length ? html`<p>Your ${list.length === 1 ? "backup takes" : `${list.length} backups take`} <strong>${size(broker.backups.space(me()))}</strong> on this server. An image is stored once, however many backups have it.</p>` : ""}
-          <p>Restoring puts the whole site back as it was at that time. Your site as it is now is backed up first, so you can undo a restore by restoring that copy.</p>
+          <p>Restoring puts the whole site back as it was at that time.
+            Your site as it is now is backed up first, so you can undo a restore by restoring that copy.</p>
           ${
             list.length
               ? html`<ul class="list">

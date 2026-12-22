@@ -55,7 +55,8 @@ export function activityRoutes(app: Hono, admin: Admin): void {
     );
     return page(c, {
       title: "Errors",
-      lede: html`What went wrong on the server. Only you can see this. Errors are kept for ${keepErrorDays} days after they last happened, up to 100 different ones, and aren't in backups.`,
+      lede: html`What went wrong on the server. Only you can see this.
+        Errors are kept for ${keepErrorDays} days after they last happened, up to 100 different ones, and aren't in backups.`,
       actions: all.length
         ? button(
             c,
@@ -81,10 +82,18 @@ export function activityRoutes(app: Hono, admin: Admin): void {
                     <p class="error-text">${e.error || "No message"}</p>
                     <p class="muted">${e.count === 1 ? `Happened once, ${when(e.last)}` : `Happened ${e.count} times, last ${when(e.last)}, first ${when(e.first)}`}${e.where ? html` · <code>${e.where}</code>` : ""}${e.plugin ? ` · Plugin ${e.plugin}` : ""}</p>
                     ${e.references.length ? html`<p class="muted">${e.references.length === 1 ? "Reference" : "Latest references"} ${e.references.slice(0, q ? 20 : 3).join(", ")}</p>` : ""}
-                    ${e.stack ? html`<details ${found.length === 1 ? "open" : ""}><summary>Technical details</summary><pre tabindex="0">${e.stack}</pre></details>` : ""}
+                    ${
+                      e.stack
+                        ? html`<details ${found.length === 1 ? "open" : ""}>
+                      <summary>Technical details</summary><pre tabindex="0">${e.stack}</pre></details>`
+                        : ""
+                    }
                   </section>`,
                 )
-              : html`<section class="card empty"><p><strong>${search ? "Nothing matches." : "No errors."}</strong></p><p class="muted">${search ? "It may have been cleared, or be older than the list goes back. The server log may still have it." : "If something goes wrong, you'll find it here."}</p></section>`
+              : html`<section class="card empty">
+                <p><strong>${search ? "Nothing matches." : "No errors."}</strong></p>
+                <p class="muted">${search ? "It may have been cleared, or be older than the list goes back. The server log may still have it." : "If something goes wrong, you'll find it here."}</p>
+                </section>`
           }`,
     });
   });
@@ -116,14 +125,23 @@ export function activityRoutes(app: Hono, admin: Admin): void {
     const { broken } = broker.activity.check(me());
     const seal = broken
       ? html`<section class="card notice" role="alert" id="changed"><h2>Something changed this log</h2>
-          <p>${broken.at ? html`An entry from <strong>${when(broken.at)}</strong>, or one just before it, isn't as your site wrote it.` : "Entries are missing at the end."} Only your site should ever change this log, so someone may have opened its database another way.</p>
-          <p>It can also happen after you change the secret of your site (<code>CONTENTFLURRY_SECRET</code>), or restore a backup from before that. If that's it, nothing is wrong.</p>
-          <p>If it isn't: change the passwords of your server and your host, <a href="/admin/staff">check who has access</a>, and compare this list with your server's log, which has a copy of each entry.</p>
+          <p>${
+            broken.at
+              ? html`An entry from <strong>${when(broken.at)}</strong>, or one just before it, isn't as your site wrote
+            it.`
+              : "Entries are missing at the end."
+          } Only your site should ever change this log, so someone may have opened its database another way.</p>
+          <p>It can also happen after you change the secret of your site (<code>CONTENTFLURRY_SECRET</code>), or restore a backup from before that.
+            If that's it, nothing is wrong.</p>
+          <p>If it isn't: change the passwords of your
+            server and your host, <a href="/admin/staff">check who has access</a>, and compare this list with your server's log, which has
+            a copy of each entry.</p>
           ${isOwner(me()) ? button(c, "/admin/activity/accept", "I've looked into it", "", "Take the log as it is now? This warning goes away, and the log keeps a line that says you saw it.") : html`<p>Tell the owner of this site.</p>`}</section>`
       : "";
     return page(c, {
       title: "Activity",
-      lede: html`Every change, sign-in and refused request, kept for ${broker.keepActivityDays} days. Addresses are shortened. ${broken ? "" : "Nothing but your site has changed this list. "}<a href="/admin/privacy">What this site keeps about people</a>`,
+      lede: html`Every change, sign-in and
+        refused request, kept for ${broker.keepActivityDays} days. Addresses are shortened. ${broken ? "" : "Nothing but your site has changed this list. "}<a href="/admin/privacy">What this site keeps about people</a>`,
       actions: html`<a class="button" href="/admin/activity.csv?${params({})}" download>Download CSV</a>`,
       body: html`${seal}${failed ? html`<p class="notice">${failed} failed sign-in${failed === 1 ? "" : "s"} or refused request${failed === 1 ? "" : "s"} in the last 24 hours. <a href="/admin/activity?kind=security">Show them</a></p>` : ""}
         <form method="get" class="toolbar filters" aria-label="Filter activity">

@@ -51,7 +51,8 @@ const pageHead = ({ title, heading = title, lede, back, avatar, actions }: Page)
   html`${back ? html`<p class="crumb"><a href="${back[1]}">← ${back[0]}</a></p>` : ""}${
     heading === false
       ? ""
-      : html`<div class="page-head${avatar ? " person-head" : ""}">${avatar ? html`<span class="avatar big" aria-hidden="true">${avatar}</span>` : ""}<div><h1>${heading}</h1>${lede ? html`<p class="lede">${lede}</p>` : ""}</div>${actions ?? ""}</div>`
+      : html`<div class="page-head${avatar ? " person-head" : ""}">${avatar ? html`<span class="avatar big" aria-hidden="true">${avatar}</span>` : ""}<div>
+        <h1>${heading}</h1>${lede ? html`<p class="lede">${lede}</p>` : ""}</div>${actions ?? ""}</div>`
   }`;
 
 /** The button under a list that isn't all shown. It opens the same page with more of it. */
@@ -189,7 +190,8 @@ export function adminFrame(admin: Session & Areas) {
               </form>
               <p><button class="primary" data-passkey-signin="confirm" data-csrf="${csrf(c)}" data-then="confirm-first" hidden>Confirm with a passkey</button></p>
               <p class="muted">${hold ? `What you filled in is kept for ${heldMinutes} minutes, and saved once you confirm. ` : ""}You won't be asked again for ${confirmMinutes} minutes.</p>`
-            : html`<p>You have no passkey yet. Sign in again with a new sign-in link, then come back within ${confirmMinutes} minutes. Add a passkey on <a href="/admin/account">Your account</a> so this takes one touch next time.</p>
+            : html`<p>You have no passkey yet.
+              Sign in again with a new sign-in link, then come back within ${confirmMinutes} minutes. Add a passkey on <a href="/admin/account">Your account</a> so this takes one touch next time.</p>
               <p class="muted">Site owner: run <code>contentflurry setup-link</code> where your site runs, or ask Claude to “open the ContentFlurry admin”.</p>`
         }
         <p class="muted" data-passkey-status role="status"></p>

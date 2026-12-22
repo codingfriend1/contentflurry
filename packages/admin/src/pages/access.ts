@@ -115,14 +115,16 @@ export function accessRoutes(app: Hono, admin: Admin): void {
             ${
               item
                 ? html`<div class="access-item"><span class="label">Item</span>
-                    <p><a href="/admin/edit/${item.id}">${titleOf(item)}</a> <span class="muted">${label(item.type)}</span> <a class="button small" href="${address({ who })}">Choose another</a></p></div>`
+                    <p><a href="/admin/edit/${item.id}">${titleOf(item)}</a> <span class="muted">${label(item.type)}</span> <a class="button small" href="${address({ who })}">Choose another</a></p>
+                      </div>`
                 : html`<form method="get" action="/admin/access">
                     <input type="hidden" name="who" value="${who}" />
                     <label>Item <input type="search" name="q" value="${q}" placeholder="Search by title" /></label>
                     <button>Search</button>
                   </form>
                   <div><p class="muted">${q ? (latest.length ? "Choose one:" : `Nothing matches “${q}”.`) : "Changed lately:"}</p>
-                    <ul class="access-found">${latest.map((d) => html`<li><a href="${address({ who, item: d.id })}">${titleOf(d)}</a> <span class="muted">${label(d.type)}</span></li>`)}</ul></div>`
+                    <ul class="access-found">${latest.map((d) => html`<li><a href="${address({ who, item: d.id })}">${titleOf(d)}</a> <span class="muted">${label(d.type)}</span></li>`)}</ul>
+                      </div>`
             }
           </section>
           ${

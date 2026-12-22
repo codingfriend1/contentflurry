@@ -113,7 +113,14 @@ export function apiRoutes(app: Hono, admin: Admin): void {
       <form method="post" action="/admin/api/run#answer" ${file ? html`enctype="multipart/form-data"` : ""} ${confirm ? html`data-confirm="${confirm}"` : ""}>
         ${hidden(c)}<input type="hidden" name="operation" value="${e.operationId}" />
         ${needed.length ? html`<div class="api-inputs">${needed.map((p) => input(e, p, typed))}</div>` : ""}
-        ${more.length ? html`<details class="api-more" ${more.some((p) => typed[`${p.in}:${p.name}`]) ? "open" : ""}><summary>${more.length === 1 ? "One more choice" : `${more.length} more choices`}</summary><div class="api-inputs">${more.map((p) => input(e, p, typed))}</div></details>` : ""}
+        ${
+          more.length
+            ? html`<details class="api-more" ${more.some((p) => typed[`${p.in}:${p.name}`]) ? "open" : ""}>
+          <summary>${more.length === 1 ? "One more choice" : `${more.length} more choices`}</summary>
+          <div class="api-inputs">${more.map((p) => input(e, p, typed))}</div>
+          </details>`
+            : ""
+        }
         ${
           e.sends === "application/json"
             ? html`<label for="${e.operationId}-body">What to send</label><textarea id="${e.operationId}-body" class="mono" name="body" rows="6" spellcheck="false" autocomplete="off">${typeof typed.body === "string" ? typed.body : exampleBody(api, e)}</textarea>`
@@ -130,7 +137,24 @@ export function apiRoutes(app: Hono, admin: Admin): void {
   const fieldsTable = (api: ApiDescription, name: string) => {
     const fields = Object.entries(api.components.schemas[name]?.properties ?? {});
     return fields.length
-      ? html`<div class="api-fields"><table class="table"><thead><tr><th>Field</th><th>Holds</th><th>About it</th></tr></thead><tbody>${fields.map(([field, s]) => html`<tr><td><code>${field}</code></td><td>${holds(s)}</td><td>${said(s.description)}</td></tr>`)}</tbody></table></div>`
+      ? html`<div class="api-fields">
+        <table class="table">
+        <thead>
+        <tr>
+        <th>Field</th>
+        <th>Holds</th>
+        <th>About it</th>
+        </tr>
+        </thead>
+        <tbody>${fields.map(
+          ([field, s]) => html`<tr>
+        <td><code>${field}</code></td>
+        <td>${holds(s)}</td>
+        <td>${said(s.description)}</td>
+        </tr>`,
+        )}</tbody>
+        </table>
+        </div>`
       : "";
   };
 
@@ -148,7 +172,14 @@ export function apiRoutes(app: Hono, admin: Admin): void {
       lede: html`Open one, fill it in and press Run. It runs on your real site, as you.`,
       body: html`<nav class="api-groups" aria-label="Parts of the API">${[...groups.keys()].map((g) => html`<a href="/admin/api/${encodeURIComponent(g)}" ${g === group ? html`aria-current="page"` : ""}>${nameOf(g)}</a>`)}</nav>
         ${endpoints.map((e) => endpoint(c, api, e, ran))}
-        ${isType ? html`<h2>The fields</h2><p class="muted">What's in <code>fields</code>, in answers and in what you send.</p>${fieldsTable(api, `${group}.fields`)}` : group === "Images" ? html`<h2>What an image has</h2>${fieldsTable(api, "Image")}` : ""}`,
+        ${
+          isType
+            ? html`<h2>The fields</h2>
+          <p class="muted">What's in <code>fields</code>, in answers and in what you send.</p>${fieldsTable(api, `${group}.fields`)}`
+            : group === "Images"
+              ? html`<h2>What an image has</h2>${fieldsTable(api, "Image")}`
+              : ""
+        }`,
     });
   };
 
@@ -158,13 +189,20 @@ export function apiRoutes(app: Hono, admin: Admin): void {
       title: "API",
       lede: "Everything another app can read and change here, with your own content and fields. It shows what your role allows, and only people signed in to the admin can open it.",
       body: html`<section class="card"><h2>Use it from an app</h2>
-          <p>An app sends a key with each request. ${manages() ? html`<a href="/admin/keys">Make a key</a>, and choose what it may do.` : "Someone who manages the site can make one. It may do less than you can, or more."}</p>
+          <p>An app sends a key with each request. ${
+            manages()
+              ? html`<a href="/admin/keys">Make a key</a>, and choose what it may
+            do.`
+              : "Someone who manages the site can make one. It may do less than you can, or more."
+          }</p>
           ${code(`curl -H "Authorization: Bearer YOUR_KEY" \\\n  "${api.servers[0]?.url}/me"`, "bash")}
-          <p class="muted"><a href="/api/v1/openapi.json" target="_blank">The same in OpenAPI</a>, for tools that read it. <a href="https://contentflurry.com/docs/web-api">Read the guide</a></p></section>
+          <p class="muted"><a href="/api/v1/openapi.json" target="_blank">The same in OpenAPI</a>, for tools that read it. <a href="https://contentflurry.com/docs/web-api">Read the guide</a></p>
+            </section>
         ${[...groupsOf(api)].map(
           ([group, endpoints]) =>
             html`<section class="card"><h2><a href="/admin/api/${encodeURIComponent(group)}">${nameOf(group)}</a></h2>
-          <ul class="api-list">${endpoints.map((e) => html`<li><a href="/admin/api/${encodeURIComponent(group)}?open=${e.operationId}#${e.operationId}"><span class="api-method ${e.method.toLowerCase()}">${e.method}</span> <code>${e.path}</code></a> <span class="muted">${e.summary}</span></li>`)}</ul></section>`,
+          <ul class="api-list">${endpoints.map((e) => html`<li><a href="/admin/api/${encodeURIComponent(group)}?open=${e.operationId}#${e.operationId}"><span class="api-method ${e.method.toLowerCase()}">${e.method}</span> <code>${e.path}</code></a> <span class="muted">${e.summary}</span></li>`)}</ul>
+            </section>`,
         )}`,
     });
   });

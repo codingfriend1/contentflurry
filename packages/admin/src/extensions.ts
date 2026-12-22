@@ -37,7 +37,14 @@ export const npmLink = (name: string) =>
 export const whoMadeIt = (
   kind: ExtensionKind,
   offer: PackageVersion & { about: NpmAbout },
-) => html`${offer.about.deprecated ? html`<section class="card must-choose"><h2>Its maker says not to use it any more</h2><p>${offer.about.deprecated}</p></section>` : ""}
+) => html`${
+  offer.about.deprecated
+    ? html`<section class="card must-choose">
+  <h2>Its maker says not to use it any more</h2>
+  <p>${offer.about.deprecated}</p>
+  </section>`
+    : ""
+}
       <section class="card"><h2>Who made it</h2>
         <ul>
           <li>${npmLink(offer.package)}, version ${offer.version}</li>
@@ -121,16 +128,22 @@ export function updateParts(
         </section>`,
     claudes: stuck
       ? html`<section class="card must-choose"><h2>Claude's changes need a hand</h2>
-              <p>Claude changed this ${kind} for you, and those changes can't be combined with the new version automatically. This is about ${clashes.length === 1 ? "one file" : `${clashes.length} files`}: ${clashes.map((f, i) => html`${i ? ", " : ""}<code>${f}</code>`)}.</p>
+              <p>Claude changed this ${kind} for you, and those changes can't be combined with the new version
+                automatically. This is about ${clashes.length === 1 ? "one file" : `${clashes.length} files`}: ${clashes.map((f, i) => html`${i ? ", " : ""}<code>${f}</code>`)}.</p>
               <h3>To keep Claude's changes</h3>
               <p>Ask Claude to combine them. Copy this into Claude:</p>
               <p class="copy-row"><input readonly value="${askClaude(kind, label)}" aria-label="What to ask Claude" /><button type="button" class="primary" data-copy hidden>Copy</button></p>
-              <p class="muted">The result shows up on the <a href="${at}">${page}</a> page, where you can look at it and choose <strong>Use this version</strong>.</p>
+              <p class="muted">The result shows up on the <a href="${at}">${page}</a> page, where you can
+                look at it and choose <strong>Use this version</strong>.</p>
               <h3>To go on without them</h3>
               <p>Use the new version as it comes. The ${kind} with Claude's changes is kept, so you can go back to it.</p>
             </section>`
       : changed
-        ? html`<section class="card"><h2>Claude's changes come along</h2><p>Claude changed this ${kind} for you. Those changes and what's new are in different places, so you keep both.</p><div class="actions"><span class="muted">Don't want them?</span> ${without}</div></section>`
+        ? html`<section class="card">
+          <h2>Claude's changes come along</h2>
+          <p>Claude changed this ${kind} for you. Those changes and what's new are in different places, so you keep both.</p>
+          <div class="actions"><span class="muted">Don't want them?</span> ${without}</div>
+          </section>`
         : "",
     button: (text: string) => (stuck ? without : form(text, "primary", false)),
   };
