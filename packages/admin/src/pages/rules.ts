@@ -75,11 +75,21 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
       lede: html`Choose the word that comes first in each kind of address. Pages are always at the top, like <code>/about</code>.`,
       status: problem ? 400 : 200,
       body: html`${moved !== undefined ? html`<p class="notice" role="status">Saved. ${Number(moved) ? `${countOf(Number(moved), "page")} moved, and the old addresses redirect.` : ""}</p>` : ""}
-        ${problem ? html`<section class="card error" role="alert">${isContentFlurryError(problem) ? html`<h2>${problem.message}</h2><p>${problem.fix}</p>` : "That didn't work. Try again."}</section>` : ""}
+        ${
+          problem
+            ? html`<section class="card error" role="alert">${
+                isContentFlurryError(problem)
+                  ? html`<h2>${problem.message}</h2>
+          <p>${problem.fix}</p>`
+                  : "That didn't work. Try again."
+              }</section>`
+            : ""
+        }
         <section class="card"><form method="post" action="/admin/addresses">
           ${hidden(c)}
           ${rows}
-          <p class="muted">Leave one empty to put it at the top too. Everything moves as soon as you save, and old addresses redirect, so links and search results keep working.</p>
+          <p class="muted">Leave one empty to put it at the top too.
+            Everything moves as soon as you save, and old addresses redirect, so links and search results keep working.</p>
           <button class="primary">Save addresses</button>
         </form></section>`,
     });
@@ -127,8 +137,10 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
         html`<form method="post" action="/admin/rules" class="inline">${hidden(c)}<button class="small ${kind}" name="${r.id}" value="${level}" aria-label="${text}: ${said}">${text}</button></form>`;
       const change = (text: string, kind = "") =>
         html`<a class="button small ${kind}" href="${editAddress(r)}" aria-label="${text}: ${said}">${text}</a>`;
-      return html`<li><div class="grow"><strong>${said}</strong><span class="muted">${whose(r.from ?? "agent")} suggests this. It doesn't count yet.</span></div>
-        <div class="actions">${r.broken ? change("Fill in", "primary") : html`${decide("stop", "Turn on", "primary")}${change("Change")}`}${decide("off", "No thanks")}</div></li>`;
+      return html`<li>
+        <div class="grow"><strong>${said}</strong><span class="muted">${whose(r.from ?? "agent")} suggests this. It doesn't count yet.</span></div>
+        <div class="actions">${r.broken ? change("Fill in", "primary") : html`${decide("stop", "Turn on", "primary")}${change("Change")}`}${decide("off", "No thanks")}</div>
+          </li>`;
     })}</ul></section>`;
 
   const ruleLine = (r: SavedRule) => {
@@ -154,7 +166,8 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
       title: "Before publishing",
       lede: "Choose what has to be right before something goes live.",
       body: html`${c.req.query("done") ? html`<p class="notice" role="status">Saved. This counts from the next time something is published.</p>` : ""}
-        <p><strong>Warn</strong> says so first, and whoever publishes can go on. <strong>Stop</strong> means nobody can publish until it's right: not you, not Claude, and not on a schedule.</p>
+        <p><strong>Warn</strong> says so first, and whoever publishes can go on. <strong>Stop</strong> means nobody can publish until it's right:
+          not you, not Claude, and not on a schedule.</p>
         ${ideas.length ? ideasCard(c, ideas) : ""}
         <form method="post" action="/admin/rules">${hidden(c)}
           ${cards
@@ -231,7 +244,13 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
             <p class="muted">Stop means nobody can publish past it, you included. You can change this at any time.</p></aside>
           <div class="actions"><button class="primary">Save rule</button><a class="button quiet" href="/admin/rules">Cancel</a></div>
         </form>
-        ${id && !id.startsWith("plugin:") ? html`<section class="card"><h2>Delete this rule</h2><p class="muted">What's on your site stays as it is.</p>${button(c, `/admin/rules/remove?id=${encodeURIComponent(id)}`, "Delete rule", "danger", "Delete this rule?")}</section>` : ""}`,
+        ${
+          id && !id.startsWith("plugin:")
+            ? html`<section class="card">
+          <h2>Delete this rule</h2>
+          <p class="muted">What's on your site stays as it is.</p>${button(c, `/admin/rules/remove?id=${encodeURIComponent(id)}`, "Delete rule", "danger", "Delete this rule?")}</section>`
+            : ""
+        }`,
     });
   };
   app.get("/admin/rules/one", (c) => {

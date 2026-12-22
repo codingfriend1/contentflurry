@@ -46,7 +46,8 @@ export function trashRoutes(app: Hono, admin: Admin): void {
     };
     return page(c, {
       title: "Trash",
-      lede: html`What you delete stays here for ${trashDays} days, then it's deleted forever. Bringing a page or post back makes it a draft, so you choose when it goes live again. An image comes back to your library.`,
+      lede: html`What you delete stays here for ${trashDays} days, then it's deleted forever.
+        Bringing a page or post back makes it a draft, so you choose when it goes live again. An image comes back to your library.`,
       body: html`${
         types.length > 1
           ? html`<nav class="chips" aria-label="Show"><a href="/admin/trash" ${type ? "" : html`aria-current="true"`}>All <b>${all.length}</b></a>${types.map(
@@ -59,21 +60,35 @@ export function trashRoutes(app: Hono, admin: Admin): void {
             items.length
               ? html`<form method="post" action="/admin/trash" class="card flush">${hidden(c)}
                   <table class="table selectable trash-table">
-                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all /> <span>Select all ${items.length} shown</span></label></th><th>Title</th><th>Kind</th><th>Deleted</th><th>Time left</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+                    <thead>
+                      <tr>
+                      <th class="pick"><label><input type="checkbox" data-select-all /> <span>Select all ${items.length} shown</span></label></th>
+                      <th>Title</th>
+                      <th>Kind</th>
+                      <th>Deleted</th>
+                      <th>Time left</th>
+                      <th><span class="visually-hidden">Actions</span></th>
+                      </tr>
+                      </thead>
                     <tbody>${items.map(
                       (item, i) => html`<tr id="n${i + 1}">
                         <td class="pick"><input type="checkbox" name="ids" value="${item.id}" aria-label="Select ${item.title || "(untitled)"}" /></td>
                         <td class="title">${pictures.has(item.id) ? html`<img class="trash-pic" src="${pictures.get(item.id)?.url}" alt="" loading="lazy" />` : ""}<strong>${item.title || "(untitled)"}</strong>${item.wasLive ? html` <span class="muted">Was live</span>` : ""}</td>
                         <td class="kind">${kindOf(item.type)}</td><td>${localTime(item.deletedAt)}</td><td>${left(item.goesAt)}</td>
                         <td class="trash-do"><button name="restore" value="${item.id}" aria-label="Restore ${item.title || "(untitled)"}">Restore</button>
-                          <button class="danger" name="forever" value="${item.id}" aria-label="Delete forever: ${item.title || "(untitled)"}">Delete forever</button></td></tr>`,
+                          <button class="danger" name="forever" value="${item.id}" aria-label="Delete forever: ${item.title || "(untitled)"}">Delete forever</button></td>
+                            </tr>`,
                     )}</tbody>
                   </table>
                   <div class="bulk"><span>With selected</span>
                     <button name="restore" value="selected">Restore</button>
                     <button class="danger" name="forever" value="selected">Delete forever</button>
-                    <span class="muted" role="status">${found.length === 1 ? "1 item" : `${found.length} items`}${items.length < found.length ? `, showing ${items.length}` : ""}</span></div></form>`
-              : html`<section class="card empty"><p><strong>The trash is empty.</strong></p><p class="muted">When you delete a page, post or anything else, you can bring it back from here.</p></section>`
+                    <span class="muted" role="status">${found.length === 1 ? "1 item" : `${found.length} items`}${items.length < found.length ? `, showing ${items.length}` : ""}</span></div>
+                      </form>`
+              : html`<section class="card empty">
+                <p><strong>The trash is empty.</strong></p>
+                <p class="muted">When you delete a page, post or anything else, you can bring it back from here.</p>
+                </section>`
           }
           ${loadMore(
             `/admin/trash?${new URLSearchParams({ ...(type ? { type } : {}), shown: String(shown + step) })}#n${items.length + 1}`,
@@ -137,11 +152,15 @@ export function trashRoutes(app: Hono, admin: Admin): void {
         title: "Delete forever",
         heading: `Delete ${what} forever?`,
         back,
-        body: html`<section class="card"><ul>${items.map((item) => html`<li>${item.title || "(untitled)"} <span class="muted">${kindOf(item.type)}</span></li>`)}</ul>
-              <p>Every version goes too, and this can't be undone.${items.some((item) => item.type === imageKind) ? " Earlier versions of pages that showed a deleted image have a gap there." : " Images stay in your library."} Backups made before now still have ${items.length === 1 ? "it" : "them"} until they're cleared out.</p>
+        body: html`<section class="card">
+          <ul>${items.map((item) => html`<li>${item.title || "(untitled)"} <span class="muted">${kindOf(item.type)}</span></li>`)}</ul>
+              <p>Every version goes too, and
+                this can't be undone.${items.some((item) => item.type === imageKind) ? " Earlier versions of pages that showed a deleted image have a gap there." : " Images stay in your library."} Backups made before now still have ${items.length === 1 ? "it" : "them"} until they're cleared out.</p>
               <form method="post" action="/admin/trash">${hidden(c)}<input type="hidden" name="confirm" value="yes" /><input type="hidden" name="forever" value="selected" />
                 ${items.map((item) => html`<input type="hidden" name="ids" value="${item.id}" />`)}
-                <div class="actions"><button class="danger">Delete forever</button><a class="button quiet" href="/admin/trash">Cancel</a></div></form></section>`,
+                <div class="actions"><button class="danger">Delete forever</button><a class="button quiet" href="/admin/trash">Cancel</a></div>
+                  </form>
+                  </section>`,
       });
     }
     const ids = (images: boolean) =>

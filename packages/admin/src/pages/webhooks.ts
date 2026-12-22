@@ -50,7 +50,9 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
         )}
       </fieldset>
       <p class="muted">Each message says what happened and to which item. It never includes what you wrote, or anyone's name.</p>
-      </div><div class="actions"><button class="primary">${w ? "Save" : "Add webhook"}</button>${w ? "" : html`<a class="button quiet" href="/admin/keys">Cancel</a>`}</div></form>`;
+      </div>
+        <div class="actions"><button class="primary">${w ? "Save" : "Add webhook"}</button>${w ? "" : html`<a class="button quiet" href="/admin/keys">Cancel</a>`}</div>
+        </form>`;
   };
 
   const hookPage = (c: Context, id: string, fresh = false) => {
@@ -144,7 +146,8 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
     return page(c, {
       title: "Add a webhook",
       back: ["Outside tools", "/admin/keys"],
-      lede: html`Your site sends a short message to the tool each time something you choose happens. <a href="https://contentflurry.com/docs/webhooks">Read the guide to webhooks</a>`,
+      lede: html`Your site sends a short message to the tool each time something
+        you choose happens. <a href="https://contentflurry.com/docs/webhooks">Read the guide to webhooks</a>`,
       body: hookForm(c),
     });
   });

@@ -82,7 +82,10 @@ export function signInRoutes(app: Hono, admin: Admin): void {
           info.existing
             ? ""
             : html`<p>You'll be able to work on this site${info.teams.length ? ` in the ${info.teams.length === 1 ? "team" : "teams"} ${info.teams.join(", ")}` : ""}, with:</p>
-              <dl class="roles">${info.roles.map((r) => html`<dt>${r.name}</dt><dd>${r.description}</dd>`)}</dl>${info.endsAt ? html`<p>Your access ends after ${shortDate(info.endsAt)}.</p>` : ""}`
+              <dl class="roles">${info.roles.map(
+                (r) => html`<dt>${r.name}</dt>
+                <dd>${r.description}</dd>`,
+              )}</dl>${info.endsAt ? html`<p>Your access ends after ${shortDate(info.endsAt)}.</p>` : ""}`
         }
         <form method="post">
           <button class="primary">${info.existing ? "Sign in" : "Join"}</button>
@@ -143,7 +146,9 @@ export function signInRoutes(app: Hono, admin: Admin): void {
         <p class="muted" data-passkey-status role="status"></p>
         ${emailSignInForm(admin)}
         <p>Lost your passkey? Ask the site owner or a manager for a new sign-in link, then add a new passkey.</p>
-        <p class="muted">Site owner: run <code>contentflurry setup-link</code> in a terminal where your site runs, or ask Claude to “open the ContentFlurry admin”.</p></section>`,
+        <p class="muted">Site owner: run <code>contentflurry setup-link</code> in a terminal where your site runs, or ask Claude
+          to “open the ContentFlurry admin”.</p>
+          </section>`,
       });
     }
     // For the server's request log: who made this request, refused or not.

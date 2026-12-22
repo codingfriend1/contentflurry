@@ -169,7 +169,9 @@ export function typeRoutes(app: Hono, admin: Admin): void {
       actions: html`<a class="button primary" href="/admin/types/new">Add a content type</a>`,
       body: html`${linked && list ? madeList(c, linked, list) : ""}${made ? madeType(made) : ""}${changed(c)}${done ? saved(done) : ""}
         ${takesFields().map(card)}
-        <p class="muted">Your theme decides where a field shows on the page. If it doesn't show yours yet, give Claude the name in <code>code letters</code> and say where you want it. To make sure one is always filled in, make a rule under <a href="/admin/rules">Before publishing</a>.</p>`,
+        <p class="muted">Your theme decides where a field shows on the page.
+          If it doesn't show yours yet, give Claude the name in <code>code letters</code> and say where you want it.
+          To make sure one is always filled in, make a rule under <a href="/admin/rules">Before publishing</a>.</p>`,
     });
   });
 
@@ -273,7 +275,8 @@ export function typeRoutes(app: Hono, admin: Admin): void {
           <div class="field"><label for="label">Name</label><input id="label" name="label" value="${text("label", saved?.field.label)}" maxlength="60" required placeholder="In short" /></div>
           ${
             saved
-              ? html`<input type="hidden" name="kind" value="${kind}" /><p class="muted">${fieldKinds[kind][0]}. The kind can't change, because what's written has to fit it.</p>`
+              ? html`<input type="hidden" name="kind" value="${kind}" />
+                <p class="muted">${fieldKinds[kind][0]}. The kind can't change, because what's written has to fit it.</p>`
               : html`<fieldset class="field field-kinds"><legend>Kind</legend>${Object.entries(
                   fieldKinds,
                 ).map(
