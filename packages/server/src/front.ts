@@ -20,6 +20,19 @@ export function oneAddress(app: Hono, publicUrl: string | undefined): void {
   });
 }
 
+/**
+ * A site with an https address tells browsers to use only https with it for a year, so a first visit
+ * or a network in the middle can't switch it to plain http. Its other names, such as its subdomains,
+ * are left to their owner, since some may not have https.
+ */
+export function httpsOnly(app: Hono, publicUrl: string | undefined): void {
+  if (!publicUrl?.startsWith("https:")) return;
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("Strict-Transport-Security", "max-age=31536000");
+  });
+}
+
 /** Nothing on the way may keep an answer that isn't made for everyone. */
 export function keepNothingPrivate(app: Hono): void {
   // Where a temporary redirect goes can depend on who asks, such as from /account to signing in. Some
