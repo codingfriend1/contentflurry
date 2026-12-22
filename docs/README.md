@@ -81,6 +81,21 @@ my-site/
     versions/               ContentFlurry, when it's updated in the admin
 ```
 
+## Our words for common things
+
+The code uses plain English names. Some aren't the ones other projects use:
+
+| Here | Usually called | Where |
+| --- | --- | --- |
+| broker | data access layer | [`core/src/data`](../packages/core/src/data/README.md) |
+| principal | the current user or actor | [`access/principal.ts`](../packages/core/src/access/principal.ts) |
+| ask, `Ask` | permission action, such as `see` or `publish` | [`access/role.ts`](../packages/core/src/access/role.ts) |
+| `held` | role assignments: who has which roles | [`broker/access.ts`](../packages/core/src/data/broker/access.ts) |
+| `yesNo()` | boolean column | [`query/table.ts`](../packages/core/src/query/table.ts) |
+| `choice()` | enum column | [`query/table.ts`](../packages/core/src/query/table.ts) |
+| `plus(1)`, `Plus` | atomic increment | [`query/query.ts`](../packages/core/src/query/query.ts) |
+| `lent()` | the context the plugin host hands its parts | [`plugins/src/host.ts`](../packages/plugins/src/host.ts) |
+
 ## Read next
 
 - [Decisions](decisions.md): what was chosen, and why
