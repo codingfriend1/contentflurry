@@ -1,6 +1,7 @@
 name: Releases
-# A person publishes to npm, so this looks every hour and after each merge for versions on npm
-# without a GitHub release, and makes them from the release notes in packages/cli/package.json.
+# publish.yml makes the release right after publishing. For a version published another way, this
+# looks every hour and after each merge for versions on npm without a GitHub release, and makes them
+# from the release notes in packages/cli/package.json.
 on:
   push:
     branches: [main]
