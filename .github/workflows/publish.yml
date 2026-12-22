@@ -72,6 +72,16 @@ jobs:
             || { echo "npm $(npm --version) is too old for trusted publishing"; exit 1; }
           npm publish "dist/npm/contentflurry-$VERSION.tgz" --access public --provenance
           npm publish "dist/npm/create-contentflurry-$VERSION.tgz" --access public --provenance
+      - name: Wait until npm shows the new version
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        # The release script makes releases only for versions npm lists, and npm takes a minute or two.
+        run: |
+          for i in $(seq 60); do
+            [ "$(npm view "contentflurry@$VERSION" version 2>/dev/null)" = "$VERSION" ] && exit 0
+            sleep 10
+          done
+          echo "npm doesn't list $VERSION after ten minutes. releases.yml makes the release within the hour."; exit 1
       - run: node scripts/github-releases.ts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
