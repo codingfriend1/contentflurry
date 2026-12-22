@@ -28,7 +28,9 @@ const cdnIntro = html`<section class="card"><h2>What it adds</h2>
     <ul><li>Pages open faster for people far from your server.</li>
     <li>A sudden crowd mostly reaches Cloudflare, not your server.</li>
     <li>When you change something, your site tells Cloudflare, and only the pages it touches are fetched again.</li></ul>
-    <p class="muted">Cloudflare's free plan is enough. Drafts, your admin and pages for signed-in members are never kept there. <a href="https://contentflurry.com/guides/publish-and-host#let-cloudflare-keep-your-pages">Read the guide</a></p>
+    <p class="muted">Cloudflare's free plan is enough.
+      Drafts, your admin and pages for signed-in members
+      are never kept there. <a href="https://contentflurry.com/guides/publish-and-host#let-cloudflare-keep-your-pages">Read the guide</a></p>
     <div class="actions"><a class="button primary" href="/admin/cdn/edit">Set it up</a></div></section>`;
 
 function cdnForm(view: {
@@ -43,7 +45,9 @@ function cdnForm(view: {
         1,
         "Copy your website's Zone ID",
         html`<ol><li>Open ${out(pages.zone, "your website in Cloudflare")}. If it asks, pick the account and website first.</li>
-          <li>On the <strong>Overview</strong> page, look for <strong>API</strong> near the bottom of the right side, and copy the <strong>Zone ID</strong>. It isn't the Account ID below it.</li></ol>
+          <li>On the <strong>Overview</strong> page, look for <strong>API</strong> near the bottom of the
+            right side, and copy the <strong>Zone ID</strong>. It isn't the Account ID below it.</li>
+            </ol>
           <div class="field"><label for="cdn-zone">Zone ID</label>
             <input id="cdn-zone" name="zone" required maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" value="${view.zone}" data-length="32" aria-describedby="cdn-zone-help" />
             <p class="muted" id="cdn-zone-help">32 characters.</p></div>`,
@@ -51,7 +55,8 @@ function cdnForm(view: {
       ${step(
         2,
         "Make a token that can only clear copies",
-        html`<ol><li>Open ${out(pages.tokens, "API Tokens in Cloudflare")}, choose <strong>Create Token</strong>, then <strong>Create Custom Token</strong>.</li>
+        html`<ol>
+          <li>Open ${out(pages.tokens, "API Tokens in Cloudflare")}, choose <strong>Create Token</strong>, then <strong>Create Custom Token</strong>.</li>
           <li>Under <strong>Permissions</strong>, choose <strong>Zone</strong>, <strong>Cache Purge</strong> and <strong>Purge</strong>.</li>
           <li>Under <strong>Zone Resources</strong>, choose <strong>Include</strong>, <strong>Specific zone</strong> and your website.</li>
           <li>Choose <strong>Continue to summary</strong>, then <strong>Create Token</strong>. It's shown only once, so copy it now.</li></ol>
@@ -72,12 +77,14 @@ const looks: Record<string, { good?: boolean; title: string; body: (host: string
   "not-in-front": {
     title: "Your site doesn't go through Cloudflare yet",
     body: (host) =>
-      html`<p>Open ${out(pages.dns, "your DNS records in Cloudflare")}, find the one for ${host} and turn on <strong>Proxied</strong>, the orange cloud. It can take a few minutes. Then check again.</p>`,
+      html`<p>Open ${out(pages.dns, "your DNS records in Cloudflare")}, find the one for ${host} and turn on <strong>Proxied</strong>, the orange cloud.
+        It can take a few minutes. Then check again.</p>`,
   },
   "no-rule": {
     title: "Cloudflare doesn't use the rule yet",
     body: () =>
-      html`<p>Open ${out(pages.rules, "Cache Rules in Cloudflare")}. The rule has to be there and turned on, and the expression has to be the whole text below. Then check again.</p>`,
+      html`<p>Open ${out(pages.rules, "Cache Rules in Cloudflare")}. The rule has to be there and turned on, and the expression
+        has to be the whole text below. Then check again.</p>`,
   },
   "not-kept": {
     title: "Cloudflare uses the rule, but keeps nothing",
@@ -87,7 +94,9 @@ const looks: Record<string, { good?: boolean; title: string; body: (host: string
   "members-too": {
     title: "The rule also covers people who are signed in",
     body: () =>
-      html`<p>They would see your site as if they weren't signed in. Nothing private is shown to anyone. Open ${out(pages.rules, "Cache Rules in Cloudflare")} and replace the rule's expression with the whole text below. Then check again.</p>`,
+      html`<p>They would see your site as if they weren't signed in.
+        Nothing private is shown to anyone. Open ${out(pages.rules, "Cache Rules in Cloudflare")} and replace the rule's expression with
+        the whole text below. Then check again.</p>`,
   },
 };
 
@@ -106,18 +115,26 @@ function cdnPage(view: {
             <div class="actions"><a class="button primary" href="/admin/cdn/edit">Change the settings</a></div></section>`
       : ""
   }
-    ${look ? html`<section class="card ${look.good ? "" : "storage-problem"}" role="${look.good ? "status" : "alert"}"><h2>${look.title}</h2>${look.body(view.host)}</section>` : ""}
+    ${
+      look
+        ? html`<section class="card ${look.good ? "" : "storage-problem"}" role="${look.good ? "status" : "alert"}">
+      <h2>${look.title}</h2>${look.body(view.host)}</section>`
+        : ""
+    }
     <section class="card setup-step"><h2>The rule that switches it on</h2>
       <p>Cloudflare keeps pages only once it has this rule. You make it once.</p>
       <ol><li>Open ${out(pages.rules, "Cache Rules in Cloudflare")} and choose <strong>Create rule</strong>. Give it any name, such as ContentFlurry.</li>
         <li>Choose <strong>Custom filter expression</strong>, then <strong>Edit expression</strong>, and paste this:
-          <div class="copy-row"><textarea readonly class="mono" rows="4" aria-label="The rule's expression">${cdnRule(view.host)}</textarea><button type="button" data-copy hidden>Copy</button></div></li>
+          <div class="copy-row"><textarea readonly class="mono" rows="4" aria-label="The rule's expression">${cdnRule(view.host)}</textarea><button type="button" data-copy hidden>Copy</button></div>
+            </li>
         <li>Under <strong>Cache eligibility</strong>, choose <strong>Eligible for cache</strong>.</li>
         <li>Add <strong>Edge TTL</strong>, and choose <strong>Use cache-control header if present, bypass cache if not</strong>.</li>
         <li>Add <strong>Browser TTL</strong>, and choose <strong>Respect origin TTL</strong>.</li>
         <li>Choose <strong>Deploy</strong>, then come back and choose <strong>Check it</strong>.</li></ol></section>
     <section class="card"><h2>Other things you can do</h2>
-      <div class="actions"><form method="post" action="/admin/cdn/clear" class="inline">${view.hidden}<button>Clear every copy</button></form><a class="button" href="/admin/cdn/edit">Change the settings</a>${view.off}</div>
+      <div class="actions">
+        <form method="post" action="/admin/cdn/clear" class="inline">${view.hidden}<button>Clear every copy</button></form>
+        <a class="button" href="/admin/cdn/edit">Change the settings</a>${view.off}</div>
       <p class="muted">You don't need to clear copies after a change. It's there in case a page ever looks old.</p></section>`;
 }
 

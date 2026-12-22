@@ -74,7 +74,9 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     if (!list.length) return "";
     const items = (n: number) => (n === 1 ? "1 item has" : `${n} items have`);
     return html`<section class="card"><h2>Saved content without a place</h2>
-      <p class="muted">A content type changed in your site's settings file, <code>contentflurry.config.ts</code>. What's below is still saved, but it doesn't show. Change the file as it says, then restart your site. If you took something out on purpose, there's nothing to do.</p>
+      <p class="muted">A content type changed in your
+        site's settings file, <code>contentflurry.config.ts</code>. What's below is still saved, but it doesn't show.
+        Change the file as it says, then restart your site. If you took something out on purpose, there's nothing to do.</p>
       <ul>${list.map(
         ({
           type,
@@ -85,10 +87,13 @@ export function homeRoutes(app: Hono, admin: Admin): void {
         }) => html`<li><strong>${broker.kinds.called(type).one}${field ? html`: <code>${field}</code>` : ""}</strong><br />
           ${
             problem === "no type"
-              ? html`${n === 1 ? "1 item is" : `${n} items are`} of a type the site doesn't have. To get ${n === 1 ? "it" : "them"} back, add the type <code>${type}</code> again, or turn on the plugin it belongs to.`
+              ? html`${n === 1 ? "1 item is" : `${n} items are`} of a type the site
+                doesn't have. To get ${n === 1 ? "it" : "them"} back, add the type <code>${type}</code> again, or turn on the plugin it belongs to.`
               : problem === "no field"
-                ? html`${items(n)} something in this field, which the type doesn't have. If it has a new name, add <code>renamedFrom: "${field ?? ""}"</code> to the new field. <a href="/admin/edit/${example}">Look at one</a>`
-                : html`${items(n)} something here that doesn't fit this kind of field. Put the field back the way it was, or <a href="/admin/edit/${example}">open one</a> and fill it in again.`
+                ? html`${items(n)} something in this field, which the type doesn't have.
+                  If it has a new name, add <code>renamedFrom: "${field ?? ""}"</code> to the new field. <a href="/admin/edit/${example}">Look at one</a>`
+                : html`${items(n)} something here that doesn't fit this kind of field.
+                  Put the field back the way it was, or <a href="/admin/edit/${example}">open one</a> and fill it in again.`
           }</li>`,
       )}</ul></section>`;
   };
@@ -137,96 +142,142 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     const later: Html[] = [];
     if (!broker.passkeys.find(p).length)
       todo.push(
-        html`<li><div><strong>You have no passkey yet.</strong> <span class="muted">Without one you need a new sign-in link each time.</span></div><a class="button" href="/admin/account">Add a passkey</a></li>`,
+        html`<li>
+          <div><strong>You have no passkey yet.</strong> <span class="muted">Without one you need a new sign-in link each time.</span></div>
+          <a class="button" href="/admin/account">Add a passkey</a></li>`,
       );
     if (isOwner(p) && !(await content.site.get({ query: {} })))
       todo.unshift(
-        html`<li><div><strong>Finish setting up your site.</strong> <span class="muted">Bring in a WordPress site, or name a new one.</span></div><a class="button primary" href="/admin/welcome?step=2">Carry on</a></li>`,
+        html`<li>
+          <div><strong>Finish setting up your site.</strong> <span class="muted">Bring in a WordPress site, or name a new one.</span></div>
+          <a class="button primary" href="/admin/welcome?step=2">Carry on</a></li>`,
       );
     if (broker.may(p, "see", "activity") && logChanged(p))
       wrong.unshift(
-        html`<li><div><strong>Something changed your activity log.</strong> <span class="muted">Only your site should. See what it may mean and what to do.</span></div><a class="button" href="/admin/activity#changed">Look into it</a></li>`,
+        html`<li>
+          <div><strong>Something changed your activity log.</strong> <span class="muted">Only your site should.
+          See what it may mean and what to do.</span></div>
+          <a class="button" href="/admin/activity#changed">Look into it</a></li>`,
       );
     if (manages()) {
       for (const err of options.pluginErrors?.() ?? [])
         wrong.push(
-          html`<li><div><strong>A plugin couldn't load.</strong> <span class="muted">${err}</span></div><a class="button" href="/admin/plugins">Open plugins</a></li>`,
+          html`<li>
+            <div><strong>A plugin couldn't load.</strong> <span class="muted">${err}</span></div>
+            <a class="button" href="/admin/plugins">Open plugins</a></li>`,
         );
       for (const s of options.plugins?.find() ?? []) {
         const ready = options.pluginShelf?.update(p, s.plugin.info.name);
         if (ready)
           later.push(
-            html`<li><div><strong>${ready.label}${ready.to ? ` ${ready.to}` : ""} is ready.</strong> <span class="muted">There's a newer version of this plugin.</span></div><a class="button" href="/admin/plugins/update/${s.plugin.info.name}">See the update</a></li>`,
+            html`<li>
+              <div><strong>${ready.label}${ready.to ? ` ${ready.to}` : ""} is ready.</strong> <span class="muted">There's a newer version of this plugin.</span></div>
+              <a class="button" href="/admin/plugins/update/${s.plugin.info.name}">See the update</a></li>`,
           );
         const [missing] = s.state.status === "active" ? missingServices(s.plugin.info.name) : [];
         if (missing && !s.unapproved.length)
           todo.push(
-            html`<li><div><strong>${s.plugin.info.name} needs ${missing}.</strong> <span class="muted">Until you add it, part of it doesn't work.</span></div><a class="button" href="/admin/plugins/${s.plugin.info.name}/settings#services">Add it</a></li>`,
+            html`<li>
+              <div><strong>${s.plugin.info.name} needs ${missing}.</strong> <span class="muted">Until you add it, part of it doesn't work.</span></div>
+              <a class="button" href="/admin/plugins/${s.plugin.info.name}/settings#services">Add it</a></li>`,
           );
         if (s.state.status === "disabled" && s.state.lastError)
           wrong.push(
-            html`<li><div><strong>${s.plugin.info.name} turned itself off</strong> after failing several times. <span class="muted">${s.state.lastError}</span></div><a class="button" href="/admin/plugins">Check and turn it back on</a></li>`,
+            html`<li>
+              <div><strong>${s.plugin.info.name} turned itself off</strong> after failing several times. <span class="muted">${s.state.lastError}</span></div>
+              <a class="button" href="/admin/plugins">Check and turn it back on</a></li>`,
           );
         else if (s.state.status === "pending" || s.unapproved.length)
           todo.push(
-            html`<li><div><strong>${s.plugin.info.name} is waiting for your approval.</strong> <span class="muted">It does nothing until you approve what it asks for.</span></div><a class="button" href="/admin/plugins">Review</a></li>`,
+            html`<li>
+              <div><strong>${s.plugin.info.name} is waiting for your approval.</strong> <span class="muted">It does nothing until you
+              approve what it asks for.</span></div>
+              <a class="button" href="/admin/plugins">Review</a></li>`,
           );
       }
       for (const x of broker.publishing.troubles(p))
         wrong.push(
-          html`<li><div><strong>“${x.title}” ${x.live ? "went live on schedule with a warning" : "didn't go live on schedule"}.</strong> <span class="muted">${x.why}</span></div><a class="button" href="/admin/edit/${x.id}">Open it</a></li>`,
+          html`<li>
+            <div><strong>“${x.title}” ${x.live ? "went live on schedule with a warning" : "didn't go live on schedule"}.</strong> <span class="muted">${x.why}</span></div>
+            <a class="button" href="/admin/edit/${x.id}">Open it</a></li>`,
         );
       const ideas = broker.rules.mayChange(p)
         ? broker.rules.find(p).filter((r) => r.level === "waiting").length
         : 0;
       if (ideas)
         later.push(
-          html`<li><div><strong>${ideas === 1 ? "A rule for publishing is" : `${ideas} rules for publishing are`} suggested.</strong> <span class="muted">Nothing changes until you turn ${ideas === 1 ? "it" : "them"} on.</span></div><a class="button" href="/admin/rules">Decide</a></li>`,
+          html`<li>
+            <div><strong>${ideas === 1 ? "A rule for publishing is" : `${ideas} rules for publishing are`} suggested.</strong> <span class="muted">Nothing changes until you turn ${ideas === 1 ? "it" : "them"} on.</span></div>
+            <a class="button" href="/admin/rules">Decide</a></li>`,
         );
       for (const x of broker.pluginJobs.problems(p))
         wrong.push(
-          html`<li><div><strong>The ${x.plugin} plugin couldn't finish ${x.count === 1 ? "something" : `${x.count} things`}.</strong> <span class="muted">${x.problem}</span></div><a class="button" href="/admin/plugins#plugin-${x.plugin}">Check it</a></li>`,
+          html`<li>
+            <div><strong>The ${x.plugin} plugin couldn't finish ${x.count === 1 ? "something" : `${x.count} things`}.</strong> <span class="muted">${x.problem}</span></div>
+            <a class="button" href="/admin/plugins#plugin-${x.plugin}">Check it</a></li>`,
         );
       const release = newRelease();
       if (release)
         (release.security ? wrong : later).push(
-          html`<li><div><strong>ContentFlurry ${release.version} is ready.</strong> <span class="muted">${release.security ? "It fixes a security problem, so update soon." : "See what's new and how to update."}</span></div><a class="button ${release.security ? "primary" : ""}" href="/admin/updates">See the update</a></li>`,
+          html`<li>
+            <div><strong>ContentFlurry ${release.version} is ready.</strong> <span class="muted">${release.security ? "It fixes a security problem, so update soon." : "See what's new and how to update."}</span></div>
+            <a class="button ${release.security ? "primary" : ""}" href="/admin/updates">See the update</a></li>`,
         );
       else if (options.updates && broker.updates.get(p).wanted === null)
         later.push(
-          html`<li><div><strong>Want to hear about new versions?</strong> <span class="muted">They bring security fixes. Once a day your site would ask npm for the newest version number, and send nothing about you or your visitors.</span></div><form method="post" action="/admin/updates/check" class="inline actions">${hidden(c)}<input type="hidden" name="from" value="home" /><button class="primary" name="on" value="1">Yes, tell me</button><button name="on" value="0">No</button></form></li>`,
+          html`<li>
+            <div><strong>Want to hear about new versions?</strong> <span class="muted">They bring security fixes.
+            Once a day your site would ask npm for the newest version number, and send nothing about you or your visitors.</span></div>
+            <form method="post" action="/admin/updates/check" class="inline actions">${hidden(c)}<input type="hidden" name="from" value="home" /><button class="primary" name="on" value="1">Yes, tell me</button><button name="on" value="0">No</button></form>
+            </li>`,
         );
       const lost = homeless();
       if (lost.length)
         todo.push(
-          html`<li><div><strong>${andList(lost.map((x) => x.label))} ${lost.length === 1 ? "isn't" : "aren't"} showing.</strong> <span class="muted">${missingPlaces(lost)}</span></div><a class="button" href="/admin/places">Choose a place</a></li>`,
+          html`<li>
+            <div><strong>${andList(lost.map((x) => x.label))} ${lost.length === 1 ? "isn't" : "aren't"} showing.</strong> <span class="muted">${missingPlaces(lost)}</span></div>
+            <a class="button" href="/admin/places">Choose a place</a></li>`,
         );
       const newer = options.themes?.update(p, siteTheme);
       if (newer)
         later.push(
-          html`<li><div><strong>${newer.label}${newer.to ? ` ${newer.to}` : ""} is ready.</strong> <span class="muted">There's a newer version of your theme. Look at it before you use it.</span></div><a class="button" href="/admin/theme/update">See the update</a></li>`,
+          html`<li>
+            <div><strong>${newer.label}${newer.to ? ` ${newer.to}` : ""} is ready.</strong> <span class="muted">There's a newer version of your theme.
+            Look at it before you use it.</span></div>
+            <a class="button" href="/admin/theme/update">See the update</a></li>`,
         );
       for (const w of broker.webhooks.find(p))
         if (w.stopped && w.stopped !== "paused")
           wrong.push(
-            html`<li><div><strong>The webhook ${w.name} has stopped.</strong> <span class="muted">${w.stopped === "maker" ? "Whoever set it up can't manage the site now." : "Its tool didn't answer."}</span></div><a class="button" href="/admin/webhooks/${w.id}">Check it</a></li>`,
+            html`<li>
+              <div><strong>The webhook ${w.name} has stopped.</strong> <span class="muted">${w.stopped === "maker" ? "Whoever set it up can't manage the site now." : "Its tool didn't answer."}</span></div>
+              <a class="button" href="/admin/webhooks/${w.id}">Check it</a></li>`,
           );
       const mail = broker.mail.get(p);
       if (mail?.problem)
         wrong.push(
-          html`<li><div><strong>Email isn't going out.</strong> <span class="muted">${mail.problem}.</span></div><a class="button" href="/admin/email">Check it</a></li>`,
+          html`<li>
+            <div><strong>Email isn't going out.</strong> <span class="muted">${mail.problem}.</span></div>
+            <a class="button" href="/admin/email">Check it</a></li>`,
         );
       const cdn = options.cdn ? broker.cdn.get(p) : null;
       if (cdn?.problem)
         wrong.push(
-          html`<li><div><strong>Cloudflare may show old pages.</strong> <span class="muted">${cdn.problem}.</span></div><a class="button" href="/admin/cdn">Check it</a></li>`,
+          html`<li>
+            <div><strong>Cloudflare may show old pages.</strong> <span class="muted">${cdn.problem}.</span></div>
+            <a class="button" href="/admin/cdn">Check it</a></li>`,
         );
       const away = options.offsite ? broker.offsite.get(p) : null;
       if (away?.problem || (away && !away.on))
         (away.on ? wrong : todo).push(
           away.on
-            ? html`<li><div><strong>Backups aren't reaching your storage.</strong> <span class="muted">${away.problem}.</span></div><a class="button" href="/admin/backups">Check it</a></li>`
-            : html`<li><div><strong>Finish setting up backups off your server.</strong> <span class="muted">Nothing is sent until you've saved your recovery key.</span></div><a class="button" href="/admin/backups">Finish</a></li>`,
+            ? html`<li>
+              <div><strong>Backups aren't reaching your storage.</strong> <span class="muted">${away.problem}.</span></div>
+              <a class="button" href="/admin/backups">Check it</a></li>`
+            : html`<li>
+              <div><strong>Finish setting up backups off your server.</strong> <span class="muted">Nothing is sent until you've
+              saved your recovery key.</span></div>
+              <a class="button" href="/admin/backups">Finish</a></li>`,
         );
       const last = backupsOf(p)[0];
       const days = last
@@ -234,25 +285,32 @@ export function homeRoutes(app: Hono, admin: Admin): void {
         : Number.POSITIVE_INFINITY;
       if (days > 2 && options.backups !== false)
         wrong.push(
-          html`<li><div><strong>${last ? `The last backup is ${Math.floor(days)} days old.` : "There's no backup yet."}</strong> <span class="muted">Backups run daily while the site is running.</span></div>${button(c, "/admin/backups/now", "Back up now", "primary")}</li>`,
+          html`<li>
+            <div><strong>${last ? `The last backup is ${Math.floor(days)} days old.` : "There's no backup yet."}</strong> <span class="muted">Backups run daily while the site is running.</span></div>${button(c, "/admin/backups/now", "Back up now", "primary")}</li>`,
         );
     }
     const talking = options.sendMail ? broker.comments.waitingFor(p) : 0;
     if (talking)
       todo.push(
-        html`<li><div><strong>${talking === 1 ? "A comment is" : `${talking} comments are`} waiting.</strong> <span class="muted">Nobody sees ${talking === 1 ? "it" : "them"} until you approve ${talking === 1 ? "it" : "them"}.</span></div><a class="button" href="/admin/comments">Read ${talking === 1 ? "it" : "them"}</a></li>`,
+        html`<li>
+          <div><strong>${talking === 1 ? "A comment is" : `${talking} comments are`} waiting.</strong> <span class="muted">Nobody sees ${talking === 1 ? "it" : "them"} until you approve ${talking === 1 ? "it" : "them"}.</span></div>
+          <a class="button" href="/admin/comments">Read ${talking === 1 ? "it" : "them"}</a></li>`,
       );
     const helping = seesMembers() ? broker.members.waitingForHelp() : 0;
     if (helping)
       todo.push(
-        html`<li><div><strong>${helping === 1 ? "A member needs" : `${helping} members need`} help signing in.</strong> <span class="muted">They lost their passkey.</span></div><a class="button" href="/admin/members?show=help">See who</a></li>`,
+        html`<li>
+          <div><strong>${helping === 1 ? "A member needs" : `${helping} members need`} help signing in.</strong> <span class="muted">They lost their passkey.</span></div>
+          <a class="button" href="/admin/members?show=help">See who</a></li>`,
       );
     const noAlt = broker.may(p, "write", "images")
       ? broker.images.count(p, { query: { missingAlt: true } })
       : 0;
     if (noAlt)
       later.push(
-        html`<li><div><strong>${noAlt} image${noAlt === 1 ? " has" : "s have"} no description.</strong> <span class="muted">Descriptions help people who use screen readers, and search engines.</span></div><a class="button" href="/admin/media?missing=alt">Add descriptions</a></li>`,
+        html`<li>
+          <div><strong>${noAlt} image${noAlt === 1 ? " has" : "s have"} no description.</strong> <span class="muted">Descriptions help people who use screen readers, and search engines.</span></div>
+          <a class="button" href="/admin/media?missing=alt">Add descriptions</a></li>`,
       );
 
     // Summary cards: a quick count of what's on the site, each a link to the list behind it.

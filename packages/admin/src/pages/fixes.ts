@@ -72,7 +72,9 @@ export function fixRoutes(app: Hono, admin: Admin): void {
               )}</ul>
               ${loadMore(`/admin/fixes?show=${show + step}#f${show + 1}`, step, found.length - show)}
               <p class="muted">In the editor, the Status tab shows each one with how to fix it.</p>`
-          : html`<section class="card"><p class="checks-fine">${icon("Check")} ${looked ? `Nothing to fix on ${looked === 1 ? "your live page" : `your ${looked} live pages`}.` : "Nothing is live yet. Once you publish something, it's checked here."}</p></section>`
+          : html`<section class="card">
+            <p class="checks-fine">${icon("Check")} ${looked ? `Nothing to fix on ${looked === 1 ? "your live page" : `your ${looked} live pages`}.` : "Nothing is live yet. Once you publish something, it's checked here."}</p>
+            </section>`
       }
         ${looked >= most ? html`<p class="notice">Only the first ${most} pages were checked.</p>` : ""}`,
     });

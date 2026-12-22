@@ -375,8 +375,8 @@ describe("admin", () => {
     const page = (await get(`/admin/versions/${next.id}`)).text;
     expect(page).toContain("<del>walked</del>");
     expect(page).toContain("<ins>ran</ins>");
-    expect(page).toMatch(/Before<\/dt><dd>Lake trip/);
-    expect(page).toMatch(/After<\/dt><dd>Lake day/);
+    expect(page).toMatch(/Before<\/dt>\s*<dd>Lake trip/);
+    expect(page).toMatch(/After<\/dt>\s*<dd>Lake day/);
     expect((await get(`/admin/edit/${next.id}`)).text).toContain(
       `/admin/versions/${next.id}?from=${draft.versionId}`,
     );

@@ -52,7 +52,8 @@ export function exportRoutes(app: Hono, admin: Admin): void {
               <button class="primary">Prepare my file</button>
             </form>
           </section>
-          <p class="muted">The file has the email addresses of people who commented, so keep it safe and delete it when you're done. Your theme, member accounts and what plugins do stay here.</p>
+          <p class="muted">The file has the email addresses of people who commented, so keep it safe and delete it when you're done.
+            Your theme, member accounts and what plugins do stay here.</p>
           ${subscribers.count() ? forEmailPlugins(c) : ""}`,
         })
       : notFor(c, "export the site", "manage settings"),
@@ -84,7 +85,8 @@ export function exportRoutes(app: Hono, admin: Admin): void {
       lede: has.length ? `It has ${andList(has)}.` : "There's nothing on this site yet.",
       body: html`${
         here && counts.images
-          ? html`<p class="notice"><strong>WordPress can't fetch your images from ${hostname}.</strong> Only this computer can open that address. <a href="/admin/export">Give the one visitors use</a>.</p>`
+          ? html`<p class="notice"><strong>WordPress can't fetch your images from ${hostname}.</strong> Only this computer
+            can open that address. <a href="/admin/export">Give the one visitors use</a>.</p>`
           : ""
       }
       <section class="card"><h2>1. Download it</h2>

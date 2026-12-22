@@ -104,7 +104,9 @@ export function emailSignInRoutes(app: Hono, admin: Admin): void {
   // The same answer whoever asks, and without waiting for the email, so neither the words nor the
   // time it takes tell a stranger who runs this site.
   const sent = (email: string) =>
-    html`<p>If ${email} can sign in here, an email is on its way. Type in the code from it${home ? ", or press the button in it" : ""}. Nothing there? Look in your spam folder, or ask the site owner for a sign-in link.</p>`;
+    html`<p>If ${email} can sign in here, an email is on its way.
+      Type in the code from it${home ? ", or press the button in it" : ""}. Nothing there? Look in your spam folder, or ask the site
+      owner for a sign-in link.</p>`;
 
   app.post(
     "/admin/sign-in/email",
@@ -200,7 +202,8 @@ export const emailSignInCard = (
   const { broker, me, hidden, button } = admin;
   const now = broker.emailSignIn.address(me());
   return html`<section class="card" id="email"><h2>Sign in by email</h2>
-    <p class="muted">For when you don't have your passkey with you. We email you a code and a link. Your passkey is still asked for before anything sensitive, so keep one.</p>
+    <p class="muted">For when you don't have your passkey with you. We email you a code and a link.
+      Your passkey is still asked for before anything sensitive, so keep one.</p>
     ${now ? html`<p>You can sign in with <strong>${now}</strong>.</p>` : ""}${error}
     <form method="post" action="/admin/account/email" class="hook-form">${hidden(c)}
       <label>${now ? "Change it to" : "Your email address"} <input name="email" type="email" required maxlength="254" autocomplete="email" value="${typed}" ${error ? html`aria-invalid="true"` : ""} /></label>

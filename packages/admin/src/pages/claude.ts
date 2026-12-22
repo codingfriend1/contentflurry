@@ -20,7 +20,12 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
     return page(c, {
       title: "Claude",
       heading: "What Claude can do",
-      body: html`${agent.paused ? html`<p class="warning" role="status"><strong>Claude is paused.</strong> It can't read or change anything here until you let it carry on.</p>` : ""}
+      body: html`${
+        agent.paused
+          ? html`<p class="warning" role="status"><strong>Claude is paused.</strong> It can't read or change
+        anything here until you let it carry on.</p>`
+          : ""
+      }
         <section class="card">
           <p>Claude has roles, like a person. It works for whoever is asking, so it can do what its roles open and that person can do too, and nothing more.</p>
           <form method="post" action="/admin/claude" class="access-form">
@@ -31,13 +36,15 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
             </fieldset>
             ${
               publishes
-                ? html`<p class="warning">Claude can publish without asking you. If it reads a page or email with hidden instructions, it could publish something you didn't intend.</p>`
+                ? html`<p class="warning">Claude can publish without asking you.
+                  If it reads a page or email with hidden instructions, it could publish something you didn't intend.</p>`
                 : html`<p class="muted">Claude can't publish with these. What it writes waits as a draft for you.</p>`
             }
             <button class="primary">Save</button>
           </form>
           <p>${roles.map((r) => html`<a class="button" href="/admin/roles?edit=${encodeURIComponent(r)}">Change the ${broker.roles.label(r)} role</a> `)}</p>
-          <p class="muted">Whatever its roles say, Claude can never delete anything, manage people or roles, choose the theme or plugins that run, or do anything that asks for a passkey.</p>
+          <p class="muted">Whatever its roles say, Claude can never delete anything, manage people or roles, choose the theme or
+            plugins that run, or do anything that asks for a passkey.</p>
         </section>
         <section class="card">
           <h2>Opening this admin</h2>
