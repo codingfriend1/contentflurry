@@ -373,7 +373,11 @@ export abstract class Reading extends People {
       clauses.push(scope.sql);
       params.push(...scope.params);
     }
-    if (!options.drafts) clauses.push(this.seenSql(p, type));
+    if (!options.drafts) {
+      const seen = this.seenSql(p, type);
+      clauses.push(seen.sql);
+      params.push(...seen.params);
+    }
     const search = options.search?.trim();
     if (search) {
       const like = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -516,7 +520,8 @@ export abstract class Reading extends People {
     const def = this.typeDef(type);
     const scope = this.draftScope(p, type) ?? { sql: "1 = 0", params: [] };
     const liveScope = this.liveScope(p, type) ?? { sql: "1 = 0", params: [] };
-    const live = `CASE WHEN ${this.seenSql(p, type)} AND ${liveScope.sql} THEN d.published_version_id END`;
+    const seen = this.seenSql(p, type);
+    const live = `CASE WHEN ${seen.sql} AND ${liveScope.sql} THEN d.published_version_id END`;
     const version = `CASE WHEN ${scope.sql} THEN COALESCE(d.draft_version_id, d.published_version_id) ELSE ${live} END`;
     const rows = this.db.ask<{
       id: string;
@@ -526,6 +531,7 @@ export abstract class Reading extends People {
          WHERE d.type = ? AND d.deleted_at IS NULL AND ${ids ? "d.id IN (SELECT value FROM json_each(?))" : "d.locale = ?"}
          ORDER BY d.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 1000)}`,
       ...scope.params,
+      ...seen.params,
       ...liveScope.params,
       type,
       ids ? JSON.stringify(ids) : this.defaultLocale,

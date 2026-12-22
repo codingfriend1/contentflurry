@@ -8,7 +8,7 @@ import {
   textOf,
   wordsOf,
 } from "../../content/search.ts";
-import { listed } from "./helpers.ts";
+import type { Where } from "./helpers.ts";
 import { Reading } from "./reading.ts";
 import { type Audience, audiences, type Doc } from "./types.ts";
 
@@ -99,8 +99,8 @@ export abstract class Search extends Reading {
   private corrected(
     words: readonly string[],
     opens: readonly Audience[],
-    /** SQL on `d` for the groups they are in, or "" (D-212). */
-    group = "",
+    /** SQL on `d` for the groups they are in, or null (D-212). */
+    group: Where | null = null,
   ): string[] {
     this.db.exec(`
       CREATE VIRTUAL TABLE IF NOT EXISTS temp.typed USING fts5(word, tokenize = 'porter unicode61 remove_diacritics 2');
@@ -116,11 +116,12 @@ export abstract class Search extends Reading {
     // A word that's only on pages they can't open counts as unknown, or how a typo is put right would
     // tell them it's there.
     const onOpenPage = `EXISTS (SELECT 1 FROM temp.search_places s JOIN search x ON x.rowid = s.doc
-      JOIN documents d ON d.id = x.doc_id WHERE s.term = w.term AND d.audience IN (${listed(opens)})${group ? ` AND ${group}` : ""})`;
+      JOIN documents d ON d.id = x.doc_id WHERE s.term = w.term AND d.audience IN (SELECT value FROM json_each(?))${group ? ` AND ${group.sql}` : ""})`;
+    const openParams = [JSON.stringify(opens), ...(group?.params ?? [])];
     const others = audiences.filter((a) => !opens.includes(a));
     const some =
       (others.length > 0 && this.db.documents.find({ audience: { $in: others } }).any()) ||
-      (group !== "" && this.db.documents.find({ forGroup: { $exists: true } }).any());
+      (group !== null && this.db.documents.find({ forGroup: { $exists: true } }).any());
     const known = this.db.prepare(
       `SELECT 1 FROM search_words w WHERE w.term >= ?1 AND w.term < ?1 || char(1114111)${some ? ` AND ${onOpenPage}` : ""} LIMIT 1`,
     );
@@ -130,7 +131,9 @@ export abstract class Search extends Reading {
     const typos = words.flatMap((word, at) => {
       const typed = stem(word);
       const max = forgiven(word);
-      return max && !known.get(typed) ? [{ at, typed, max, term: word, far: max + 1, doc: 0 }] : [];
+      return max && !known.get(typed, ...(some ? openParams : []))
+        ? [{ at, typed, max, term: word, far: max + 1, doc: 0 }]
+        : [];
     });
     if (!typos.length) return [...words];
     // One pass over the site's words, however many were mistyped: anyone can ask for this.
@@ -143,7 +146,7 @@ export abstract class Search extends Reading {
         if (
           far <= t.max &&
           (far < t.far || (far === t.far && doc > t.doc)) &&
-          (!some || onOpen.get(term))
+          (!some || onOpen.get(term, ...openParams))
         )
           Object.assign(t, { term, far, doc });
       }
@@ -188,10 +191,10 @@ export abstract class Search extends Reading {
     if (!types.length) return [];
     const limit = Math.min(Math.max(options.limit ?? 20, 1), 200);
     // For each type, the pages they can't open.
-    const closed = types
+    const seen = types.map((t) => this.seenSql(p, t, ""));
+    const closed = seen
       .map(
-        (t) =>
-          ` AND NOT (type = ? AND doc_id IN (SELECT id FROM documents WHERE NOT (${this.seenSql(p, t, "")})))`,
+        (s) => ` AND NOT (type = ? AND doc_id IN (SELECT id FROM documents WHERE NOT (${s.sql})))`,
       )
       .join("");
     const find = (query: string, words: readonly string[], close: boolean) => {
@@ -207,7 +210,7 @@ export abstract class Search extends Reading {
         query,
         options.locale ?? this.defaultLocale,
         ...types,
-        ...types,
+        ...types.flatMap((t, i) => [t, ...(seen[i]?.params ?? [])]),
       );
       return rows.flatMap((r) => {
         const doc = this.load(r.docId, "published");
@@ -228,7 +231,7 @@ export abstract class Search extends Reading {
       typed,
       // What they see of every type they searched.
       audiences.filter((a) => types.every((t) => this.audiencesOf(p, t).includes(a))),
-      types.map((t) => this.groupSql(p, t)).find(Boolean) ?? "",
+      types.map((t) => this.groupSql(p, t)).find(Boolean) ?? null,
     );
     const all = find(ftsQuery(words.join(" ")) ?? match, words, true);
     if (all.length || words.length === 1) return all;
