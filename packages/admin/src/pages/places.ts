@@ -84,7 +84,19 @@ export function placeRoutes(app: Hono, admin: Admin): void {
         ? `Your theme has ${places.length === 1 ? "one place" : `${places.length} places`} where plugins can show. Drag a plugin to where you want it, or use its menu. Changes are live straight away.`
         : "Your theme has no places for plugins yet. Ask Claude to add some, or switch to a theme that has them.",
       frames: true,
-      body: html`${c.req.query("saved") && changed ? html`<section class="card theme-updated" role="status"><h2>Options saved</h2><p>Your pages show ${changed.label} with them now.</p></section>` : changed ? html`<section class="card theme-updated" role="status"><h2>${changed.area === null ? `${changed.label} is hidden` : `${changed.label} is moved`}</h2><p>${changed.area === null ? "It's off your pages, except where someone put it in the text of one. Nothing it collected is lost. Move it to a place to show it again." : html`Its place is now <strong>${placeLabel(changed.area, places)}</strong>.`}</p></section>` : ""}
+      body: html`${
+        c.req.query("saved") && changed
+          ? html`<section class="card theme-updated" role="status">
+        <h2>Options saved</h2>
+        <p>Your pages show ${changed.label} with them now.</p>
+        </section>`
+          : changed
+            ? html`<section class="card theme-updated" role="status">
+        <h2>${changed.area === null ? `${changed.label} is hidden` : `${changed.label} is moved`}</h2>
+        <p>${changed.area === null ? "It's off your pages, except where someone put it in the text of one. Nothing it collected is lost. Move it to a place to show it again." : html`Its place is now <strong>${placeLabel(changed.area, places)}</strong>.`}</p>
+        </section>`
+            : ""
+      }
         ${
           widgets.length
             ? html`<div class="places-grid"><div class="places-list">
@@ -107,7 +119,11 @@ export function placeRoutes(app: Hono, admin: Admin): void {
               <iframe title="${see === "home" ? "Your home page" : "Your newest article"}" src="${designPreviewSrc(design)}&amp;_path=${encodeURIComponent(at)}"></iframe>
               <div class="actions">${article ? html`<a class="button" href="/admin/places?see=${see === "home" ? "article" : "home"}">${see === "home" ? "Show an article" : "Show the home page"}</a>` : ""}<a class="button" href="${at}" target="_blank" rel="noopener">Open it</a></div>
             </section></div>`
-            : html`<section class="card"><h2>No plugin shows on your pages yet</h2><p>When you add one that does, such as a contact form, you choose its place here.</p><div class="actions"><a class="button primary" href="/admin/plugins">See the plugins</a></div></section>`
+            : html`<section class="card">
+              <h2>No plugin shows on your pages yet</h2>
+              <p>When you add one that does, such as a contact form, you choose its place here.</p>
+              <div class="actions"><a class="button primary" href="/admin/plugins">See the plugins</a></div>
+              </section>`
         }`,
     });
   });
@@ -150,7 +166,14 @@ export function placeRoutes(app: Hono, admin: Admin): void {
         ? `For the one at “${placeLabel(it.area, themePlaces())}”. Changes show on your site as soon as you save.`
         : "For when you give it a place.",
       status: problems.length ? 400 : 200,
-      body: html`${problems.length ? html`<section class="card error" role="alert"><h2>Nothing is saved yet</h2><ul>${problems.map((x) => html`<li>${x}</li>`)}</ul></section>` : ""}
+      body: html`${
+        problems.length
+          ? html`<section class="card error" role="alert">
+        <h2>Nothing is saved yet</h2>
+        <ul>${problems.map((x) => html`<li>${x}</li>`)}</ul>
+        </section>`
+          : ""
+      }
         <section class="card"><form method="post" action="${optionsHref(it)}">${hidden(c)}
           ${settingsPicker(it.widget.options, sent ?? it.options)}
           <div class="actions"><button class="primary">Save options</button><a class="button" href="/admin/places">Cancel</a></div></form></section>`,
