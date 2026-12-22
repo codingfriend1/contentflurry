@@ -64,12 +64,39 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
       gone: "We stopped sending, because it answered that this address is no longer used. Get a new address from the tool.",
       maker: `${who(w.madeBy.id)} set it up and can't manage the site now. Check the address is one you trust, then save it to start it again.`,
     };
+    const waiting = (d: Delivery) =>
+      d.problem
+        ? `${d.problem}. Next try ${localTime(d.nextAt ?? d.at)}.`
+        : "It goes out in a few seconds.";
     const result = (d: Delivery) =>
       d.status === "sent"
         ? html`<span class="badge">Arrived</span>`
         : d.status === "failed"
           ? html`<span class="badge low">Didn't arrive</span> <span class="muted">${d.problem}.</span>`
-          : html`<span class="badge">Waiting</span> <span class="muted">${d.problem ? `${d.problem}. Next try ${localTime(d.nextAt ?? d.at)}.` : "It goes out in a few seconds."}</span>`;
+          : html`<span class="badge">Waiting</span> <span class="muted">${waiting(d)}</span>`;
+    const message = (d: Delivery) => {
+      const again =
+        d.status === "failed" && w.stopped !== "maker" && d.event !== "webhook.test"
+          ? html`<form method="post" action="/admin/webhooks/${id}/resend">
+              ${hidden(c)}
+              <button name="message" value="${d.id}" aria-label="Send “${eventName(d.event)}” again">Send again</button>
+            </form>`
+          : "";
+      return html`<li>
+        <div>
+          <strong>${eventName(d.event)}</strong> <span class="muted">${localTime(d.at)}</span>
+          <p>${result(d)}</p>
+        </div>
+        ${again}
+      </li>`;
+    };
+    const pause =
+      w.stopped === "maker"
+        ? ""
+        : html`<form method="post" action="/admin/webhooks/${id}/pause">
+            ${hidden(c)}
+            <button name="paused" value="${w.stopped ? "no" : "yes"}">${w.stopped ? "Start again" : "Pause"}</button>
+          </form>`;
     return page(c, {
       title: w.name,
       heading: html`${w.name} ${hookBadge(w)}`,
@@ -81,28 +108,34 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
           : html`<form method="post" action="/admin/webhooks/${id}/test">${hidden(c)}<button class="primary">Send a test</button></form>`,
       body: html`${
         fresh
-          ? html`<section class="card fresh-link"><h2>Copy the signing secret</h2>
+          ? html`<section class="card fresh-link">
+            <h2>Copy the signing secret</h2>
             <p class="copy-row"><input readonly class="mono" value="${webhookSecret(secret, id)}" aria-label="The signing secret for ${w.name}" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy secret</button></p>
-            <p class="muted">This is the only time it's shown. If the tool asks for a secret, paste it there, so it can check that messages really come from your site. If it doesn't ask, you don't need it.</p></section>`
+            <p class="muted">
+              This is the only time it's shown. If the tool asks for a secret, paste it there, so it can check
+              that messages really come from your site. If it doesn't ask, you don't need it.
+            </p>
+          </section>`
           : ""
       }
       <section class="card"><h2>Recent messages</h2>
         ${
           sent.length
-            ? html`<ul class="list">${sent.map(
-                (
-                  d,
-                ) => html`<li><div><strong>${eventName(d.event)}</strong> <span class="muted">${localTime(d.at)}</span><p>${result(d)}</p></div>
-                ${d.status === "failed" && w.stopped !== "maker" && d.event !== "webhook.test" ? html`<form method="post" action="/admin/webhooks/${id}/resend">${hidden(c)}<button name="message" value="${d.id}" aria-label="Send “${eventName(d.event)}” again">Send again</button></form>` : ""}</li>`,
-              )}</ul><p class="muted">Kept for ${keepDeliveryDays} days. One that doesn't arrive is tried again for about a day.</p>`
+            ? html`<ul class="list">${sent.map(message)}</ul>
+              <p class="muted">Kept for ${keepDeliveryDays} days. One that doesn't arrive is tried again for about a day.</p>`
             : html`<p class="muted">Nothing yet. Send a test to check that it works.</p>`
         }</section>
       <h2>What it sends</h2>
       ${hookForm(c, w)}
       <section class="card"><h2>${w.stopped ? "Start or remove it" : "Pause or remove it"}</h2>
         <p class="muted">What happens while it's paused isn't sent later. Removing it also removes its list of messages.</p>
-        <div class="actions">${w.stopped === "maker" ? "" : html`<form method="post" action="/admin/webhooks/${id}/pause">${hidden(c)}<button name="paused" value="${w.stopped ? "no" : "yes"}">${w.stopped ? "Start again" : "Pause"}</button></form>`}
-        <form method="post" action="/admin/webhooks/${id}/remove" data-confirm="${`Remove the webhook ${w.name}? The tool stops hearing from your site.`}">${hidden(c)}<button class="danger">Remove</button></form></div></section>`,
+        <div class="actions">
+          ${pause}
+          <form method="post" action="/admin/webhooks/${id}/remove" data-confirm="${`Remove the webhook ${w.name}? The tool stops hearing from your site.`}">
+            ${hidden(c)}<button class="danger">Remove</button>
+          </form>
+        </div>
+      </section>`,
     });
   };
 
