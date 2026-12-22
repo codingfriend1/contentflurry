@@ -41,7 +41,7 @@ A widget with `answers: true` has forms that change the widget, for the visitor 
 
 1. The page is the same for everyone and stays cached. The widget is a fresh part of it, drawn again every minute.
 2. A form in it goes to `/_p/<plugin>/<action>`, with the widget and the page in the address. The site finds the page itself, runs the action, and draws the widget again for this visitor.
-3. [`answerScript`](../core/src/net/page-policy.ts) puts that in the page. Without scripts, it opens as a page of its own.
+3. [The answer script](../core/assets/page/answers.js) puts that in the page. Without scripts, it opens as a page of its own.
 
 `insights.record` counts an event with `onePer` once for each browser or member (D-239). The plugin gets totals, and what the visitor who's asking chose. The number that tells browsers apart stays with [the server](../server/src/plugin-forms.ts), and only what's hashed from it is [stored](../core/src/data/insights.ts).
 

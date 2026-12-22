@@ -11,7 +11,7 @@ Where people run the site. It's drawn on the server, and every page works withou
 | [`client/`](client/main.ts) | Small scripts that make it faster to use |
 | [`editor/`](editor/main.ts) | The visual editor |
 
-After changing `client/` or `editor/`, run `pnpm build:editor`. What it makes is in `assets/` and is committed, so a site needs no build step.
+After changing `client/` or `editor/`, run `pnpm build:editor`. What it makes is in `assets/` and is committed, so a site needs no build step. The styles are `assets/admin.css`, written by hand and checked by `pnpm lint`.
 
 ## How it should feel
 

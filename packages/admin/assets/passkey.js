@@ -6,7 +6,12 @@
   // Where to go if the server doesn't say.
   const home = base.replace(/\/passkey$/, "");
   const bytes = (s) => {
-    const b = atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "="));
+    const b = atob(
+      s
+        .replace(/-/g, "+")
+        .replace(/_/g, "/")
+        .padEnd(Math.ceil(s.length / 4) * 4, "="),
+    );
     return Uint8Array.from(b, (c) => c.charCodeAt(0));
   };
   const text = (buf) =>
@@ -52,7 +57,10 @@
         publicKey: {
           ...options,
           challenge: bytes(options.challenge),
-          allowCredentials: (options.allowCredentials || []).map((c) => ({ ...c, id: bytes(c.id) })),
+          allowCredentials: (options.allowCredentials || []).map((c) => ({
+            ...c,
+            id: bytes(c.id),
+          })),
         },
       });
       chosen = true;
@@ -78,7 +86,8 @@
       if (then) then.submit();
       else window.location.assign(done.next || home);
     } catch (err) {
-      if (chosen) say(button, cancelled(err) ? "Cancelled. Try again when you're ready." : err.message);
+      if (chosen)
+        say(button, cancelled(err) ? "Cancelled. Try again when you're ready." : err.message);
     }
   }
 
@@ -94,7 +103,10 @@
           ...options,
           challenge: bytes(options.challenge),
           user: { ...options.user, id: bytes(options.user.id) },
-          excludeCredentials: (options.excludeCredentials || []).map((c) => ({ ...c, id: bytes(c.id) })),
+          excludeCredentials: (options.excludeCredentials || []).map((c) => ({
+            ...c,
+            id: bytes(c.id),
+          })),
         },
       });
       const r = credential.response;
@@ -123,7 +135,8 @@
 
   if (!window.PublicKeyCredential) {
     for (const el of document.querySelectorAll("[data-passkey-status]"))
-      el.textContent = "This browser can't use passkeys. Try an up-to-date Safari, Chrome, Edge or Firefox.";
+      el.textContent =
+        "This browser can't use passkeys. Try an up-to-date Safari, Chrome, Edge or Firefox.";
     return;
   }
   for (const b of document.querySelectorAll("[data-passkey-signin]")) {
