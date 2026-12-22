@@ -12,13 +12,13 @@
     "@contentflurry/import-wordpress": "workspace:*",
     "@contentflurry/plugins": "workspace:*",
     "@contentflurry/schema": "workspace:*",
-    "@simplewebauthn/server": "14.2.0",
+    "@simplewebauthn/server": "14.2.1",
     "hono": "5.0.3"
   },
   "devDependencies": {
-    "@tiptap/core": "3.35.2",
-    "@tiptap/extension-table": "3.35.2",
-    "@tiptap/pm": "3.35.2",
-    "@tiptap/starter-kit": "3.35.2"
+    "@tiptap/core": "3.35.3",
+    "@tiptap/extension-table": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3"
   }
 }
