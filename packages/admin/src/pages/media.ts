@@ -193,14 +193,20 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
                       : ""
                   }
                   <p class="muted" role="status">${total === 1 ? "1 image" : `${total} images`}${items.length < total ? `, showing ${items.length}` : ""}</p>
-                  ${months.map((g) => html`<section class="month"><h2>${g.name}</h2><ul class="wall">${g.items.map(({ m, i }) => tile(m, i, picks))}</ul></section>`)}
+                  ${months.map(
+                    (g) => html`<section class="month">
+                    <h2>${g.name}</h2>
+                    <ul class="wall">${g.items.map(({ m, i }) => tile(m, i, picks))}</ul>
+                    </section>`,
+                  )}
                   ${loadMore(`${address({ shown: String(shown + step) })}#m${items.length + 1}`, step, total - items.length)}</form>`
                 : html`<div class="library-empty">${
                     all
                       ? missing && !q && !unused && !folder && !loose && !tag
                         ? html`<h2>Every image has a description</h2><p>That helps people who can't see them.</p>`
                         : html`<h2>No images match</h2><p>Try fewer words, or <a href="/admin/media">see all ${all}</a>.</p>`
-                      : html`<h2>Your pictures go here</h2><p>${mayAddImages() ? "Drop some anywhere on this page, or choose Add images. Up to 25 MB each." : "Nobody has added any yet."}</p>`
+                      : html`<h2>Your pictures go here</h2>
+                        <p>${mayAddImages() ? "Drop some anywhere on this page, or choose Add images. Up to 25 MB each." : "Nobody has added any yet."}</p>`
                   }</div>`
             }
           </div>
@@ -252,7 +258,8 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
         title: "Some images weren't added",
         status: 400,
         body: html`<section class="card"><ul>${failed.map((f) => html`<li>${f.name}: ${f.why}</li>`)}</ul>
-          <p>${added.length ? `${added.length} other ${added.length === 1 ? "image was" : "images were"} added. ` : ""}<a href="/admin/media">Back to images</a></p></section>`,
+          <p>${added.length ? `${added.length} other ${added.length === 1 ? "image was" : "images were"} added. ` : ""}<a href="/admin/media">Back to images</a></p>
+            </section>`,
       });
     })();
   });
@@ -317,7 +324,8 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
     return page(c, {
       title: "Some images stayed",
       heading: html`${count(left.length)} stayed`,
-      body: html`<section class="card"><p>${gone ? `${count(gone)} moved to the trash, where you can bring ${gone === 1 ? "it" : "them"} back for ${trashDays} days.` : "Nothing was deleted."}</p>
+      body: html`<section class="card">
+        <p>${gone ? `${count(gone)} moved to the trash, where you can bring ${gone === 1 ? "it" : "them"} back for ${trashDays} days.` : "Nothing was deleted."}</p>
           <ul>${left.map(({ m, why }) => html`<li><a href="/admin/media/${m.id}/change">${m.alt.trim() || m.filename}</a>: ${why}</li>`)}</ul>
           <p><a href="${imagesAddress(view)}">Back to images</a></p></section>`,
     });
@@ -363,7 +371,8 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
                 ${
                   edits
                     ? html`<fieldset class="focus" data-focus><legend>What stays in view</legend>
-                  <small class="muted">Designs often crop pictures, such as in a list of posts. <span data-focus-how hidden>Click the part that matters most, such as a face.</span></small>
+                  <small class="muted">Designs often crop pictures, such as
+                    in a list of posts. <span data-focus-how hidden>Click the part that matters most, such as a face.</span></small>
                   <div class="focus-pad" data-focus-pad hidden><img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="23rem"` : ""} alt="" /><span class="focus-dot"></span></div>
                   <label>Left to right <input type="range" name="focusX" min="0" max="100" step="10" value="${m.focus.x}" /></label>
                   <label>Top to bottom <input type="range" name="focusY" min="0" max="100" step="10" value="${m.focus.y}" /></label>
@@ -420,15 +429,27 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
       heading: false,
       back: [m.filename, `/admin/media/${m.id}`],
       body: html`<div class="change-head"><img src="${m.url}" alt="${m.alt}" /><div><h1>${deletes ? "Replace or delete" : "Replace"} ${m.filename}</h1>
-            <p class="lede">${used.length ? `It's used in ${places}${!live ? ", none of them live" : live === used.length ? (live === 1 ? ", which is live" : ", all live") : `, ${live} of them live`}.` : "Nothing uses it."}</p></div></div>
+            <p class="lede">${used.length ? `It's used in ${places}${!live ? ", none of them live" : live === used.length ? (live === 1 ? ", which is live" : ", all live") : `, ${live} of them live`}.` : "Nothing uses it."}</p>
+              </div>
+              </div>
           ${
             used.length
-              ? html`<details class="card" ${used.length <= 8 ? "open" : ""}><summary>Where it's used</summary><ul>${used.map((u) => html`<li>${u.opens ? html`<a href="/admin/edit/${u.id}">${u.title}</a>` : u.title} <span class="muted">${singular(u.type)}, ${u.live ? "live" : "draft"}</span></li>`)}</ul></details>
+              ? html`<details class="card" ${used.length <= 8 ? "open" : ""}>
+                <summary>Where it's used</summary>
+                <ul>${used.map((u) => html`<li>${u.opens ? html`<a href="/admin/edit/${u.id}">${u.title}</a>` : u.title} <span class="muted">${singular(u.type)}, ${u.live ? "live" : "draft"}</span></li>`)}</ul>
+                </details>
                 <form method="post" action="/admin/media/${m.id}/replace" class="card">${hidden(c)}
                   <h2>Replace it everywhere</h2>
                   <p>Pick another image, or add a new one. It takes this one's place in ${places}.${live ? " Live pages change straight away." : ""}</p>
                   ${mediaInput("to", "to", { kind: "media", label: "New image", accept: ["image/*"], required: true } as FieldDef & { kind: "media" }, null, "")}
-                  ${m.open ? html`${linked}<p class="muted">Those links keep showing this one, so it stays in your library.</p>` : deletes ? html`<p class="muted">This one then goes to the trash for ${trashDays} days.</p>` : ""}
+                  ${
+                    m.open
+                      ? html`${linked}<p class="muted">Those links keep showing this one, so it
+                    stays in your library.</p>`
+                      : deletes
+                        ? html`<p class="muted">This one then goes to the trash for ${trashDays} days.</p>`
+                        : ""
+                  }
                   <div class="actions"><button class="primary">Replace everywhere</button></div></form>`
               : ""
           }
@@ -439,7 +460,8 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
                   <p>${used.length ? `It's taken out of ${places}, then goes to the trash.${live ? " Live pages change straight away." : ""}` : "It goes to the trash."} You can bring the image back for ${trashDays} days.${used.length ? " To put it back on a page, open that page's history and restore the version from before." : ""}</p>
                   ${linked}
                   <input type="hidden" name="everywhere" value="${used.length ? "1" : ""}" />
-                  <div class="actions"><button class="danger" ${used.length ? html`data-confirm="Remove this image from ${places} and delete it?${live ? " Live pages change straight away." : ""}" data-danger` : ""}>${used.length ? "Remove everywhere and delete" : "Move to trash"}</button></div></form>`
+                  <div class="actions"><button class="danger" ${used.length ? html`data-confirm="Remove this image from ${places} and delete it?${live ? " Live pages change straight away." : ""}" data-danger` : ""}>${used.length ? "Remove everywhere and delete" : "Move to trash"}</button></div>
+                    </form>`
               : ""
           }`,
     });
@@ -451,7 +473,8 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
       title: "Still used in some places",
       heading: html`Still used in ${done.left.length === 1 ? "1 place" : `${done.left.length} places`}`,
       back: [m.filename, `/admin/media/${m.id}`],
-      body: html`<section class="card"><p>${done.changed ? `${what} in ${done.changed === 1 ? "1 place" : `${done.changed} places`}. ` : "Nothing was changed. "}These are left, so the image is still in your library:</p>
+      body: html`<section class="card">
+        <p>${done.changed ? `${what} in ${done.changed === 1 ? "1 place" : `${done.changed} places`}. ` : "Nothing was changed. "}These are left, so the image is still in your library:</p>
           <ul>${done.left.map((l) => html`<li>${l.id ? html`<a href="/admin/edit/${l.id}">${l.title}</a>` : l.title}: ${l.why}</li>`)}</ul></section>`,
     });
 

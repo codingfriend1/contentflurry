@@ -22,7 +22,8 @@ const permissionFields = (list: readonly string[]) =>
 /** What a plugin may do, before it's added. */
 const mayDo = (asks: readonly PluginAsk[], keeps: string[]) =>
   html`${riskSummary(asks)}${askList(asks)}
-    <p class="muted">Like any plugin, it can also show things where your theme has a place for them, and take in forms that visitors send.${keeps.length ? ` It keeps its own list of ${andList(keeps)}, which you find under Plugins. Claude can't see it unless you allow that.` : ""} It can't do anything else: it runs in a sandbox, with no access to your files, passwords or other sites.</p>`;
+    <p class="muted">Like any plugin, it can also show things where your theme has a place for them, and take in
+      forms that visitors send.${keeps.length ? ` It keeps its own list of ${andList(keeps)}, which you find under Plugins. Claude can't see it unless you allow that.` : ""} It can't do anything else: it runs in a sandbox, with no access to your files, passwords or other sites.</p>`;
 
 /** A high risk is asked about once more, with what it is. */
 const asking = (label: string, asks: readonly PluginAsk[]) => {
@@ -77,7 +78,10 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       title: `Plugin ${version.name}`,
       heading: html`${version.name}: ${version.note}`,
       body: html`<p class="muted">${who(version.createdBy)} · ${when(version.createdAt)} · <a href="/admin/plugins">Back to Plugins</a></p>
-        ${Object.entries(version.files).map(([path, text]) => html`<section class="card"><h2><code>${path}</code></h2><pre tabindex="0"><code>${text}</code></pre></section>`)}`,
+        ${Object.entries(version.files).map(
+          ([path, text]) => html`<section class="card">
+          <h2><code>${path}</code></h2><pre tabindex="0"><code>${text}</code></pre></section>`,
+        )}`,
     });
   });
 
@@ -149,7 +153,12 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     return page(c, {
       title: "Plugins",
       body: html`<p class="muted">Plugins run in a sandbox: they can only do what you approve here, and one that keeps failing is turned off on its own.</p>
-        ${said ? html`<section class="card theme-updated" role="status"><h2>${said.title}</h2>${typeof said.text === "string" ? html`<p>${said.text}</p>` : said.text}</section>` : ""}
+        ${
+          said
+            ? html`<section class="card theme-updated" role="status">
+          <h2>${said.title}</h2>${typeof said.text === "string" ? html`<p>${said.text}</p>` : said.text}</section>`
+            : ""
+        }
         ${errors.map((e) => html`<section class="card error"><p>${e}</p></section>`)}
         ${newPlugins.map((n) => {
           const mine = versions.filter((v) => v.name === n);
@@ -160,7 +169,13 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
             ${versionList(c, n, mine, false)}
           </section>`;
         })}
-        ${list.length || errors.length || newPlugins.length || offers.length ? "" : html`<section class="card"><p>No plugins yet. Add a plugin folder to <code>plugins</code> in contentflurry.config.ts, or ask Claude to write one.</p></section>`}
+        ${
+          list.length || errors.length || newPlugins.length || offers.length
+            ? ""
+            : html`<section class="card">
+          <p>No plugins yet. Add a plugin folder to <code>plugins</code> in contentflurry.config.ts, or ask Claude to write one.</p>
+          </section>`
+        }
         ${list.map(({ plugin, state, unapproved, asks }) => {
           const { name, version, description, permissions } = plugin.info;
           const label = pluginLabel(name);
@@ -180,24 +195,35 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
             <p>${description}</p>
             ${source ? html`<p class="muted">From npm: ${npmLink(source.package)}</p>` : ""}
             ${live && live.createdBy !== me().id && live.createdBy.startsWith("agent:") ? html`<p class="muted">Running a version Claude wrote.</p>` : ""}
-            ${status === "On" && missingServices(name).length ? html`<div class="plugin-ready"><div class="grow"><strong>It needs ${missingServices(name)[0]}.</strong> Until you add it, part of it doesn't work.</div><a class="button primary" href="/admin/plugins/${name}/settings#services">Add it</a></div>` : ""}
+            ${
+              status === "On" && missingServices(name).length
+                ? html`<div class="plugin-ready">
+              <div class="grow"><strong>It needs ${missingServices(name)[0]}.</strong> Until you add it, part of it doesn't work.</div>
+              <a class="button primary" href="/admin/plugins/${name}/settings#services">Add it</a></div>`
+                : ""
+            }
             ${
               stuck
-                ? html`<div class="plugin-ready"><div class="grow"><strong>It couldn't finish ${stuck.count === 1 ? "something" : `${stuck.count} things`}.</strong> ${stuck.problem}</div>
-                  <form method="post" action="/admin/plugins/${name}/problems" class="inline actions">${hidden(c)}${status === "On" ? html`<button name="action" value="again" aria-label="Try again for ${label}">Try again</button>` : ""}<button name="action" value="dismiss" class="quiet" aria-label="Dismiss ${label}'s problem">Dismiss</button></form></div>`
+                ? html`<div class="plugin-ready">
+                  <div class="grow"><strong>It couldn't finish ${stuck.count === 1 ? "something" : `${stuck.count} things`}.</strong> ${stuck.problem}</div>
+                  <form method="post" action="/admin/plugins/${name}/problems" class="inline actions">${hidden(c)}${status === "On" ? html`<button name="action" value="again" aria-label="Try again for ${label}">Try again</button>` : ""}<button name="action" value="dismiss" class="quiet" aria-label="Dismiss ${label}'s problem">Dismiss</button></form>
+                    </div>`
                 : ""
             }
             ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
             ${
               ready
-                ? html`<div class="plugin-ready"><div class="grow"><strong>${ready.to ? `Version ${ready.to}` : "A new version"} is ready.</strong> ${ready.releases[0]?.changes[0] ?? ""}</div><a class="button primary" href="/admin/plugins/update/${name}">See the update</a></div>`
+                ? html`<div class="plugin-ready">
+                  <div class="grow"><strong>${ready.to ? `Version ${ready.to}` : "A new version"} is ready.</strong> ${ready.releases[0]?.changes[0] ?? ""}</div>
+                  <a class="button primary" href="/admin/plugins/update/${name}">See the update</a></div>`
                 : ""
             }
             ${status === "On" && !(done === "added" && c.req.query("plugin") === name) ? html`${pluginPlace(name)}${whereItShows(name)}` : ""}
             ${waits && state.status !== "disabled" ? html`<p><strong>${fresh.length ? `It's stopped until you allow what's new.` : "It does nothing until you approve it."}</strong></p>${riskSummary(asks)}` : ""}
             ${
               asks.length
-                ? html`<details class="plugin-asks" ${waits ? raw("open") : ""}><summary><span>What it may do</span> ${riskLevel(riskOfAll(asks))}</summary>${askList(asks, fresh)}</details>`
+                ? html`<details class="plugin-asks" ${waits ? raw("open") : ""}>
+                  <summary><span>What it may do</span> ${riskLevel(riskOfAll(asks))}</summary>${askList(asks, fresh)}</details>`
                 : html`<p class="plugin-asks">It uses nothing but its own data. ${riskLevel("low")}</p>`
             }
             ${status === "On" ? withinRole(c, name, label, permissions, state.role) : ""}
@@ -225,7 +251,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
               <p class="muted">These come with ContentFlurry. Need something else? Ask Claude to write it.</p>
               <ul class="theme-gallery">${offers.map(
                 (o) =>
-                  html`<li class="card plugin-offer"><h3>${o.label}</h3><p class="muted">${o.blurb}</p><div class="actions"><a class="button" href="/admin/plugins/add/${o.id}" aria-label="Add ${o.label}">Add</a></div></li>`,
+                  html`<li class="card plugin-offer">
+                    <h3>${o.label}</h3>
+                    <p class="muted">${o.blurb}</p>
+                    <div class="actions"><a class="button" href="/admin/plugins/add/${o.id}" aria-label="Add ${o.label}">Add</a></div>
+                    </li>`,
               )}</ul>`
             : ""
         }
@@ -243,7 +273,14 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       title: `Add ${offer.name}`,
       back: ["Plugins", "/admin/plugins"],
       lede: offer.description,
-      body: html`${offer.problem ? html`<section class="card error" role="alert"><h2>It can't be added to your site</h2><p>It can't be added because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
+      body: html`${
+        offer.problem
+          ? html`<section class="card error" role="alert">
+        <h2>It can't be added to your site</h2>
+        <p>It can't be added because ${offer.problem}. Nothing on your site changed.</p>
+        </section>`
+          : ""
+      }
         ${whoMadeIt("plugin", offer)}
         <section class="card"><h2>What it may do</h2>
           ${mayDo(offer.asks, keeps)}
@@ -362,10 +399,14 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const host = options.plugins;
     if (!host || !hasServices(name)) return "";
     if (!host.reachesOut)
-      return html`<section class="card" id="services"><h2>Outside services</h2><p>This plugin contacts outside services, which is turned off on this site.</p></section>`;
+      return html`<section class="card" id="services">
+        <h2>Outside services</h2>
+        <p>This plugin contacts outside services, which is turned off on this site.</p>
+        </section>`;
     const calls = broker.pluginCalls.find(me(), name);
     return html`<section class="card" id="services"><h2>Outside services</h2>
-      <p class="muted">The plugin can contact these and nothing else. It never sees your keys: ContentFlurry adds them, and only for the address they belong to.</p>
+      <p class="muted">The plugin can contact these and nothing else. It never sees your keys:
+        ContentFlurry adds them, and only for the address they belong to.</p>
       ${host.services.find(me(), name).map((s) => {
         const wrong = problem?.service === s.service ? problem.text : "";
         const id = `service-${s.service}`;
@@ -391,7 +432,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
         calls.length
           ? html`<div class="table-wrap"><table><thead><tr><th>When</th><th>Address</th><th>Result</th></tr></thead><tbody>${calls.map(
               (x) =>
-                html`<tr><td>${when(x.at)}</td><td>${x.method} ${x.host}</td><td>${x.problem ?? (x.status === null ? "No answer yet" : `${x.status >= 200 && x.status < 300 ? "Worked" : x.status === 401 || x.status === 403 ? "Refused. Check the key" : "Didn't work"} (${x.status})`)}</td></tr>`,
+                html`<tr>
+                  <td>${when(x.at)}</td>
+                  <td>${x.method} ${x.host}</td>
+                  <td>${x.problem ?? (x.status === null ? "No answer yet" : `${x.status >= 200 && x.status < 300 ? "Worked" : x.status === 401 || x.status === 403 ? "Refused. Check the key" : "Didn't work"} (${x.status})`)}</td>
+                  </tr>`,
             )}</tbody></table></div>`
           : html`<p>None yet.</p>`
       }</section>`;
@@ -424,8 +469,20 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       back: ["Plugins", "/admin/plugins"],
       lede: "Changes show on your site as soon as you save.",
       status: problems.length || service ? 400 : 200,
-      body: html`${done ? html`<section class="card theme-updated" role="status"><h2>${done === "original" ? "Back to the original settings" : done === "cleared" ? "Cleared" : done === "service" ? "Saved" : "Settings saved"}</h2>${done === "cleared" ? html`<p>It starts again at 0.</p>` : done === "service" ? html`<p>${missingServices(name).length ? `It still needs ${missingServices(name)[0]}.` : `${label} has what it needs to contact its services.`}</p>` : pluginPlace(name) || html`<p>Your site uses them now.</p>`}</section>` : ""}
-        ${problems.length ? html`<section class="card error" role="alert"><h2>Nothing is saved yet</h2><ul>${problems.map((x) => html`<li>${x}</li>`)}</ul></section>` : ""}
+      body: html`${
+        done
+          ? html`<section class="card theme-updated" role="status">
+        <h2>${done === "original" ? "Back to the original settings" : done === "cleared" ? "Cleared" : done === "service" ? "Saved" : "Settings saved"}</h2>${done === "cleared" ? html`<p>It starts again at 0.</p>` : done === "service" ? html`<p>${missingServices(name).length ? `It still needs ${missingServices(name)[0]}.` : `${label} has what it needs to contact its services.`}</p>` : pluginPlace(name) || html`<p>Your site uses them now.</p>`}</section>`
+          : ""
+      }
+        ${
+          problems.length
+            ? html`<section class="card error" role="alert">
+          <h2>Nothing is saved yet</h2>
+          <ul>${problems.map((x) => html`<li>${x}</li>`)}</ul>
+          </section>`
+            : ""
+        }
         ${
           hasSettings(name)
             ? html`<section class="card"><form method="post" action="${action}">${hidden(c)}
@@ -487,7 +544,9 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       <form method="post" action="/admin/plugins/${name}">${hidden(c)}
         <div class="field"><label for="role-${name}">Limit ${label} to a role</label>
           <select id="role-${name}" name="role" aria-describedby="role-${name}-about"><option value="">No limit: all it asked for</option>${roles.map(({ id, name }) => html`<option value="${id}"${id === role ? raw(" selected") : ""}>${name}</option>`)}</select>
-          <p class="muted" id="role-${name}-about">With a role, it only sees and changes the content that role opens too, down to single fields and conditions. If none fits, <a href="/admin/roles?new">make one for it</a>.</p></div>
+          <p class="muted" id="role-${name}-about">With a role, it only sees and changes the content that role opens too, down to
+            single fields and conditions. If none fits, <a href="/admin/roles?new">make one for it</a>.</p>
+            </div>
         <div class="actions"><button name="action" value="within">Save</button></div>
       </form></details>`;
   };

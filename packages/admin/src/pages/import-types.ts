@@ -46,14 +46,20 @@ export function typeQuestions(
         ${option("new", "A new content type")}
         <optgroup label="A content type you have">${there.map((t) => option(`into:${t}`, broker.kinds.called(t).many))}</optgroup>
       </select>
-      <div class="kind-name"><label for="kind-name-${i}">What is one of them called?</label><input id="kind-name-${i}" name="kindname_${i}" value="${String(sent[`kindname_${i}`] ?? name)}" maxlength="40" /></div></div>`;
+      <div class="kind-name"><label for="kind-name-${i}">What is one of them called?</label><input id="kind-name-${i}" name="kindname_${i}" value="${String(sent[`kindname_${i}`] ?? name)}" maxlength="40" /></div>
+        </div>`;
   };
   const all = site.kinds.map((kind, i) => [kind, question(kind, i)] as const);
   const [likely, others] = [true, false].map((wanted) =>
     all.filter(([kind]) => kind.wanted === wanted).map(([, asked]) => asked),
   );
   return html`${likely}
-    ${others?.length ? html`<details ${likely?.length ? "" : "open"}><summary>${countOf(others.length, "more that visitors", "more that visitors")} couldn't open there</summary>${others}</details>` : ""}`;
+    ${
+      others?.length
+        ? html`<details ${likely?.length ? "" : "open"}>
+      <summary>${countOf(others.length, "more that visitors", "more that visitors")} couldn't open there</summary>${others}</details>`
+        : ""
+    }`;
 }
 
 /** What the question suggests: the type here that's called the same, a new one if visitors could open them, or nothing. */

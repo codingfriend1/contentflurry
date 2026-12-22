@@ -278,7 +278,12 @@ export function fieldQuestions(
     asked.filter(([found]) => found.wanted === wanted).map(([, question]) => question),
   );
   return html`${likely}
-    ${others?.length ? html`<details ${likely?.length ? "" : "open"}><summary>${countOf(others.length, "more that looks", "more that look")} like a plugin's own notes</summary>${others}</details>` : ""}`;
+    ${
+      others?.length
+        ? html`<details ${likely?.length ? "" : "open"}>
+      <summary>${countOf(others.length, "more that looks", "more that look")} like a plugin's own notes</summary>${others}</details>`
+        : ""
+    }`;
 }
 
 /** What was chosen for each, and why one of the new content types can't have its name. */

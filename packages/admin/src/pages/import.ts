@@ -74,8 +74,10 @@ export function importRoutes(app: Hono, admin: Admin): void {
       ${hidden(c)}
       ${welcome ? html`<input type="hidden" name="welcome" value="1" />` : ""}
       ${first}
-      <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site. Untick this to check everything as drafts first</label>
-      <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments: the name each person gave, what they wrote and when</label>
+      <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site.
+        Untick this to check everything as drafts first</label>
+      <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments:
+        the name each person gave, what they wrote and when</label>
       ${more}`;
 
   /** The two ways in. An address is the least work, and a file has what was never published. */
@@ -98,7 +100,8 @@ export function importRoutes(app: Hono, admin: Admin): void {
     </section>
     <section class="card">
       <h2>From an export file</h2>
-      <p>Also has what visitors can't see: drafts, private and scheduled posts, and comments waiting for approval. Those arrive as drafts, and the comments still wait.</p>
+      <p>Also has what visitors can't see: drafts, private and scheduled posts, and comments waiting for approval.
+        Those arrive as drafts, and the comments still wait.</p>
       <ol>
         <li>In your WordPress admin, open <strong>Tools → Export</strong>.</li>
         <li>Leave <strong>All content</strong> chosen, and choose <strong>Download Export File</strong>. (<a href="https://wordpress.org/documentation/article/tools-export-screen/" target="_blank" rel="noopener noreferrer">WordPress's own steps</a>, or <a href="https://wordpress.com/support/export/" target="_blank" rel="noopener noreferrer">those for WordPress.com</a>)</li>
@@ -109,12 +112,16 @@ export function importRoutes(app: Hono, admin: Admin): void {
           c,
           html`<label for="files">Export file, ending in .xml</label>
           <input id="files" name="files" type="file" accept=".xml,text/xml,application/xml" multiple required />`,
-          html`<label class="check"><input type="checkbox" name="images" value="1" checked /> Copy its images. The file only says where they are, so your old site has to be online</label>
-          <label class="check"><input type="checkbox" name="addresses" value="1" checked /> Keep the email addresses of people who commented. Your site never shows them. Someone who signs in here with the same address can edit and delete what they wrote, and hears when someone answers</label>`,
+          html`<label class="check"><input type="checkbox" name="images" value="1" checked /> Copy its images. The file only says
+            where they are, so your old site has to be online</label>
+          <label class="check"><input type="checkbox" name="addresses" value="1" checked /> Keep the email addresses of people who commented.
+            Your site never shows them. Someone who signs in here with the same address can edit and delete what they wrote, and hears
+            when someone answers</label>`,
           welcome,
         )}
         <p>If your posts have custom fields, you choose where each goes before anything is copied.</p>
-        <p class="muted">The file also has usernames, IP addresses and the email addresses of people with an account there. None of that is kept, and neither is the file.</p>
+        <p class="muted">The file also has usernames, IP addresses and the email addresses of people with an account there.
+          None of that is kept, and neither is the file.</p>
         <button class="primary">Import the file</button>
       </form>
     </section>`;
@@ -149,7 +156,8 @@ export function importRoutes(app: Hono, admin: Admin): void {
               ${people.filter((x) => x.id !== me().id).map((x) => html`<option value="${x.id}" ${first === x.id ? "selected" : ""}>${x.name}</option>`)}
             </select></div>`;
     })}
-        <p class="muted">A new account can't sign in until you make a sign-in link for it under <strong>Staff</strong>. What's yours says it's by “${mine}”${broker.staff.publicName(me().id) ? "" : html` until you choose a public name on <a href="/admin/account#public-name" target="_blank" rel="noopener">your account</a>`}.</p>`;
+        <p class="muted">A new account can't sign in until you make a
+          sign-in link for it under <strong>Staff</strong>. What's yours says it's by “${mine}”${broker.staff.publicName(me().id) ? "" : html` until you choose a public name on <a href="/admin/account#public-name" target="_blank" rel="noopener">your account</a>`}.</p>`;
     return ask(
       c,
       kept,
@@ -230,7 +238,8 @@ export function importRoutes(app: Hono, admin: Admin): void {
       2,
       html`<section class="card">
         <h1>Are you moving from WordPress?</h1>
-        <p>ContentFlurry can copy your posts, pages, images and menu. It only reads your old site, so nothing there changes, and your pages keep their addresses.</p>
+        <p>ContentFlurry can copy your posts, pages, images and menu.
+          It only reads your old site, so nothing there changes, and your pages keep their addresses.</p>
         ${problem ? wrong(problem) : ""}
       </section>
       ${importForms(c, { url, welcome: true })}
@@ -253,7 +262,8 @@ export function importRoutes(app: Hono, admin: Admin): void {
         1,
         html`<section class="card" data-passkey-area>
           <h1>Welcome. First, let's make sure you can get back in.</h1>
-          <p>A passkey signs you in with your fingerprint, your face or this device's PIN. There's no password to remember, and nothing that can be stolen from your site.</p>
+          <p>A passkey signs you in with your fingerprint, your face or this device's PIN.
+            There's no password to remember, and nothing that can be stolen from your site.</p>
           ${
             hasKey
               ? html`<p class="notice">You have a passkey. You can go on.</p>`
@@ -281,12 +291,15 @@ export function importRoutes(app: Hono, admin: Admin): void {
             ${fieldInput("title", field("title"), site?.title)}
             ${fieldInput("tagline", field("tagline"), site?.tagline)}
             <div class="field"><label for="f-timezone">Time zone</label>${zonePicker("f-timezone", "timezone", site?.timezone, true)}
-              <p class="muted">${String(site?.timezone ?? "").startsWith("Etc/") ? "From your old site. Search for your city instead, so daylight saving is right." : "Decides the day shown on a post, and the times you see here."}</p></div>
+              <p class="muted">${String(site?.timezone ?? "").startsWith("Etc/") ? "From your old site. Search for your city instead, so daylight saving is right." : "Decides the day shown on a post, and the times you see here."}</p>
+                </div>
             ${fieldInput("hideFromSearch", field("hideFromSearch"), site?.hideFromSearch)}
             ${
               options.updates
                 ? html`<input type="hidden" name="updatesAsked" value="1" /><label class="check"><input type="checkbox" name="updates" value="1" ${broker.updates.get(p).wanted ? "checked" : ""} /> Tell me when there's a new version of ContentFlurry</label>
-                  <p class="muted">We recommend it, because security fixes arrive this way. Once a day your site asks npm, where ContentFlurry is published, for the newest version number. Nothing about you or your visitors is sent, but npm sees your server's address.</p>`
+                  <p class="muted">We recommend it, because security fixes arrive this way.
+                    Once a day your site asks npm, where ContentFlurry is published, for the newest version number.
+                    Nothing about you or your visitors is sent, but npm sees your server's address.</p>`
                 : ""
             }
             <button class="primary">Finish</button>
@@ -487,7 +500,14 @@ export function importRoutes(app: Hono, admin: Admin): void {
         "Bring the list",
       ]);
     return steps.length
-      ? html`<section class="card"><h2>Left to do</h2><ul class="list attention">${steps.map(([says, href, go]) => html`<li><div>${says}</div><a class="button" href="${href}">${go}</a></li>`)}</ul></section>`
+      ? html`<section class="card">
+        <h2>Left to do</h2>
+        <ul class="list attention">${steps.map(
+          ([says, href, go]) => html`<li>
+        <div>${says}</div>
+        <a class="button" href="${href}">${go}</a></li>`,
+        )}</ul>
+        </section>`
       : html``;
   }
 

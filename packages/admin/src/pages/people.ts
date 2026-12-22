@@ -161,7 +161,8 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
         making || editing
           ? html`${
               form
-                ? html`<form method="post" action="/admin/teams/save" class="role-form access-form with-preview" id="team-form" data-access-form><div class="card">
+                ? html`<form method="post" action="/admin/teams/save" class="role-form access-form with-preview" id="team-form" data-access-form>
+                  <div class="card">
                     ${hidden(c)}
                     ${editing ? html`<input type="hidden" name="name" value="${codeName(editing)}" />` : ""}
                     ${[...inIt].filter((m) => !shown.has(m)).map((m) => html`<input type="hidden" name="member" value="${m}" />`)}
@@ -175,12 +176,20 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
                       ${people.length ? people.map((p) => html`<label class="check"><input type="checkbox" name="member" value="${p.id}" ${inIt.has(p.id) ? "checked" : ""} /> ${p.name}</label>`) : html`<p class="muted">Nobody to add yet. <a href="/admin/staff/invite">Invite someone</a></p>`}
                     </fieldset>
                     ${roleChecks(editing?.roles ?? [])}
-                    <p class="muted">People keep their own roles too, and can be in several teams. A team without roles is fine: it can stand for a region or a department that roles are about.</p>
+                    <p class="muted">People keep their own roles too, and can be in several teams. A team without roles is fine:
+                      it can stand for a region or a department that roles are about.</p>
 </div>
 ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
 <div class="actions"><button class="primary">${editing ? "Save changes" : "Make team"}</button><a class="button quiet" href="/admin/teams">Cancel</a></div>
 </form>
-                  ${editing ? html`<section class="card"><h2>Delete this team</h2><p class="muted">The people in it lose the roles it gives them, and keep their own.${closes}</p>${button(c, `/admin/teams/delete?name=${encodeURIComponent(codeName(editing))}`, "Delete team", "danger", `Delete the team ${editing.name}? The people in it lose the roles it gives them.${closes}`)}</section>` : ""}`
+                  ${
+                    editing
+                      ? html`<section class="card">
+                    <h2>Delete this team</h2>
+                    <p class="muted">The people in it lose the roles it gives
+                    them, and keep their own.${closes}</p>${button(c, `/admin/teams/delete?name=${encodeURIComponent(codeName(editing))}`, "Delete team", "danger", `Delete the team ${editing.name}? The people in it lose the roles it gives them.${closes}`)}</section>`
+                      : ""
+                  }`
                 : html`<section class="card"><p>Only the owner can change a team of managers.</p></section>`
             }`
           : html`${
@@ -190,7 +199,10 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
                       <span class="grow"><span><strong>${g.name}</strong> <span class="muted">${g.kind}</span> ${g.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}</span>
                         <span class="muted">${g.members.length ? g.members.map((m) => m.name).join(", ") : "Nobody yet"}</span></span></a></li>`,
                   )}</ul></section>`
-                : html`<section class="card empty"><p><strong>No teams yet.</strong></p><p class="muted">With only a few people, giving each one a role is simpler. Teams help once several people do the same work.</p></section>`
+                : html`<section class="card empty">
+                  <p><strong>No teams yet.</strong></p>
+                  <p class="muted">With only a few people, giving each one a role is simpler. Teams help once several people do the same work.</p>
+                  </section>`
             }`,
     });
   });
@@ -230,7 +242,8 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
     });
     const line = (p: (typeof people)[number]) => html`<li>
         <div><strong><a href="/admin/staff/${p.id}">${p.name}</a></strong>${p.id === me().id ? " (you)" : ""} ${badgesOf(p)}
-          <div class="muted">${p.lastActiveAt ? `Last active ${shortDate(p.lastActiveAt).replace("Today", "today")}` : `No sign of them in the last ${broker.keepActivityDays} days`}${p.quiet ? ". Do they still need this?" : ""}</div></div>
+          <div class="muted">${p.lastActiveAt ? `Last active ${shortDate(p.lastActiveAt).replace("Today", "today")}` : `No sign of them in the last ${broker.keepActivityDays} days`}${p.quiet ? ". Do they still need this?" : ""}</div>
+            </div>
         ${
           p.id === me().id ||
           p.held.includes("owner") ||
@@ -335,7 +348,8 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
           </div>
           ${
             former.length
-              ? html`<details class="card removed"><summary><strong>Removed</strong> <span class="muted">${countOf(former.length, "person", "people")}</span></summary>
+              ? html`<details class="card removed">
+                <summary><strong>Removed</strong> <span class="muted">${countOf(former.length, "person", "people")}</span></summary>
                 <p class="muted">They can't sign in, but their name is still on their work and in the activity log until you erase it.</p>
                 <ul class="list people">${former.map(
                   (
@@ -363,7 +377,8 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
             <label>Who is it for? <input name="name" required maxlength="100" placeholder="A username, name or email" /></label>
             ${
               mailOn()
-                ? html`<label class="spaced">Email the link to <input name="email" type="email" maxlength="254" autocomplete="off" placeholder="Leave empty to send it yourself" aria-describedby="invite-email" /></label><p class="muted" id="invite-email">Used for this one message and not kept.</p>`
+                ? html`<label class="spaced">Email the link to <input name="email" type="email" maxlength="254" autocomplete="off" placeholder="Leave empty to send it yourself" aria-describedby="invite-email" /></label>
+                  <p class="muted" id="invite-email">Used for this one message and not kept.</p>`
                 : ""
             }
             ${accessFields(start)}
@@ -437,7 +452,12 @@ ${accessPreview("What they'll be able to do", start)}
                     ? ""
                     : html`<form method="post" action="/admin/staff/${id}/link" class="mail-link">${hidden(c)}<label>Or email them a new link <input name="email" type="email" required maxlength="254" autocomplete="off" placeholder="Their email address" value="${isMailAddress(person.name) ? person.name : ""}" /></label><button>Email it</button></form>`
                 }
-                ${self ? "" : html`<p class="muted">If they lost their passkey, make sure it's really them before you send a new link${mailOn() ? ", and that the address is theirs. It isn't kept" : ""}.</p>`}`
+                ${
+                  self
+                    ? ""
+                    : html`<p class="muted">If they lost their passkey, make sure it's really them
+                  before you send a new link${mailOn() ? ", and that the address is theirs. It isn't kept" : ""}.</p>`
+                }`
           }
         </section>
         ${
@@ -450,11 +470,23 @@ ${accessPreview("What they'll be able to do", start)}
                   fixed
                     ? ""
                     : person.stopped === "paused"
-                      ? html`<li><div><strong>Let them back in</strong><span class="muted">They get the same access as before and sign in again.</span></div>${button(c, `/admin/staff/${id}/unpause`, "Let them back in")}</li>`
-                      : html`<li><div><strong>Pause</strong><span class="muted">Signs them out now and keeps them out until you let them back in. Their roles and work stay.</span></div>${button(c, `/admin/staff/${id}/pause`, "Pause", "", "Pause this person? They're signed out now and can't sign in until you let them back in. Their roles and work stay.")}</li>`
+                      ? html`<li>
+                        <div><strong>Let them back in</strong><span class="muted">They get the same access as
+                        before and sign in again.</span></div>${button(c, `/admin/staff/${id}/unpause`, "Let them back in")}</li>`
+                      : html`<li>
+                        <div><strong>Pause</strong><span class="muted">Signs them out now and keeps them out until you let them back in.
+                        Their roles and work stay.</span></div>${button(c, `/admin/staff/${id}/pause`, "Pause", "", "Pause this person? They're signed out now and can't sign in until you let them back in. Their roles and work stay.")}</li>`
                 }
-                <li><div><strong>${self ? "Download your data" : "Download their data"}</strong><span class="muted">A file with everything this site keeps about ${self ? "you" : "them"}.</span></div>${button(c, `/admin/staff/${id}/data`, "Download")}</li>
-                ${fixed ? "" : html`<li><div><strong>Remove</strong><span class="muted">They can't sign in again. What they wrote stays.</span></div>${button(c, `/admin/staff/${id}/remove`, "Remove", "danger", "Remove this person? They're signed out and can't sign in again. What they wrote stays.")}</li>`}
+                <li>
+                  <div><strong>${self ? "Download your data" : "Download their data"}</strong><span class="muted">A file with everything
+                  this site keeps about ${self ? "you" : "them"}.</span></div>${button(c, `/admin/staff/${id}/data`, "Download")}</li>
+                ${
+                  fixed
+                    ? ""
+                    : html`<li>
+                  <div><strong>Remove</strong><span class="muted">They can't sign in again.
+                  What they wrote stays.</span></div>${button(c, `/admin/staff/${id}/remove`, "Remove", "danger", "Remove this person? They're signed out and can't sign in again. What they wrote stays.")}</li>`
+                }
               </ul></section>`
         }`,
     });
@@ -507,7 +539,8 @@ ${accessPreview("What they'll be able to do", start)}
             <p>Their name, passkeys, sign-ins and addresses are deleted. The activity log keeps what happened, under a name like “Former member 1”.</p>
             <fieldset class="checks">
               <legend>What happens to their work?</legend>
-              <label class="check"><input type="radio" name="choice" value="asked" required /> They asked for it to be deleted, and it's theirs to remove</label>
+              <label class="check"><input type="radio" name="choice" value="asked" required /> They asked for it to be deleted,
+                and it's theirs to remove</label>
               <label class="check"><input type="radio" name="choice" value="agreed" /> They're happy for it to stay</label>
               <label class="check"><input type="radio" name="choice" value="rights" /> It stays, because the site holds the rights to it</label>
             </fieldset>
@@ -521,7 +554,9 @@ ${accessPreview("What they'll be able to do", start)}
                 : html`<p class="muted">They haven't written anything here.</p>`
             }
             ${work.images ? html`<p class="muted">They uploaded ${work.images} image${work.images === 1 ? "" : "s"}. With the first choice, the ones nothing else uses are deleted too.</p>` : ""}
-            <p class="muted"><strong>Not covered:</strong> their name where someone typed it into a page, such as a byline, and backups made before today. Edit those pages yourself. Old automatic backups are removed over about five weeks; delete ones you made by hand. Restoring an older backup erases them again.</p>
+            <p class="muted"><strong>Not covered:</strong> their name where someone typed it into a page, such as a byline, and
+              backups made before today. Edit those pages yourself. Old automatic backups are removed over about five weeks; delete ones you made by hand.
+              Restoring an older backup erases them again.</p>
             <label class="check"><input type="checkbox" name="confirm" value="yes" required /> I understand this can't be undone</label>
             <p><button class="danger">Erase for good</button></p>
           </form>`,

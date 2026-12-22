@@ -45,10 +45,14 @@ export function peopleKindRoutes(app: Hono, { broker, me, people, page, hidden }
               (user, i) => html`<li id="n${i + 1}"><div><strong>${user.email}</strong>
                 <span class="muted">Since ${shortDate(user.addedAt).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}</span></div>
                 <form method="post" action="${pathOf(name)}/erase" class="inline">${hidden(c)}<input type="hidden" name="id" value="${user.id}" />
-                  <button class="danger" aria-label="Erase ${user.email}" data-confirm="Erase ${user.email} for good? What the plugin keeps about them goes too, except records you have to keep, such as purchases.">Erase</button></form></li>`,
+                  <button class="danger" aria-label="Erase ${user.email}" data-confirm="Erase ${user.email} for good? What the plugin keeps about them goes too, except records you have to keep, such as purchases.">Erase</button></form>
+                    </li>`,
             )}</ul></section>
             <p class="muted" role="status">${total} ${total === 1 ? kind.one.toLowerCase() : label}${found.length < total ? `, showing ${found.length}` : ""}</p>`
-          : html`<section class="card empty"><p><strong>${search ? "Nobody matches." : `No ${label} yet.`}</strong></p><p class="muted">${search ? "Try another part of the address." : "The plugin adds them, such as when someone fills in a form or pays."}</p></section>`
+          : html`<section class="card empty">
+            <p><strong>${search ? "Nobody matches." : `No ${label} yet.`}</strong></p>
+            <p class="muted">${search ? "Try another part of the address." : "The plugin adds them, such as when someone fills in a form or pays."}</p>
+            </section>`
       }
       ${
         shown < most

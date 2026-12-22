@@ -36,18 +36,21 @@ export function keyRoutes(app: Hono, admin: Admin): void {
         made
           ? html`<section class="card fresh-link"><h2>Copy the key for ${made.name}</h2>
             <p class="copy-row"><input readonly class="mono" value="${made.token}" aria-label="The key for ${made.name}" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy key</button></p>
-            <p class="muted">This is the only time it's shown. Paste it into the tool now. Anyone who has it can do what the key allows, so treat it like a password.</p></section>`
+            <p class="muted">This is the only time it's shown. Paste it into the tool now.
+              Anyone who has it can do what the key allows, so treat it like a password.</p>
+              </section>`
           : ""
       }
       <div class="tools-head"><h2>Keys</h2><a class="button" href="/admin/keys/new">Make a key</a></div>
       ${
         keys.length
           ? html`<section class="card"><ul class="rows key-rows">${keys.map(
-              (
-                k,
-              ) => html`<li><div class="grow"><strong>${k.name}</strong> ${k.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${k.publish ? html`<span class="badge">Can publish</span> ` : ""}${k.stopped ? html`<span class="badge low">${k.stopped === "ended" ? "Ended" : "Stopped"}</span>` : ""}
-                <p class="muted">${k.stopped === "maker" ? `${who(k.madeBy.id)} made it and can't sign in now, so it doesn't work.` : `${k.stopped ? "Ended" : "Ends"} ${shortDate(k.expiresAt).replace("Today", "today")}. ${k.lastUsedAt ? `Last used ${shortDate(k.lastUsedAt).replace("Today", "today")}.` : "Not used yet."} Made by ${k.madeBy.id === me().id ? "you" : k.madeBy.name}.`} The key ends in <span class="mono">${k.hint}</span>.</p></div>
-                <form method="post" action="/admin/keys/${k.id}/end" data-confirm="${`End the key for ${k.name}? The tool using it stops working straight away.`}">${hidden(c)}<button aria-label="End key: ${k.name}">End key</button></form></li>`,
+              (k) => html`<li>
+                <div class="grow"><strong>${k.name}</strong> ${k.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${k.publish ? html`<span class="badge">Can publish</span> ` : ""}${k.stopped ? html`<span class="badge low">${k.stopped === "ended" ? "Ended" : "Stopped"}</span>` : ""}
+                <p class="muted">${k.stopped === "maker" ? `${who(k.madeBy.id)} made it and can't sign in now, so it doesn't work.` : `${k.stopped ? "Ended" : "Ends"} ${shortDate(k.expiresAt).replace("Today", "today")}. ${k.lastUsedAt ? `Last used ${shortDate(k.lastUsedAt).replace("Today", "today")}.` : "Not used yet."} Made by ${k.madeBy.id === me().id ? "you" : k.madeBy.name}.`} The key ends in <span class="mono">${k.hint}</span>.</p>
+                  </div>
+                <form method="post" action="/admin/keys/${k.id}/end" data-confirm="${`End the key for ${k.name}? The tool using it stops working straight away.`}">${hidden(c)}<button aria-label="End key: ${k.name}">End key</button></form>
+                  </li>`,
             )}</ul></section>`
           : html`<section class="card empty"><p><strong>No keys.</strong> Only your team and Claude can change content.</p></section>`
       }
@@ -58,10 +61,13 @@ export function keyRoutes(app: Hono, admin: Admin): void {
               (
                 w,
               ) => html`<li><div class="grow"><a href="/admin/webhooks/${w.id}"><strong>${w.name}</strong></a> ${hookBadge(w)}
-                <p class="muted">Tells ${hostOf(w.url)} about ${w.events.length === 1 ? "one thing" : `${w.events.length} things`}. ${w.last ? `Last sent ${when(w.last.at)}.` : "Nothing sent yet."}</p></div>
+                <p class="muted">Tells ${hostOf(w.url)} about ${w.events.length === 1 ? "one thing" : `${w.events.length} things`}. ${w.last ? `Last sent ${when(w.last.at)}.` : "Nothing sent yet."}</p>
+                  </div>
                 <a class="button" href="/admin/webhooks/${w.id}" aria-label="Open ${w.name}">Open</a></li>`,
             )}</ul></section>`
-          : html`<section class="card empty"><p><strong>No webhooks.</strong> Add one to post to a chat, rebuild another site or start an automation when you publish.</p></section>`
+          : html`<section class="card empty">
+            <p><strong>No webhooks.</strong> Add one to post to a chat, rebuild another site or start an automation when you publish.</p>
+            </section>`
       }
       <section class="card"><h2>Using a key</h2>
         <p>The tool sends its key with every request. To check that one works:</p>
@@ -94,7 +100,8 @@ export function keyRoutes(app: Hono, admin: Admin): void {
             <label>Which tool is it for? <input name="name" required maxlength="60" placeholder="Sign-up form" /></label>
             <fieldset class="checks described choices"><legend>What it can work with</legend>
               ${roles.map((r) => html`<label class="check"><input type="checkbox" name="role" value="${r.id}" ${start.roles.includes(r.id) ? "checked" : ""} /> <span><strong>${r.name}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`)}
-              <p class="muted">Whatever its roles say, a key never deletes, and it publishes only if you allow that below. What “they made” means things this key made. To open only some items or fields, <a href="/admin/roles?new">make a role for it</a>.</p>
+              <p class="muted">Whatever its roles say, a key never deletes, and it publishes only if you allow that below.
+                What “they made” means things this key made. To open only some items or fields, <a href="/admin/roles?new">make a role for it</a>.</p>
             </fieldset>
             <fieldset class="checks described"><legend>Publishing</legend>
               <label class="check"><input type="checkbox" name="publish" value="yes" /> <span><strong>Let it publish without asking</strong> <span class="muted">Off, what it writes waits as a draft for someone to look at. On, it publishes where its roles allow.</span></span></label>
@@ -102,7 +109,9 @@ export function keyRoutes(app: Hono, admin: Admin): void {
             <label>Ends after <select name="days">${keyDays.map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select></label>
             <p class="muted">Every key ends, so a forgotten one can't stay open. You can make a new one at any time.</p>
 </div>
-<aside class="card can-preview"><h2>What this key can do</h2>${keyPreview(start)}<p class="muted">It can never do more than you can, and it stops if you lose your access.</p></aside>
+<aside class="card can-preview">
+  <h2>What this key can do</h2>${keyPreview(start)}<p class="muted">It can never do more than you can, and it stops if you lose your access.</p>
+  </aside>
 <div class="actions"><button class="primary">Make key</button><a class="button quiet" href="/admin/keys">Cancel</a></div>
 </form>`,
     });

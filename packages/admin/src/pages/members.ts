@@ -57,11 +57,13 @@ export function memberRoutes(app: Hono, admin: Admin): void {
           <label class="check"><input type="radio" name="join" value="added" ${!s || s.join === "added" ? "checked" : ""} /> <span><strong>Only people you add</strong> <span class="muted">You type in their address and they get an email. Anyone else is told, by email, to ask you.</span></span></label>
         </fieldset></section>
       <section class="card"><h2>When someone loses their passkey</h2>
-        <p class="muted">Members can turn off signing in by email, so only a passkey lets them in. If they lose it, they ask you for help. The wait gives the real owner time to notice and stop a request that isn't theirs.</p>
+        <p class="muted">Members can turn off signing in by email, so only a passkey lets them in. If they lose it, they ask you for help.
+          The wait gives the real owner time to notice and stop a request that isn't theirs.</p>
         <label>Wait before you can let them back in <select name="wait">${helpWaitChoices.map((n) => html`<option value="${n}" ${n === (s?.waitDays ?? 3) ? "selected" : ""}>${days(n)}</option>`)}</select></label>
         <label>Where their replies go <input name="help" type="email" maxlength="254" autocomplete="off" placeholder="The address your site sends from" value="${s?.helpAddress ?? ""}" /></label>
         <p class="muted">Members can answer any email they get, such as to say they lost their passkey. Use a mailbox someone reads.</p></section>
-      <div class="actions"><button class="primary">${s ? "Save" : "Turn on members"}</button>${s ? html`<a class="button quiet" href="/admin/members">Cancel</a>` : ""}</div></form>`;
+      <div class="actions"><button class="primary">${s ? "Save" : "Turn on members"}</button>${s ? html`<a class="button quiet" href="/admin/members">Cancel</a>` : ""}</div>
+        </form>`;
 
   const settingsPage = (c: Context, s: MemberSettings | null, error?: Html) => {
     const on = Boolean(members.settings());
@@ -75,8 +77,11 @@ export function memberRoutes(app: Hono, admin: Admin): void {
         on
           ? ""
           : html`<section class="card"><h2>How it works</h2>
-              <p>Members sign in with an email that has a code and a link, or with a passkey. There are no passwords. Your site keeps their email address, and any comments they write, and nothing else about them.</p>
-              <p>They look after their own account: they can change their address, add passkeys, download their data and delete it all. They can never open this admin.</p></section>`
+              <p>Members sign in with an email that has a code and a link, or with a passkey. There are no passwords.
+                Your site keeps their email address, and any comments they write, and nothing else about them.</p>
+              <p>They look after their own account: they can change their address, add passkeys, download their data and delete it all.
+                They can never open this admin.</p>
+                </section>`
       }
         ${
           broker.mail.get(me())
@@ -86,7 +91,10 @@ export function memberRoutes(app: Hono, admin: Admin): void {
         }
         ${
           on
-            ? html`<section class="card"><h2>Turn members off</h2><p class="muted">Everyone is signed out, nobody can sign in, and pages for members can't be opened. Accounts are kept, so you can turn it on again.</p>
+            ? html`<section class="card">
+              <h2>Turn members off</h2>
+              <p class="muted">Everyone is signed out, nobody can sign in, and pages for members can't be opened.
+              Accounts are kept, so you can turn it on again.</p>
               ${button(c, "/admin/members/off", "Turn members off", "danger", "Turn members off? Everyone is signed out and can't sign in until you turn it on again. Their accounts are kept.")}</section>`
             : ""
         }`,
@@ -149,7 +157,10 @@ export function memberRoutes(app: Hono, admin: Admin): void {
       if (runsSite()) return settingsPage(c, null);
       return page(c, {
         title: "Members",
-        body: html`<section class="card empty"><p><strong>Members are off.</strong></p><p class="muted">The site's owner or a manager can turn them on here.</p></section>`,
+        body: html`<section class="card empty">
+          <p><strong>Members are off.</strong></p>
+          <p class="muted">The site's owner or a manager can turn them on here.</p>
+          </section>`,
       });
     }
     const link = (changes: Record<string, string | number>) => {
@@ -163,7 +174,12 @@ export function memberRoutes(app: Hono, admin: Admin): void {
       title: "Members",
       lede: "People with an account on your public site. They can't open this admin.",
       actions: html`<div class="row-actions">${runsSite() ? html`<a class="button" href="/admin/members/settings">Settings</a>` : ""} ${settings ? html`<a class="button primary" href="/admin/members/add">Add a member</a>` : ""}</div>`,
-      body: html`${settings ? "" : html`<p class="warning" role="status"><strong>Members are off.</strong> Nobody can sign in. Their accounts are kept until you delete them or turn members on again.</p>`}
+      body: html`${
+        settings
+          ? ""
+          : html`<p class="warning" role="status"><strong>Members are off.</strong> Nobody can sign in.
+        Their accounts are kept until you delete them or turn members on again.</p>`
+      }
           ${
             counts[""] || q
               ? html`<form method="get" action="/admin/members" class="toolbar" role="search" data-instant aria-label="Find members">
@@ -257,13 +273,17 @@ export function memberRoutes(app: Hono, admin: Admin): void {
       <p>${m.help.byMember ? "Someone with access to this mailbox" : "You or another manager"} said ${onDay(shortDate(m.help.askedAt))} that the passkey is lost. Signing in by email is off for this member, so nothing else lets them in.</p>
       ${
         ready
-          ? html`<p><strong>Are you sure it's really them?</strong> Whoever reads their email could have asked. Write to them and ask something only they would know. If you aren't sure, refuse.</p>
-            <p class="muted">Letting them in turns signing in by email back on and signs them out everywhere. If you know the old device was stolen, remove its passkey below too.</p>`
-          : html`<p>You can decide from <strong>${localTime(m.help.readyAt)}</strong>. We've emailed them. If they sign in with their passkey before then, this ends by itself.</p>
+          ? html`<p><strong>Are you sure it's really them?</strong> Whoever reads their email could have asked.
+            Write to them and ask something only they would know. If you aren't sure, refuse.</p>
+            <p class="muted">Letting them in turns signing in by email back on and signs them out everywhere.
+              If you know the old device was stolen, remove its passkey below too.</p>`
+          : html`<p>You can decide from <strong>${localTime(m.help.readyAt)}</strong>. We've emailed them.
+            If they sign in with their passkey before then, this ends by itself.</p>
             <p class="muted">Use the time to write to them and check that it's really them.</p>`
       }
       <div class="row-actions">${ready ? button(c, `/admin/members/${m.id}/accept`, "Let them sign in by email", "primary", "Let them sign in by email again? Anyone who can read this person's email will be able to sign in as them.") : ""}
-        ${button(c, `/admin/members/${m.id}/refuse`, "Refuse", "", "Refuse this request? Signing in by email stays off, and we email them to say so.")}</div></section>`;
+        ${button(c, `/admin/members/${m.id}/refuse`, "Refuse", "", "Refuse this request? Signing in by email stays off, and we email them to say so.")}</div>
+          </section>`;
   };
 
   const until = (end: string | null) =>
@@ -285,7 +305,8 @@ export function memberRoutes(app: Hono, admin: Admin): void {
               (
                 g,
               ) => html`<li><div><strong>${labelOf(g.group)}</strong><span class="muted">${until(g.until)}${from(g.by)}</span></div>
-                <form method="post" action="${at}/leave" class="inline">${hidden(c)}<input type="hidden" name="group" value="${g.group}" /><button class="danger" data-confirm="Take them out of ${labelOf(g.group)}? Pages kept for it close for them at once.${g.by.startsWith("plugin:") ? " The plugin can put them in it again, such as at their next payment." : ""}">Take out</button></form></li>`,
+                <form method="post" action="${at}/leave" class="inline">${hidden(c)}<input type="hidden" name="group" value="${g.group}" /><button class="danger" data-confirm="Take them out of ${labelOf(g.group)}? Pages kept for it close for them at once.${g.by.startsWith("plugin:") ? " The plugin can put them in it again, such as at their next payment." : ""}">Take out</button></form>
+                  </li>`,
             )}</ul>`
           : html`<p class="muted">They aren't in a group.</p>`
       }
@@ -326,7 +347,12 @@ export function memberRoutes(app: Hono, admin: Admin): void {
                   )}</ul>`
                 : ""
             }
-            ${m.devices.length ? html`<h3>Signed in on</h3><ul class="devices">${m.devices.map((d) => html`<li>${d.device || "A browser"} <span class="muted">last active ${inline(shortDate(d.lastSeenAt))}</span></li>`)}</ul>` : ""}
+            ${
+              m.devices.length
+                ? html`<h3>Signed in on</h3>
+              <ul class="devices">${m.devices.map((d) => html`<li>${d.device || "A browser"} <span class="muted">last active ${inline(shortDate(d.lastSeenAt))}</span></li>`)}</ul>`
+                : ""
+            }
           </section>
           ${groupsCard(c, m)}
           <section class="card"><h2>Manage this account</h2>
