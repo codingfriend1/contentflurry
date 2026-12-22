@@ -71,23 +71,25 @@ const names = (files: Map<string, Buffer>, part: string) =>
   [...files.keys()].filter((k) => k.includes(`/${part}/`));
 
 describe("backups off the server", () => {
-  it("signs requests the way Amazon's example does", () => {
+  it("signs requests the way Amazon's example does", async () => {
     // "GET Object", "PUT Object" and "GET Bucket (List Objects)" in Amazon's Signature Version 4 examples.
-    const sign = (request: Partial<Parameters<typeof signRequest>[1]>) =>
-      signRequest(
-        {
-          region: "us-east-1",
-          accessKey: "AKIAIOSFODNN7EXAMPLE",
-          secretKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-        },
-        { method: "GET", host: "examplebucket.s3.amazonaws.com", path: "/", ...request },
-        new Date("2013-05-24T00:00:00Z"),
-      ).headers.Authorization?.split("Signature=")[1];
-    expect(sign({ path: "/test.txt", headers: { range: "bytes=0-9" } })).toBe(
+    const sign = async (request: Partial<Parameters<typeof signRequest>[1]>) =>
+      (
+        await signRequest(
+          {
+            region: "us-east-1",
+            accessKey: "AKIAIOSFODNN7EXAMPLE",
+            secretKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+          },
+          { method: "GET", host: "examplebucket.s3.amazonaws.com", path: "/", ...request },
+          new Date("2013-05-24T00:00:00Z"),
+        )
+      ).headers.authorization?.split("Signature=")[1];
+    expect(await sign({ path: "/test.txt", headers: { range: "bytes=0-9" } })).toBe(
       "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41",
     );
     expect(
-      sign({
+      await sign({
         method: "PUT",
         path: "/test%24file.text",
         headers: {
@@ -97,7 +99,7 @@ describe("backups off the server", () => {
         bodyHash: createHash("sha256").update("Welcome to Amazon S3.").digest("hex"),
       }),
     ).toBe("98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd");
-    expect(sign({ query: { prefix: "J", "max-keys": "2" } })).toBe(
+    expect(await sign({ query: { prefix: "J", "max-keys": "2" } })).toBe(
       "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7",
     );
   });
