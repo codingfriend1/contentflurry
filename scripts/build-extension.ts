@@ -58,5 +58,7 @@ if (leaks) throw new Error(`Build paths leaked into the extension:\n${leaks}`);
 
 cpSync(join(root, "packages/desktop/extension/manifest.json"), join(out, "manifest.json"));
 mkdirSync(join(root, "dist"), { recursive: true });
-run(["exec", "mcpb", "validate", join(out, "manifest.json")]);
-run(["exec", "mcpb", "pack", out, join(root, "dist/contentflurry.mcpb")]);
+// Run without installing it, so its own dependencies stay out of the site's: the demo installs everything.
+const mcpb = ["--package=@anthropic-ai/mcpb@2.1.2", "dlx", "mcpb"];
+run([...mcpb, "validate", join(out, "manifest.json")]);
+run([...mcpb, "pack", out, join(root, "dist/contentflurry.mcpb")]);
