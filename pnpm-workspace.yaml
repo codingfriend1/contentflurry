@@ -4,3 +4,10 @@ packages:
   - plugins/*
   - examples/demo
   - website
+
+# Only the MCP SDK still uses hono 4: keep it on the release with the router fixes.
+minimumReleaseAgeExclude:
+  - nodemailer@10.6.10
+
+overrides:
+  "hono@<4.13.27": "4.13.27"
