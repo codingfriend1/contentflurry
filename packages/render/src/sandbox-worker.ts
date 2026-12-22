@@ -152,14 +152,18 @@ function run(job: Job): End {
     answer = failed(err);
     broken = true;
   }
-  try {
-    for (const waiting of open.values()) waiting.dispose();
-    vm.dispose();
-    runtime.dispose();
-  } catch {
-    // Code stopped at a bad moment, such as out of stack, can leave the engine unable to clean up.
-    broken = true;
-  }
+  // Code stopped by a limit, or in the middle of the engine's own work (such as out of stack), was
+  // stopped wherever it was. That can leave the engine holding things it can't free, and cleaning up
+  // would then abort. So this thread isn't used again, and its memory goes with it.
+  if (answer.kind === "failed" && answer.why !== "error") broken = true;
+  if (!broken)
+    try {
+      for (const waiting of open.values()) waiting.dispose();
+      vm.dispose();
+      runtime.dispose();
+    } catch {
+      broken = true;
+    }
   // The engine's memory grows and never shrinks, so after an unusually large run a new thread is smaller.
   if (engine.getWasmMemory().buffer.byteLength > mostKept) broken = true;
   return broken ? { ...answer, broken } : answer;
