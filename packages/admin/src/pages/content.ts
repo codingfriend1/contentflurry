@@ -123,13 +123,17 @@ export function contentRoutes(app: Hono, admin: Admin): void {
                     const head = textOf(d[title]) || "(empty)";
                     const extra = rest.filter((f) => textOf(d[f]));
                     return html`<li><label class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${head}, ${when(d.saved.createdAt)}" /></label>
-                      <div class="grow"><p class="collected-head"><strong>${/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(head) ? html`<a href="mailto:${encodeURIComponent(head).replace("%40", "@")}">${head}</a>` : head}</strong> <span class="muted">${when(d.saved.createdAt)}</span></p>
+                      <div class="grow">
+                        <p class="collected-head"><strong>${/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(head) ? html`<a href="mailto:${encodeURIComponent(head).replace("%40", "@")}">${head}</a>` : head}</strong> <span class="muted">${when(d.saved.createdAt)}</span></p>
                       ${extra.length ? html`<dl>${extra.map((f) => html`<dt>${name(f)}</dt><dd>${textOf(d[f])}</dd>`)}</dl>` : ""}</div></li>`;
                   })}</ul>
                   <div class="collected-foot"><button name="action" value="trash">Move selected to trash</button></div>
                 </form>
                 ${items.length < total ? html`<p><a class="button" href="/admin/content/${type}?${new URLSearchParams({ ...(q ? { q } : {}), shown: String(shown + step) }).toString()}">Load more</a></p>` : ""}`
-              : html`<section class="card empty"><p><strong>${q ? "Nothing matches." : `No ${many} yet.`}</strong></p><p class="muted">${q ? "Try another search, or clear it to see all." : "They show up here as soon as someone fills in the form on your site."}</p></section>`
+              : html`<section class="card empty">
+                <p><strong>${q ? "Nothing matches." : `No ${many} yet.`}</strong></p>
+                <p class="muted">${q ? "Try another search, or clear it to see all." : "They show up here as soon as someone fills in the form on your site."}</p>
+                </section>`
           }`,
     });
   };
@@ -148,7 +152,9 @@ export function contentRoutes(app: Hono, admin: Admin): void {
                 <button class="quiet small" ${open.shared ? html`data-confirm="Remove this view for everyone?"` : ""}>Remove this view</button></form>`
             : ""
           : query
-            ? html`<details class="view-save"><summary>Save this view</summary><form method="post" action="/admin/views/${type}">${hidden(c)}<input type="hidden" name="query" value="${query}" />
+            ? html`<details class="view-save">
+              <summary>Save this view</summary>
+              <form method="post" action="/admin/views/${type}">${hidden(c)}<input type="hidden" name="query" value="${query}" />
                 <label>Name <input name="name" maxlength="60" required placeholder="Such as My drafts" autocomplete="off" /></label>
                 <label class="toggle"><input type="checkbox" name="shared" value="1" /> For everyone who works here</label>
                 <button class="primary">Save view</button></form></details>`
@@ -394,7 +400,14 @@ export function contentRoutes(app: Hono, admin: Admin): void {
               ? html`<form method="post" action="${editing ? `/admin/quick/${editing.id}` : `/admin/bulk/${type}`}" class="card flush">
                   ${hidden(c)}<input type="hidden" name="view" value="${link({}).split("?")[1] ?? ""}" />
                   <table class="table selectable ${columns.length ? "has-filed" : ""}">
-                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all ${editing ? "disabled" : ""} /> <span>Select all ${docs.length} shown</span></label></th><th>Title</th><th>Status</th><th>Author</th>${columns.map((f) => html`<th>${fieldLabel(f.field)}</th>`)}<th>Updated</th></tr></thead>
+                    <thead>
+                      <tr>
+                      <th class="pick"><label><input type="checkbox" data-select-all ${editing ? "disabled" : ""} /> <span>Select all ${docs.length} shown</span></label></th>
+                      <th>Title</th>
+                      <th>Status</th>
+                      <th>Author</th>${columns.map((f) => html`<th>${fieldLabel(f.field)}</th>`)}<th>Updated</th>
+                      </tr>
+                      </thead>
                     <tbody>${docs.map((d, i) =>
                       d === editing
                         ? quickRow(d, 5 + columns.length, link({}))
@@ -437,7 +450,14 @@ export function contentRoutes(app: Hono, admin: Admin): void {
                   </div>`
                   }
                 </form>`
-              : html`<section class="card empty"><p><strong>${filtered ? "Nothing matches." : `No ${plural(type).toLowerCase()} yet.`}</strong></p><p class="muted">${filtered ? "Try another search or show all." : html`Write one yourself, or ask Claude to draft one for you.`}</p>${filtered ? html`<a class="button" href="/admin/content/${type}">Show all</a>` : broker.mayCreate(me(), type) ? html`<a class="button primary" href="/admin/new/${type}">New ${singular(type).toLowerCase()}</a>` : ""}</section>`
+              : html`<section class="card empty">
+                <p><strong>${filtered ? "Nothing matches." : `No ${plural(type).toLowerCase()} yet.`}</strong></p>
+                <p class="muted">${
+                  filtered
+                    ? "Try another search or show all."
+                    : html`Write one yourself, or ask Claude to
+                draft one for you.`
+                }</p>${filtered ? html`<a class="button" href="/admin/content/${type}">Show all</a>` : broker.mayCreate(me(), type) ? html`<a class="button primary" href="/admin/new/${type}">New ${singular(type).toLowerCase()}</a>` : ""}</section>`
           }
           ${
             shown < 1000

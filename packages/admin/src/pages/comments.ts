@@ -65,7 +65,8 @@ export function commentRoutes(app: Hono, admin: Admin): void {
         on
           ? ""
           : html`<section class="card"><h2>How it works</h2>
-              <p>Readers confirm their email address with a code before they can post. That keeps most spam out, and the address is never shown. They choose the name people see, or leave it empty.</p>
+              <p>Readers confirm their email address with a code before they can post. That keeps most spam out, and the address is never shown.
+                They choose the name people see, or leave it empty.</p>
               <p>You approve a reader's first comment. After that, what they write shows at once. They can delete their own comments at any time.</p></section>`
       }
         ${
@@ -80,15 +81,22 @@ export function commentRoutes(app: Hono, admin: Admin): void {
                   <label class="check"><input type="radio" name="approve" value="first" ${s?.approve === "every" ? "" : "checked"} /> <span><strong>A reader's first comment</strong> <span class="muted">And any with a web address in it, since that's what most spam has.</span></span></label>
                   <label class="check"><input type="radio" name="approve" value="every" ${s?.approve === "every" ? "checked" : ""} /> <span><strong>Every comment</strong> <span class="muted">Nothing shows until someone here has read it.</span></span></label>
                 </fieldset>
-                <p class="muted">You get one email when something starts waiting, not one for each. Change that under <a href="/admin/email">Settings → Email</a>.</p></section>
-              <div class="actions"><button class="primary">${on ? "Save" : "Turn on comments"}</button>${on ? html`<a class="button quiet" href="/admin/comments">Cancel</a>` : ""}</div></form>`
-            : html`<section class="card"><h2>Turn on members first</h2><p>Readers sign in to comment, so your site needs members. Let anyone join, or only people you add.</p>
+                <p class="muted">You get one email when something starts waiting, not one for
+                  each. Change that under <a href="/admin/email">Settings → Email</a>.</p>
+                  </section>
+              <div class="actions"><button class="primary">${on ? "Save" : "Turn on comments"}</button>${on ? html`<a class="button quiet" href="/admin/comments">Cancel</a>` : ""}</div>
+                </form>`
+            : html`<section class="card">
+              <h2>Turn on members first</h2>
+              <p>Readers sign in to comment, so your site needs members. Let anyone join, or only people you add.</p>
               <div class="actions"><a class="button primary" href="/admin/members">Turn on members</a></div></section>`
         }
         ${addressesCard(c)}
         ${
           on
-            ? html`<section class="card"><h2>Turn comments off</h2><p class="muted">Comments disappear from your site and nobody can write one. They're kept, so you can turn it on again.</p>
+            ? html`<section class="card">
+              <h2>Turn comments off</h2>
+              <p class="muted">Comments disappear from your site and nobody can write one. They're kept, so you can turn it on again.</p>
               ${button(c, "/admin/comments/off", "Turn comments off", "danger", "Turn comments off? They disappear from every page until you turn it on again.")}</section>`
             : ""
         }`,
@@ -165,7 +173,10 @@ export function commentRoutes(app: Hono, admin: Admin): void {
       if (runsSite()) return settingsPage(c, null);
       return page(c, {
         title: "Comments",
-        body: html`<section class="card empty"><p><strong>Comments are off.</strong></p><p class="muted">The site's owner or a manager can turn them on here.</p></section>`,
+        body: html`<section class="card empty">
+          <p><strong>Comments are off.</strong></p>
+          <p class="muted">The site's owner or a manager can turn them on here.</p>
+          </section>`,
       });
     }
     const { comments: rows, counts } = comments.list(me(), {
@@ -219,7 +230,12 @@ export function commentRoutes(app: Hono, admin: Admin): void {
         : "",
       status: wrong ? 422 : 200,
       body: html`${(options.site?.showsComments?.() ?? true) ? "" : html`<p class="warning" role="status"><strong>Your theme doesn't show comments yet.</strong> Readers can't see them or write one. Whoever made it can add them with one line: <a href="https://contentflurry.com/docs/comments-search-email#comments">how</a>. The two themes that come with ContentFlurry have it.</p>`}
-        ${broker.members.settings() ? "" : html`<p class="warning" role="status"><strong>Members are off, so nobody can write a comment.</strong> ${runsSite() ? html`<a href="/admin/members">Turn them on</a>` : ""}</p>`}
+        ${
+          broker.members.settings()
+            ? ""
+            : html`<p class="warning" role="status"><strong>Members are off, so nobody
+          can write a comment.</strong> ${runsSite() ? html`<a href="/admin/members">Turn them on</a>` : ""}</p>`
+        }
         <nav class="chips" aria-label="Show">${views.map(
           ([v, label]) =>
             html`<a href="${link({ show: v, shown: step })}" ${v === at.show ? html`aria-current="true"` : ""}>${label} <b>${counts[v]}</b></a>`,
@@ -228,8 +244,10 @@ export function commentRoutes(app: Hono, admin: Admin): void {
         ${
           rows.length
             ? html`<section class="card"><ul class="comment-rows">${rows.map(one)}</ul></section>`
-            : html`<section class="card empty"><p><strong>${at.show === "waiting" ? "Nothing is waiting for you." : at.show === "shown" ? "No comments yet." : "Nothing was removed."}</strong></p>
-              <p class="muted">${at.show === "waiting" ? "New comments that need a look show up here, and on your home page." : at.show === "shown" ? "They show here once readers write some." : "What you remove can be put back from here."}</p></section>`
+            : html`<section class="card empty">
+              <p><strong>${at.show === "waiting" ? "Nothing is waiting for you." : at.show === "shown" ? "No comments yet." : "Nothing was removed."}</strong></p>
+              <p class="muted">${at.show === "waiting" ? "New comments that need a look show up here, and on your home page." : at.show === "shown" ? "They show here once readers write some." : "What you remove can be put back from here."}</p>
+                </section>`
         }
         ${at.shown < 500 ? loadMore(`${link({ shown: at.shown + step })}#c-${rows.at(-1)?.id ?? ""}`, step, counts[at.show] - rows.length) : ""}`,
     });

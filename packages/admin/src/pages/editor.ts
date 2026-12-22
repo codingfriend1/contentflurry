@@ -163,7 +163,15 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         ];
       }
       return [
-        html`<section class="card diff"><h2>${title}</h2><dl class="before-after"><dt>Before</dt><dd>${a || html`<span class="muted">Empty</span>`}</dd><dt>After</dt><dd>${b || html`<span class="muted">Empty</span>`}</dd></dl></section>`,
+        html`<section class="card diff">
+          <h2>${title}</h2>
+          <dl class="before-after">
+          <dt>Before</dt>
+          <dd>${a || html`<span class="muted">Empty</span>`}</dd>
+          <dt>After</dt>
+          <dd>${b || html`<span class="muted">Empty</span>`}</dd>
+          </dl>
+          </section>`,
       ];
     });
     const pick = (field: string, chosen: string) =>
@@ -735,7 +743,8 @@ export function editorRoutes(app: Hono, admin: Admin): void {
           return html`<li class="check-picture"><img src="${k.src}" alt="" loading="lazy" /><div class="grow">
             <strong>This picture has no description</strong>
             <span class="muted">People who can't see it, and search engines, get nothing. If it's only decoration, leave it.</span>
-            ${covers(access.edit, k.field) ? html`<label for="${id}">What does it show?</label><input id="${id}" name="_alt:${k.field}:${k.src}" maxlength="500" autocomplete="off" />` : ""}</div></li>`;
+            ${covers(access.edit, k.field) ? html`<label for="${id}">What does it show?</label><input id="${id}" name="_alt:${k.field}:${k.src}" maxlength="500" autocomplete="off" />` : ""}</div>
+              </li>`;
         }
         case "chosen-picture":
           return item(
@@ -818,7 +827,14 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         : stuck || should.known.length + should.others.length
           ? ""
           : html`<p class="checks-fine">${icon("Check")} Nothing gets in your readers' way.</p>`
-    }${others.length ? html`<details class="checks-more"><summary>${others.length === 1 ? "One more idea" : `${others.length} more ideas`}</summary><ul class="checks">${others.map(show)}</ul></details>` : ""}
+    }${
+      others.length
+        ? html`<details class="checks-more">
+      <summary>${others.length === 1 ? "One more idea" : `${others.length} more ideas`}</summary>
+      <ul class="checks">${others.map(show)}</ul>
+      </details>`
+        : ""
+    }
     ${first.length || warnings.length || others.length || !stuck ? html`<p class="muted">${stuck ? "The rest are suggestions." : "These are suggestions. You can publish either way."}</p>` : ""}`;
   }
 
@@ -844,7 +860,8 @@ export function editorRoutes(app: Hono, admin: Admin): void {
       return html`<p>${all} ${n === 1 ? "gets" : "get"} an email about this at <strong>${localTime(mailing.startsAt)}</strong>.</p>${skip}`;
     if (doc.publishedVersionId)
       return doc.audience === "everyone"
-        ? html`<p>Subscribers haven't had an email about this.</p>${act(`${at}/send`, "Email subscribers", "", `Email subscribers about this page? It goes out ${when}, and you can stop it until then.`)}`
+        ? html`<p>Subscribers haven't had
+          an email about this.</p>${act(`${at}/send`, "Email subscribers", "", `Email subscribers about this page? It goes out ${when}, and you can stop it until then.`)}`
         : html`<p class="muted">Subscribers only hear about what everyone can open.</p>`;
     if (mailing)
       return html`<p>Subscribers <strong>won't</strong> get an email when this goes live.</p>${act(`${at}/send`, "Email them after all")}`;
@@ -877,7 +894,8 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const off =
       on || now !== "members"
         ? ""
-        : html`<p class="notice">Members are turned off, so visitors can't open this page at all. ${manages() ? html`<a href="/admin/members">Turn members on</a>` : "Ask an admin to turn members on."}</p>`;
+        : html`<p class="notice">Members are turned off, so visitors can't
+          open this page at all. ${manages() ? html`<a href="/admin/members">Turn members on</a>` : "Ask an admin to turn members on."}</p>`;
     const offered = audiences.filter((a) => a !== "members" || on || now === a);
     // Pages for members can be kept for a group, such as Supporters (D-212).
     const groups = on ? broker.groups.find() : [];
@@ -929,7 +947,9 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const people = broker.sharing(me(), doc ? { id: doc.id } : type);
     if (!people) return "";
     if (!people.length)
-      return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet. People whose role opens what’s shared with them, such as writers, will show up here. ${manages() ? html`<a href="/admin/staff">Invite someone</a>` : ""}</small></div>`;
+      return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet.
+        People whose role opens what’s shared with them, such as
+        writers, will show up here. ${manages() ? html`<a href="/admin/staff">Invite someone</a>` : ""}</small></div>`;
     const words: Record<string, string> = {
       see: "see",
       write: "edit",

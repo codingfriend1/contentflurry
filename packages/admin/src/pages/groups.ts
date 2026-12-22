@@ -28,8 +28,11 @@ export function groupRoutes(
       <label>Name <input name="label" required maxlength="40" value="${group?.label ?? ""}" placeholder="Supporters" /></label>
       <label>Who's in it <input name="what" maxlength="120" value="${group?.what ?? ""}" placeholder="People who give each month" /></label>
       <label>Where to join <input name="join" maxlength="200" pattern="/(?!/)\\S*" title="A page on this site, such as /give" value="${group?.join ?? ""}" placeholder="/give" /></label>
-      <p class="muted">A member who isn't in the group gets a link to this page when they open one that's kept for it. Leave it empty if people can't join by themselves.</p></div>
-      <div class="actions"><button class="primary">${group ? "Save changes" : "Make group"}</button><a class="button quiet" href="/admin/groups">Cancel</a></div></form>`;
+      <p class="muted">A member who isn't in the group gets a link to this page when they open one that's kept for it.
+        Leave it empty if people can't join by themselves.</p>
+        </div>
+      <div class="actions"><button class="primary">${group ? "Save changes" : "Make group"}</button><a class="button quiet" href="/admin/groups">Cancel</a></div>
+        </form>`;
 
   const peopleCard = (c: Context, group: Group): Html => {
     const people = groups.findMembers(me(), group.name, { limit: mostShown });
@@ -39,10 +42,10 @@ export function groupRoutes(
       ${
         people.length
           ? html`<ul class="choices-list">${people.map(
-              (
-                p,
-              ) => html`<li><div><strong>${p.id ? html`<a href="/admin/members/${p.id}">${p.email}</a>` : p.email}</strong><span class="muted">${p.id ? "" : "Hasn't joined the site yet. "}${p.until ? `Until ${shortDate(p.until).replace("Today", "today")}` : "No end"}</span></div>
-                <form method="post" action="${to("leave")}" class="inline">${hidden(c)}<input type="hidden" name="email" value="${p.email}" /><button class="danger" data-confirm="Take ${p.email} out of ${group.label}? Pages kept for it close for them at once.">Take out</button></form></li>`,
+              (p) => html`<li>
+                <div><strong>${p.id ? html`<a href="/admin/members/${p.id}">${p.email}</a>` : p.email}</strong><span class="muted">${p.id ? "" : "Hasn't joined the site yet. "}${p.until ? `Until ${shortDate(p.until).replace("Today", "today")}` : "No end"}</span></div>
+                <form method="post" action="${to("leave")}" class="inline">${hidden(c)}<input type="hidden" name="email" value="${p.email}" /><button class="danger" data-confirm="Take ${p.email} out of ${group.label}? Pages kept for it close for them at once.">Take out</button></form>
+                  </li>`,
             )}</ul>
             ${total > people.length ? html`<p class="muted">The newest ${people.length} of ${total}. Open someone under <a href="/admin/members">Members</a> to see their groups.</p>` : ""}`
           : html`<p class="muted">Nobody yet.</p>`
@@ -69,14 +72,17 @@ export function groupRoutes(
       body: html`${
         isMade
           ? form(c, group)
-          : html`<section class="card"><p>${group.what[0]?.toUpperCase()}${group.what.slice(1)}.${group.join ? html` They join at <a href="${group.join}">${group.join}</a>.` : ""}</p></section>`
+          : html`<section class="card">
+            <p>${group.what[0]?.toUpperCase()}${group.what.slice(1)}.${group.join ? html` They join at <a href="${group.join}">${group.join}</a>.` : ""}</p>
+            </section>`
       }
       ${peopleCard(c, group)}
       ${
         isMade
           ? html`<section class="card"><h2>Delete this group</h2>${
               pages
-                ? html`<p class="muted">You can delete it once no page is kept for it. Choose someone else who can open ${pages === 1 ? "that page" : "those pages"} first.</p>`
+                ? html`<p class="muted">You can delete it once no page is kept for it.
+                  Choose someone else who can open ${pages === 1 ? "that page" : "those pages"} first.</p>`
                 : html`<p class="muted">The people in it keep their accounts.</p>${button(c, `/admin/groups/delete?name=${encodeURIComponent(group.name)}`, "Delete group", "danger", `Delete the group ${group.label}?`)}`
             }</section>`
           : ""
@@ -104,7 +110,10 @@ export function groupRoutes(
                 <span class="muted">${g.what}</span></span>
               <span class="muted">${size(sizes.get(g.name) ?? 0)}</span></a></li>`,
           )}</ul></section>`
-        : html`<section class="card empty"><p><strong>No groups yet.</strong></p><p class="muted">Make one and put members in it, or add a plugin that does, such as when someone pays.</p></section>`,
+        : html`<section class="card empty">
+          <p><strong>No groups yet.</strong></p>
+          <p class="muted">Make one and put members in it, or add a plugin that does, such as when someone pays.</p>
+          </section>`,
     });
   });
 

@@ -15,7 +15,8 @@ const mailProviders = [
     port: 587,
     // Shown in groups of four, and pasted that way.
     spaced: true,
-    hint: html`Google needs an <strong>app password</strong> here, not your usual one. Turn on 2-Step Verification, then <a href="https://myaccount.google.com/apppasswords" rel="noreferrer" target="_blank">make an app password</a> and paste it.`,
+    hint: html`Google needs an <strong>app password</strong> here, not your usual one.
+      Turn on 2-Step Verification, then <a href="https://myaccount.google.com/apppasswords" rel="noreferrer" target="_blank">make an app password</a> and paste it.`,
   },
   {
     id: "icloud",
@@ -61,7 +62,8 @@ export function emailRoutes(app: Hono, admin: Admin): void {
           ${mailProviders.map((p) => html`<option value="${p.id}" ${p.id === chosen ? "selected" : ""}>${p.name}</option>`)}
           <option value="other" ${chosen === "other" ? "selected" : ""}>Another provider</option></select></label>
         <div class="mail-other">
-          <p class="muted">Look for “SMTP” in your provider's help. Services made for sending, such as Postmark or Amazon SES, work too. Outlook.com and Hotmail don't let other apps sign in with a password, so they can't be used here.</p>
+          <p class="muted">Look for “SMTP” in your provider's help. Services made for sending, such as Postmark or Amazon SES, work too.
+            Outlook.com and Hotmail don't let other apps sign in with a password, so they can't be used here.</p>
           <label>Mail server <input name="host" maxlength="253" placeholder="smtp.example.com" autocomplete="off" spellcheck="false" value="${known ? "" : (m?.host ?? "")}" /></label>
           <label>Port <input name="port" type="number" min="1" max="65535" value="${known ? 465 : (m?.port ?? 465)}" aria-describedby="mail-port" /></label>
           <p class="muted" id="mail-port">465 or 587. The connection is always encrypted.</p>
@@ -84,7 +86,9 @@ export function emailRoutes(app: Hono, admin: Admin): void {
         <p class="muted">If a lot happens at once, you get one email about all of it.</p>
       </div>
       <div class="card"><h2>Signing in</h2>
-        <fieldset class="checks described"><legend class="visually-hidden">Signing in</legend><label class="check"><input type="checkbox" name="signIn" value="on" ${m?.signIn ? "checked" : ""} /> <span><strong>Let people who run the site sign in by email</strong> <span class="muted">Each person can then add an address under Your account. Passkeys keep working, and are still asked for before anything sensitive.</span></span></label></fieldset>
+        <fieldset class="checks described">
+          <legend class="visually-hidden">Signing in</legend>
+          <label class="check"><input type="checkbox" name="signIn" value="on" ${m?.signIn ? "checked" : ""} /> <span><strong>Let people who run the site sign in by email</strong> <span class="muted">Each person can then add an address under Your account. Passkeys keep working, and are still asked for before anything sensitive.</span></span></label></fieldset>
         ${m?.signIn ? html`<p class="muted">Turning this off deletes the addresses people added.</p>` : ""}
       </div>
       <div class="actions"><button class="primary">Save and send a test</button><a class="button quiet" href="/admin/email">Cancel</a></div></form>`;
@@ -110,7 +114,8 @@ export function emailRoutes(app: Hono, admin: Admin): void {
         body: html`<section class="card"><h2>What it adds</h2>
               <ul><li>Invites and sign-in links can go straight to the person, instead of you copying the link.</li>
               <li>You hear when a draft is waiting, a plugin has a message, someone gets access, or something stops working.</li></ul>
-              <p class="muted">It sends through a mail account you already have. ContentFlurry never sees your mail, and messages have no tracking. <a href="https://contentflurry.com/guides/email">Read the guide to email</a></p>
+              <p class="muted">It sends through a mail account you already have.
+                ContentFlurry never sees your mail, and messages have no tracking. <a href="https://contentflurry.com/guides/email">Read the guide to email</a></p>
               <div class="actions"><a class="button primary" href="/admin/email/edit">Set up email</a></div></section>`,
       });
     const tested = c.req.query("tested") !== undefined;
@@ -126,7 +131,10 @@ export function emailRoutes(app: Hono, admin: Admin): void {
                 <p class="muted">What's waiting for you is tried again for ${keepMailDays} days.</p>
                 <div class="actions"><a class="button primary" href="/admin/email/edit">Change the settings</a></div></section>`
           : tested
-            ? html`<section class="card" role="status"><h2>We sent a test to ${m.notifyTo}</h2><p>Check that it arrived. If it isn't there in a few minutes, look in your spam folder, and mark it as not spam.</p></section>`
+            ? html`<section class="card" role="status">
+              <h2>We sent a test to ${m.notifyTo}</h2>
+              <p>Check that it arrived. If it isn't there in a few minutes, look in your spam folder, and mark it as not spam.</p>
+              </section>`
             : ""
       }
         <section class="card"><div class="card-head"><h2>How it's set up</h2><a class="button" href="/admin/email/edit">Change</a></div>
@@ -134,10 +142,14 @@ export function emailRoutes(app: Hono, admin: Admin): void {
             <dt>Last sent</dt><dd>${m.sentAt ? localTime(m.sentAt) : "Nothing yet"}</dd>
             <dt>Messages for you go to</dt><dd>${m.notifyTo}</dd>
             <dt>You hear when</dt><dd>${topics.length ? html`<ul>${topics.map(([, t]) => html`<li>${t.label}</li>`)}</ul>` : "Never. Nothing is ticked."}</dd>
-            <dt>Signing in by email</dt><dd>${m.signIn ? html`On for people who add an address under <a href="/admin/account#email">Your account</a>` : "Off"}</dd></dl></section>
+            <dt>Signing in by email</dt>
+              <dd>${m.signIn ? html`On for people who add an address under <a href="/admin/account#email">Your account</a>` : "Off"}</dd>
+              </dl>
+              </section>
         <section class="card"><h2>Turn it off</h2>
           <p class="muted">Deletes the saved account and anything waiting to be sent. You can still copy invite links yourself.</p>
-          <div class="actions">${button(c, "/admin/email/off", "Turn email off", "danger", "Turn email off? The saved mail account is deleted from your site.")}</div></section>`,
+          <div class="actions">${button(c, "/admin/email/off", "Turn email off", "danger", "Turn email off? The saved mail account is deleted from your site.")}</div>
+            </section>`,
     });
   });
 
