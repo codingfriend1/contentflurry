@@ -1,6 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import type { NewPasskey, PasskeyInfo, PasskeyToCheck } from "@contentflurry/core";
 import { Limit } from "@contentflurry/limits";
 import type {
   AuthenticationResponseJSON,
@@ -8,12 +6,11 @@ import type {
   RegistrationResponseJSON,
 } from "@simplewebauthn/server";
 
-// Passkey ceremonies (WebAuthn). The browser proves it holds a key; @simplewebauthn/server checks
-// the signature, origin and challenge; the broker stores keys and starts sessions. Challenges live
-// here in memory for five minutes and work once: a restart only means trying again.
+import type { NewPasskey, PasskeyInfo, PasskeyToCheck } from "./sign-ins.ts";
 
-/** The browser's side of it. */
-export const passkeyJs = readFileSync(new URL("../assets/passkey.js", import.meta.url), "utf8");
+// Passkey ceremonies (WebAuthn). The browser proves it holds a key; @simplewebauthn/server checks
+// the signature, origin and challenge; the app stores keys and starts sessions. Challenges live
+// here in memory for five minutes and work once: a restart only means trying again.
 
 /** Loaded when someone first signs in, since it takes 6 MB. */
 const webauthn = () => import("@simplewebauthn/server");
@@ -35,7 +32,7 @@ export interface Relying {
   origin: string;
 }
 
-/** Where keys are kept: the broker for people who run the site, its members for everyone else. */
+/** Where one list of people keeps its passkeys, and where a failed try is noted. */
 export interface PasskeyStore {
   passkeys: {
     find(owner: { id: string }): PasskeyInfo[];

@@ -45,6 +45,27 @@ signIns.usedPasskey(passkeyId, counter); // after a right signature
 signIns.removePasskeys(id, passkeyId); // or all of them, without the second
 ```
 
+`Passkeys` checks what the browser sends (WebAuthn, through [@simplewebauthn/server](https://simplewebauthn.dev)): the signature, the site it's for, and a challenge that works once, for five minutes.
+
+```ts
+const passkeys = new Passkeys(
+  {
+    passkeys: {
+      find: (person) => signIns.passkeys(person.id), // theirs, for "confirm"
+      toCheck: (id) => signIns.passkey(id), // null for someone who may not sign in
+    },
+    sessions: { failed: (reason, ip) => log.warn(reason, { ip }) },
+  },
+  Date.now,
+);
+const rp = { rpID: "example.com", origin: "https://example.com" };
+
+const { options, handle } = await passkeys.assertionOptions(rp, "signin"); // to the browser
+const who = await passkeys.verifyAssertion(rp, handle, "signin", answer); // { personId, credentialId, counter }, or null
+```
+
+`"confirm"` only takes a passkey of the person who asked, for when they prove it's them again. `registrationOptions` and `register` add a new one. Challenges are kept in memory, so a restart only means trying again. After ten failed tries from one place in ten minutes, `limited(ip)` says to wait.
+
 ## Codes and links by email
 
 ```ts

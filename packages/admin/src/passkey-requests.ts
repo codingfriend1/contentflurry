@@ -1,8 +1,8 @@
+import { type PasskeyStore, Passkeys } from "@contentflurry/authentication";
 import { type NewPasskey, onlyValues, problemFor } from "@contentflurry/core";
 import { Limit } from "@contentflurry/limits";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { type PasskeyStore, Passkeys } from "./passkeys.ts";
 import { from, json, problem } from "./session.ts";
 
 /** Which list of people it's for, and what happens once a passkey turned out to be right. */

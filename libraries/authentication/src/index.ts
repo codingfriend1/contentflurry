@@ -4,6 +4,7 @@ export {
   EmailCodes,
   type Proven,
 } from "./email-codes.ts";
+export { type PasskeyStore, Passkeys, type Relying } from "./passkeys.ts";
 export {
   type Device,
   type NewPasskey,

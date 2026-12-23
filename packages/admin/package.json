@@ -8,12 +8,12 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@contentflurry/authentication": "workspace:*",
     "@contentflurry/core": "workspace:*",
     "@contentflurry/import-wordpress": "workspace:*",
     "@contentflurry/limits": "workspace:*",
     "@contentflurry/plugins": "workspace:*",
     "@contentflurry/schema": "workspace:*",
-    "@simplewebauthn/server": "14.2.1",
     "hono": "5.0.3"
   },
   "devDependencies": {
