@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@contentflurry/authorization": "workspace:*",
     "@contentflurry/errors": "workspace:*",
     "@contentflurry/log": "workspace:*",
     "@contentflurry/schema": "workspace:*",

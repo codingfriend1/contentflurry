@@ -8,7 +8,7 @@ role("Writer", [
 ]);
 ```
 
-A role is a list of permissions, and nothing else. What you write is also what the database keeps, what the admin's form edits, and what the Roles page reads out in words.
+A role is a list of permissions, and nothing else. The rules themselves are in [`libraries/authorization`](../../../../libraries/authorization/README.md), which knows nothing about ContentFlurry; [`role.ts`](role.ts) adds this site's parts and what no saved role can hold. What you write is also what the database keeps, what the admin's form edits, and what the Roles page reads out in words.
 
 ## Write a permission
 
