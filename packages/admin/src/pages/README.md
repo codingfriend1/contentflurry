@@ -2,6 +2,25 @@
 
 Each file here holds the pages for one part of the admin. A page says what it's called and what it shows, and `page` draws everything around it.
 
+A section is its own Hono app, as in [Hono's docs](https://hono.dev/docs/guides/best-practices), and [`admin.ts`](../admin.ts) mounts it at its address. What it needs is on `c.var`, typed in [`env.ts`](../env.ts):
+
+```ts
+/** At /admin/webhooks. */
+export const webhooks = new Hono<AdminEnv>();
+
+webhooks.get("/new", (c) => {
+  const { broker, me, page } = c.var;
+  broker.webhooks.find(me);
+  return page(c, { title: "Add a webhook", body: hookForm(c) });
+});
+```
+
+```ts
+pages.route("/admin/webhooks", webhooks); // in admin.ts
+```
+
+Keep nothing at the top of the file that belongs to one site, such as a list or a count: one process can run several sites, as the demo does, and a test checks it. Webhooks, trash and backups are written this way so far. The other files still take the app and add their pages to it, as below, until each is changed.
+
 ```ts
 app.get("/admin/teams", async (c) =>
   page(c, {
