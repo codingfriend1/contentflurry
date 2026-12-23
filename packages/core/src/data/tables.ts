@@ -875,33 +875,6 @@ const commentSettings = settings({
   columns: { types: json<string[]>(), approve: oneOf("first", "every") },
 });
 
-/** Where comments were kept before they were items (D-251). Nothing reads it: it goes in the next version. */
-const comments = table({
-  about: "comments",
-  restore: "members",
-  index: [["documentId", "status"], "memberId", "email"],
-  columns: {
-    id: text().key(),
-    documentId: text().about("nothing"),
-    parentId: text().optional(),
-    memberId: text().optional(),
-    /** From an old site, until someone signs in with this address. It's then theirs, and this is empty. */
-    email: text().optional(),
-    principalId: text().optional(),
-    staff: boolean(),
-    /** What they were to the page. */
-    staffRole: oneOf("author", "editor", "team").optional().about("nothing"),
-    name: text(),
-    body: text(),
-    status: oneOf("waiting", "shown", "removed").about("nothing"),
-    at: time(),
-    editedAt: time().optional(),
-    removedAt: time().optional().about("nothing"),
-    /** What it answers, until whoever wrote that has been told. */
-    tells: text().optional().about("nothing"),
-  },
-});
-
 const commentsClosed = table({
   about: "nothing",
   restore: "members",
@@ -1184,7 +1157,6 @@ export const tables = {
   memberHelp,
   memberMail,
   commentSettings,
-  comments,
   commentsClosed,
   oauthClients,
   connections,

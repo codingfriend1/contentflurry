@@ -12,7 +12,10 @@ import { tables } from "./tables.ts";
 export const firstVersion = 104;
 
 /** What changed since `firstVersion`, oldest first. Each makes the next version. */
-export const upgrades: readonly (string | ((db: Bare) => void))[] = [];
+export const upgrades: readonly (string | ((db: Bare) => void))[] = [
+  // 0.33.0: the table comments were in before they were items, which were copied from it in 0.32.0.
+  "DROP TABLE comments;",
+];
 
 /** The version of a database that has everything. */
 export const latestVersion: number = firstVersion + upgrades.length;

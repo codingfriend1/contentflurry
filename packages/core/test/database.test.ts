@@ -90,5 +90,26 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"104 44ec2725ea8d"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"105 a4243256663d"`);
+});
+
+it("removes the table comments were in before they were items, and keeps the items", () => {
+  const path = file();
+  const old = openDatabase(path);
+  const at = "2026-01-01T00:00:00.000Z";
+  old.exec(`
+    CREATE TABLE comments (id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (id));
+    INSERT INTO comments VALUES ('c1', 'Nice');
+    INSERT INTO documents (id, type, locale, status, created_by, created_at, updated_at)
+      VALUES ('c1', 'comments', 'en', 'published', 'system:comments', '${at}', '${at}');
+    PRAGMA user_version = ${firstVersion};
+  `);
+  old.close();
+  const now = openDatabase(path);
+  const table = "SELECT count(*) AS n FROM sqlite_master WHERE name = 'comments'";
+  expect(now.prepare(table).get()).toEqual({ n: 0 });
+  expect(now.prepare("SELECT id FROM documents WHERE type = 'comments'").all()).toEqual([
+    { id: "c1" },
+  ]);
+  now.close();
 });
