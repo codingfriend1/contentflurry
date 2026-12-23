@@ -12,6 +12,7 @@
     "@contentflurry/core": "workspace:*",
     "@contentflurry/jobs": "workspace:*",
     "@contentflurry/limits": "workspace:*",
+    "@contentflurry/mail": "workspace:*",
     "@contentflurry/mcp": "workspace:*",
     "@contentflurry/outbound": "workspace:*",
     "@contentflurry/plugin-contact": "workspace:*",
@@ -26,8 +27,7 @@
     "@contentflurry/theme-starter": "workspace:*",
     "@hono/node-server": "2.1.13",
     "aws4fetch": "1.0.20",
-    "hono": "5.0.3",
-    "nodemailer": "10.6.10"
+    "hono": "5.0.3"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.3"

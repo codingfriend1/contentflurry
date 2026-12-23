@@ -12,6 +12,7 @@
     "@contentflurry/errors": "workspace:*",
     "@contentflurry/limits": "workspace:*",
     "@contentflurry/log": "workspace:*",
+    "@contentflurry/mail": "workspace:*",
     "@contentflurry/outbound": "workspace:*",
     "@contentflurry/query": "workspace:*",
     "@contentflurry/schema": "workspace:*",
