@@ -36,7 +36,8 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 - Named exports; no default exports except where a framework requires them (config files, plugin and theme entry points).
 - Files and folders in `kebab-case`; types and components in `PascalCase`; functions and variables in `camelCase`.
 - Validate all external input at the boundary (HTTP, IPC, plugin host messages, MCP) with schemas generated from the schema DSL or Zod.
-- Errors: throw `ContentFlurryError` with a registered code (`CF-<area><number>`), message, fix and optional docs link. Register new codes in `packages/core/src/errors/codes.ts`.
+- Errors: throw `ContentFlurryError` with a registered code (`CF-<area><number>`), message, fix, status and optional docs link. Register new codes in `packages/core/src/errors/codes.ts`. How errors work is the `libraries/errors` library.
+- Libraries: `libraries/` holds general parts that know nothing about ContentFlurry (D-229). A library never imports from `packages/` or names ContentFlurry, has a README that starts with an example, and is private. What's ours is passed in as an option.
 - Logging: structured, through the core logger; never `console.log` in committed code; never log secrets or personal data.
 - Formatting and linting: Biome. Don't hand-format.
 - Comments explain why, not what.

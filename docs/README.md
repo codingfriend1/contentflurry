@@ -45,6 +45,11 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [The command](../packages/cli/src/README.md) | `contentflurry`, and updating a running site |
 | [WordPress](../packages/import-wordpress/README.md) | Bringing a site in, and taking one back |
 | [Tests](../packages/testing/README.md) | Running and writing them |
+| **Libraries** | General parts, in `libraries/`, that know nothing about ContentFlurry |
+| [Errors](../libraries/errors/README.md) | Codes, plain messages, fixes, and the answer to send |
+| [Log](../libraries/log/README.md) | Log lines with secrets hidden, and a list of recent errors |
+
+A library could be used in another app without saying “post”, “theme” or “ContentFlurry”, and a test checks that it never imports from `packages/`. Each is private, so nothing new is published on npm. ContentFlurry's packages put them together and give them what's ours, such as the list of error codes in `packages/core/src/errors/codes.ts`.
 
 What themes and plugins import is in `packages/theme-sdk` and `packages/plugin-sdk`. The built-in ones are in `themes/` and `plugins/`, and are meant to be copied.
 

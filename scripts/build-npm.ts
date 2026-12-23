@@ -41,7 +41,8 @@ const folderOf = (name: string) => {
   const short = name.replace("@contentflurry/", "");
   if (short.endsWith("-sdk")) return `packages/${short}`;
   const [, kind, id] = /^(theme|plugin)-(.+)$/.exec(short) ?? [];
-  return kind ? `${kind}s/${id}` : `packages/${short}`;
+  if (kind) return `${kind}s/${id}`;
+  return existsSync(join(root, "libraries", short)) ? `libraries/${short}` : `packages/${short}`;
 };
 
 // Our own packages, followed from the CLI, and the outside packages they need between them.
@@ -67,7 +68,7 @@ for (const [name, folder] of inner) {
   const to = join(out, "node_modules", name);
   copyTracked(folder, to);
   // Themes and plugins are source the sandbox compiles itself; compiling them here would break that.
-  if (folder.startsWith("packages/")) transpileDir(to);
+  if (/^(packages|libraries)\//.test(folder)) transpileDir(to);
   const pkg = json(join(to, "package.json"));
   delete pkg.dependencies;
   delete pkg.devDependencies;

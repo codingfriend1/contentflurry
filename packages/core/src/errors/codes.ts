@@ -1,3 +1,5 @@
+import type { ErrorCodes } from "@contentflurry/errors";
+
 // Every error users can see is registered here, so messages and fixes stay reviewable in one place.
 // Codes are CF-<area><number>. Never reuse a retired code.
 export const errorCodes = {
@@ -55,6 +57,7 @@ export const errorCodes = {
     fix: "Run it with the same CONTENTFLURRY_SECRET the site runs with, such as from your host's terminal where it's set.",
   },
   "CF-AUTH005": {
+    status: 422,
     message: "{name}'s data can't be erased yet: {reason}.",
     fix: "Sort that out, then erase again. Nothing was deleted.",
   },
@@ -63,55 +66,68 @@ export const errorCodes = {
     fix: "Correct it and save again. People, settings, backups and activity are only for the Owner and Manager roles.",
   },
   "CF-AUTH001": {
+    status: 403,
     message: "{principal} is not allowed to {action}.",
     fix: "Ask whoever runs the site for a role that opens it (`{permission}`), or use an account that has one.",
   },
   "CF-AUTH007": {
+    status: 403,
     message: "{principal} can't {action}: {reason}.",
     fix: "Undo that part and try again, or ask the site owner to change your role.",
   },
   "CF-AUTH010": {
+    status: 422,
     message: "The team “{name}” can't be saved: {reason}.",
     fix: "Change that part of the team and save it again.",
   },
   "CF-AUTH011": {
+    status: 403,
     message: "{principal} can't {action}: {reason}.",
     fix: "Tell the person you're working for, and don't look for another way to do it. The owner or a manager can give Claude another role in the admin, under Staff and then Claude.",
   },
   "CF-AUTH012": {
+    status: 403,
     message: "{name} can't sign in: {reason}.",
     fix: "Ask the site owner or a manager to open the account again on the Staff page.",
   },
   "CF-AUTH013": {
+    status: 409,
     message: "Someone else here already signs in with that address.",
     fix: "Use another address, or stop using it on the other account first.",
   },
   "CF-AUTH008": {
+    status: 403,
     message: "To {action}, first confirm it's you.",
     fix: "Use your passkey, or sign in again with a new link, then try again within five minutes.",
   },
   "CF-AUTH009": {
+    status: 403,
     message:
       "{principal} can't {action}: this site asks for a passkey first, so a person has to do it.",
     fix: "Leave it as a draft and ask someone with the right role to finish it in the admin.",
   },
   "CF-API001": {
+    status: 422,
     message: "The key “{name}” can't be made: {reason}.",
     fix: "Correct it and try again on the Outside tools page.",
   },
   "CF-API002": {
+    status: 403,
     message: "The key “{principal}” can't {action}: {reason}.",
     fix: "Someone who manages the site can make a key that allows more, in the admin under Staff and then Outside tools.",
   },
   "CF-API003": {
+    status: 401,
     message: "This request needs a key that works. The one sent is missing, unknown or has ended.",
     fix: "Send `Authorization: Bearer <key>`. The owner or a manager makes keys in the admin, under Staff and then Outside tools.",
   },
   "CF-API004": {
+    status: 403,
     message: "Keys only work over a secure (https) address, so nobody on the way can copy them.",
     fix: "Use the site's https address. If it already is, set CONTENTFLURRY_PUBLIC_URL to that address on the server.",
   },
   "CF-API005": {
+    status: 428,
     message: "Say which version you're changing, in an `If-Match` header.",
     fix: "Read the item with `?drafts=true` and send back its `ETag`. That way you can't overwrite someone else's change.",
   },
@@ -120,10 +136,12 @@ export const errorCodes = {
     fix: 'Send `Content-Type: application/json` and a JSON object such as `{"fields": {"title": "Hello"}}`.',
   },
   "CF-HOOK001": {
+    status: 422,
     message: "The webhook “{name}” can't be saved: {reason}.",
     fix: "Correct it and try again.",
   },
   "CF-HOOK002": {
+    status: 409,
     message:
       "The webhook “{name}” is stopped, because whoever set it up can't manage the site now.",
     fix: "Check its address, then save it yourself to start it again.",
@@ -141,10 +159,12 @@ export const errorCodes = {
     fix: "Go back and correct it, or leave it empty to send the link yourself.",
   },
   "CF-MAIL004": {
+    status: 422,
     message: "That doesn't look like an email address.",
     fix: "It should be like name@example.com.",
   },
   "CF-MAIL005": {
+    status: 409,
     message: "People can't sign in to this admin by email.",
     fix: "Use a passkey, or ask the owner to turn it on under Settings → Email.",
   },
@@ -174,31 +194,38 @@ export const errorCodes = {
     fix: "Choose another backup. If you keep backups off the server, the same one may be whole there: open Backups, then Restore from storage.",
   },
   "CF-AUTH002": {
+    status: 401,
     message: "This link has expired or was already used.",
     fix: "Ask the site owner for a new link.",
   },
   "CF-AUTH003": {
+    status: 422,
     message: "{name}'s access can't be changed: {reason}.",
     fix: "Choose from the roles and teams on the Staff page. The owner's role can't be changed here.",
   },
   "CF-DOC001": {
+    status: 404,
     message: "No {what} with id {id} was found.",
     fix: "Check the id. It may have been moved to the trash: look under Content, then Trash.",
   },
   "CF-DOC002": {
+    status: 422,
     message: "The {type} has invalid fields: {issues}",
     fix: "Correct the fields listed above and save again.",
   },
   "CF-DOC003": {
+    status: 409,
     message:
       "This {type} changed since you opened it (you edited version {base}, the latest is {latest}).",
     fix: "Reload to see the latest version, then apply your changes again.",
   },
   "CF-DOC004": {
+    status: 422,
     message: "The address {path} is already used by another document.",
     fix: "Choose another slug, then try again.",
   },
   "CF-DOC005": {
+    status: 404,
     message: "There is no content type called `{type}`.",
     fix: "Use one of: {known}. New types go in contentflurry.config.ts.",
   },
@@ -208,10 +235,12 @@ export const errorCodes = {
     fix: "Remove it from the documents listed in Where used, then try again.",
   },
   "CF-DOC007": {
+    status: 409,
     message: "There are no unpublished changes to {action}.",
     fix: "Edit the document first.",
   },
   "CF-DOC008": {
+    status: 422,
     message: "{when} isn't a time in the future.",
     fix: "Pick a date and time that hasn't passed yet, or publish now instead.",
   },
@@ -228,10 +257,12 @@ export const errorCodes = {
     fix: "Move the one it has now to the trash first, then bring this one back.",
   },
   "CF-DOC012": {
+    status: 409,
     message: "“{title}” can't be published yet. {reasons}",
     fix: "Fix that and publish it again. It's kept as a draft. Someone who manages the site chooses these rules, under Settings, then Before publishing.",
   },
   "CF-DOC013": {
+    status: 422,
     message: "This rule can't be saved: {reason}.",
     fix: "Change that and save it again. Nothing on your site changed.",
   },
@@ -244,6 +275,7 @@ export const errorCodes = {
     fix: "Change that and try again. Nothing on your site changed.",
   },
   "CF-DOC016": {
+    status: 404,
     message: "There is no content type called `{type}`. Did you mean `{near}`?",
     fix: "Correct the name. `contentflurry types` lets your editor check names while you type.",
   },
@@ -278,42 +310,52 @@ export const errorCodes = {
     fix: "Correct the name. `contentflurry types` lets your editor check names while you type.",
   },
   "CF-MEM001": {
+    status: 422,
     message: "That code isn't right.",
     fix: "Check the latest email we sent you, and type the code again.",
   },
   "CF-MEM002": {
+    status: 410,
     message: "That code or link has stopped working.",
     fix: "Ask for a new email. Each one works once, for a few minutes, and a code only in the browser that asked for it.",
   },
   "CF-MEM003": {
+    status: 429,
     message: "Too many emails were asked for.",
     fix: "Please wait {wait}, then try again. The last one we sent may still work.",
   },
   "CF-MEM004": {
+    status: 403,
     message: "This account can't be used to sign in.",
     fix: "Write to the site if you think that's a mistake.",
   },
   "CF-MEM005": {
+    status: 409,
     message: "This request for help is no longer open.",
     fix: "Go to the sign-in page and ask for an email to see where things stand.",
   },
   "CF-MEM006": {
+    status: 404,
     message: "This site doesn't have member accounts.",
     fix: "Someone who manages the site can turn them on under Audience.",
   },
   "CF-MEM007": {
+    status: 401,
     message: "You're not signed in.",
     fix: "Sign in, then try again.",
   },
   "CF-MEM008": {
+    status: 403,
     message: "Please confirm it's you first.",
     fix: "Use your passkey or a new code, then try again.",
   },
   "CF-MEM009": {
+    status: 422,
     message: "That can't be done: {reason}.",
     fix: "Nothing was changed.",
   },
   "CF-SUB001": {
+    status: 422,
     message: "That can't be done: {reason}.",
     fix: "Nothing was changed.",
   },
@@ -326,10 +368,12 @@ export const errorCodes = {
     fix: "{wait}.",
   },
   "CF-MED001": {
+    status: 415,
     message: "{filename} is not a supported image.",
     fix: "Use a JPEG, PNG, GIF, WebP or AVIF file. SVG isn't accepted because it can carry scripts.",
   },
   "CF-MED002": {
+    status: 413,
     message: "{filename} is {size} MB, over the {max} MB limit.",
     fix: "Resize or compress the image, then add it again.",
   },
@@ -346,10 +390,12 @@ export const errorCodes = {
     fix: "Open the page and change the HTML block by hand.",
   },
   "CF-MED006": {
+    status: 403,
     message: "{filename} is on a live page, so changes to it would show there straight away.",
     fix: "Give the person what you suggest. They can change it under Images, or let you publish that kind of content.",
   },
   "CF-MED007": {
+    status: 404,
     message: "There's no file {filename} at that address on this computer.",
     fix: "Give the full path, starting with / or ~/, or a drive letter on Windows. The person can also add it under Images.",
   },
@@ -439,19 +485,23 @@ export const errorCodes = {
     fix: "Open it again to see the newest version, then decide. Nothing on your site changed.",
   },
   "CF-EXT005": {
+    status: 404,
     message: "There's no {what} called “{name}” to use.",
     fix: "Pick one of those listed on the {page} page.",
   },
   "CF-EXT006": {
+    status: 409,
     message: "There's no newer version of “{name}” to update to.",
     fix: "Open the {page} page to see what your site uses now.",
   },
   "CF-EXT007": {
+    status: 409,
     message:
       "The new version of “{name}” and the changes made to it here touch the same places: {files}.",
     fix: "Ask Claude to combine them, or update without the changes. What you have now is kept either way.",
   },
   "CF-EXT008": {
+    status: 413,
     message: "The {what} is too large: {detail}.",
     fix: "Keep a {what} under {files} files and {bytes} bytes of source.",
   },
@@ -460,6 +510,7 @@ export const errorCodes = {
     fix: "Fix that in the plugin's folder, or remove it from `plugins` in contentflurry.config.ts. `contentflurry plugin test` checks it again.",
   },
   "CF-PLG002": {
+    status: 503,
     message: "Plugin “{name}” isn't running: {reason}",
     fix: "Open Plugins in the admin to approve or re-enable it.",
   },
@@ -476,6 +527,7 @@ export const errorCodes = {
     fix: "Turn it off, or take it out of `plugins` in contentflurry.config.ts and restart the site.",
   },
   "CF-PLG014": {
+    status: 409,
     message: "“{title}” isn't published yet, because there's a warning. {reasons}",
     fix: "Fix it, or publish it anyway. It's kept as a draft until then.",
   },
@@ -558,6 +610,6 @@ export const errorCodes = {
       "This site's database was made by a trial version of ContentFlurry, before 0.6.0, and newer versions can't open it.",
     fix: "Start a new site in an empty folder with `npm create contentflurry`. To keep using this one as it is, run `npm install --save-exact contentflurry@0.5.0` in its folder. Nothing in it was changed.",
   },
-} as const satisfies Record<string, { message: string; fix: string }>;
+} as const satisfies ErrorCodes;
 
 export type ErrorCode = keyof typeof errorCodes;

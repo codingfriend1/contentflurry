@@ -16,6 +16,8 @@
     "jsxImportSource": "preact"
   },
   "include": [
+    "libraries/*/src",
+    "libraries/*/test",
     "packages/*/src",
     "packages/*/test",
     "packages/admin/editor",
