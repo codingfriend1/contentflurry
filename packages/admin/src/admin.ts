@@ -3,13 +3,13 @@ import type { AdminEnv } from "./env.ts";
 import type { AdminOptions } from "./options.ts";
 import { access } from "./pages/access.ts";
 import { accountRoutes } from "./pages/account.ts";
-import { activityRoutes } from "./pages/activity.ts";
+import { activity } from "./pages/activity.ts";
 import { apiPage } from "./pages/api.ts";
 import { assetRoutes } from "./pages/assets.ts";
 import { backups } from "./pages/backups.ts";
 import { cdn } from "./pages/cdn.ts";
 import { claude } from "./pages/claude.ts";
-import { commentRoutes } from "./pages/comments.ts";
+import { commentPages } from "./pages/comments.ts";
 import { contentRoutes } from "./pages/content.ts";
 import { editorRoutes } from "./pages/editor.ts";
 import { emailPages } from "./pages/email.ts";
@@ -28,7 +28,7 @@ import { pluginRoutes } from "./pages/plugins.ts";
 import { privacy } from "./pages/privacy.ts";
 import { readers } from "./pages/readers.ts";
 import { roleRoutes } from "./pages/roles.ts";
-import { ruleRoutes } from "./pages/rules.ts";
+import { rulePages } from "./pages/rules.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { subscriberPages } from "./pages/subscribers.ts";
 import { themeRoutes } from "./pages/theme.ts";
@@ -76,6 +76,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   pages.route("/admin/places", places);
   pages.route("/admin/privacy", privacy);
   pages.route("/admin/readers", readers);
+  pages.route("/admin", activity);
+  pages.route("/admin", rulePages);
   pages.onError((err, c) => {
     if (c.req.header("accept") === "application/json") throw err;
     return admin.fail(c, err);
@@ -87,10 +89,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     editorRoutes,
     pluginRoutes,
     themeRoutes,
-    ruleRoutes,
     typeRoutes,
     importRoutes,
-    activityRoutes,
     accountRoutes,
     roleRoutes,
     peopleRoutes,
@@ -99,7 +99,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // People sign in to the public site with a code by email, so without email there are no members.
   // After the pages about people, which take /admin/people/<name> first.
   if (options.sendMail) {
-    commentRoutes(pages as unknown as Hono, admin);
+    pages.route("/admin", commentPages);
     pages.route("/admin/members", memberPages);
     pages.route("/admin/groups", groupPages);
     pages.route("/admin/subscribers", subscriberPages);
