@@ -5,7 +5,7 @@ import {
   typeName as label,
   trashDays,
 } from "@contentflurry/core";
-import type { ContentType } from "@contentflurry/schema";
+import { type ContentType, linksTo } from "@contentflurry/schema";
 import type { AdminFindOptions, AdminItem } from "@contentflurry/schema/admin";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
@@ -312,6 +312,7 @@ contentPages.get("/content/:type", async (c) => {
   const arrange = type === "posts" ? filters.find((f) => f.value && f.value !== "none") : undefined;
   const mayArrange =
     arrange &&
+    typeof arrange.to === "string" &&
     broker.types[arrange.to]?.fields.postOrder &&
     covers(broker.fieldAccess(me, { id: arrange.value }).edit, "postOrder");
   const mayArrangeAll =
@@ -474,7 +475,8 @@ const organizers = (c: Context<AdminEnv>, type: string) => {
   return Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
     if (f.kind !== "reference" || !f.many || !covers(edit, field)) return [];
     const options = broker.choices(me, f.to).sort((a, b) => a.name.localeCompare(b.name));
-    return options.length ? [{ field, one: typeWords(broker).singular(f.to), options }] : [];
+    const one = typeWords(broker).singular(linksTo(f)[0] ?? "");
+    return options.length ? [{ field, one, options }] : [];
   });
 };
 // Who items can be given to: everyone here, for who manages people.

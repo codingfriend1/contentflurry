@@ -253,7 +253,7 @@ export class Fields {
 
   /** A field that links to something this site calls something else is called that too. */
   private sayLink(field: FieldDef): FieldDef {
-    if (field.kind !== "reference" || field.label) return field;
+    if (field.kind !== "reference" || field.label || typeof field.to !== "string") return field;
     if (!this.host.db.typeCalled.find({ type: field.to }).any()) return field;
     const { one, many } = this.host.called(field.to);
     return { ...field, label: field.many ? many : one };
@@ -345,7 +345,12 @@ function cleanField(known: KnownKinds, field: FieldDef): CustomField["field"] {
       };
     }
     case "reference":
-      if (!isCollection(known.types[field.to]) || known.collected.has(field.to))
+      // One made in the admin links to one type.
+      if (
+        typeof field.to !== "string" ||
+        !isCollection(known.types[field.to]) ||
+        known.collected.has(field.to)
+      )
         refuse("choose what it links to");
       return {
         kind: "reference",

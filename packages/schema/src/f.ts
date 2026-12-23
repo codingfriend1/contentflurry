@@ -99,7 +99,13 @@ export type FieldDef =
     } & Common)
   | ({ kind: "url"; maxLength?: number; https?: boolean; placeholder?: string } & Common)
   | ({ kind: "media"; many?: boolean; accept?: readonly string[] } & Common)
-  | ({ kind: "reference"; to: string; many?: boolean; onDelete?: "restrict" | "nullify" } & Common)
+  | ({
+      kind: "reference";
+      /** The type it links to, or several, such as `["posts", "pages"]` for a comment on either. */
+      to: string | readonly string[];
+      many?: boolean;
+      onDelete?: "restrict" | "nullify";
+    } & Common)
   | ({ kind: "json" } & Common);
 
 declare const holds: unique symbol;
@@ -184,11 +190,18 @@ export const f = {
   url: (o: Options<"url"> = {}): Field<string> => ({ kind: "url", ...o }),
   /** An image of the site. */
   media: <const O extends Options<"media">>(o?: O): Field<One<O>> => ({ kind: "media", ...o }),
-  /** Another item, by its type. */
-  reference: <const O extends Options<"reference", "to">>(to: string, o?: O): Field<One<O>> => ({
+  /** Another item, by its type, or one of several types: `f.reference(["posts", "pages"])`. */
+  reference: <const O extends Options<"reference", "to">>(
+    to: string | readonly string[],
+    o?: O,
+  ): Field<One<O>> => ({
     kind: "reference",
     to,
     ...o,
   }),
   json: (o: Options<"json"> = {}): Field<unknown> => ({ kind: "json", ...o }),
 };
+
+/** The types a link field can point to: one, or several. */
+export const linksTo = (field: { to: string | readonly string[] }): readonly string[] =>
+  typeof field.to === "string" ? [field.to] : field.to;

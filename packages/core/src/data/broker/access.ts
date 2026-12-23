@@ -1,4 +1,4 @@
-import { type ContentType, isCollection, startingData } from "@contentflurry/schema";
+import { type ContentType, isCollection, linksTo, startingData } from "@contentflurry/schema";
 import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
@@ -375,10 +375,10 @@ export abstract class Access extends Store {
         const linkedId = (as.data ?? data())?.[field];
         if (to?.kind !== "reference" || to.many || typeof linkedId !== "string") return undefined;
         const doc = db.documents
-          .find({ id: linkedId, type: to.to, deletedAt: { $exists: false } })
+          .find({ id: linkedId, type: { $in: [...linksTo(to)] }, deletedAt: { $exists: false } })
           .first();
         if (!doc?.publishedVersionId) return undefined;
-        return { data: this.versionData(doc.publishedVersionId), def: this.types[to.to] };
+        return { data: this.versionData(doc.publishedVersionId), def: this.types[doc.type] };
       },
       by: row.agentId ? [row.createdBy, row.agentId] : [row.createdBy],
       get sharedWith() {
@@ -725,14 +725,16 @@ export abstract class Access extends Store {
           add("1 = 0");
           continue;
         }
-        add(
-          `cf_matches(?, ?, (SELECT lv.data FROM documents ld JOIN versions lv ON lv.id = ld.published_version_id
+        // The linked item can be of any type the field names; each has the field, as `problem` checks.
+        const each = linksTo(to).map(
+          () =>
+            `cf_matches(?, ?, (SELECT lv.data FROM documents ld JOIN versions lv ON lv.id = ld.published_version_id
             WHERE ld.type = ? AND ld.deleted_at IS NULL
               AND ld.id = (SELECT json_extract(data, '$.' || ?) FROM versions WHERE id = ${version})))`,
-          to.to,
-          JSON.stringify({ [inner]: wanted }),
-          to.to,
-          via,
+        );
+        add(
+          `(${each.join(" OR ")})`,
+          ...linksTo(to).flatMap((t) => [t, JSON.stringify({ [inner]: wanted }), t, via]),
         );
       }
       return { sql: `(${sql.join(" AND ")})`, params };

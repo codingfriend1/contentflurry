@@ -1,5 +1,5 @@
 import { typeNames } from "@contentflurry/core";
-import { type FieldDef, f } from "@contentflurry/schema";
+import { type FieldDef, f, linksTo } from "@contentflurry/schema";
 
 /** The kinds of fields someone can add, in their words. */
 export const fieldKinds = {
@@ -46,7 +46,10 @@ export const kindWords = (field: FieldDef, plural = typeNames): string => {
     const more = choices.length - 5;
     return `${name}: ${choices.slice(0, 5).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
   }
-  if (field.kind === "reference") return `${name}: ${plural(field.to).toLowerCase()}`;
+  if (field.kind === "reference")
+    return `${name}: ${linksTo(field)
+      .map((to) => plural(to).toLowerCase())
+      .join(" or ")}`;
   if (field.kind === "number" && field.currency) return `${name}: ${field.currency}`;
   return name;
 };

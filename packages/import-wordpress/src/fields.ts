@@ -6,7 +6,7 @@ import {
   slugify,
   typeName,
 } from "@contentflurry/core";
-import { type FieldDef, f } from "@contentflurry/schema";
+import { type FieldDef, f, linksTo } from "@contentflurry/schema";
 import { readPhp } from "./php.ts";
 import { plainText } from "./plain-text.ts";
 import type { KindChoice, OldField, WordPressSite, WpItem } from "./wordpress.ts";
@@ -306,7 +306,7 @@ export function convertField(field: FieldDef, value: string, ctx: FieldContext):
       return field.many ? ids : ids[0];
     }
     case "reference": {
-      const ids = list.flatMap((v) => ctx.item(field.to, v) ?? []);
+      const ids = list.flatMap((v) => ctx.item(linksTo(field)[0] ?? "", v) ?? []);
       if (!ids.length) return undefined;
       return field.many ? ids : ids[0];
     }

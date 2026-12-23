@@ -264,7 +264,7 @@ export async function importWordPress(
     const where =
       choice && "link" in choice
         ? choice.link
-        : into?.kind === "reference"
+        : into?.kind === "reference" && typeof into.to === "string"
           ? { into: into.to }
           : undefined;
     const items = where && optionsOf(old, found);
@@ -811,7 +811,9 @@ export async function importWordPress(
     }
     /** A field that linked to books there links to them here. */
     function here(def: FieldDef): FieldDef {
-      return def.kind === "reference" ? { ...def, to: toHere.get(def.to) ?? def.to } : def;
+      return def.kind === "reference"
+        ? { ...def, to: typeof def.to === "string" ? (toHere.get(def.to) ?? def.to) : def.to }
+        : def;
     }
     const fresh = new Set(created.map((doc) => doc.id));
     for (const [id, all] of filling) {

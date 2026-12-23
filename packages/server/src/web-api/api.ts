@@ -19,6 +19,7 @@ import {
   toProblem,
 } from "@contentflurry/core";
 import { Limit } from "@contentflurry/limits";
+import { linksTo } from "@contentflurry/schema";
 import type { Query } from "@contentflurry/schema/content";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -183,7 +184,7 @@ export function siteApi(options: {
         throw new ContentFlurryError("CF-API006", {
           reason: `\`with\` takes fields that link to other content, and \`${name}\` isn't one`,
         });
-      return { name, opens: types(key).includes(field.to) };
+      return { name, opens: linksTo(field).every((to) => types(key).includes(to)) };
     });
     const live = new Map<string, object[]>();
     const read = (id: string) => {
@@ -295,7 +296,7 @@ export function siteApi(options: {
       const [, field, inner] = queried.exec(name) ?? [];
       if (!field || value === undefined) continue;
       const asked = broker.types[type]?.fields[field];
-      const to = asked?.kind === "reference" ? asked.to : "";
+      const to = asked?.kind === "reference" && typeof asked.to === "string" ? asked.to : "";
       if (inner && !types(c.var.key).includes(to))
         throw new ContentFlurryError("CF-API006", {
           reason: `\`${field}\` doesn't link to content this key can read`,

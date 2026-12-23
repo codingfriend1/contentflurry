@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isPluginKind } from "@contentflurry/core";
-import type { ContentType, FieldDef } from "@contentflurry/schema";
+import { type ContentType, type FieldDef, linksTo } from "@contentflurry/schema";
 
 export const typesName = "contentflurry-types.d.ts";
 
@@ -64,11 +64,14 @@ export function typesFile(types: Readonly<Record<string, ContentType>>): string 
       ([name, field]) =>
         `${note([field.label, field.sensitive ? "Sensitive: themes never get it, and a plugin needs permission for it." : ""].filter(Boolean).join(". ") || undefined)}      ${key(name)}${field.required ? "" : "?"}: ${holds(field)};\n`,
     );
-    const links = Object.entries(def.fields).flatMap(([name, field]) =>
-      field.kind === "reference" && used.has(field.to)
-        ? `      ${key(name)}: Item<${used.get(field.to)}>${field.many ? "[]" : " | null"};\n`
-        : [],
-    );
+    const links = Object.entries(def.fields).flatMap(([name, field]) => {
+      if (field.kind !== "reference") return [];
+      // A link to one of several types holds an item of any of them.
+      const to = linksTo(field).filter((t) => used.has(t));
+      if (!to.length) return [];
+      const item = to.map((t) => `Item<${used.get(t)}>`).join(" | ");
+      return `      ${key(name)}: ${field.many ? `(${item})[]` : `${item} | null`};\n`;
+    });
     return `  interface ${used.get(type)} extends Kind {
     fields: {
 ${fields.join("")}    };

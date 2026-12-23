@@ -1,3 +1,4 @@
+import { linksTo } from "@contentflurry/schema";
 import type { Saved } from "@contentflurry/schema/admin";
 import { type Content, contentFor, type Query, type With } from "@contentflurry/schema/content";
 import type { Principal } from "../access/principal.ts";
@@ -59,7 +60,7 @@ export class ContentService {
     this.p = p;
     this.options = options;
     this.comments = new CommentContent(broker, p, options, (type, ids, how) =>
-      this.inOrder(type, ids, how),
+      this.inOrder([type], ids, how),
     );
   }
 
@@ -444,11 +445,11 @@ export class ContentService {
       this.options.onRead?.(`doc:${id}`);
       const doc = this.read(type, id, drafts);
       const ids = [doc?.data[to] ?? []].flat().map(String);
-      return this.inOrder(field.to, ids, options);
+      return this.inOrder(linksTo(field), ids, options);
     }
     // The other way around: what links here, such as a category's posts.
     const links = Object.entries(this.broker.types[to]?.fields ?? {}).filter(
-      ([, f]) => f.kind === "reference" && f.to === type,
+      ([, f]) => f.kind === "reference" && linksTo(f).includes(type),
     );
     const name = links[0]?.[0];
     // A layout can be for several types, so one that can't link to categories just has none.
@@ -466,11 +467,14 @@ export class ContentService {
   }
 
   /** These items, in this order, without those that aren't there for whoever asks. */
-  private inOrder(type: string, ids: readonly string[], options: Ask): Data[] {
+  /** Linked items in the order they're linked, from whichever of the types each one is. */
+  private inOrder(types: readonly string[], ids: readonly string[], options: Ask): Data[] {
     if (!ids.length) return [];
     for (const id of ids) this.options.onRead?.(`doc:${id}`);
     const query = { ...(isRecord(options.query) ? options.query : {}), id: { $in: ids } };
-    const found = this.find(type, { limit: Math.min(ids.length, 500), ...options, query });
+    const found = types.flatMap((type) =>
+      this.find(type, { limit: Math.min(ids.length, 500), ...options, query }),
+    );
     if (options.sort) return found;
     const place = new Map(ids.map((id, i) => [id, i]));
     return found.sort((a, b) => (place.get(String(a.id)) ?? 0) - (place.get(String(b.id)) ?? 0));
@@ -571,7 +575,7 @@ export class ContentService {
       const ids = [...new Set(items.flatMap((i) => [i[name] ?? []].flat().map(String)))];
       const found = new Map<string, Data>();
       for (let n = 0; n < ids.length; n += 500)
-        for (const one of this.inOrder(field.to, ids.slice(n, n + 500), shape))
+        for (const one of this.inOrder(linksTo(field), ids.slice(n, n + 500), shape))
           found.set(String(one.id), one);
       for (const item of items) {
         const linked = [item[name] ?? []].flat().flatMap((id) => found.get(String(id)) ?? []);
