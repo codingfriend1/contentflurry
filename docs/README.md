@@ -50,6 +50,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [Cache](../libraries/cache/README.md) | Keeps what was slow to make until something it was made from changes |
 | [Errors](../libraries/errors/README.md) | Codes, plain messages, fixes, and the answer to send |
 | [Log](../libraries/log/README.md) | Log lines with secrets hidden, and a list of recent errors |
+| [Query](../libraries/query/README.md) | One comparison on one field, as SQL, read the way a permission reads a record |
 
 A library could be used in another app without saying “post”, “theme” or “ContentFlurry”, and a test checks that it never imports from `packages/`. Each is private, so nothing new is published on npm. ContentFlurry's packages put them together and give them what's ours, such as the list of error codes in `packages/core/src/errors/codes.ts`.
 
