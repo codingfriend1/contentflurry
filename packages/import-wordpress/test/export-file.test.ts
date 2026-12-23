@@ -194,16 +194,31 @@ describe("a WordPress export file", () => {
     const report = await bring(files, { addresses: false });
     expect(report.counts.comments.created).toBe(2);
     expect(report.notes.join()).toContain("1 comment was still waiting for approval");
-    const rows = db.prepare("SELECT body, status, at FROM comments ORDER BY status").all();
+    const rows = db
+      .prepare(
+        `SELECT json_extract(v.data, '$.text') AS body, d.status, d.created_at AS at FROM documents d
+         JOIN versions v ON v.document_id = d.id WHERE d.type = 'comments' ORDER BY d.status DESC`,
+      )
+      .all();
     expect(rows).toEqual([
-      { body: "Line one\nline two\n\nNew part", status: "shown", at: "2024-03-05T15:00:00.000Z" },
-      { body: "Waiting one", status: "waiting", at: "2024-03-05T15:00:00.000Z" },
+      {
+        body: "Line one\nline two\n\nNew part",
+        status: "published",
+        at: "2024-03-05T15:00:00.000Z",
+      },
+      { body: "Waiting one", status: "draft", at: "2024-03-05T15:00:00.000Z" },
     ]);
-    const waiting = db.prepare("SELECT id FROM comments WHERE status = 'waiting'").get();
+    const waiting = db
+      .prepare("SELECT id FROM documents WHERE type = 'comments' AND status = 'draft'")
+      .get();
     broker.comments.approve(owner, String((waiting as { id: string }).id));
-    expect(db.prepare("SELECT count(*) AS n FROM comments WHERE status = 'shown'").get()).toEqual({
-      n: 2,
-    });
+    expect(
+      db
+        .prepare(
+          "SELECT count(*) AS n FROM documents WHERE type = 'comments' AND status = 'published'",
+        )
+        .get(),
+    ).toEqual({ n: 2 });
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
       name: string;
     }[];

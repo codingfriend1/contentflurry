@@ -84,7 +84,9 @@ export abstract class Reading extends People {
   }
 
   protected trashedRow(p: Principal, id: string, action: string): DocRow {
-    const row = this.db.documents.find({ id, deletedAt: { $exists: true } }).first();
+    const row = this.db.documents
+      .find({ id, type: { $ne: "comments" }, deletedAt: { $exists: true } })
+      .first();
     if (!row) throw new ContentFlurryError("CF-DOC010");
     this.allow(p, {
       can: "delete",

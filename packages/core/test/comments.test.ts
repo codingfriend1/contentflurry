@@ -44,10 +44,12 @@ const minutes = (n: number) => {
   clock = new Date(clock.getTime() + n * 60_000);
 };
 
+let db: ReturnType<typeof openDatabase>;
 const open = () => {
   const dir = mkdtempSync(join(tmpdir(), "cf-comments-"));
+  db = openDatabase(join(dir, "site.db"));
   const b = new Broker({
-    db: openDatabase(join(dir, "site.db")),
+    db,
     clock: () => clock,
     mediaDir: join(dir, "media"),
     backupDir: join(dir, "backups"),
@@ -640,5 +642,36 @@ describe("content.comments", () => {
     tags.length = 0;
     broker.comments.approve(owner, id);
     expect(tags.some((tag) => seen.has(tag))).toBe(true);
+  });
+});
+
+describe("kept as items", () => {
+  it("keep earlier wording, which goes with the member, and stay as they are through a restore", async () => {
+    const a = join_("a@example.com");
+    const { id } = say(a, "First words");
+    broker.comments.approve(owner, id);
+    broker.comments.editOwn(a, id, { name: "", text: "Second words" });
+    const said = () =>
+      db
+        .prepare(
+          "SELECT json_extract(data, '$.text') AS text FROM versions WHERE document_id = ? ORDER BY created_at",
+        )
+        .all(id)
+        .map((r) => r.text);
+    expect(said()).toEqual(["First words", "Second words"]);
+    // The broker's own reading doesn't reach them: only comments does, with its rules.
+    expect(() => broker.get(owner, id, { drafts: true })).toThrow(code("CF-DOC001"));
+    expect(() => broker.updateDraft(owner, id, { text: "x" }, { baseVersionId: "" })).toThrow(
+      code("CF-DOC001"),
+    );
+
+    const backup = broker.backups.create(owner);
+    const later = say(join_("b@example.com"), "After the backup");
+    broker.comments.approve(owner, later.id);
+    await broker.backups.restore(owner, backup.name);
+    expect((texts() ?? []).flat().sort()).toEqual(["After the backup", "Second words"]);
+
+    broker.members.deleteOwn(a);
+    expect(said()).toEqual([]);
   });
 });

@@ -36,7 +36,10 @@ export abstract class ImageLayer extends Documents {
 
   /** Delete what has been in the trash for `trashDays`. Returns how many went. */
   pruneTrash(): number {
-    const rows = this.db.documents.find({ deletedAt: { $lt: trashCutoff(this.now()) } }).all();
+    // Removed comments go on their own (`comments.prune`).
+    const rows = this.db.documents
+      .find({ deletedAt: { $lt: trashCutoff(this.now()) }, type: { $ne: "comments" } })
+      .all();
     if (rows.length) this.purgeRows(trashJob, rows);
     return rows.length + this.images.pruneTrash();
   }

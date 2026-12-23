@@ -1,5 +1,6 @@
 import { schemaOf } from "@contentflurry/query";
 import { aiHelperRoles } from "./ai-helper-roles.ts";
+import { commentsAsItems } from "./comments-as-items.ts";
 import type { Bare } from "./database.ts";
 import { approvalsAsRoles } from "./plugin-approvals.ts";
 import { freeItemWords, pluralNames } from "./plural-names.ts";
@@ -449,9 +450,11 @@ CREATE TABLE used_links (
   PRIMARY KEY (id)
 );`,
   // 0.32.0: people fields, such as a plan the site sets for someone. AI helpers keep what they could do.
+  // Comments become items, kept like the rest of the content.
   (db) => {
     db.exec("ALTER TABLE principals ADD COLUMN fields TEXT NOT NULL DEFAULT '{}';");
     aiHelperRoles(db);
+    commentsAsItems(db);
   },
 ];
 
