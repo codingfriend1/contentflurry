@@ -1,7 +1,19 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "releases": [
+    {
+      "version": "0.32.0",
+      "changes": [
+        "Claude on the web can connect to your site by signing in. In Claude, add a connector with your site's address followed by /mcp, then choose Allow on your site and confirm with your passkey. Each person connects their own Claude, which never does more than they can, and anyone can end theirs under Your account.",
+        "Claude can ask you to approve one change to your settings at a time, such as adding a webhook. Turn it on under Staff → Claude, then read and approve each change with your passkey at Approvals.",
+        "Claude has its own place on the Staff list, with a starting role called “AI helper”. Its roles now decide whether it may trash, share or switch the theme. It still never reaches plugins, people, settings, backups or the activity log. If a role you gave Claude would now open more, Claude keeps a copy of it without that.",
+        "Comments are kept like the rest of your content, with their earlier wording. When someone erases their data, that goes too. Restoring a backup keeps today's comments, as before.",
+        "Site health shows which version of ContentFlurry your site runs.",
+        "Every message the site shows is a whole sentence, with its fix.",
+        "For theme and plugin makers: items can bring related items with `with`, including the ones that link back to them, such as the posts in a category. Permissions can follow one link, and can depend on fields the site sets for a person, such as a plan, through `asker`. A link field can point to several types. Fields can be marked `explicit` for words from outside or `bySite` for values only the site sets, and a type can limit how many items one person adds in a while with `rateLimit`. Nothing that worked before stops working."
+      ]
+    },
     {
       "version": "0.31.0",
       "changes": [
