@@ -4,33 +4,33 @@ import type { AdminOptions } from "./options.ts";
 import { access } from "./pages/access.ts";
 import { accountRoutes } from "./pages/account.ts";
 import { activityRoutes } from "./pages/activity.ts";
-import { apiRoutes } from "./pages/api.ts";
+import { apiPage } from "./pages/api.ts";
 import { assetRoutes } from "./pages/assets.ts";
 import { backups } from "./pages/backups.ts";
-import { cdnRoutes } from "./pages/cdn.ts";
+import { cdn } from "./pages/cdn.ts";
 import { claude } from "./pages/claude.ts";
 import { commentRoutes } from "./pages/comments.ts";
 import { contentRoutes } from "./pages/content.ts";
 import { editorRoutes } from "./pages/editor.ts";
-import { emailRoutes } from "./pages/email.ts";
+import { emailPages } from "./pages/email.ts";
 import { exportPage } from "./pages/export.ts";
 import { fixes } from "./pages/fixes.ts";
 import { groupPages } from "./pages/groups.ts";
 import { homeRoutes } from "./pages/home.ts";
 import { importRoutes } from "./pages/import.ts";
 import { keys } from "./pages/keys.ts";
-import { mediaRoutes } from "./pages/media.ts";
-import { memberRoutes } from "./pages/members.ts";
+import { mediaPages } from "./pages/media.ts";
+import { memberPages } from "./pages/members.ts";
 import { peopleRoutes } from "./pages/people.ts";
 import { peopleKinds } from "./pages/people-kinds.ts";
-import { placeRoutes } from "./pages/places.ts";
+import { places } from "./pages/places.ts";
 import { pluginRoutes } from "./pages/plugins.ts";
-import { privacyRoutes } from "./pages/privacy.ts";
+import { privacy } from "./pages/privacy.ts";
 import { readers } from "./pages/readers.ts";
 import { roleRoutes } from "./pages/roles.ts";
 import { ruleRoutes } from "./pages/rules.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
-import { subscriberRoutes } from "./pages/subscribers.ts";
+import { subscriberPages } from "./pages/subscribers.ts";
 import { themeRoutes } from "./pages/theme.ts";
 import { trash } from "./pages/trash.ts";
 import { typeRoutes } from "./pages/types.ts";
@@ -69,6 +69,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   pages.route("/admin/export", exportPage);
   pages.route("/admin/updates", updates);
   pages.route("/admin/access", access);
+  pages.route("/admin/api", apiPage);
+  pages.route("/admin/cdn", cdn);
+  pages.route("/admin/email", emailPages);
+  pages.route("/admin/media", mediaPages);
+  pages.route("/admin/places", places);
+  pages.route("/admin/privacy", privacy);
   pages.route("/admin/readers", readers);
   pages.onError((err, c) => {
     if (c.req.header("accept") === "application/json") throw err;
@@ -79,32 +85,24 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     homeRoutes,
     contentRoutes,
     editorRoutes,
-    apiRoutes,
-    emailRoutes,
-    cdnRoutes,
-    placeRoutes,
     pluginRoutes,
     themeRoutes,
     ruleRoutes,
     typeRoutes,
     importRoutes,
     activityRoutes,
-    privacyRoutes,
-    mediaRoutes,
     accountRoutes,
     roleRoutes,
     peopleRoutes,
   ])
     routes(pages as unknown as Hono, admin);
   // People sign in to the public site with a code by email, so without email there are no members.
-  if (options.sendMail) {
-    memberRoutes(pages as unknown as Hono, admin);
-    commentRoutes(pages as unknown as Hono, admin);
-    subscriberRoutes(pages as unknown as Hono, admin);
-  }
   // After the pages about people, which take /admin/people/<name> first.
   if (options.sendMail) {
+    commentRoutes(pages as unknown as Hono, admin);
+    pages.route("/admin/members", memberPages);
     pages.route("/admin/groups", groupPages);
+    pages.route("/admin/subscribers", subscriberPages);
     pages.route("/admin/people", peopleKinds);
   }
   app.route("/", pages);

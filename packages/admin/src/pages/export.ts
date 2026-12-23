@@ -26,9 +26,9 @@ const send = (
 
 /** WordPress's own file has no place for them, so an email plugin there takes them. */
 const forEmailPlugins = (c: Context<AdminEnv>) => {
-  const { button } = c.var;
+  const { broker, button } = c.var;
   return html`<section class="card" id="subscribers">
-  <h2>Your ${countOf(c.var.broker.subscribers.count(), "email subscriber")}</h2>
+  <h2>Your ${countOf(broker.subscribers.count(), "email subscriber")}</h2>
   <p>These go into an email plugin for WordPress, in a file of their own. Everyone in it agreed to your emails.</p>
   ${button(c, "/admin/export/subscribers", "Download subscribers")}
   <h3>Where to import it</h3>
@@ -45,7 +45,7 @@ const forEmailPlugins = (c: Context<AdminEnv>) => {
 };
 
 exportPage.get("/", (c) => {
-  const { page, hidden, notFor, originOf } = c.var;
+  const { broker, page, hidden, notFor, originOf } = c.var;
   return mayTake(c)
     ? page(c, {
         title: "Export to WordPress",
@@ -61,7 +61,7 @@ exportPage.get("/", (c) => {
         </section>
         <p class="muted">The file has the email addresses of people who commented, so keep it safe and delete it when you're done.
           Your theme, member accounts and what plugins do stay here.</p>
-        ${c.var.broker.subscribers.count() ? forEmailPlugins(c) : ""}`,
+        ${broker.subscribers.count() ? forEmailPlugins(c) : ""}`,
       })
     : notFor(c, "export the site", "manage settings");
 });
