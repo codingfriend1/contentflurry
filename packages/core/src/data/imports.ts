@@ -39,10 +39,11 @@ export class Imports {
       });
     const { db } = this.host;
     const comments = db.ask<{ id: string; email: string }>(
-      `SELECT c.id, coalesce(c.email, m.email, p.email) AS email FROM comments c
-       LEFT JOIN members m ON m.id = c.member_id
-       LEFT JOIN principals p ON p.id = c.principal_id
-       WHERE coalesce(c.email, m.email, p.email) IS NOT NULL`,
+      `SELECT c.id, coalesce(json_extract(v.data, '$.email'), m.email, p.email) AS email
+       FROM documents c JOIN versions v ON v.id = COALESCE(c.published_version_id, c.draft_version_id)
+       LEFT JOIN members m ON m.id = json_extract(v.data, '$.member')
+       LEFT JOIN principals p ON p.id = json_extract(v.data, '$.principal')
+       WHERE c.type = 'comments' AND coalesce(json_extract(v.data, '$.email'), m.email, p.email) IS NOT NULL`,
     );
     const people = db.principals.find({ kind: "user", email: { $exists: true } }).all();
     return {

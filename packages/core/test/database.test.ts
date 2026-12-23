@@ -498,3 +498,64 @@ it("gives an AI helper a copy of a role that would now let it trash, share or sw
   expect(all[1]).toMatchObject({ tables: ["themes"], fields: ["all"] });
   now.close();
 });
+
+it("moves comments into items, each as it was", () => {
+  const path = file();
+  const old = openDatabase(path);
+  const at = "2026-01-01T00:00:00.000Z";
+  old.exec(`
+    INSERT INTO documents (id, type, locale, status, created_by, created_at, updated_at)
+      VALUES ('p', 'posts', 'en', 'published', 'u', '${at}', '${at}');
+    INSERT INTO comments (id, document_id, member_id, staff, name, body, status, at, edited_at) VALUES
+      ('c1', 'p', 'm1', 0, 'Ann', 'Nice', 'shown', '${at}', '2026-01-02T00:00:00.000Z');
+    INSERT INTO comments (id, document_id, email, staff, name, body, status, at) VALUES
+      ('c2', 'p', 'old@example.com', 0, '', 'Waiting', 'waiting', '${at}');
+    INSERT INTO comments (id, document_id, parent_id, principal_id, staff, staff_role, name, body, status, at, removed_at) VALUES
+      ('c3', 'p', 'c1', 'u', 1, 'author', '', 'Thanks', 'removed', '${at}', '2026-01-03T00:00:00.000Z');
+    ALTER TABLE principals DROP COLUMN fields;
+    PRAGMA user_version = ${latestVersion - 1};
+  `);
+  old.close();
+  const now = openDatabase(path);
+  const items = now
+    .prepare(
+      `SELECT d.id, d.locale, d.status, d.deleted_at AS gone, d.published_version_id IS NOT NULL AS live, v.data
+       FROM documents d JOIN versions v ON v.document_id = d.id WHERE d.type = 'comments' ORDER BY d.id`,
+    )
+    .all()
+    .map((r) => ({ ...r, data: JSON.parse(String(r.data)) }));
+  expect(items).toEqual([
+    {
+      id: "c1",
+      locale: "en",
+      status: "published",
+      gone: null,
+      live: 1,
+      data: expect.objectContaining({
+        on: "p",
+        member: "m1",
+        name: "Ann",
+        text: "Nice",
+        editedAt: "2026-01-02T00:00:00.000Z",
+      }),
+    },
+    {
+      id: "c2",
+      locale: "en",
+      status: "draft",
+      gone: null,
+      live: 0,
+      data: expect.objectContaining({ email: "old@example.com", text: "Waiting" }),
+    },
+    {
+      id: "c3",
+      locale: "en",
+      status: "published",
+      gone: "2026-01-03T00:00:00.000Z",
+      live: 1,
+      data: expect.objectContaining({ replyTo: "c1", principal: "u", staff: true, role: "author" }),
+    },
+  ]);
+  // The old table stays for one version.
+  expect(now.prepare("SELECT count(*) AS n FROM comments").get()).toEqual({ n: 3 });
+});

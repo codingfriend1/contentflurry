@@ -841,10 +841,7 @@ const commentSettings = settings({
   columns: { types: json<string[]>(), approve: oneOf("first", "every") },
 });
 
-/**
- * Comments by members, and answers from people who run the site (D-137). parentId can point to one
- * that's gone: a page then shows that there was one.
- */
+/** Where comments were kept before they were items (D-251). Nothing reads it: it goes in the next version. */
 const comments = table({
   about: "comments",
   restore: "members",
