@@ -154,8 +154,8 @@ describe("a sensitive field, to the public", () => {
     const page = await (await s.app.request("/blog/ann")).text();
     expect(page).toContain("Ann");
     expect(page).toContain("&quot;found&quot;:0");
-    expect(s.broker.search(owner(), phone)).toEqual([]);
-    expect(s.broker.search(owner(), "hello")).toHaveLength(1);
+    expect(s.broker.search.find(owner(), phone)).toEqual([]);
+    expect(s.broker.search.find(owner(), "hello")).toHaveLength(1);
   });
 
   it("isn't in a preview of a draft that changes it", async () => {
@@ -173,7 +173,7 @@ describe("a sensitive field, to the public", () => {
       name: "Visitor",
       permissions: [],
     } as const;
-    const [found] = s.broker.search(visitor, "hello");
+    const [found] = s.broker.search.find(visitor, "hello");
     expect(found?.snippet).toContain("Hello");
     expect(found?.doc.data).not.toHaveProperty("phone");
   });
@@ -188,10 +188,10 @@ describe("a sensitive field, to the public", () => {
 
   it("takes words out of search and pages once a field becomes sensitive", async () => {
     s.broker.fields.update(owner(), "posts", "phone", { sensitive: false });
-    expect(s.broker.search(owner(), phone)).toHaveLength(1);
+    expect(s.broker.search.find(owner(), phone)).toHaveLength(1);
     expect(await (await s.app.request("/blog/ann")).text()).toContain(phone);
     s.broker.fields.update(owner(), "posts", "phone", { sensitive: true });
-    expect(s.broker.search(owner(), phone)).toEqual([]);
+    expect(s.broker.search.find(owner(), phone)).toEqual([]);
     expect(await (await s.app.request("/blog/ann")).text()).not.toContain(phone);
   });
 

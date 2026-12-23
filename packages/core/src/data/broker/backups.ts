@@ -135,7 +135,7 @@ export abstract class BackupLayer extends Extensions {
     this.applyKinds();
     this.fitContent();
     this.db.exec("DELETE FROM search");
-    this.indexAll();
+    this.search.indexAll();
     log();
     await this.extensions.changed("theme", siteTheme);
     for (const name of new Set(

@@ -37,7 +37,7 @@ export class Broker extends KindLayer {
     super(options);
     this.kinds.apply();
     this.fields.apply();
-    if (!this.db.ask("SELECT 1 FROM search LIMIT 1").length) this.indexAll();
+    if (!this.db.ask("SELECT 1 FROM search LIMIT 1").length) this.search.indexAll();
     // A new site starts with some roles. They're the site's own from then on.
     if (!this.db.principals.any() && !this.db.roles.any()) {
       const at = this.now();

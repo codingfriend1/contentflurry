@@ -63,7 +63,7 @@ const live = (slug: string, more: Record<string, unknown> = {}, members = false)
   return id;
 };
 const slugs = (p: Principal) => broker.find(p, "posts").map((d) => d.slug);
-const finds = (p: Principal, words: string) => broker.search(p, words).map((r) => r.doc.slug);
+const finds = (p: Principal, words: string) => broker.search.find(p, words).map((r) => r.doc.slug);
 const pathOf = (id: string) => `/blog/${broker.get(owner, id).slug}`;
 
 describe("finding through a link", () => {

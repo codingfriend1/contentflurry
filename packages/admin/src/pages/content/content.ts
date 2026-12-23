@@ -704,7 +704,7 @@ contentPages.get("/find.json", async (c) => {
     }
   // Then live pages with the words in their text. Near misses would crowd out screens and actions.
   if (q.length > 2 && docs.length < 12)
-    for (const { doc, close } of broker.search(me, q, { limit: 12 })) {
+    for (const { doc, close } of broker.search.find(me, q, { limit: 12 })) {
       const url = `/admin/edit/${doc.id}`;
       if (close || docs.length >= 12) break;
       if (docs.some((d) => d.url === url) || !broker.may(me, "see", doc.type)) continue;

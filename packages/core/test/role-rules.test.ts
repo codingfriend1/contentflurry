@@ -124,9 +124,9 @@ describe("fields a role opens", () => {
     });
     broker.publish(owner, post.id);
     const p = holder(rule({ table: "posts", write: ["tags"] }));
-    expect(broker.search(owner, "keeper")).toHaveLength(1);
-    expect(broker.search(p, "keeper")).toEqual([]);
-    expect(broker.search(p, "lighthouse")[0]).toMatchObject({
+    expect(broker.search.find(owner, "keeper")).toHaveLength(1);
+    expect(broker.search.find(p, "keeper")).toEqual([]);
+    expect(broker.search.find(p, "lighthouse")[0]).toMatchObject({
       snippet: "",
       doc: { data: { title: "Lighthouse" } },
     });

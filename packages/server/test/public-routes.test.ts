@@ -55,7 +55,7 @@ describe("public-site basics", () => {
     expect(page).not.toMatch(/<form>two|bad\(\)|onclick|onerror/);
     // Its words count for search and the page's description.
     expect(page).toContain('<meta name="description" content="one Still here">');
-    expect(broker.search(owner, "one").map((r) => r.doc.id)).toContain(doc.id);
+    expect(broker.search.find(owner, "one").map((r) => r.doc.id)).toContain(doc.id);
   });
 
   it("adds canonical, Open Graph and JSON-LD tags with the site's address", async () => {

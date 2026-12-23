@@ -92,7 +92,7 @@ describe("the trash", () => {
     });
     expect(broker.scheduleOf(owner, doc.id)).toBeNull();
     expect(broker.find(site, "posts")).toHaveLength(0);
-    expect(broker.search(site, "hello")).toHaveLength(0);
+    expect(broker.search.find(site, "hello")).toHaveLength(0);
     broker.publish(owner, doc.id);
     expect(broker.find(site, "posts")).toHaveLength(1);
     expect(() => broker.untrash(owner, doc.id)).toThrow(

@@ -72,8 +72,8 @@ describe("backups", () => {
     expect(broker.find(owner, "posts", { drafts: true }).map((d) => d.data.title)).toEqual([
       "Kept",
     ]);
-    expect(broker.search(owner, "kept")[0]?.doc.id).toBe(a.id);
-    expect(broker.search(owner, "changed")).toHaveLength(0);
+    expect(broker.search.find(owner, "kept")[0]?.doc.id).toBe(a.id);
+    expect(broker.search.find(owner, "changed")).toHaveLength(0);
     // Media files present are left alone; missing ones come back.
     expect(readFileSync(join(dir, "media", "m1", "a.txt"), "utf8")).toBe("changed");
 

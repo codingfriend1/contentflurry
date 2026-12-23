@@ -46,7 +46,7 @@ describe("fields of your own", () => {
     const { id } = post(broker, { in_short: "Plant it in autumn." });
     broker.publish(owner, id);
     expect(open().get(visitor, id).data.in_short).toBe("Plant it in autumn.");
-    expect(broker.search(visitor, "autumn")).toHaveLength(1);
+    expect(broker.search.find(visitor, "autumn")).toHaveLength(1);
     expect(fix(() => post(broker, { in_short: 5, slug: "x" }))).toContain("in_short");
     // Only this site has it.
     expect(builtInTypes.posts?.fields).not.toHaveProperty("in_short");
@@ -93,7 +93,7 @@ describe("fields of your own", () => {
     broker.fields.remove(owner, "posts", "mood");
     expect(broker.get(visitor, id).data).not.toHaveProperty("mood");
     expect(broker.get(owner, id, { drafts: true }).data).not.toHaveProperty("mood");
-    expect(broker.search(visitor, "sunny")).toHaveLength(0);
+    expect(broker.search.find(visitor, "sunny")).toHaveLength(0);
     // Editing and publishing go on as usual, and don't lose it.
     broker.updateDraft(owner, id, { title: "More garlic" }, { baseVersionId: versionId });
     broker.publish(owner, id);
@@ -207,16 +207,16 @@ describe("choices that become content of their own", () => {
     broker.linkedChoices.create(owner, "posts", name, { add: "Genre" });
     expect(broker.types.posts?.fields.genre).toMatchObject({ to: "genres", sensitive: true });
     expect(broker.get(visitor, id).data).not.toHaveProperty("genre");
-    const found = () => broker.search(visitor, "crime").map((hit) => hit.doc.type);
+    const found = () => broker.search.find(visitor, "crime").map((hit) => hit.doc.type);
     expect(found()).toEqual(["genres"]);
     // Nor when the genre gets another name.
     const crime = broker.bySlug(owner, "genres", "crime");
     const draft = { baseVersionId: String(crime?.versionId) };
     broker.updateDraft(owner, String(crime?.id), { title: "Crimes" }, draft);
     broker.publish(owner, String(crime?.id));
-    expect(broker.search(visitor, "crimes").map((hit) => hit.doc.type)).toEqual(["genres"]);
+    expect(broker.search.find(visitor, "crimes").map((hit) => hit.doc.type)).toEqual(["genres"]);
     broker.fields.update(owner, "posts", name, { sensitive: false });
-    expect(broker.search(visitor, "crimes").map((hit) => hit.doc.type)).toContain("posts");
+    expect(broker.search.find(visitor, "crimes").map((hit) => hit.doc.type)).toContain("posts");
   });
 
   it("uses what's there already, and takes one when only one can be chosen", () => {
