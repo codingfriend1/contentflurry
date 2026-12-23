@@ -1,32 +1,32 @@
 import { Hono } from "hono";
 import type { AdminEnv } from "./env.ts";
 import type { AdminOptions } from "./options.ts";
-import { accessRoutes } from "./pages/access.ts";
+import { access } from "./pages/access.ts";
 import { accountRoutes } from "./pages/account.ts";
 import { activityRoutes } from "./pages/activity.ts";
 import { apiRoutes } from "./pages/api.ts";
 import { assetRoutes } from "./pages/assets.ts";
 import { backups } from "./pages/backups.ts";
 import { cdnRoutes } from "./pages/cdn.ts";
-import { claudeRoutes } from "./pages/claude.ts";
+import { claude } from "./pages/claude.ts";
 import { commentRoutes } from "./pages/comments.ts";
 import { contentRoutes } from "./pages/content.ts";
 import { editorRoutes } from "./pages/editor.ts";
 import { emailRoutes } from "./pages/email.ts";
-import { exportRoutes } from "./pages/export.ts";
-import { fixRoutes } from "./pages/fixes.ts";
-import { groupRoutes } from "./pages/groups.ts";
+import { exportPage } from "./pages/export.ts";
+import { fixes } from "./pages/fixes.ts";
+import { groupPages } from "./pages/groups.ts";
 import { homeRoutes } from "./pages/home.ts";
 import { importRoutes } from "./pages/import.ts";
-import { keyRoutes } from "./pages/keys.ts";
+import { keys } from "./pages/keys.ts";
 import { mediaRoutes } from "./pages/media.ts";
 import { memberRoutes } from "./pages/members.ts";
 import { peopleRoutes } from "./pages/people.ts";
-import { peopleKindRoutes } from "./pages/people-kinds.ts";
+import { peopleKinds } from "./pages/people-kinds.ts";
 import { placeRoutes } from "./pages/places.ts";
 import { pluginRoutes } from "./pages/plugins.ts";
 import { privacyRoutes } from "./pages/privacy.ts";
-import { readersRoutes } from "./pages/readers.ts";
+import { readers } from "./pages/readers.ts";
 import { roleRoutes } from "./pages/roles.ts";
 import { ruleRoutes } from "./pages/rules.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
@@ -34,7 +34,7 @@ import { subscriberRoutes } from "./pages/subscribers.ts";
 import { themeRoutes } from "./pages/theme.ts";
 import { trash } from "./pages/trash.ts";
 import { typeRoutes } from "./pages/types.ts";
-import { updateRoutes } from "./pages/updates.ts";
+import { updates } from "./pages/updates.ts";
 import { webhooks } from "./pages/webhooks.ts";
 import { formData } from "./session.ts";
 import { adminTools } from "./tools.ts";
@@ -63,6 +63,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   pages.route("/admin/webhooks", webhooks);
   pages.route("/admin/trash", trash);
   pages.route("/admin/backups", backups);
+  pages.route("/admin/claude", claude);
+  pages.route("/admin/fixes", fixes);
+  pages.route("/admin/keys", keys);
+  pages.route("/admin/export", exportPage);
+  pages.route("/admin/updates", updates);
+  pages.route("/admin/access", access);
+  pages.route("/admin/readers", readers);
   pages.onError((err, c) => {
     if (c.req.header("accept") === "application/json") throw err;
     return admin.fail(c, err);
@@ -72,37 +79,33 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     homeRoutes,
     contentRoutes,
     editorRoutes,
-    claudeRoutes,
-    keyRoutes,
     apiRoutes,
     emailRoutes,
     cdnRoutes,
-    readersRoutes,
     placeRoutes,
     pluginRoutes,
     themeRoutes,
     ruleRoutes,
     typeRoutes,
     importRoutes,
-    exportRoutes,
     activityRoutes,
     privacyRoutes,
-    updateRoutes,
-    fixRoutes,
     mediaRoutes,
     accountRoutes,
     roleRoutes,
-    accessRoutes,
     peopleRoutes,
   ])
     routes(pages as unknown as Hono, admin);
   // People sign in to the public site with a code by email, so without email there are no members.
   if (options.sendMail) {
     memberRoutes(pages as unknown as Hono, admin);
-    peopleKindRoutes(pages as unknown as Hono, admin);
-    groupRoutes(pages as unknown as Hono, admin);
     commentRoutes(pages as unknown as Hono, admin);
     subscriberRoutes(pages as unknown as Hono, admin);
+  }
+  // After the pages about people, which take /admin/people/<name> first.
+  if (options.sendMail) {
+    pages.route("/admin/groups", groupPages);
+    pages.route("/admin/people", peopleKinds);
   }
   app.route("/", pages);
 }
