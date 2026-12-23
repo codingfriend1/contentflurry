@@ -100,7 +100,7 @@ const start = async (permissions: PluginPermission[]) => {
     dir,
     readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
     createLogger({ sink: () => {} }),
-    { noBackups: true },
+    { backups: false },
   );
   s.broker.fields.create(owner(), "posts", f.text({ label: "Phone", sensitive: true }));
   s.broker.fields.create(owner(), "posts", { ...f.media({ label: "Scan" }), sensitive: true });

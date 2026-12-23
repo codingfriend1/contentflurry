@@ -12,6 +12,7 @@ import {
 } from "@contentflurry/core";
 import {
   createSite,
+  type FolderChange,
   type Site,
   type SiteOptions,
   type Updater,
@@ -37,7 +38,29 @@ export interface OpenSite {
   close(): void;
 }
 
-type OpenOptions = Pick<SiteOptions, "showErrors" | "onFolderChange" | "updater" | "askNpm">;
+/**
+ * What an older version's keeper passes to `openSite` when it switches to this one (D-099). These
+ * names stay as they are, whatever `SiteOptions` calls them.
+ */
+interface OpenOptions {
+  showErrors?: boolean;
+  onFolderChange?: (change: FolderChange) => void;
+  updater?: Updater;
+  askNpm?: typeof fetch;
+}
+
+/** The site's options, from what a keeper passes and this package's version. */
+const siteOptionsOf = (
+  { updater, askNpm, ...rest }: OpenOptions,
+  version: string,
+): SiteOptions => ({
+  ...rest,
+  updates: {
+    version,
+    ...(updater ? { install: updater } : {}),
+    ...(askNpm ? { npm: askNpm } : {}),
+  },
+});
 
 const openedBy = (site: Site): OpenSite => ({
   fetch: (request, env) => site.app.fetch(request, env as object),
@@ -51,7 +74,7 @@ const openedBy = (site: Site): OpenSite => ({
 export const openWith =
   (version: string) =>
   async (siteDir: string, env: Env, log: Logger, options: OpenOptions): Promise<OpenSite> =>
-    openedBy(await createSite(siteDir, env, log, { ...options, version }));
+    openedBy(await createSite(siteDir, env, log, siteOptionsOf(options, version)));
 
 export interface KeeperOptions {
   siteDir: string;
@@ -115,7 +138,7 @@ export async function keepSite(options: KeeperOptions): Promise<KeptSite> {
     ...(options.onFolderChange ? { onFolderChange: options.onFolderChange } : {}),
     ...(options.askNpm ? { askNpm: options.askNpm } : {}),
   };
-  const site = await createSite(siteDir, env, log, { ...siteOptions, version: options.version });
+  const site = await createSite(siteDir, env, log, siteOptionsOf(siteOptions, options.version));
   let current = openedBy(site);
   let reopen = () => openWith(options.version)(siteDir, env, log, siteOptions);
 

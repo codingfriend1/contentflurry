@@ -18,6 +18,29 @@ Everything runs in one Node.js process. There's no database server, queue or cac
 
 The address, secret and data folder come from the environment, listed in [`env.ts`](../core/src/config/env.ts). `contentflurry start` refuses to run with a missing or weak secret, and says how to fix it.
 
+The fourth argument has one option for each part. Leave one out for the usual, give `false` to turn it off, or give a function in place of how it reaches the world, for tests:
+
+```ts
+// The demo: nothing a visitor could aim at someone else.
+createSite(dir, env, log, {
+  backups: false,
+  errorLog: false,
+  confirm: false,
+  webhooks: false,
+  outside: false, // plugins' requests to other services
+  mail: false,
+  cdn: false,
+});
+
+// A test: email goes nowhere, npm is a stand-in.
+createSite(dir, env, log, {
+  mail: async (account, letter) => null,
+  updates: { version: "0.4.1", npm: fakeNpm },
+});
+```
+
+`updates` is only for where ContentFlurry itself comes from npm: without it, the admin offers no updates, also not of themes and plugins from npm. `contentflurry export` uses `staticSite: true`, and `contentflurry dev` uses `showErrors` and `onFolderChange`.
+
 ## A request
 
 [`answerRequests`](src/requests.ts) lists who answers, in order. Each step answers, or hands it on. The first three, and the https and private-page headers, are from the [middleware library](../../libraries/middleware/README.md):

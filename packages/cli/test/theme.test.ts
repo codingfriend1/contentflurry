@@ -71,7 +71,7 @@ describe("a theme that builds on another", () => {
       dir,
       readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
       createLogger({ sink: () => {} }),
-      { noConfirm: true, onFolderChange: (change) => changes.push(change) },
+      { confirm: false, onFolderChange: (change) => changes.push(change) },
     );
     try {
       const home = async () => (await site.app.request("/")).text();

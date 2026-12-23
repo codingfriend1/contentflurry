@@ -40,7 +40,7 @@ export async function exportSite(
   // `--out .` would otherwise empty the site's own folder.
   if (existsSync(out) && readdirSync(out).length && !always.every((f) => existsSync(join(out, f))))
     throw new ContentFlurryError("CF-CLI007", { dir: out });
-  const site = await createSite(siteDir, env, log, { staticSite: true, noErrorLog: true });
+  const site = await createSite(siteDir, env, log, { staticSite: true, errorLog: false });
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   // Filled in at the end. They're here from the start in case this one is stopped halfway.

@@ -42,15 +42,17 @@ export async function testSite(
     createLogger({ sink: () => {} }),
     // Nothing here may reach another server: no email goes out, and npm isn't asked.
     {
-      version: "0.0.1",
-      askNpm: async () => Response.json({ name: "contentflurry", version: "0.0.1" }),
-      sendMail: async () => null,
-      askCdn: async () => ({
+      updates: {
+        version: "0.0.1",
+        npm: async () => Response.json({ name: "contentflurry", version: "0.0.1" }),
+      },
+      mail: async () => null,
+      cdn: async () => ({
         status: 200,
         headers: { "cf-ray": "1", "cf-cache-status": "DYNAMIC" },
         body: '{"success":true}',
       }),
-      requestOutside: async () => ({ status: 200, headers: {}, body: "{}" }),
+      outside: async () => ({ status: 200, headers: {}, body: "{}" }),
       ...options.site,
     },
   );

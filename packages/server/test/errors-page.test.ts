@@ -13,7 +13,7 @@ async function site(options: SiteOptions = {}) {
     dir,
     readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
     createLogger({ sink: () => {} }),
-    { noBackups: true, ...options },
+    { backups: false, ...options },
   );
   const link = new URL(createLoginLink(s.secret, "http://localhost"));
   const signin = await s.app.request(link.pathname + link.search);
@@ -116,7 +116,7 @@ describe("the Errors page", () => {
   });
 
   it("keeps none where that's turned off, and drops them after 30 days", async () => {
-    const s = await site({ noErrorLog: true });
+    const s = await site({ errorLog: false });
     await failOnce(s, "Nope");
     expect((await s.get("/admin/errors")).status).toBe(404);
     expect((await s.get("/admin/area/health")).text).not.toContain("/admin/errors");

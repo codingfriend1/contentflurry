@@ -31,13 +31,17 @@ async function start(version?: string) {
     fixture,
     readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-updates-")) }),
     createLogger({ sink: () => {} }),
-    {
-      ...(version ? { version } : {}),
-      askNpm: (async (url: string, init?: RequestInit) => {
-        asked.push({ url: String(url), init });
-        return answer();
-      }) as typeof fetch,
-    },
+    version
+      ? {
+          updates: {
+            version,
+            npm: (async (url: string, init?: RequestInit) => {
+              asked.push({ url: String(url), init });
+              return answer();
+            }) as typeof fetch,
+          },
+        }
+      : {},
   );
   closing.push(() => s.close());
   const link = new URL(createLoginLink(s.secret, "http://localhost"));

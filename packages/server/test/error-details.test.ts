@@ -24,7 +24,7 @@ async function site(options: SiteOptions = {}, env: Record<string, string> = {},
     dir,
     readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data"), ...env }),
     createLogger({ level: "debug", sink: (l) => lines.push(JSON.parse(l)) }),
-    { noBackups: true, ...options },
+    { backups: false, ...options },
   );
   return { ...s, lines };
 }

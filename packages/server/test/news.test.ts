@@ -29,8 +29,8 @@ async function siteWith(email: string) {
     readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
     createLogger({ sink: () => {} }),
     {
-      noBackups: true,
-      sendMail: async (_account, letter) => {
+      backups: false,
+      mail: async (_account, letter) => {
         letters.push(letter);
         return null;
       },

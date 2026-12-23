@@ -17,7 +17,7 @@ describe("contentflurry recover", () => {
     const storage = await fakeStorage();
     const old = mkdtempSync(join(tmpdir(), "cf-old-"));
     const site = await createSite(fixture, readEnv({ CONTENTFLURRY_DATA_DIR: old }), log, {
-      backupStorage: storage.options,
+      backups: { storage: storage.options },
     });
     const { broker } = site;
     broker.principal(owner);
