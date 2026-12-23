@@ -1,0 +1,523 @@
+/* Fields are about seeing and writing, and "published" is one to write. */
+.field-grid:has([name="every"][value="all"]:checked) .levels,
+.some-form:not(:has([name="can"]:is([value="see"], [value="write"]):checked)) .field-grid,
+.some-form:not(:has([name="can"][value="write"]:checked)) .published,
+.import-type .kind-name {
+  margin-top: 12px;
+}
+.import-type:not(:has(option:is([value="new"], [value="link"]):checked)) .kind-name,
+.whose:not(:has(option[value="teams"]:checked)) .whose-teams {
+  display: none;
+}
+.field-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.5rem;
+}
+.field-kinds label {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.field-kinds label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.field-kinds small {
+  display: block;
+  font-weight: 400;
+}
+.field-form:not(:has([name="kind"][value="choice"]:is(:checked, [type="hidden"]))) .for-choice,
+.field-form:not(:has([name="kind"][value="reference"]:checked)) .for-reference,
+.field-form:not(:has([name="kind"][value="money"]:checked)) .for-money,
+.field-form:not(:has([name="kind"]:is([value="choice"], [value="reference"]):checked)) .for-many {
+  display: none;
+}
+.read-only > div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 50rem) {
+  .condition > * {
+    flex-basis: 100%;
+  }
+  .condition > select {
+    flex: 1 1 100%;
+  }
+}
+.access-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.access-list li {
+  display: grid;
+  grid-template-columns: 4rem 13rem 1fr;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+.access-list .badge {
+  justify-self: start;
+}
+@media (max-width: 50rem) {
+  .access-list li {
+    grid-template-columns: 4rem 1fr;
+    row-gap: 0.1rem;
+  }
+  .access-list li .muted {
+    grid-column: 2;
+  }
+}
+.lede {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+.toolbar .search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 16rem;
+  max-width: 24rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--muted);
+}
+.toolbar .search input {
+  border: 0 !important;
+  padding: 0.5rem 0 !important;
+  background: transparent !important;
+  outline: none;
+}
+.toolbar .search:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+.toolbar .sort select {
+  width: auto;
+  max-width: 14rem;
+}
+.toolbar .clear {
+  font-size: 0.9rem;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-bottom: 1rem;
+}
+.chips a {
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  text-decoration: none;
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 0.9rem;
+  border: 1px solid transparent;
+}
+.chips a b {
+  font-weight: 400;
+  margin-left: 0.15rem;
+}
+.chips a:hover {
+  color: var(--text);
+}
+.chips a[aria-current] {
+  background: var(--card);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.card.flush {
+  padding: 0;
+  overflow: hidden;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th {
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 0.65rem 0.9rem;
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+}
+.table td {
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.table tbody tr:hover td {
+  background: var(--soft);
+}
+.table tbody tr:has(input:checked) td {
+  background: var(--accent-soft);
+}
+.table .pick {
+  width: 2.6rem;
+  padding-right: 0;
+}
+.table .title a {
+  display: block;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+.table .title a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.table .title .muted {
+  font-size: 0.8rem;
+}
+.table .title .quick-link {
+  display: inline-block;
+  margin-left: 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--accent);
+}
+.table tr.quick,
+.table tr.quick td {
+  background: var(--soft);
+}
+.table tr.quick td {
+  flex: 1 1 100%;
+  padding: 1rem 0.9rem 1.1rem;
+}
+.quick .actions {
+  align-items: center;
+}
+.quick-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.25rem 1.25rem;
+}
+@media (hover: hover) and (min-width: 50.01rem) {
+  .quick-link:not(:focus-visible) {
+    opacity: 0;
+  }
+  tr:hover .quick-link {
+    opacity: 1;
+  }
+}
+.by-claude {
+  color: var(--accent);
+  font-weight: 600;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.card.flush .bulk {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-top: 0;
+  background: var(--soft);
+  align-items: center;
+}
+.card.flush .bulk label {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+.card.flush .bulk select {
+  width: auto;
+}
+.card.flush .bulk [role="status"] {
+  margin-left: auto;
+}
+.table .filed {
+  font-size: 0.88rem;
+  max-width: 14rem;
+  overflow-wrap: anywhere;
+}
+.table .filed a {
+  color: var(--text);
+  text-decoration: none;
+}
+.table .filed a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.empty {
+  text-align: center;
+  padding: 2.5rem 1rem;
+}
+.empty p {
+  margin: 0.2rem 0;
+}
+.empty .button {
+  margin-top: 0.75rem;
+}
+@media (max-width: 50rem) {
+  .table thead {
+    display: none;
+  }
+  .table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 0.5rem 0.4rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .table td {
+    border: 0;
+    padding: 0.15rem 0.35rem;
+    font-size: 0.88rem;
+  }
+  .table td.pick {
+    width: 2.2rem;
+  }
+  .table td.title {
+    flex: 1 1 calc(100% - 2.6rem);
+    font-size: inherit;
+  }
+  .table td.title + td {
+    margin-left: 2.2rem;
+  }
+  .page-head {
+    align-items: flex-start;
+  }
+}
+.edit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+.edit-head h1 {
+  margin: 0.15rem 0 0.4rem;
+}
+.back {
+  font-size: 0.88rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+.back:hover {
+  color: var(--accent);
+}
+.meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.page-menu {
+  position: relative;
+}
+.page-menu summary {
+  list-style: none;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  cursor: pointer;
+}
+.page-menu summary::-webkit-details-marker {
+  display: none;
+}
+.page-menu summary:focus-visible {
+  outline: 3px solid var(--accent);
+}
+.burger,
+.burger::before,
+.burger::after {
+  display: block;
+  width: 1.1rem;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+  position: relative;
+}
+.burger::before,
+.burger::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+.burger::before {
+  top: -6px;
+}
+.burger::after {
+  top: 6px;
+}
+.page-menu-items {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 20;
+  min-width: 13rem;
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+.page-menu-items > a,
+.page-menu-items > button,
+.page-menu-items > label {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.7rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 550;
+  text-decoration: none;
+  cursor: pointer;
+}
+.page-menu-items > :hover {
+  background: var(--soft);
+}
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  grid-template-rows: auto auto 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+.editor > .doc-form {
+  display: contents;
+}
+.editor .main-fields {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+}
+.editor .form-actions {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+}
+.editor .side-fields {
+  grid-column: 2;
+  grid-row: 2;
+}
+.editor > .status-panel {
+  grid-column: 2;
+  grid-row: 3;
+}
+.editor .form-actions button {
+  flex: 1;
+}
+.editor .side-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.side-group,
+.history-group {
+  padding-top: 0.9rem;
+  padding-bottom: 0.9rem;
+  margin: 0;
+}
+.side-group > summary,
+.history-group > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 650;
+  color: var(--muted);
+}
+.side-group > summary::-webkit-details-marker,
+.history-group > summary::-webkit-details-marker {
+  display: none;
+}
+.side-group > summary::after,
+.history-group > summary::after {
+  content: "+";
+  font-size: 1rem;
+  line-height: 1;
+}
+.side-group[open] > summary::after,
+.history-group[open] > summary::after {
+  content: "–";
+}
+.side-group[open] > summary {
+  margin-bottom: 0.8rem;
+}
+.history-group {
+  padding: 0;
+  margin-top: 1rem;
+}
+.history-group[open] > summary {
+  margin-bottom: 0.6rem;
+}
+.editor .status-panel h2 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin: 0 0 0.75rem;
+}
+.editor .side-group .field {
+  margin-bottom: 0.9rem;
+}
+.editor .side-group .field:last-child {
+  margin-bottom: 0;
+}
+.main-fields .field:first-child input {
+  font-size: 1.35rem;
+  font-weight: 650;
+  padding: 0.6rem 0.75rem;
+}
+.main-fields textarea[rows="18"] {
+  min-height: 28rem;
+}
+@media (max-width: 62rem) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .editor .main-fields,
+  .editor .form-actions,
+  .editor .side-fields,
+  .editor > .status-panel {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .editor .main-fields {
+    order: 1;
+  }
+  .editor .form-actions {
+    order: 2;
+  }
+  .editor .side-fields {
+    order: 3;
+  }
+  .editor > .status-panel {
+    order: 4;
+  }
+}
