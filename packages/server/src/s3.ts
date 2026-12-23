@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { type ClientRequest, request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { Readable } from "node:stream";
-import { isPublicAddress, type StorageTrouble } from "@contentflurry/core";
+import type { StorageTrouble } from "@contentflurry/core";
+import { isPublicAddress, lookupOf, PrivateAddress, refusedIp } from "@contentflurry/outbound";
 import { AwsV4Signer } from "aws4fetch";
-import { lookupOf, PrivateAddress, refusedIp } from "./outbound.ts";
 
 /**
  * The few S3 requests backups need: put, get, list and delete. Requests are signed as Amazon

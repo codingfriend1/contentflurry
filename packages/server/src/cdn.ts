@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import type { Broker, CdnAccount, Logger } from "@contentflurry/core";
-import { type OutboundResult, sendOutside } from "./outbound.ts";
+import { type OutboundResult, sendOutside } from "@contentflurry/outbound";
 
 /**
  * Lets Cloudflare keep copies of the site's pages near visitors, and tells it which ones are out of

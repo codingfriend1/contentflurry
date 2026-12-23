@@ -13,6 +13,7 @@
     "@contentflurry/jobs": "workspace:*",
     "@contentflurry/limits": "workspace:*",
     "@contentflurry/mcp": "workspace:*",
+    "@contentflurry/outbound": "workspace:*",
     "@contentflurry/plugin-contact": "workspace:*",
     "@contentflurry/plugin-insights": "workspace:*",
     "@contentflurry/plugin-mailchimp": "workspace:*",

@@ -7,7 +7,7 @@ import {
   type SendResult,
   webhookSecret,
 } from "@contentflurry/core";
-import { type OutboundOptions, sendOutside } from "./outbound.ts";
+import { type OutboundOptions, sendOutside } from "@contentflurry/outbound";
 import { seconds, type Timers } from "./timers.ts";
 
 const timeoutMs = 15_000;

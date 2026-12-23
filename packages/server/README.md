@@ -59,7 +59,7 @@ What has to be sent or done waits in the database, saved together with the chang
 
 ## Reaching other servers
 
-A site contacts nobody until its owner asks it to. An address someone typed is only reached when it's a public one, checked as the connection is made, and redirects aren't followed. That's in [`outbound.ts`](src/outbound.ts).
+A site contacts nobody until its owner asks it to. An address someone typed is only reached when it's a public one, checked as the connection is made, and redirects aren't followed. That's in [the outbound library](../../libraries/outbound/README.md).
 
 | | |
 | --- | --- |
