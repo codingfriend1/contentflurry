@@ -215,7 +215,7 @@ export const errorCodes = {
   },
   "CF-DOC002": {
     status: 422,
-    message: "The {type} has invalid fields: {issues}",
+    message: "The {type} can't be saved like this. {issues}",
     fix: "Correct the fields listed above and save again.",
   },
   "CF-DOC003": {

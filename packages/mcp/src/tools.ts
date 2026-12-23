@@ -18,6 +18,7 @@ import {
   matchStart,
   needSchema,
   type Principal,
+  plainIssue,
   previewPath,
   publicMessage,
   type Rule,
@@ -257,7 +258,9 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
             content: [
               {
                 type: "text",
-                text: `${name} was given something else:\n${z.prettifyError(read.error)}`,
+                text: `${name} was given something else:\n${read.error.issues
+                  .map((issue) => `- ${plainIssue(z.strictObject(shape), issue)}`)
+                  .join("\n")}`,
               },
             ],
             isError: true,

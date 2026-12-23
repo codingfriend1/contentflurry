@@ -91,6 +91,31 @@ export function plainIssue(schema: z.core.$ZodType, issue: z.core.$ZodIssue): st
           : issue.message,
       );
     }
+    case "too_small":
+    case "too_big": {
+      // Words of our own already say it.
+      if (!/^Too (small|big)/.test(issue.message)) return say(issue.message);
+      const small = issue.code === "too_small";
+      const n = Number(small ? issue.minimum : issue.maximum);
+      const unit = { string: "character", array: "item", set: "item" }[issue.origin as string];
+      if (!unit) return say(`it has to be ${n} or ${small ? "more" : "less"}`);
+      if (small && n === 1)
+        return say(unit === "item" ? "it needs at least one" : "it can't be empty");
+      return say(
+        `it has to have ${small ? "at least" : "at most"} ${n} ${unit}${n === 1 ? "" : "s"}`,
+      );
+    }
+    case "invalid_format":
+      if (!issue.message.startsWith("Invalid")) return say(issue.message);
+      return say(
+        issue.format === "url"
+          ? "it has to be an address, such as https://example.com"
+          : issue.format === "email"
+            ? "it has to be an email address"
+            : issue.format === "datetime"
+              ? "it has to be a date and time, such as 2026-12-31T09:00:00Z"
+              : `it isn't written the way it has to be (${issue.format})`,
+      );
     default:
       return say(issue.message);
   }

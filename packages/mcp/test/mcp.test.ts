@@ -71,6 +71,14 @@ describe("MCP tools for Claude", () => {
     expect(lines.find((l) => l.reference === reference)?.stack).toContain("SQLITE_BOOM");
   });
 
+  it("says what's wrong with what a tool was given in plain words", async () => {
+    const r = await call("content_get", { id: 5, more: true });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("id: it has to be text in quotes");
+    expect(r.text).toContain("there's nothing called `more` here");
+    expect(r.text).not.toMatch(/Invalid input|expected|Unrecognized/);
+  });
+
   it("suggests a rule for publishing, which only the owner can turn on", async () => {
     const must = [{ field: "excerpt", op: "filled" }];
     const r = await call("rules_suggest", { type: "posts", must });
