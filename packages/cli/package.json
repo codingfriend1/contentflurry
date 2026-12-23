@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "releases": [
+    {
+      "version": "0.33.0",
+      "changes": [
+        "A site made before 0.32.0 has to update to 0.32.0 first. If yours is older, it says so, and how."
+      ]
+    },
     {
       "version": "0.32.0",
       "changes": [
