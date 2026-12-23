@@ -9,8 +9,8 @@ import {
 } from "@contentflurry/core";
 import { type LoadedPlugin, loadPlugin, pluginTypes } from "@contentflurry/plugins";
 import type { Renderer } from "@contentflurry/render";
-import type { SitePlugins } from "./extensions/plugins.ts";
 import { type FolderChange, watchPlugins } from "./folder-watch.ts";
+import type { SitePlugins } from "./plugins.ts";
 
 /**
  * The plugins in the site's own folder, as its settings file lists them. One that won't load is

@@ -1,7 +1,7 @@
 import { ContentFlurryError, createLogger } from "@contentflurry/core";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { handleErrors } from "../src/errors.ts";
+import { handleErrors } from "../src/middleware/errors.ts";
 
 function app() {
   const lines: Record<string, unknown>[] = [];

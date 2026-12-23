@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Letter } from "../src/background/mail.ts";
 import { createSite, type Site } from "../src/index.ts";
-import type { Letter } from "../src/mail.ts";
 
 // A handler that does what each test says, so the tests read like a plugin would.
 const plugin = (name: string, more = "") => `

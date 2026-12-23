@@ -1,5 +1,5 @@
 import { codeMinutes, type MemberMail } from "@contentflurry/core";
-import type { Letter } from "./mail.ts";
+import type { Letter } from "../background/mail.ts";
 
 /** What a letter needs to know about the site it's from. */
 interface LetterSite {

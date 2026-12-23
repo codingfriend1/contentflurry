@@ -1,7 +1,7 @@
 import { type FSWatcher, watch } from "node:fs";
 import { errorFields, isContentFlurryError, type Logger } from "@contentflurry/core";
 import { type LoadedPlugin, loadPlugin } from "@contentflurry/plugins";
-import { sameFiles } from "./extensions/merge.ts";
+import { sameFiles } from "./merge.ts";
 
 /** What happened when a plugin's files, or the theme's, were saved. */
 export type FolderChange =

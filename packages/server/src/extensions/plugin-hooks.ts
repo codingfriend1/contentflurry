@@ -3,7 +3,7 @@ import { Limit } from "@contentflurry/limits";
 import type { PluginHost } from "@contentflurry/plugins";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { sendProblem } from "./errors.ts";
+import { sendProblem } from "../middleware/errors.ts";
 
 /** More than any payment or booking service sends in one message. */
 const hookBytes = 512 * 1024;

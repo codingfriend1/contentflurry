@@ -11,10 +11,10 @@ import {
 import { Limit } from "@contentflurry/limits";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
-import { sendProblem } from "./errors.ts";
-import type { Letter } from "./mail.ts";
+import type { Letter } from "../background/mail.ts";
+import { sendProblem } from "../middleware/errors.ts";
+import { visitorOf } from "../middleware/visitors.ts";
 import { fromHere, type Html, plainPage, plainStyles } from "./plain-page.ts";
-import { visitorOf } from "./visitors.ts";
 
 const confirmPurpose = "subscriber-confirm";
 const stopPayload = (id: string) => `subscriber-stop:${id}`;

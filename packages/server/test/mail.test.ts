@@ -7,8 +7,8 @@ import { TLSSocket } from "node:tls";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, type MailAccount, mailTopics, readEnv } from "@contentflurry/core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { type Letter, letterBody, ownerLetter, smtpSender } from "../src/background/mail.ts";
 import { createSite, type SiteOptions } from "../src/index.ts";
-import { type Letter, letterBody, ownerLetter, smtpSender } from "../src/mail.ts";
 
 let key: string;
 let cert: string;

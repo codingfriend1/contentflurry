@@ -5,11 +5,11 @@ import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, type MemberMailKind, readEnv } from "@contentflurry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SoftAuthenticator } from "../../admin/test/soft-authenticator.ts";
+import { type Letter, letterBody } from "../src/background/mail.ts";
 import { createSite } from "../src/index.ts";
-import { type Letter, letterBody } from "../src/mail.ts";
-import { memberLetter } from "../src/member-letters.ts";
-import { safeReturn } from "../src/member-pages.ts";
-import { memberCss } from "../src/member-styles.ts";
+import { memberLetter } from "../src/members/member-letters.ts";
+import { safeReturn } from "../src/members/member-pages.ts";
+import { memberCss } from "../src/members/member-styles.ts";
 
 const origin = "http://localhost";
 const sam = "sam@example.com";

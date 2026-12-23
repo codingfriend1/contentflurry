@@ -12,8 +12,8 @@ import {
   webhookSecret,
 } from "@contentflurry/core";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { startTimers } from "../src/timers.ts";
-import { postWebhook, signedMessage, startWebhooks } from "../src/webhooks.ts";
+import { startTimers } from "../src/background/timers.ts";
+import { postWebhook, signedMessage, startWebhooks } from "../src/background/webhooks.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const anywhere = { allowed: () => true };

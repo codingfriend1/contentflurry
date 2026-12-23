@@ -17,12 +17,12 @@ import {
 import type { Context, Hono, Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
+import type { Letter } from "../background/mail.ts";
+import { sendProblem } from "../middleware/errors.ts";
+import { visitorOf } from "../middleware/visitors.ts";
 import { commentPages, heldCookie } from "./comment-pages.ts";
-import { sendProblem } from "./errors.ts";
-import type { Letter } from "./mail.ts";
 import { daysText } from "./member-letters.ts";
 import { fromHere, type Html, plainPage, plainStyles } from "./plain-page.ts";
-import { visitorOf } from "./visitors.ts";
 
 export const memberCookie = "cf_member";
 /** Remembers, in this browser only, which code is being waited for and where to go afterwards. */

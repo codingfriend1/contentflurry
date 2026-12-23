@@ -1,7 +1,7 @@
 import { type Broker, pagePolicy, signedToken } from "@contentflurry/core";
 import { originMarker, type Renderer, type RenderResult } from "@contentflurry/render";
 import type { Context } from "hono";
-import { type Cdn, cdnSeconds } from "./cdn.ts";
+import { type Cdn, cdnSeconds } from "../background/cdn.ts";
 import { developerPage, mayShowDetails } from "./errors.ts";
 import type { WhoAsks } from "./who-asks.ts";
 

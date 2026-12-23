@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Letter } from "../src/background/mail.ts";
 import { createSite, type Site } from "../src/index.ts";
-import type { Letter } from "../src/mail.ts";
 
 // Puts whoever a payment service says gave in Supporters, the way a donations plugin would.
 const donations = `import { definePlugin } from "@contentflurry/plugin-sdk";

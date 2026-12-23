@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 import { ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, type Principal, readEnv } from "@contentflurry/core";
 import { beforeEach, describe, expect, it } from "vitest";
-import { runAs } from "../src/api.ts";
 import { createSite, type Site } from "../src/index.ts";
+import { runAs } from "../src/web-api/api.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
 let site: Site;

@@ -3,7 +3,7 @@ import type { Broker, Principal } from "@contentflurry/core";
 import type { Visitor } from "@contentflurry/plugins";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
-import { memberCookie } from "./member-pages.ts";
+import { memberCookie } from "../members/member-pages.ts";
 
 /** Who a request is from, by the cookie it came with: a member of the site, someone on the team, or a guest. */
 export class WhoAsks {
