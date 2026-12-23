@@ -173,12 +173,9 @@ async function send(
 function stored() {
   const db = new DatabaseSync(join(site, "data/site.db"), { readOnly: true });
   try {
-    // Comments are items since 0.32.0, and the table they were in stays for one version (D-251).
-    const items = "(SELECT id FROM documents WHERE type = 'comments')";
     return Object.entries({
-      documents: `SELECT COUNT(*) AS n FROM documents WHERE id NOT IN ${items}`,
-      versions: `SELECT COUNT(*) AS n FROM versions WHERE document_id NOT IN ${items}`,
-      comments: `SELECT max((SELECT COUNT(*) FROM comments), (SELECT COUNT(*) FROM ${items})) AS n`,
+      documents: "SELECT COUNT(*) AS n FROM documents",
+      versions: "SELECT COUNT(*) AS n FROM versions",
       media: "SELECT COUNT(*) AS n FROM media",
     }).map(([what, sql]) => `${db.prepare(sql).get()?.n} ${what}`);
   } finally {
