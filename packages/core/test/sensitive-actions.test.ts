@@ -41,7 +41,7 @@ describe("actions that ask for a passkey", () => {
     broker.setSensitiveActions(owner, ["publish pages", "publish themes"]);
     expect(() => broker.publish(stale, b.id)).toThrow(asks);
     expect(() => broker.unpublish(stale, a.id)).toThrow(asks);
-    expect(() => broker.schedulePublish(stale, b.id, new Date(time + 60_000))).toThrow(asks);
+    expect(() => broker.schedule.publishAt(stale, b.id, new Date(time + 60_000))).toThrow(asks);
     await expect(broker.extensions.use(stale, "theme", siteTheme, null)).rejects.toThrow(asks);
     // Everything else goes on as before, and so do these once confirmed.
     broker.publish(stale, post.id);
@@ -64,11 +64,11 @@ describe("actions that ask for a passkey", () => {
   it("doesn't let an unconfirmed edit ride along with a schedule, and a confirmed schedule still runs", () => {
     broker.setSensitiveActions(owner, ["publish pages"]);
     const [a, b] = [draft("pages", "a"), draft("pages", "b")];
-    for (const d of [a, b]) broker.schedulePublish(owner, d.id, new Date(time + 60_000));
+    for (const d of [a, b]) broker.schedule.publishAt(owner, d.id, new Date(time + 60_000));
     broker.updateDraft(stale, a.id, { title: "Changed" }, { baseVersionId: a.versionId });
-    expect(broker.scheduleOf(owner, a.id)).toBeNull();
+    expect(broker.schedule.of(owner, a.id)).toBeNull();
     time += 120_000;
-    expect(broker.publishDue()).toEqual([{ id: b.id, published: true }]);
+    expect(broker.schedule.publishDue()).toEqual([{ id: b.id, published: true }]);
   });
 
   it("can only be changed by someone confirmed who manages roles, and never turns off the fixed ones", () => {

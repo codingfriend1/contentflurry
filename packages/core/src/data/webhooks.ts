@@ -392,7 +392,7 @@ export class Webhooks {
         this.host.db.webhookDeliveries.wait(this.host.now(), { webhookId: hook.id, event, data });
   }
 
-  /** Webhooks with something to send now. For the server, like `publishDue`. */
+  /** Webhooks with something to send now. For the server, like `schedule.publishDue`. */
   due(): string[] {
     const rows = this.host.db.ask<{ id: string }>(
       "SELECT DISTINCT webhook_id AS id FROM webhook_deliveries WHERE next_at <= ?",

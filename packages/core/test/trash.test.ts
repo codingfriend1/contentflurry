@@ -71,7 +71,7 @@ describe("the trash", () => {
       { title: "Hello again" },
       { baseVersionId: doc.versionId },
     );
-    broker.schedulePublish(owner, doc.id, new Date("2026-12-16T10:00:00Z"));
+    broker.schedule.publishAt(owner, doc.id, new Date("2026-12-16T10:00:00Z"));
     broker.trash(owner, doc.id);
     expect(broker.trashed(owner)).toEqual([
       {
@@ -90,7 +90,7 @@ describe("the trash", () => {
       versionId: edited.versionId,
       publishedVersionId: null,
     });
-    expect(broker.scheduleOf(owner, doc.id)).toBeNull();
+    expect(broker.schedule.of(owner, doc.id)).toBeNull();
     expect(broker.find(site, "posts")).toHaveLength(0);
     expect(broker.search.find(site, "hello")).toHaveLength(0);
     broker.publish(owner, doc.id);

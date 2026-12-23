@@ -456,10 +456,10 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     { id: z.string(), at: z.iso.datetime({ offset: true }).nullable() },
     ({ id, at }) => {
       if (at === null) {
-        broker.cancelSchedule(agent(), id);
+        broker.schedule.cancel(agent(), id);
         return { id, scheduled: null };
       }
-      const s = broker.schedulePublish(agent(), id, new Date(at));
+      const s = broker.schedule.publishAt(agent(), id, new Date(at));
       return { id, scheduled: s.publishAt };
     },
   );

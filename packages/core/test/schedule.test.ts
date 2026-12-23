@@ -14,16 +14,16 @@ describe("scheduled publishing", () => {
   it("publishes a draft when it's due, not before", () => {
     const { broker, tick } = site();
     const d = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon" });
-    broker.schedulePublish(owner, d.id, new Date(start.getTime() + 60_000));
-    expect(broker.scheduleOf(owner, d.id)?.publishAt).toBe("2026-12-14T10:01:00.000Z");
+    broker.schedule.publishAt(owner, d.id, new Date(start.getTime() + 60_000));
+    expect(broker.schedule.of(owner, d.id)?.publishAt).toBe("2026-12-14T10:01:00.000Z");
     tick(59_000);
-    expect(broker.publishDue()).toEqual([]);
+    expect(broker.schedule.publishDue()).toEqual([]);
     expect(broker.get(owner, d.id, { drafts: true }).status).toBe("draft");
     tick(1_000);
-    expect(broker.publishDue()).toEqual([{ id: d.id, published: true }]);
+    expect(broker.schedule.publishDue()).toEqual([{ id: d.id, published: true }]);
     expect(broker.get(owner, d.id).status).toBe("published");
-    expect(broker.scheduleOf(owner, d.id)).toBeNull();
-    expect(broker.publishDue()).toEqual([]);
+    expect(broker.schedule.of(owner, d.id)).toBeNull();
+    expect(broker.schedule.publishDue()).toEqual([]);
   });
 
   it("publishes the owner's later edits, but an agent's edit cancels the schedule", () => {
@@ -35,18 +35,18 @@ describe("scheduled publishing", () => {
       roles: ["claude"],
     };
     const d = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon" });
-    broker.schedulePublish(owner, d.id, new Date(start.getTime() + 60_000));
+    broker.schedule.publishAt(owner, d.id, new Date(start.getTime() + 60_000));
     const edited = broker.updateDraft(
       owner,
       d.id,
       { title: "Better" },
       { baseVersionId: d.versionId },
     );
-    expect(broker.scheduleOf(owner, d.id)?.versionId).toBe(edited.versionId);
+    expect(broker.schedule.of(owner, d.id)?.versionId).toBe(edited.versionId);
     broker.updateDraft(agent, d.id, { title: "Sneaky" }, { baseVersionId: edited.versionId });
-    expect(broker.scheduleOf(owner, d.id)).toBeNull();
+    expect(broker.schedule.of(owner, d.id)).toBeNull();
     tick(60_000);
-    expect(broker.publishDue()).toEqual([]);
+    expect(broker.schedule.publishDue()).toEqual([]);
     expect(broker.get(owner, d.id, { drafts: true }).status).toBe("draft");
   });
 
@@ -55,10 +55,10 @@ describe("scheduled publishing", () => {
     let now = start.getTime();
     const broker = new Broker({ db, clock: () => new Date(now) });
     const d = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon" });
-    broker.schedulePublish(owner, d.id, new Date(start.getTime() + 60_000));
+    broker.schedule.publishAt(owner, d.id, new Date(start.getTime() + 60_000));
     db.prepare("UPDATE schedules SET version_id = 'other'").run();
     now += 60_000;
-    expect(broker.publishDue()).toEqual([
+    expect(broker.schedule.publishDue()).toEqual([
       { id: d.id, published: false, reason: "the draft changed after it was scheduled" },
     ]);
   });
@@ -73,13 +73,15 @@ describe("scheduled publishing", () => {
     };
     const d = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon" });
     const later = new Date(start.getTime() + 60_000);
-    expect(() => broker.schedulePublish(agent, d.id, later)).toThrow(/can't/);
-    expect(() => broker.schedulePublish(owner, d.id, start)).toThrow(/CF-DOC008|future/);
-    expect(() => broker.schedulePublish(owner, d.id, new Date("nope"))).toThrow(/CF-DOC008|future/);
+    expect(() => broker.schedule.publishAt(agent, d.id, later)).toThrow(/can't/);
+    expect(() => broker.schedule.publishAt(owner, d.id, start)).toThrow(/CF-DOC008|future/);
+    expect(() => broker.schedule.publishAt(owner, d.id, new Date("nope"))).toThrow(
+      /CF-DOC008|future/,
+    );
 
-    broker.schedulePublish(owner, d.id, later);
-    broker.cancelSchedule(owner, d.id);
-    expect(broker.scheduleOf(owner, d.id)).toBeNull();
+    broker.schedule.publishAt(owner, d.id, later);
+    broker.schedule.cancel(owner, d.id);
+    expect(broker.schedule.of(owner, d.id)).toBeNull();
   });
 
   it("leaves what Claude scheduled a draft when its role no longer lets it publish", () => {
@@ -97,16 +99,16 @@ describe("scheduled publishing", () => {
     broker.agents.update(owner, "agent:claude", { roles: ["claude", id] });
     const draft = (slug: string) => broker.createDraft(owner, "posts", { title: slug, slug });
     const [a, b] = [draft("a"), draft("b")];
-    broker.schedulePublish(claude(), a.id, new Date(start.getTime() + 60_000));
-    broker.schedulePublish(claude(), b.id, new Date(start.getTime() + 120_000));
+    broker.schedule.publishAt(claude(), a.id, new Date(start.getTime() + 60_000));
+    broker.schedule.publishAt(claude(), b.id, new Date(start.getTime() + 120_000));
     tick(60_000);
-    expect(broker.publishDue()).toMatchObject([{ id: a.id, published: true }]);
+    expect(broker.schedule.publishDue()).toMatchObject([{ id: a.id, published: true }]);
     broker.roles.update(owner, id, {
       ...role,
       permissions: [{ can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true }],
     });
     tick(60_000);
-    expect(broker.publishDue()).toMatchObject([
+    expect(broker.schedule.publishDue()).toMatchObject([
       { id: b.id, published: false, reason: "Claude can't publish it any more" },
     ]);
   });

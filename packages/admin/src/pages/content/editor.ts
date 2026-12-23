@@ -370,13 +370,13 @@ const groupFrom = (c: Context<AdminEnv>, value: unknown): string | null => {
 // The time comes from a datetime-local field, which has no time zone: it's the time where the site is.
 action("/schedule/:id", "scheduled", (id, c) => {
   const at = formData(c).publish_at;
-  c.var.broker.schedulePublish(
+  c.var.broker.schedule.publishAt(
     c.var.me,
     id,
     fromZoned(typeof at === "string" ? at : "", clockZone()),
   );
 });
-action("/unschedule/:id", "unscheduled", (id, c) => c.var.broker.cancelSchedule(c.var.me, id));
+action("/unschedule/:id", "unscheduled", (id, c) => c.var.broker.schedule.cancel(c.var.me, id));
 action("/discard/:id", "discarded", (id, c) => c.var.broker.discardDraft(c.var.me, id));
 action("/restore/:id/:version", "restored", (id, c) =>
   c.var.broker.restoreVersion(c.var.me, id, c.req.param("version") as string),
@@ -409,7 +409,7 @@ function editor(
     who,
   } = c.var;
   const history = doc ? broker.history(me, doc.id) : [];
-  const schedule = doc ? broker.scheduleOf(me, doc.id) : null;
+  const schedule = doc ? broker.schedule.of(me, doc.id) : null;
   const live = doc?.publishedVersionId ? broker.get(me, doc.id) : null;
   const access = broker.fieldAccess(me, doc ? { id: doc.id } : type);
   const previewUrl =
@@ -559,7 +559,7 @@ function writer(
   visual: boolean,
   ctx: {
     history: ReturnType<Broker["history"]>;
-    schedule: ReturnType<Broker["scheduleOf"]>;
+    schedule: ReturnType<Broker["schedule"]["of"]>;
     live: Doc | null;
     previewUrl: string | null;
     back: { href: string; label: string } | null;

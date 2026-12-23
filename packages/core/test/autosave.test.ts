@@ -81,7 +81,7 @@ describe("autosave", () => {
     expect(doc.versionId).not.toBe(live.versionId);
     expect(broker.get(owner, draft.id).data.title).toBe("B");
 
-    broker.schedulePublish(owner, draft.id, new Date(Date.UTC(2026, 11, 15)));
+    broker.schedule.publishAt(owner, draft.id, new Date(Date.UTC(2026, 11, 15)));
     advance(5);
     const next = broker.updateDraft(
       owner,

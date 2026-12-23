@@ -300,7 +300,7 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
         ? "body"
         : Object.keys(def.fields).find((name) => def.fields[name]?.kind === "richText");
     const docs = all(type);
-    const scheduled = broker.scheduledOf(docs.map(({ id }) => id));
+    const scheduled = broker.schedule.among(docs.map(({ id }) => id));
     for (const doc of docs) {
       let { data } = doc;
       // What visitors read, not the changes someone is still working on.
@@ -309,7 +309,9 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
         changed++;
       }
       const live = doc.publishedVersionId !== null && doc.status !== "archived";
-      const goesLive = scheduled.has(doc.id) ? broker.scheduleOf(me, doc.id)?.publishAt : undefined;
+      const goesLive = scheduled.has(doc.id)
+        ? broker.schedule.of(me, doc.id)?.publishAt
+        : undefined;
       const open = doc.audience === "everyone";
       if (live && !open) forMembers++;
       const status = live ? (open ? "publish" : "private") : goesLive && open ? "future" : "draft";

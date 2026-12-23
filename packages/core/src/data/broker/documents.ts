@@ -2,17 +2,17 @@ import { startingData, type TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { slugify } from "../../content/slugify.ts";
-import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { purgeDocuments } from "../erase.ts";
 import { isGroupName } from "../groups.ts";
 import { oneLine } from "../mail.ts";
 import { buildPath, freeSlug } from "../paths.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
-import { stoppedPerson } from "../staff/checks.ts";
+import { Scheduling } from "../scheduling.ts";
 import { announce } from "../subscribers.ts";
 import { dateField, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
 import { RuleLayer } from "./rules.ts";
-import type { Audience, Data, Doc, DocRow, Schedule } from "./types.ts";
+import type { Audience, Data, Doc, DocRow } from "./types.ts";
 
 /** The message on versions the admin saves on its own while someone writes. */
 export const autosaveMessage = "Autosaved";
@@ -26,6 +26,23 @@ const emptySlugOut = ({ slug, ...rest }: Data): Data => (slug ? { ...rest, slug 
 
 /** Writing content: drafts, versions, publishing now or later, who can open it, and the trash. */
 export abstract class Documents extends RuleLayer {
+  /** Publishing a draft at a set time. */
+  readonly schedule = new Scheduling({
+    ...this.context(),
+    clock: () => this.clock(),
+    row: (id) => this.row(id),
+    load: (id, which) => this.load(id, which),
+    view: (p, doc) => this.view(p, doc),
+    one: (type) => this.one(type),
+    collected: (type) => this.collectedTypes.has(type),
+    holds: (p, op, on, doc) => this.holds(p, op, on, doc),
+    rolesOf: (id) => this.roleAssignments.all(id),
+    checkWaiting: (p, row) => this.checkWaiting(p, row),
+    notifyContent: (event, row, path, more) => this.notifyContent(event, row, path, more),
+    publish: (p, id) => this.publish(p, id),
+    tellOwner: (message) => this.ownerMail.tell("problem", message),
+  });
+
   createDraft(
     p: Principal,
     type: string,
@@ -358,169 +375,6 @@ export abstract class Documents extends RuleLayer {
     if (!row.publishedVersionId) return now;
     const had = this.versionData(row.publishedVersionId)[dateField];
     return typeof had === "string" && had ? had : row.createdAt;
-  }
-
-  /**
-   * Publish the current draft at a later time. Later edits by someone who can publish move the
-   * schedule to the new draft; anyone else's edit cancels it (see updateDraft), so nothing
-   * unreviewed goes live on a timer. Scheduling needs the same permission as publishing.
-   */
-  schedulePublish(p: Principal, id: string, at: Date): Schedule {
-    const row = this.row(id);
-    this.allow(p, {
-      can: "publish",
-      table: row.type,
-      to: `publish this ${this.one(row.type)}`,
-      record: row,
-    });
-    this.checkWaiting(p, row);
-    if (!row.draftVersionId) throw new ContentFlurryError("CF-DOC007", { action: "schedule" });
-    if (Number.isNaN(at.getTime()) || at.getTime() <= this.clock().getTime()) {
-      throw new ContentFlurryError("CF-DOC008", {
-        when: Number.isNaN(at.getTime()) ? "That" : at.toISOString(),
-      });
-    }
-    const schedule: Schedule = {
-      documentId: id,
-      versionId: row.draftVersionId,
-      publishAt: at.toISOString(),
-      createdBy: p.id,
-    };
-    this.change(() => {
-      this.db.schedules.put({
-        documentId: id,
-        versionId: schedule.versionId,
-        publishAt: schedule.publishAt,
-        createdBy: p.id,
-        createdAt: this.now(),
-      });
-      this.audit(
-        p,
-        "content.schedule",
-        id,
-        `Scheduled ${this.one(row.type)} to publish at ${schedule.publishAt}`,
-      );
-      this.notifyContent("content.scheduled", row, null, { publishAt: schedule.publishAt });
-    });
-    return schedule;
-  }
-
-  cancelSchedule(p: Principal, id: string): void {
-    const row = this.row(id);
-    this.allow(p, {
-      can: "publish",
-      table: row.type,
-      to: `publish this ${this.one(row.type)}`,
-      record: row,
-    });
-    this.change(() => {
-      const gone = this.db.schedules.find({ documentId: id }).remove();
-      if (gone)
-        this.audit(
-          p,
-          "content.unschedule",
-          id,
-          `Cancelled the scheduled publish of this ${this.one(row.type)}`,
-        );
-    });
-  }
-
-  /** The scheduled publish of a document, if it has one. */
-  scheduleOf(p: Principal, id: string): Schedule | null {
-    const row = this.row(id);
-    this.allow(p, {
-      can: "see",
-      table: row.type,
-      to: `see this ${this.one(row.type)}'s drafts`,
-      record: row,
-    });
-    const s = this.db.schedules.find({ documentId: id }).first();
-    return s
-      ? {
-          documentId: id,
-          versionId: s.versionId,
-          publishAt: s.publishAt,
-          createdBy: s.createdBy,
-        }
-      : null;
-  }
-
-  /** Whether an agent scheduled this and its roles no longer let it publish, so it waits for a person. */
-  private agentLost(id: string, row: DocRow): boolean {
-    const agent = this.db.principals.find({ id, kind: "agent" }).first();
-    if (!agent) return false;
-    const p: Principal = {
-      id,
-      kind: "agent",
-      name: agent.name,
-      roles: this.roleAssignments.all(id),
-    };
-    return !this.holds(p, "publish", row.type, row);
-  }
-
-  /**
-   * Publish everything that's due. Called by the server on a timer. Returns what happened to each
-   * due item; a failure (the draft changed, an address is taken) is audited and dropped, never retried.
-   */
-  publishDue(): { id: string; published: boolean; reason?: string; error?: unknown }[] {
-    const due = this.db.schedules
-      .find({ publishAt: { $lte: this.now() } })
-      .oldest("publishAt")
-      .all();
-    const results: { id: string; published: boolean; reason?: string; error?: unknown }[] = [];
-    for (const s of due) {
-      this.db.schedules.find({ documentId: s.documentId }).remove();
-      const row = this.db.documents.find({ id: s.documentId }).first();
-      const reason =
-        !row || row.deletedAt
-          ? "it was deleted"
-          : row.draftVersionId !== s.versionId
-            ? "the draft changed after it was scheduled"
-            : // Pausing is how trouble is stopped, so what they set up waits for a person. Access that
-              // simply ended was fine when they scheduled it.
-              stoppedPerson(this.context(), s.createdBy) === "paused"
-              ? "the access of whoever scheduled it is paused"
-              : this.agentLost(s.createdBy, this.row(s.documentId))
-                ? "Claude can't publish it any more"
-                : null;
-      if (reason) {
-        this.audit(
-          scheduler,
-          "content.schedule.skip",
-          s.documentId,
-          `Didn't publish on schedule: ${reason}`,
-        );
-        results.push({ id: s.documentId, published: false, reason });
-        continue;
-      }
-      try {
-        this.publish(scheduler, s.documentId);
-        results.push({ id: s.documentId, published: true });
-      } catch (err) {
-        // The Activity page is for everyone who can see it, so an unexpected error stays in the log.
-        const known = isContentFlurryError(err);
-        const why = known ? err.message : "something went wrong on the server (see its log)";
-        this.audit(
-          scheduler,
-          "content.schedule.skip",
-          s.documentId,
-          `Didn't publish on schedule: ${why}`,
-        );
-        if (err instanceof PublishStopped)
-          this.ownerMail.tell("problem", {
-            subject: `“${err.title}” didn't go live on schedule`,
-            text: `${err.message} It's kept as a draft.`,
-            path: `/admin/edit/${err.id}`,
-          });
-        results.push({
-          id: s.documentId,
-          published: false,
-          reason: why,
-          ...(known ? {} : { error: err }),
-        });
-      }
-    }
-    return results;
   }
 
   /**

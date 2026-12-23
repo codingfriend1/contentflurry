@@ -120,9 +120,9 @@ describe("rules before publishing", () => {
   it("keeps a scheduled post as a draft and says why", () => {
     const { broker, draft, at } = site({ posts: ["summary"] });
     const { id } = draft({});
-    broker.schedulePublish(owner, id, new Date("2026-12-15T13:00:00Z"));
+    broker.schedule.publishAt(owner, id, new Date("2026-12-15T13:00:00Z"));
     at("2026-12-15T13:01:00Z");
-    expect(broker.publishDue()).toMatchObject([{ published: false }]);
+    expect(broker.schedule.publishDue()).toMatchObject([{ published: false }]);
     expect(broker.publishing.troubles(owner)[0]?.why).toContain("Write a summary");
   });
 

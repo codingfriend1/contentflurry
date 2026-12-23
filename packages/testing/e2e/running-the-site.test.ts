@@ -31,11 +31,11 @@ it("schedules a post, and cancels that", async () => {
   await section(page, "Status");
   await page.getByText("Scheduled. Publishes on its own").waitFor();
   const { broker } = s.site;
-  expect(broker.upcoming(s.owner, 5)[0]?.at).toBe("2099-03-04T09:30:00.000Z");
+  expect(broker.schedule.upcoming(s.owner, 5)[0]?.at).toBe("2099-03-04T09:30:00.000Z");
   expect((await visit("/blog/not-ready")).status).toBe(404);
   await page.getByRole("button", { name: "Cancel scheduled publish" }).click();
   await page.waitForURL(/done=unscheduled/);
-  expect(broker.upcoming(s.owner, 5)).toEqual([]);
+  expect(broker.schedule.upcoming(s.owner, 5)).toEqual([]);
 });
 
 it("reviews what Claude wrote, publishes it, and brings an older version back", async () => {

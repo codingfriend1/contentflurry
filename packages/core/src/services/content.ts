@@ -484,7 +484,7 @@ export class ContentService {
 
   /** What the admin shows of an item beside its fields. A plugin and a theme never get it. */
   private addSaved(docs: readonly Doc[], items: readonly Data[]): void {
-    const later = this.broker.scheduledOf(docs.map(({ id }) => id));
+    const later = this.broker.schedule.among(docs.map(({ id }) => id));
     docs.forEach((doc, i) => {
       const saved: Saved = {
         version: doc.versionId,

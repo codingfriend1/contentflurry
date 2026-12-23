@@ -226,9 +226,9 @@ describe("Claude's own limits hold even when the owner asks", () => {
   it("pauses at once, cancels what it scheduled, and carries on with the same roles", () => {
     limit("editor");
     const item = post(claudeFor(owner), "a");
-    broker.schedulePublish(claudeFor(owner), item.id, new Date("2026-01-02T00:00:00Z"));
+    broker.schedule.publishAt(claudeFor(owner), item.id, new Date("2026-01-02T00:00:00Z"));
     broker.agents.pause({ ...owner, confirmed: false }, claudeId);
-    expect(broker.scheduleOf(owner, item.id)).toBeNull();
+    expect(broker.schedule.of(owner, item.id)).toBeNull();
     const paused = claudeFor(owner);
     expect(() => broker.get(paused, item.id, { drafts: true })).toThrow(/paused/);
     expect(() => broker.createDraft(paused, "posts", { title: "New" })).toThrow(/paused/);

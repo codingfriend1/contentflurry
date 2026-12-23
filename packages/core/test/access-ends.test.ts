@@ -126,11 +126,11 @@ describe("pausing someone", () => {
     const { principal: sam } = join_("Sam", ["writer"]);
     const item = post(ed, "a");
     const draft = post(sam, "b");
-    broker.schedulePublish(ed, item.id, inDays(1));
+    broker.schedule.publishAt(ed, item.id, inDays(1));
     broker.staff.pause(owner, ed.id);
     broker.staff.pause(owner, sam.id);
     time += 2 * day;
-    expect(broker.publishDue()).toMatchObject([{ id: item.id, published: false }]);
+    expect(broker.schedule.publishDue()).toMatchObject([{ id: item.id, published: false }]);
     expect(broker.needsReview(owner).docs.map((d) => d.doc.id)).toContain(draft.id);
   });
 
