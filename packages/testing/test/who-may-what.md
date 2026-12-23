@@ -274,6 +274,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/views/remove/:type | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/webhooks | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/webhooks/:id | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/webhooks/:id | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/webhooks/:id/:action | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/webhooks/new | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/welcome | sent on | sent on | sent on | sent on | sent on | sent on | sent on | sign in |

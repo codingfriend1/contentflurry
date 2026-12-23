@@ -67,7 +67,12 @@ export function fieldToZod(def: FieldDef): z.ZodType {
       break;
     }
     case "url":
-      s = safeUrl;
+      s = safeUrl.refine(
+        (v) =>
+          (!def.https || String(v).startsWith("https://")) &&
+          (!def.maxLength || String(v).length <= def.maxLength),
+        def.https ? "the address has to start with https://" : "the address is too long",
+      );
       break;
     case "media":
     case "reference":

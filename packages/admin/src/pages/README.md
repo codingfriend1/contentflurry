@@ -19,6 +19,22 @@ webhooks.get("/new", (c) => {
 pages.route("/admin/webhooks", webhooks); // in admin.ts
 ```
 
+A form that saves something is described once, with `f.*`, and the same description draws the form and checks what's sent. A mistake is refused in a plain sentence, never cut short or dropped:
+
+```ts
+const checked = validate(webhook, (c, problems) => { throw … });
+
+webhooks.post("/", checked, (c) => {
+  const { broker, me } = c.var;
+  broker.webhooks.create(me, c.req.valid("form"));
+  …
+});
+```
+
+```ts
+formFor(webhook, saved); // the form's fields, filled with what's saved
+```
+
 Keep nothing at the top of the file that belongs to one site, such as a list or a count: one process can run several sites, as the demo does, and a test checks it. Webhooks, trash and backups are written this way so far. The other files still take the app and add their pages to it, as below, until each is changed.
 
 ```ts

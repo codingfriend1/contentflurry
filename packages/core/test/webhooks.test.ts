@@ -58,7 +58,7 @@ const hook = (
   events: readonly string[] = everything,
   url = "https://tool.example/in",
   by = owner,
-) => broker.webhooks.create(by, { name: "Chat", url, events }).id;
+) => broker.webhooks.create(by, { name: "Chat", url, events: events as never }).id;
 const sent = (id: string) => broker.webhooks.deliveries(owner, id).reverse();
 const names = (id: string) => sent(id).map((d) => d.event);
 const post = (p: Principal, slug: string) => broker.createDraft(p, "posts", { title: slug, slug });
@@ -190,6 +190,14 @@ describe("setting one up", () => {
       expect(() => hook(everything, url), url).toThrow(cantSave);
     expect(() => hook([])).toThrow(cantSave);
     expect(() => hook(["person.join"])).toThrow(cantSave);
+    // A name that's too long is refused, not cut short.
+    expect(() =>
+      broker.webhooks.create(owner, {
+        name: "x".repeat(61),
+        url: "https://tool.example/in",
+        events: ["media.added"],
+      }),
+    ).toThrow(cantSave);
   });
 
   it("is for people who manage the site, with their passkey, and never for Claude", () => {

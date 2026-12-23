@@ -1,16 +1,19 @@
 import {
+  ContentFlurryError,
   type Delivery,
   keepDeliveryDays,
   type Webhook,
   type WebhookEvent,
+  webhook,
   webhookEvents,
+  webhookProblems,
   webhookSecret,
 } from "@contentflurry/core";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime } from "../dates.ts";
 import type { AdminEnv } from "../env.ts";
-import { listOf } from "../role-words.ts";
+import { validate } from "../validate.ts";
 
 // Webhooks: what to tell another tool, and what became of each message.
 export const hostOf = (url: string) => new URL(url).host;
@@ -26,30 +29,22 @@ const eventName = (event: string) =>
     : (webhookEvents[event as WebhookEvent]?.label ?? event);
 
 const hookForm = (c: Context<AdminEnv>, w?: Webhook) => {
-  const { hidden } = c.var;
-  const chosen = w?.events ?? ["content.published"];
-  const areas = [...new Set(Object.values(webhookEvents).map((e) => e.area))];
-  return html`<form method="post" action="/admin/webhooks" class="access-form hook-form"><div class="card">
-      ${hidden(c)}${w ? html`<input type="hidden" name="id" value="${w.id}" />` : ""}
-      <label>Which tool is it for? <input name="name" required maxlength="60" placeholder="Team chat" value="${w?.name ?? ""}" /></label>
-      <label>Where to send it <input name="url" type="url" required maxlength="2000" placeholder="https://" pattern="https://.*" title="An address that starts with https://" autocomplete="off" spellcheck="false" value="${w?.url ?? ""}" aria-describedby="hook-url-help" /></label>
-      <p class="muted" id="hook-url-help">The tool gives you this address, often under “webhook” in its settings. Keep it private.</p>
-      <fieldset class="checks described"><legend>Tell it when</legend>
-        ${areas.map(
-          (area) =>
-            html`<h3>${area}</h3>${Object.entries(webhookEvents)
-              .filter(([, e]) => e.area === area)
-              .map(
-                ([id, e]) =>
-                  html`<label class="check"><input type="checkbox" name="event" value="${id}" ${chosen.includes(id as WebhookEvent) ? "checked" : ""} /> <span><strong>${e.label}</strong> <span class="muted">${e.help}</span></span></label>`,
-              )}`,
-        )}
-      </fieldset>
+  const { hidden, formFor } = c.var;
+  return html`<form method="post" action="/admin/webhooks${w ? `/${w.id}` : ""}" class="access-form hook-form"><div class="card">
+      ${hidden(c)}${formFor(webhook, w ?? { events: ["content.published"] })}
       <p class="muted">Each message says what happened and to which item. It never includes what you wrote, or anyone's name.</p>
       </div>
         <div class="actions"><button class="primary">${w ? "Save" : "Add webhook"}</button>${w ? "" : html`<a class="button quiet" href="/admin/keys">Cancel</a>`}</div>
         </form>`;
 };
+
+// Refused in the same words as when the site itself refuses it.
+const checked = validate(webhook, (c, problems) => {
+  throw new ContentFlurryError("CF-HOOK001", {
+    name: String((c as Context<AdminEnv>).var.body.name ?? "").trim() || "(unnamed)",
+    reason: webhookProblems(problems),
+  });
+});
 
 const hookPage = (c: Context<AdminEnv>, id: string, fresh = false) => {
   const { hidden, broker, me, who, page, secret } = c.var;
@@ -155,20 +150,17 @@ webhooks.get("/new", (c) => {
 
 webhooks.get("/:id", (c) => hookPage(c, c.req.param("id")));
 
-webhooks.post("/", (c) => {
-  const { broker, me, body } = c.var;
-  const typed = {
-    name: String(body.name ?? ""),
-    url: String(body.url ?? ""),
-    events: listOf(body.event),
-  };
-  if (body.id) {
-    const { id } = broker.webhooks.update(me, String(body.id), typed);
-    return c.redirect(`/admin/webhooks/${id}`);
-  }
-  const { id } = broker.webhooks.create(me, typed);
+webhooks.post("/", checked, (c) => {
+  const { broker, me } = c.var;
+  const { id } = broker.webhooks.create(me, c.req.valid("form"));
   c.header("Cache-Control", "no-store");
   return hookPage(c, id, true);
+});
+
+webhooks.post("/:id", checked, (c) => {
+  const { broker, me } = c.var;
+  const { id } = broker.webhooks.update(me, c.req.param("id"), c.req.valid("form"));
+  return c.redirect(`/admin/webhooks/${id}`);
 });
 
 webhooks.post("/:id/:action", async (c) => {

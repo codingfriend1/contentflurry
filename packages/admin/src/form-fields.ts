@@ -392,10 +392,11 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
         const choices = Object.entries(field.choices);
         if (field.many) {
           const picked: unknown[] = Array.isArray(value) ? value : [];
-          return html`<fieldset class="field checks"><legend>${title}</legend>${help}<input type="hidden" name="${name}" value="" />${choices.map(
-            ([id, words]) =>
-              html`<label class="check"><input type="checkbox" name="${name}" value="${id}" ${picked.includes(id) ? "checked" : ""} /> ${words}</label>`,
-          )}</fieldset>`;
+          const about = field.about ?? {};
+          const box = ([id, words]: [string, string]) =>
+            html`<label class="check"><input type="checkbox" name="${name}" value="${id}" ${picked.includes(id) ? "checked" : ""} /> ${about[id] ? html`<span><strong>${words}</strong>${about[id].help ? html` <span class="muted">${about[id].help}</span>` : ""}</span>` : words}</label>`;
+          const groups = Map.groupBy(choices, ([id]) => about[id]?.group ?? "");
+          return html`<fieldset class="field checks ${field.about ? "described" : ""}"><legend>${title}</legend>${help}<input type="hidden" name="${name}" value="" />${[...groups].map(([group, some]) => html`${group ? html`<h3>${group}</h3>` : ""}${some.map(box)}`)}</fieldset>`;
         }
         // A few are shown side by side, when one of them is always chosen.
         if (
@@ -464,6 +465,8 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
       default: {
         if (field.kind === "text" && field.format === "timeZone")
           return html`<div class="field">${lbl}${zonePicker(id, name, value)}${help}</div>`;
+        if (field.kind === "url")
+          return html`<div class="field">${lbl}<input type="url" id="${id}" name="${name}" value="${String(value ?? "")}" placeholder="${field.placeholder ?? ""}" ${field.maxLength ? html`maxlength="${field.maxLength}"` : ""} ${field.https ? html`pattern="https://.*" title="An address that starts with https://"` : ""} autocomplete="off" spellcheck="false" ${req} />${help}</div>`;
         if (field.kind !== "text")
           return html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" ${req} />${help}</div>`;
         const box = html`${field.maxLength ? html`maxlength="${field.maxLength}"` : ""} placeholder="${field.placeholder ?? ""}" ${req}`;
@@ -474,7 +477,12 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     }
   }
 
+  /** A control for each part of a description, filled with what's saved. */
+  const formFor = (fields: Readonly<Record<string, FieldDef>>, values: object = {}): Html =>
+    html`${Object.entries(fields).map(([name, field]) => fieldInput(name, field, (values as Record<string, unknown>)[name]))}`;
+
   return {
+    formFor,
     fieldShown,
     settingsPicker,
     menuInput,

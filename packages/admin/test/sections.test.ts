@@ -79,7 +79,7 @@ describe("two sites in one process", () => {
     const hook = await one.post("/admin/webhooks", {
       name: "Team chat",
       url: "https://chat.example/hook",
-      event: "content.published",
+      events: "content.published",
     });
     expect(hook.status).toBe(200);
     const draft = one.broker.createDraft(ownerPrincipal, "posts", { title: "Soup", slug: "soup" });
