@@ -18,6 +18,7 @@ interface ActivityHost extends OwnerHost {
 /** What everyone did here, and who signed in. */
 export class Activity {
   private readonly host: ActivityHost;
+  private lastCheck = { at: 0, broken: false };
 
   constructor(host: ActivityHost) {
     this.host = host;
@@ -95,6 +96,16 @@ export class Activity {
   check(p: Principal): SealCheck {
     this.host.allow(p, { can: "see", table: "activity", to: "read the audit log" });
     return this.host.seal.check();
+  }
+
+  /**
+   * Whether the log was changed, checked at most every 10 minutes, since a long log takes a moment.
+   * Once it's found changed, it's checked each time, so accepting it shows at once.
+   */
+  changedLately(p: Principal, now: number): boolean {
+    if (this.lastCheck.broken || now - this.lastCheck.at > 600_000)
+      this.lastCheck = { at: now, broken: Boolean(this.check(p).broken) };
+    return this.lastCheck.broken;
   }
 
   /** The owner has seen that something in the log doesn't fit. From here on it's checked as it is now. */
