@@ -29,6 +29,12 @@ interface Common {
    */
   sensitive?: boolean;
   /**
+   * Words from outside, such as a stranger's review. Anyone sees them once the item is live, but a role
+   * has to name the field to see it before then or to change it: "every field" doesn't include it. An AI
+   * helper or a plugin always needs it named. It can't be what names an item, which always shows.
+   */
+  explicit?: boolean;
+  /**
    * It says who the item is about, such as a buyer's name on an order. It's emptied when that person asks
    * to be erased, and the rest of the item stays (D-211). One such field is an `f.email`.
    */

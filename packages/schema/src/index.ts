@@ -19,6 +19,7 @@ export {
 export { check, type Problem } from "./problems.ts";
 export type { ContentType } from "./types.ts";
 export {
+  explicitProblem,
   isCollection,
   routeParams,
   startingData,

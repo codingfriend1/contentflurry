@@ -56,7 +56,9 @@ export class SearchIndex {
         ([name, f]) =>
           (f.kind === "text" || f.kind === "richText") &&
           name !== (def.titleField ?? "title") &&
-          !f.sensitive,
+          // Words from outside aren't searched, so nobody finds an item by what they can't read.
+          !f.sensitive &&
+          !f.explicit,
       )
       .map(([name]) => textOf(doc.data[name]))
       .join("\n");

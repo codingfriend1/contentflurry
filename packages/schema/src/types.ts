@@ -24,6 +24,14 @@ export interface ContentType {
   fields: Record<string, FieldDef>;
 }
 
+/** Why a type can't be used because of a field with `explicit`, or null. What names an item always shows. */
+export const explicitProblem = (def: ContentType): string | null => {
+  const title = def.titleField ?? "title";
+  return def.fields[title]?.explicit
+    ? `${title} names each item, which always shows, so it can't be explicit: name items by another field with titleField`
+    : null;
+};
+
 /** Whether a type has many items, such as posts, rather than one, such as the site's settings. */
 export const isCollection = (def: ContentType | undefined): boolean =>
   def !== undefined && !def.single;

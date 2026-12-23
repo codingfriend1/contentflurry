@@ -2,6 +2,7 @@ import {
   type ContentType,
   currencyProblem,
   erasableProblem,
+  explicitProblem,
   type FieldDef,
 } from "@contentflurry/schema";
 import { z } from "zod";
@@ -57,6 +58,8 @@ export const configSchema = z.strictObject({
             if (wrong)
               ctx.addIssue({ code: "custom", message: wrong, path: ["fields", name, "currency"] });
           }
+          const outside = explicitProblem(t);
+          if (outside) ctx.addIssue({ code: "custom", message: outside, path: ["titleField"] });
           const apart = sensitiveProblem(t);
           if (apart) ctx.addIssue({ code: "custom", message: apart, path: ["fields"] });
           if (t.single && t.url !== undefined)
