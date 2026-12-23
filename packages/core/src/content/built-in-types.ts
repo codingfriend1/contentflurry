@@ -1,4 +1,4 @@
-import { f, type TypeDef, type } from "@contentflurry/schema";
+import { type ContentType, f, type } from "@contentflurry/schema";
 
 /*
  * The kinds of content every site has, described with the same words as any other kind. A site, a
@@ -43,10 +43,10 @@ const dates = { group: "Dates" };
 const postOrder = (label = "Order of its posts") => f.json({ label });
 
 /** A kind of content made in the admin, such as a book at `/books/:slug`. The site adds its own fields. */
-export const pageType = (prefix: string): TypeDef =>
+export const pageType = (prefix: string): ContentType =>
   type.collection({
-    route: `/${prefix}/:slug`,
-    title: "title",
+    url: `/${prefix}/:slug`,
+    titleField: "title",
     fields: {
       title: f.text({ required: true }),
       slug: f.slug({ from: "title", unique: true, required: true }),
@@ -58,12 +58,12 @@ export const pageType = (prefix: string): TypeDef =>
     },
   });
 
-export const builtInTypes: Record<string, TypeDef> = {
+export const builtInTypes: Record<string, ContentType> = {
   pages: type.collection({
     label: "Pages",
     one: "Page",
-    route: "/:slug",
-    title: "title",
+    url: "/:slug",
+    titleField: "title",
     fields: {
       title: f.text({ required: true }),
       slug: f.slug({ from: "title", unique: true, required: true }),
@@ -77,8 +77,8 @@ export const builtInTypes: Record<string, TypeDef> = {
   posts: type.collection({
     label: "Posts",
     one: "Post",
-    route: "/blog/:slug",
-    title: "title",
+    url: "/blog/:slug",
+    titleField: "title",
     fields: {
       title: f.text({ required: true }),
       slug: f.slug({ from: "title", unique: true, required: true }),
@@ -95,8 +95,8 @@ export const builtInTypes: Record<string, TypeDef> = {
   categories: type.collection({
     label: "Categories",
     one: "Category",
-    route: "/category/:slug",
-    title: "name",
+    url: "/category/:slug",
+    titleField: "name",
     fields: {
       name: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
@@ -107,8 +107,8 @@ export const builtInTypes: Record<string, TypeDef> = {
   tags: type.collection({
     label: "Tags",
     one: "Tag",
-    route: "/tag/:slug",
-    title: "name",
+    url: "/tag/:slug",
+    titleField: "name",
     fields: {
       name: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
@@ -119,7 +119,7 @@ export const builtInTypes: Record<string, TypeDef> = {
   menus: type.collection({
     label: "Menus",
     one: "Menu",
-    title: "name",
+    titleField: "name",
     fields: {
       name: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
@@ -135,7 +135,7 @@ export const builtInTypes: Record<string, TypeDef> = {
     },
   }),
   site: type.singleton({
-    title: "title",
+    titleField: "title",
     fields: {
       title: f.text({ required: true, label: "Site name" }),
       tagline: f.text({ help: "What the site is about, in a few words." }),

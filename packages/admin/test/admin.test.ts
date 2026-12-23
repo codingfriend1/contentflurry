@@ -913,7 +913,7 @@ describe("admin", () => {
 
   it("groups pages into task-based areas and keeps plugin data out of Content", async () => {
     broker.pluginKinds.set({
-      newsletter_subscriber: { kind: "collection", fields: { email: { kind: "text" } } } as never,
+      newsletter_subscriber: { fields: { email: { kind: "text" } } } as never,
     });
     const home = (await get("/admin")).text;
     const bar = home.slice(home.indexOf('<nav aria-label="Admin">'), home.indexOf("</nav>"));
@@ -2118,8 +2118,7 @@ describe("check access", () => {
 describe("a new kind of content", () => {
   it("is closed until a role opens it, as for another kind if that's quicker", async () => {
     broker.types.recipe = {
-      kind: "collection",
-      title: "title",
+      titleField: "title",
       fields: { title: { kind: "text", required: true } },
     };
     const token = broker.invites.create(ownerPrincipal, { name: "Ash", roles: ["editor"] });
@@ -2411,7 +2410,7 @@ describe("content types of your own", () => {
     const made = await post("/admin/types/new", { name: "Child", several: "Children" });
     expect(made.headers.get("location")).toBe("/admin/types?made=children");
     expect(broker.kinds.called("children")).toEqual({ one: "Child", many: "Children" });
-    expect(broker.types.children?.route).toBe("/children/:slug");
+    expect(broker.types.children?.url).toBe("/children/:slug");
     broker.kinds.remove(ownerPrincipal, "children");
   });
 

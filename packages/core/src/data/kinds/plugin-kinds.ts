@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { isPluginKind, pluralOf } from "../../content/type-names.ts";
 import { renameType } from "../fit-content.ts";
@@ -11,7 +11,7 @@ const renameJob: Principal = { id: "system:types", kind: "system", name: "Conten
 interface PluginKindHost extends KindHost {
   kinds: Kinds;
   fields: Fields;
-  checkNames(type: string, def: TypeDef): void;
+  checkNames(type: string, def: ContentType): void;
 }
 
 /** Kinds of content plugins bring. The plugin host says which. */
@@ -35,16 +35,16 @@ export class PluginKinds {
    * content like any other (D-140, D-199).
    * Returns the types that had to stay private.
    */
-  set(types: Record<string, TypeDef>): string[] {
+  set(types: Record<string, ContentType>): string[] {
     const kept: string[] = [];
     // Looked at before anything changes, so it's all of a plugin's types or none.
     for (const [name, def] of Object.entries(types)) this.host.checkNames(name, def);
     for (const [name, def] of Object.entries(types)) {
       this.fromBefore(name);
-      const opening = Boolean(def.route || def.shown);
+      const opening = Boolean(def.url || def.public);
       const open = opening && this.opens(name);
       if (opening && !open) kept.push(name);
-      const { route: _, shown: __, ...hidden } = def;
+      const { url: _, public: __, ...hidden } = def;
       this.host.known.plugin.set(name, def);
       // A copy, since a site can add fields to one with pages.
       const own = this.host.addressed(name, { ...(open ? def : hidden) });

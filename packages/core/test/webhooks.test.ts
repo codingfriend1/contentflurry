@@ -40,7 +40,7 @@ const open = () => {
     mediaDir: join(dir, "media"),
     backupDir: join(dir, "backups"),
     types: {
-      subscriber: { kind: "collection", fields: { email: { kind: "text" } } } as never,
+      subscriber: { fields: { email: { kind: "text" } } } as never,
     },
     collectedTypes: ["subscriber"],
   });

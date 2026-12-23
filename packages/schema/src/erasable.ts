@@ -1,5 +1,5 @@
 import { type FieldDef, settings, type TaxRecordDays } from "./f.ts";
-import type { TypeDef } from "./types.ts";
+import type { ContentType } from "./types.ts";
 
 /** A field that's erased when the person it's about asks, and how long it's kept (D-211, D-213). */
 export interface ErasableField {
@@ -14,7 +14,7 @@ type Fields = Readonly<Record<string, FieldDef>>;
 const isEmail = (field: FieldDef | undefined) => field?.kind === "text" && field.format === "email";
 
 /** What's erased in a type whose items are each about one person, or null. */
-export function erasableFields({ fields }: Pick<TypeDef, "fields">): {
+export function erasableFields({ fields }: Pick<ContentType, "fields">): {
   /** The field with their address, which is how the site finds the items about someone. */
   emailField: string;
   /** All of them, the address first. */

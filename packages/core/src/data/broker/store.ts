@@ -1,5 +1,5 @@
 import { shortIp } from "@contentflurry/middleware";
-import { type TypeDef, typeToZod } from "@contentflurry/schema";
+import { type ContentType, isCollection, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
 import {
@@ -29,7 +29,7 @@ const routeUnder = (prefix: string) => (prefix ? `/${prefix}/:slug` : "/:slug");
 
 export interface BrokerOptions {
   db: Database;
-  types?: Record<string, TypeDef>;
+  types?: Record<string, ContentType>;
   defaultLocale?: string;
   /** Where uploaded files are stored. Without it, media can be read but not added. */
   mediaDir?: string;
@@ -62,12 +62,12 @@ export interface BrokerOptions {
 
 /** What every part of the broker stands on: the database, the site's content types, the activity log, and telling the rest of the site that something changed. */
 export abstract class Store {
-  readonly types: Record<string, TypeDef>;
+  readonly types: Record<string, ContentType>;
   protected readonly collectedTypes: Set<string>;
   /** The types this site made (D-165). */
   protected readonly made = new Set<string>();
   /** The types plugins own, as they describe them. */
-  protected readonly pluginDefs = new Map<string, TypeDef>();
+  protected readonly pluginDefs = new Map<string, ContentType>();
   readonly defaultLocale: string;
   protected readonly db: Database;
   protected readonly mediaDir: string | undefined;
@@ -137,7 +137,7 @@ export abstract class Store {
   }
 
   /** Configs and plugins are checked with a kinder message before they get here. */
-  protected checkNames(type: string, def: TypeDef): void {
+  protected checkNames(type: string, def: ContentType): void {
     const problem =
       (isPluginKind(type) ? null : kindNameProblem(type)) ??
       Object.keys(def.fields).map(fieldNameProblem).find(Boolean) ??
@@ -197,15 +197,15 @@ export abstract class Store {
   protected readonly siteUrl: string | undefined;
 
   /** A type whose address the owner can change. Others come back as they are. */
-  protected addressed(type: string, def: TypeDef): TypeDef {
-    const usual = def.kind === "collection" && type !== "pages" ? prefixOf(def.route) : null;
+  protected addressed(type: string, def: ContentType): ContentType {
+    const usual = isCollection(def) && type !== "pages" ? prefixOf(def.url) : null;
     if (usual === null) {
       this.usualPrefixes.delete(type);
       return def;
     }
     this.usualPrefixes.set(type, usual);
     // Read through, so every part of the site follows the owner's choice as soon as it's made.
-    return Object.defineProperty({ ...def }, "route", {
+    return Object.defineProperty({ ...def }, "url", {
       enumerable: true,
       get: () => routeUnder(this.chosenPrefixes().get(type) ?? usual),
     });
@@ -221,7 +221,7 @@ export abstract class Store {
   }
 
   protected titleOf(type: string): string {
-    return this.types[type]?.title ?? "title";
+    return this.types[type]?.titleField ?? "title";
   }
 
   protected visible(read: FieldAccess["read"], data: Data): Data {
@@ -240,7 +240,7 @@ export abstract class Store {
     return this.db.shares.find({ documentId, principalId }).any();
   }
 
-  protected typeDef(type: string): TypeDef {
+  protected typeDef(type: string): ContentType {
     const def = this.types[type];
     if (!def)
       throw new ContentFlurryError("CF-DOC005", {

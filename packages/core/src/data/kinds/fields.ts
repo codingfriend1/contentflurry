@@ -1,5 +1,5 @@
 import type { FieldDef } from "@contentflurry/schema";
-import { currencyProblem } from "@contentflurry/schema";
+import { currencyProblem, isCollection } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { fieldNameProblem } from "../../access/role.ts";
 import type { Called } from "../../content/type-names.ts";
@@ -345,7 +345,7 @@ function cleanField(known: KnownKinds, field: FieldDef): CustomField["field"] {
       };
     }
     case "reference":
-      if (known.types[field.to]?.kind !== "collection" || known.collected.has(field.to))
+      if (!isCollection(known.types[field.to]) || known.collected.has(field.to))
         refuse("choose what it links to");
       return {
         kind: "reference",

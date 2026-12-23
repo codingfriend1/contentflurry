@@ -1,5 +1,5 @@
 import { type Comparison, fieldTest } from "@contentflurry/query";
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { Query } from "@contentflurry/schema/content";
 import type { Principal } from "../../access/principal.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
@@ -514,7 +514,9 @@ export abstract class Reading extends People {
       const data = JSON.parse(r.data) as Data;
       return {
         id: r.id,
-        name: String(data[def.title ?? "title"] ?? this.withoutSensitive(type, data).name ?? r.id),
+        name: String(
+          data[def.titleField ?? "title"] ?? this.withoutSensitive(type, data).name ?? r.id,
+        ),
       };
     });
   }
@@ -691,7 +693,7 @@ export abstract class Reading extends People {
   /** A kind that only people who work here read, such as messages from a form. It's never published. */
   isPrivateType(type: string): boolean {
     const def = this.types[type];
-    return !def?.route && !def?.shown && !Object.hasOwn(builtInTypes, type);
+    return !def?.url && !def?.public && !Object.hasOwn(builtInTypes, type);
   }
 
   /** The ids of what has this slug, in any language and live or not, for a permission that names one. */
@@ -744,7 +746,7 @@ export abstract class Reading extends People {
     return rows.map((r) => r.id);
   }
 
-  private indexedColumn(def: TypeDef, type: string, field: string): string {
+  private indexedColumn(def: ContentType, type: string, field: string): string {
     const f = Object.hasOwn(def.fields, field) ? def.fields[field] : undefined;
     if (!f)
       throw new ContentFlurryError("CF-QRY007", {

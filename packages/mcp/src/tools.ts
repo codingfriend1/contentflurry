@@ -285,9 +285,9 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
           .map(([name, def]) => [
             name,
             {
-              kind: def.kind,
+              kind: def.single ? "singleton" : "collection",
               called: broker.kinds.called(name).many,
-              route: def.route ?? null,
+              route: def.url ?? null,
               fields: Object.fromEntries(
                 Object.entries(def.fields).map(([f, d]) => [
                   f,

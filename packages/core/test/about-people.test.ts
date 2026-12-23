@@ -4,7 +4,7 @@ import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const orders = type.collection({
-  title: "item",
+  titleField: "item",
   fields: {
     item: f.text(),
     email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 30 }),

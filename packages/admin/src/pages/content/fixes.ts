@@ -25,7 +25,7 @@ fixes.get("/", async (c) => {
   // shortcut: every live page is read each time, up to this many. Past it, keep results instead.
   const most = 2000;
   for (const [type, def] of workTypes()) {
-    if (!def.route) continue;
+    if (!def.url) continue;
     const access = broker.fieldAccess(me, type);
     for (let after = ""; looked < most; ) {
       const docs = broker.find(me, type, { after, limit: 200 });

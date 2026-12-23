@@ -18,7 +18,7 @@ import {
   typeName,
   within,
 } from "@contentflurry/core";
-import { erasableFields, settings, type TypeDef } from "@contentflurry/schema";
+import { type ContentType, erasableFields, settings } from "@contentflurry/schema";
 import type { Test } from "@contentflurry/schema/content";
 
 type Plain = string | number | boolean;
@@ -451,12 +451,11 @@ function countedOnce(onePer: string): string {
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 const including = (data: readonly string[]) => (data.length ? `, with ${list.format(data)}` : "");
 
-/** The types with pages of their own. Those `shown` without pages, and the rest is private. */
-const openTypes = (types: Record<string, { route?: string | undefined }>) =>
-  Object.keys(types).filter((t) => types[t]?.route);
-const shownTypes = (
-  types: Record<string, { route?: string | undefined; shown?: boolean | undefined }>,
-) => Object.keys(types).filter((t) => !types[t]?.route && types[t]?.shown);
+/** The types with pages of their own. Those `public` without pages, and the rest is private. */
+const openTypes = (types: Record<string, Pick<ContentType, "url">>) =>
+  Object.keys(types).filter((t) => types[t]?.url);
+const shownTypes = (types: Record<string, Pick<ContentType, "url" | "public">>) =>
+  Object.keys(types).filter((t) => !types[t]?.url && types[t]?.public);
 
 export function asksOf(info: {
   before: Record<string, string>;
@@ -474,14 +473,7 @@ export function asksOf(info: {
     }
   >;
   permissions: readonly string[];
-  types: Record<
-    string,
-    {
-      route?: string | undefined;
-      shown?: boolean | undefined;
-      fields: TypeDef["fields"];
-    }
-  >;
+  types: Record<string, Pick<ContentType, "url" | "public" | "fields">>;
   actions: Record<string, unknown>;
   webhooks: Record<string, { from: string }>;
   insights: Record<string, { label: string; onePer?: readonly string[] | undefined }>;

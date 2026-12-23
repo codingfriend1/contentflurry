@@ -10,7 +10,7 @@ describe("loadConfig", () => {
     const config = await loadConfig(fixture("basic-site"));
     expect(config.site.defaultLocale).toBe("en");
     expect(Object.keys(config.content)).toEqual(["sermons"]);
-    expect(config.content.sermons).toMatchObject({ kind: "collection", route: "/sermons/:slug" });
+    expect(config.content.sermons).toMatchObject({ url: "/sermons/:slug" });
   });
 
   it("reports a missing config with CF-CFG001", async () => {
@@ -51,12 +51,8 @@ describe("loadConfig", () => {
         notices: { public: true, fields: {} },
       },
     });
-    expect(content.orders).toMatchObject({
-      kind: "collection",
-      one: "Order",
-      title: "email",
-    });
-    expect(content.notices).toMatchObject({ kind: "collection", shown: true });
+    expect(content.orders).toMatchObject({ one: "Order", titleField: "email" });
+    expect(content.notices).toMatchObject({ public: true });
   });
 
   it("still opens a site whose settings have the old, empty `types`", () => {

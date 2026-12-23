@@ -5,7 +5,7 @@ import {
   typeName as label,
   trashDays,
 } from "@contentflurry/core";
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { AdminFindOptions, AdminItem } from "@contentflurry/schema/admin";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
@@ -56,7 +56,7 @@ export const contentPages = new Hono<AdminEnv>();
 const collectedFields = (c: Context<AdminEnv>, type: string) => {
   const { broker, me } = c.var;
   const def = broker.types[type];
-  const title = def?.title ?? "title";
+  const title = def?.titleField ?? "title";
   const fields = Object.keys(def?.fields ?? {}).filter((f) => broker.sees(me, type, f));
   return {
     title,
@@ -299,7 +299,7 @@ contentPages.get("/content/:type", async (c) => {
     ...listed(status),
     sort:
       sort === "title"
-        ? { [broker.types[type]?.title ?? "title"]: 1 }
+        ? { [broker.types[type]?.titleField ?? "title"]: 1 }
         : { [sort === "created" ? "createdAt" : "updatedAt"]: -1 },
     limit: shown,
   });
@@ -524,7 +524,7 @@ const organize = async (
  * What can be changed without opening an item: its title, what it's filed under, and choices. Null
  * when this person can't change any of it.
  */
-const quickFields = (c: Context<AdminEnv>, d: AdminItem): TypeDef | null => {
+const quickFields = (c: Context<AdminEnv>, d: AdminItem): ContentType | null => {
   const { broker, me } = c.var;
   const def = broker.types[d.type];
   if (!def || !broker.may(me, "write", { id: d.id })) return null;
@@ -533,7 +533,7 @@ const quickFields = (c: Context<AdminEnv>, d: AdminItem): TypeDef | null => {
     ([name, f]) =>
       covers(edit, name) &&
       !f.group &&
-      (name === (def.title ?? "title") || ["reference", "choice", "boolean"].includes(f.kind)),
+      (name === (def.titleField ?? "title") || ["reference", "choice", "boolean"].includes(f.kind)),
   );
   return fields.length ? { ...def, fields: Object.fromEntries(fields) } : null;
 };

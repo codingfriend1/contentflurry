@@ -12,7 +12,7 @@ describe("lists", () => {
     const broker = new Broker({
       db: openDatabase(":memory:"),
       types: {
-        odd: type.collection({ title: named, fields: { [named]: f.text(), slug: f.slug() } }),
+        odd: type.collection({ titleField: named, fields: { [named]: f.text(), slug: f.slug() } }),
       },
     });
     broker.principal(owner);

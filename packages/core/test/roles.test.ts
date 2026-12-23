@@ -263,7 +263,7 @@ describe("custom roles", () => {
 
   it("can still be changed after content it's about is gone", () => {
     const db = openDatabase(":memory:");
-    const recipe = type.collection({ title: "name", fields: { name: f.text() } });
+    const recipe = type.collection({ titleField: "name", fields: { name: f.text() } });
     const types = { ...broker.types, recipe };
     const permission = { can: ["see"], tables: ["posts", "recipe"], fields: ["all"] } as const;
     const permissions = [{ ...permission, whose: "any", if: true } as const];
@@ -289,8 +289,7 @@ describe("custom roles", () => {
 
 describe("a new kind of content", () => {
   const book = {
-    kind: "collection" as const,
-    title: "title",
+    titleField: "title",
     fields: { title: { kind: "text" as const, required: true }, slug: { kind: "slug" as const } },
   };
   const denied = expect.objectContaining({ code: "CF-AUTH001" });

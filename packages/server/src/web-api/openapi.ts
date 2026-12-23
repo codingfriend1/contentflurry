@@ -1,6 +1,6 @@
 import type { ApiDescription } from "@contentflurry/admin";
 import type { Broker, Principal } from "@contentflurry/core";
-import { plainFieldSchema } from "@contentflurry/schema";
+import { isCollection, plainFieldSchema } from "@contentflurry/schema";
 
 type Json = Record<string, unknown>;
 
@@ -48,9 +48,7 @@ const problem = (description: string) => ({
  * what a plugin keeps unless a role names it.
  */
 export const apiTypes = (broker: Broker, who: Principal): string[] =>
-  broker.roles
-    .types()
-    .filter((t) => broker.types[t]?.kind === "collection" && broker.may(who, "read", t));
+  broker.roles.types().filter((t) => isCollection(broker.types[t]) && broker.may(who, "read", t));
 
 /**
  * The web API described for tools, as OpenAPI 3.1: code generators, API testers and AI agents read
@@ -322,7 +320,7 @@ export function describeApi(
   }
 
   const close = { type: "boolean", description: "Whether no page had every word." };
-  if (types.some((t) => broker.types[t]?.route))
+  if (types.some((t) => broker.types[t]?.url))
     add("/search", "get", {
       operationId: "search",
       summary: "Find live pages with these words, best first",

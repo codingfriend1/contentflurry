@@ -52,7 +52,7 @@ const settingsPage = (c: Context<AdminEnv>, s: CommentSettings | null, error?: H
   const on = broker.comments.settings() !== null;
   const types = Object.entries(broker.types).flatMap(([type, def]) =>
     // Something to read is something to talk about. A list of posts under a category isn't.
-    def.route &&
+    def.url &&
     !broker.isCollected(type) &&
     Object.values(def.fields).some((f) => f.kind === "richText")
       ? [type]

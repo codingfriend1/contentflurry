@@ -1,4 +1,5 @@
 import { type Operation, trashDays } from "@contentflurry/core";
+import { isCollection } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { typeWords } from "./html.ts";
 import type { Session } from "./tools.ts";
@@ -79,7 +80,7 @@ export function adminAreas(admin: Session) {
 
   const contentTypes = () =>
     Object.entries(broker.types).filter(
-      ([t, d]) => d.kind === "collection" && t !== "menus" && !broker.isCollected(t),
+      ([t, d]) => isCollection(d) && t !== "menus" && !broker.isCollected(t),
     );
   // The ones this person works with: a kind of content kept to chosen roles stays out of sight.
   const workTypes = () => contentTypes().filter(([t]) => opens("see", t));

@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { covers, type Fields, type Operation, type Permission } from "../../access/role.ts";
 import { isFixed } from "../../access/starting-roles.ts";
@@ -19,7 +19,7 @@ type Item = Origin & { type: string };
 export interface AccessCheckHost extends StaffHost {
   teams: Teams;
   /** Every content type, with its fields. */
-  types: Readonly<Record<string, TypeDef>>;
+  types: Readonly<Record<string, ContentType>>;
   row(id: string): DocRow;
   /** The item's newest version. */
   headData(id: string): Data;
@@ -138,7 +138,7 @@ export class AccessChecks {
         id: row.id,
         type: row.type,
         name: String(
-          data[host.types[row.type]?.title ?? "title"] ?? data.name ?? row.slug ?? row.id,
+          data[host.types[row.type]?.titleField ?? "title"] ?? data.name ?? row.slug ?? row.id,
         ),
         live: row.publishedVersionId !== null,
         madeBy: row.createdBy,

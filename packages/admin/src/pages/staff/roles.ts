@@ -15,6 +15,7 @@ import {
   type SavedRole,
   within,
 } from "@contentflurry/core";
+import { isCollection } from "@contentflurry/schema";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import type { AdminEnv } from "../../env.ts";
@@ -513,8 +514,7 @@ rolePages.get("/confirm", (c) => {
     "publish themes": "Switching or removing a theme",
   };
   // What there's only one of, such as the menus, is under the whole site.
-  const single = (action: string) =>
-    broker.types[action.split(" ")[1] ?? ""]?.kind !== "collection";
+  const single = (action: string) => !isCollection(broker.types[action.split(" ")[1] ?? ""]);
   return page(c, {
     title: "Actions that ask for a passkey",
     back: ["Roles", "/admin/roles"],
@@ -532,7 +532,7 @@ rolePages.get("/confirm", (c) => {
         <div class="table-wrap"><table class="table">
           <thead><tr><th>Content</th><th colspan="2">Ask before</th></tr></thead>
           <tbody>${roleTypes()
-            .filter(([t]) => broker.types[t]?.kind === "collection")
+            .filter(([t]) => isCollection(broker.types[t]))
             .map(
               ([t, name]) => html`<tr><th scope="row">${name}</th>
               <td>${box(`publish ${t}`, "Publishing", name)}</td>

@@ -1,7 +1,7 @@
-import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import type { ContentType, FieldDef } from "@contentflurry/schema";
 import { textOf } from "../content/search.ts";
 
-export const fieldLabel = (def: TypeDef, field: string): string =>
+export const fieldLabel = (def: ContentType, field: string): string =>
   def.fields[field]?.label ??
   field
     .replace(/[_-]/g, " ")

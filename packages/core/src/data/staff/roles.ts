@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { all, type Permission, problem, reserved, withTeam } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
@@ -17,9 +17,9 @@ export interface RoleWords {
 
 /** What roles need from the broker besides. */
 export interface RoleHost extends BrokerHost {
-  types(): Readonly<Record<string, TypeDef>>;
+  types(): Readonly<Record<string, ContentType>>;
   /** A kind of content, or an error when there's none called that. */
-  typeDef(type: string): TypeDef;
+  typeDef(type: string): ContentType;
   /** What changed, so pages that show it are drawn again. */
   changed(tags: string[]): void;
 }

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isPluginKind } from "@contentflurry/core";
-import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import type { ContentType, FieldDef } from "@contentflurry/schema";
 
 export const typesName = "contentflurry-types.d.ts";
 
@@ -44,7 +44,7 @@ const note = (text: string | undefined) =>
   text ? `      /** ${text.replace(/\s+/g, " ").replaceAll("*/", "* /")} */\n` : "";
 
 /** TypeScript for every kind of content a site has, so an editor suggests and checks their fields. */
-export function typesFile(types: Readonly<Record<string, TypeDef>>): string {
+export function typesFile(types: Readonly<Record<string, ContentType>>): string {
   const names = Object.keys(types).sort();
   const used = new Map<string, string>();
   for (const type of names) {
@@ -59,7 +59,7 @@ export function typesFile(types: Readonly<Record<string, TypeDef>>): string {
       `    ${key(plugin)}: {\n${its.map((type) => `      ${one(type, type.split(".")[2])}\n`).join("")}    };\n`,
   );
   const kinds = names.map((type) => {
-    const def = types[type] as TypeDef;
+    const def = types[type] as ContentType;
     const fields = Object.entries(def.fields).map(
       ([name, field]) =>
         `${note([field.label, field.sensitive ? "Sensitive: themes never get it, and a plugin needs permission for it." : ""].filter(Boolean).join(". ") || undefined)}      ${key(name)}${field.required ? "" : "?"}: ${holds(field)};\n`,
@@ -74,7 +74,7 @@ export function typesFile(types: Readonly<Record<string, TypeDef>>): string {
 ${fields.join("")}    };
     links: {
 ${links.join("")}    };
-    url: ${def.route ? "string" : "null"};
+    url: ${def.url ? "string" : "null"};
   }
 `;
   });
@@ -94,7 +94,7 @@ ${plugins.length ? `\n  interface PluginKinds {\n${plugins.join("")}  }\n` : ""}
 }
 
 /** Write it, if it says something else. Returns whether it did. */
-export function writeTypes(siteDir: string, types: Readonly<Record<string, TypeDef>>): boolean {
+export function writeTypes(siteDir: string, types: Readonly<Record<string, ContentType>>): boolean {
   const file = join(siteDir, typesName);
   const text = typesFile(types);
   if (existsSync(file) && readFileSync(file, "utf8") === text) return false;

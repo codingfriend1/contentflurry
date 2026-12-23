@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import { textOf } from "../content/search.ts";
 import type { Reading } from "../data/broker/reading.ts";
@@ -56,7 +56,7 @@ export function checkContent(
   const found: ContentCheck[] = [];
   // A link to a place on this same page opens as soon as it's published.
   const own =
-    def.route && textOf(doc.data.slug) ? def.route.replace(":slug", textOf(doc.data.slug)) : null;
+    def.url && textOf(doc.data.slug) ? def.url.replace(":slug", textOf(doc.data.slug)) : null;
   for (const [field, f] of Object.entries(def.fields)) {
     const value = doc.data[field];
     if (f.kind === "richText") {
@@ -108,11 +108,11 @@ export function checkContent(
       if (media && blank(media.alt)) found.push({ what: "chosen-picture", field, media: value });
     }
   }
-  if (!def.route) return found;
+  if (!def.url) return found;
 
   const { data } = doc;
   const has = (name: string) => Boolean(def.fields[name]);
-  const title = textOf(data[def.title ?? "title"]).trim();
+  const title = textOf(data[def.titleField ?? "title"]).trim();
   if (has("searchTitle") && blank(data.searchTitle) && title.length > longTitle)
     found.push({ what: "long-title", length: title.length });
   const summaries = summaryFields(def);
@@ -124,7 +124,7 @@ export function checkContent(
 }
 
 /** Any one of these will do as a summary. */
-export const summaryFields = (def: TypeDef): string[] =>
+export const summaryFields = (def: ContentType): string[] =>
   ["searchDescription", "excerpt", "description"].filter((name) => def.fields[name]);
 
 /** The path a link opens on this site, or null when it goes somewhere else. */
@@ -156,7 +156,7 @@ function whereTo(broker: Reading, p: Principal, path: string): "opens" | "draft"
     return "opens";
   }
   // Posts are listed under their own address once a page is chosen as the home page.
-  const posts = broker.types.posts?.route?.replace(/\/:slug$/, "");
+  const posts = broker.types.posts?.url?.replace(/\/:slug$/, "");
   if (bare === posts && broker.find(p, "site", { limit: 1 })[0]?.data.homePage) return "opens";
   for (const [type, def] of Object.entries(broker.types))
     if (isDraft(broker, p, type, def, bare)) return "draft";
@@ -164,8 +164,14 @@ function whereTo(broker: Reading, p: Principal, path: string): "opens" | "draft"
 }
 
 /** Whether an address belongs to something `p` may see that isn't published. */
-function isDraft(broker: Reading, p: Principal, type: string, def: TypeDef, path: string): boolean {
-  const [before, after] = def.route?.split(":slug") ?? [];
+function isDraft(
+  broker: Reading,
+  p: Principal,
+  type: string,
+  def: ContentType,
+  path: string,
+): boolean {
+  const [before, after] = def.url?.split(":slug") ?? [];
   if (before === undefined || after === undefined || !path.startsWith(before)) return false;
   const slug = path.slice(before.length, path.length - after.length);
   if (!slug || slug.includes("/") || !path.endsWith(after)) return false;

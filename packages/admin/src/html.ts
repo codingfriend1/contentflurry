@@ -13,7 +13,7 @@ export const typeWords = (broker: Broker) => ({
   plural: (type: string) => broker.kinds.called(type).many,
   /** What to call one item: its title, or its address when it has none. */
   titleOf: (item: { type: string; slug: string | null; [field: string]: unknown }) =>
-    String(item[broker.types[item.type]?.title ?? "title"] ?? item.name ?? item.slug ?? "") ||
+    String(item[broker.types[item.type]?.titleField ?? "title"] ?? item.name ?? item.slug ?? "") ||
     "Untitled",
 });
 export const statusLabel = (s: string) =>

@@ -1,4 +1,4 @@
-import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import type { ContentType, FieldDef } from "@contentflurry/schema";
 import { z } from "zod";
 import { type Conditions, type If, matches, testProblem } from "../access/role.ts";
 import { textOf } from "../content/search.ts";
@@ -62,7 +62,7 @@ export function ifOf(conditions: readonly Condition[]): If {
 }
 
 /** And back, for a form or a sentence. */
-export const conditionsOf = (wanted: If, def: TypeDef | undefined): Condition[] =>
+export const conditionsOf = (wanted: If, def: ContentType | undefined): Condition[] =>
   Object.entries(wanted === true ? {} : wanted).flatMap(([field, wanted]) => {
     if (typeof wanted !== "object") return [{ field, op: "is" as const, value: wanted }];
     const dates = def?.fields[field]?.kind === "datetime";
@@ -197,13 +197,13 @@ export function ruleOps(f: FieldDef): RuleCondition["op"][] {
 }
 
 /** The fields one can be compared with: others of the same kind on the same item. */
-export function ruleThan(def: TypeDef, name: string): string[] {
+export function ruleThan(def: ContentType, name: string): string[] {
   const field = def.fields[name];
   if (!field || !thanOps[field.kind]) return [];
   return Object.keys(def.fields).filter((n) => n !== name && def.fields[n]?.kind === field.kind);
 }
 
-type Types = Record<string, TypeDef>;
+type Types = Record<string, ContentType>;
 interface Found {
   field: FieldDef;
   /** The field in quotes, and whose it is. */

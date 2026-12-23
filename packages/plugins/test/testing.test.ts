@@ -49,13 +49,12 @@ export default definePlugin({ name: "shelf", version: "1.0.0", description: "For
       }`),
     );
     expect(info.types["plugins.shelf.shelf"]).toMatchObject({
-      kind: "collection",
       label: "Books",
       one: "Book",
-      route: "/books/:slug",
-      title: "title",
+      url: "/books/:slug",
+      titleField: "title",
     });
-    expect(info.types["plugins.shelf.quote"]).toMatchObject({ shown: true });
+    expect(info.types["plugins.shelf.quote"]).toMatchObject({ public: true });
   });
 
   it("says what to write instead of the old way, and what a page needs", async () => {

@@ -22,7 +22,7 @@ beforeEach(async () => {
     confirmChanges: false,
     types: {
       orders: type.collection({
-        title: "email",
+        titleField: "email",
         fields: {
           email: f.text({ indexed: true }),
           total: f.number({ indexed: true }),

@@ -1,9 +1,9 @@
 import {
+  type ContentType,
   type ErasableField,
   erasableFields,
   erasableProblem,
   settings,
-  type TypeDef,
 } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -28,7 +28,7 @@ const keeping: Principal = {
 };
 
 export interface AboutHost extends BrokerHost {
-  types: Record<string, TypeDef>;
+  types: Record<string, ContentType>;
   changed(tags: string[]): void;
 }
 
@@ -109,7 +109,7 @@ export class Records {
             eraseOnRequest: true,
             requiredPreservationDays: requiredPreservationDays,
             autoEraseAfterDays,
-          } as TypeDef["fields"][string],
+          } as ContentType["fields"][string],
         ]),
       ),
     });

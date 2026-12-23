@@ -1,16 +1,16 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { f, type TypeDef, type } from "@contentflurry/schema";
+import { type ContentType, f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
 const owner = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] } as const;
 
-const event = (fields: TypeDef["fields"]) => ({
+const event = (fields: ContentType["fields"]) => ({
   event: type.collection({
-    route: "/events/:slug",
-    title: "title",
+    url: "/events/:slug",
+    titleField: "title",
     fields: { title: f.text({ required: true }), slug: f.slug(), ...fields },
   }),
 });
@@ -20,7 +20,7 @@ function site() {
   const dir = mkdtempSync(join(tmpdir(), "cf-fit-"));
   const db = openDatabase(":memory:");
   let tick = 0;
-  return (types: Record<string, TypeDef>) => {
+  return (types: Record<string, ContentType>) => {
     const broker = new Broker({
       db,
       types,

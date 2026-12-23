@@ -18,7 +18,8 @@ import {
   themeIdProblem,
 } from "@contentflurry/core";
 import { isThemeSource, maxFontBytes, type RenderResult } from "@contentflurry/render";
-import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import type { ContentType, FieldDef } from "@contentflurry/schema";
+import { isCollection } from "@contentflurry/schema";
 import { createSite, type Site, themeDir } from "@contentflurry/server";
 import { t } from "./messages.ts";
 import { pageProblems } from "./page-checks.ts";
@@ -119,8 +120,8 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
         return undefined;
     }
   };
-  const item = (type: string, def: TypeDef, full: boolean) => {
-    const title = def.title ?? "title";
+  const item = (type: string, def: ContentType, full: boolean) => {
+    const title = def.titleField ?? "title";
     const slug = (def.one ?? type).toLowerCase().replace(/[^a-z0-9]+/g, "-");
     const data: Data = {};
     for (const [name, field] of Object.entries(def.fields)) {
@@ -147,15 +148,15 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
   const add = (type: string) => {
     const before = made.get(type);
     const def = broker.types[type];
-    if (before || !def || def.kind !== "collection") return before;
+    if (before || !def || !isCollection(def)) return before;
     const entry: { full?: string; paths: string[] } = { paths: [] };
     // First, so two kinds that name each other don't go on forever.
     made.set(type, entry);
     for (const full of [true, false]) {
       const doc = item(type, def, full);
       if (full) entry.full = doc.id;
-      if (def.route)
-        entry.paths.push(def.route.replace(/:(\w+)/g, (_, name) => String(doc.data[name] ?? "")));
+      if (def.url)
+        entry.paths.push(def.url.replace(/:(\w+)/g, (_, name) => String(doc.data[name] ?? "")));
     }
     return entry;
   };
@@ -163,7 +164,7 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
   for (const [type, def] of Object.entries(broker.types)) {
     for (const path of add(type)?.paths ?? [])
       pages.push({ name: broker.kinds.called(type).many, path });
-    const list = /^(\/[\w-]+)\/:slug$/.exec(def.route ?? "")?.[1];
+    const list = /^(\/[\w-]+)\/:slug$/.exec(def.url ?? "")?.[1];
     // The ones that come with ContentFlurry have pages of their own for that.
     if (list && !(type in builtInTypes))
       pages.push({ name: t("themeListOf", { type: broker.kinds.called(type).many }), path: list });

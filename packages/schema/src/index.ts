@@ -17,11 +17,11 @@ export {
   moneyText,
 } from "./money.ts";
 export { check, type Problem } from "./problems.ts";
-export type { ContentType, TypeDef } from "./types.ts";
+export type { ContentType } from "./types.ts";
 export {
+  isCollection,
   routeParams,
   startingData,
-  toTypeDef,
   type,
   typeToZod,
 } from "./types.ts";

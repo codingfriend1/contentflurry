@@ -67,7 +67,7 @@ export abstract class Notices extends Access {
   protected abstract hears(p: Principal, email: string): boolean;
 
   protected tellOfReview(id: string, type: string, data: Data): void {
-    const title = oneLine(String(data[this.types[type]?.title ?? "title"] ?? ""), 120);
+    const title = oneLine(String(data[this.types[type]?.titleField ?? "title"] ?? ""), 120);
     this.ownerMail.tell("review", {
       subject: `A draft is waiting for you${title ? `: ${title}` : ""}`,
       text: `${title ? `“${title}”` : "A draft"} (${typeName(type).toLowerCase()}) is ready for you to look over. Nothing goes live until you publish it.`,

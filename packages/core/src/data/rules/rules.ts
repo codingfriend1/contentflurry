@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { textOf } from "../../content/search.ts";
@@ -29,7 +29,7 @@ const readyRule = (type: string, check: (typeof readyChecks)[number]) => ({
 });
 
 interface RuleHost extends BrokerHost {
-  types: Record<string, TypeDef>;
+  types: Record<string, ContentType>;
   siteUrl: string | undefined;
   roles: Roles;
   reading: Reading;
@@ -38,7 +38,7 @@ interface RuleHost extends BrokerHost {
   versionData(id: string): Data;
   titleOf(type: string): string;
   one(type: string): string;
-  typeDef(type: string): TypeDef;
+  typeDef(type: string): ContentType;
   withoutSensitive(type: string, data: Data): Data;
 }
 
