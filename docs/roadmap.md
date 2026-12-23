@@ -48,6 +48,7 @@ What ContentFlurry does since **0.31.0**, and what comes next.
 
 **AI and other tools**
 - Claude in its desktop app, and other agents over the web, with drafts you approve
+- Changes to settings an AI helper asks for, one at a time, which you approve with a passkey
 - A web API with keys, a page in the admin to read about it and try it, and signed webhooks
 
 **Readers**

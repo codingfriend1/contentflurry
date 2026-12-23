@@ -65,6 +65,16 @@ Claude is on your staff list with a role, **AI helper** to start with, and does 
 - **Change it** under **Staff → Claude**, such as to let it publish posts. [How roles work](/guides/roles-and-teams#make-a-role).
 - **Stop it at once** with **Pause Claude**.
 
+## Approve a change Claude asks for
+
+Claude can't change your site's settings by itself. Choose **Let Claude ask** under **Staff → Claude**, and it can ask you for one change at a time: adding a webhook, or sending backups off the server.
+
+1. Ask Claude for the change. It tells you what the site will do.
+2. Open **Approvals** at `/admin/approvals` and read it. The words are the site's, not Claude's.
+3. Type any secret it needs there, such as a storage key, then choose **Approve with a passkey**.
+
+Each one is made once, and ends after an hour if you don't approve it. Claude can ask for at most 3 at a time.
+
 > **Two things are outside these limits**
 >
 > - **Your browser.** If Claude can control it, it could use the admin as you. Add a passkey, and choose **Stop Claude opening it** under **Staff → Claude**.

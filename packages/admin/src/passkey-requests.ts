@@ -21,6 +21,13 @@ export interface PasskeyRequestOptions {
   /** Keep them signed in, confirmed, or with one more passkey. Each returns where to go next. `next` is what the page asked for, so check it. */
   signIn: (c: Context, key: UsedPasskey, next: string) => string | Refused;
   confirm: (c: Context, key: UsedPasskey, next: string) => string;
+  /** Make the one change their passkey signed for, with what they typed beside it. Returns where to go next. */
+  approve?: (
+    c: Context,
+    key: UsedPasskey,
+    about: string,
+    typed: Record<string, string>,
+  ) => string | Promise<string>;
   add: (c: Context, key: NewPasskey) => void;
   added: (next: string) => string;
   /** Shown when the passkey isn't known here. */
@@ -82,7 +89,19 @@ export function passkeyRequests(options: PasskeyRequestOptions) {
     try {
       response = onlyValues(JSON.parse(text("credential")));
     } catch {}
-    return { handle, response: response as never, name: text("name"), next: text("next") };
+    const typed = Object.fromEntries(
+      Object.entries(body).flatMap(([k, v]) =>
+        k.startsWith("secret_") && typeof v === "string" ? [[k.slice(7), v]] : [],
+      ),
+    );
+    return {
+      handle,
+      response: response as never,
+      name: text("name"),
+      next: text("next"),
+      about: text("about"),
+      typed,
+    };
   };
 
   return {
@@ -118,6 +137,27 @@ export function passkeyRequests(options: PasskeyRequestOptions) {
         return no(c, 401, "That didn't match one of your passkeys.");
       }
       return json(c, { next: options.confirm(c, key, next) });
+    },
+
+    // One change, such as one an AI helper asked for: the passkey signs for that change only.
+    async askToApprove(c: Context) {
+      const person = who(c);
+      if (!person) return no(c, 401, "Please sign in again.");
+      const about = String((await c.req.parseBody()).about ?? "");
+      if (!about) return no(c, 400, "Choose what to approve.");
+      return tooMany(c) ?? ask(c, await passkeys.assertionOptions(rp(c), "confirm", person, about));
+    },
+    async approve(c: Context) {
+      if (!who(c) || !options.approve) return no(c, 401, "Please sign in again.");
+      const refused = tooMany(c);
+      if (refused) return refused;
+      const { handle, response, about, typed } = await answer(c);
+      const key = await passkeys.verifyAssertion(rp(c), handle, "confirm", response, about);
+      if (!key) {
+        passkeys.failed(from(c), "Someone signed in couldn't approve a change with a passkey");
+        return no(c, 401, "That didn't match one of your passkeys.");
+      }
+      return json(c, { next: await options.approve(c, key, about, typed) });
     },
 
     async askToAdd(c: Context) {

@@ -120,6 +120,8 @@ accountPages.get("/account", (c) => {
 
 accountPages.post("/passkey/confirm/options", (c) => c.var.passkeys.askToConfirm(c));
 accountPages.post("/passkey/confirm", (c) => c.var.passkeys.confirm(c));
+accountPages.post("/passkey/approve/options", (c) => c.var.passkeys.askToApprove(c));
+accountPages.post("/passkey/approve", (c) => c.var.passkeys.approve(c));
 accountPages.post("/passkey/register/options", (c) => c.var.passkeys.askToAdd(c));
 accountPages.post("/passkey/register", (c) => c.var.passkeys.add(c));
 accountPages.post("/passkey/:id/remove", (c) => {

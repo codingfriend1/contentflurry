@@ -49,7 +49,7 @@ async function send(
 
 /** One whole ceremony: ask for options, let the authenticator answer, send it back. */
 async function ceremony(
-  kind: "register" | "signin" | "confirm",
+  kind: "register" | "signin" | "confirm" | "approve",
   answer: (o: { challenge: string }) => unknown,
   token = "",
   more: Record<string, string> = {},
@@ -102,6 +102,58 @@ describe("passkeys", () => {
     expect(home.headers.get("content-security-policy")).not.toMatch(
       /(script|connect)-src[^;]*https?:/,
     );
+  });
+
+  it("approves one change Claude asked for, signed for that change only", async () => {
+    await signInWithLink();
+    const auth = new SoftAuthenticator();
+    await ceremony("register", (o) => auth.create(o), await csrf());
+    const owner = broker.principal(ownerPrincipal);
+    const claude = () =>
+      broker.principal({
+        id: "agent:claude-desktop",
+        kind: "agent",
+        name: "Claude",
+        for: { id: owner.id },
+      });
+    claude();
+    await send("/admin/claude/asks", { _csrf: await csrf(), asks: "yes" });
+    const hook = {
+      name: "Chat",
+      url: "https://chat.example/in",
+      events: ["content.published" as const],
+    };
+    const one = broker.approvals.ask(claude(), "webhooks.create", hook);
+    const two = broker.approvals.ask(claude(), "webhooks.create", { ...hook, name: "Other" });
+    const page = await (
+      await app.request("/admin/approvals", { headers: { cookie: session } })
+    ).text();
+    expect(page).toContain("Add a webhook called “Chat”.");
+
+    // A signature asked for one change doesn't approve another.
+    const first = await send("/admin/passkey/approve/options", {
+      _csrf: await csrf(),
+      about: one.fingerprint,
+    });
+    const { options } = (await first.json()) as { options: { challenge: string } };
+    const swapped = await send(
+      "/admin/passkey/approve",
+      {
+        _csrf: await csrf(),
+        about: two.fingerprint,
+        credential: JSON.stringify(auth.get(options)),
+      },
+      cookieOf(first, "cf_passkey"),
+    );
+    expect(swapped.status).toBe(401);
+    expect(broker.webhooks.find(owner)).toEqual([]);
+
+    const res = await ceremony("approve", (o) => auth.get(o), await csrf(), {
+      about: one.fingerprint,
+    });
+    expect(res.status).toBe(200);
+    expect(broker.webhooks.find(owner).map((w) => w.name)).toEqual(["Chat"]);
+    expect(broker.approvals.find(owner).map((a) => a.fingerprint)).toEqual([two.fingerprint]);
   });
 
   it("refuses replays, other sites, unknown keys and cross-site requests", async () => {

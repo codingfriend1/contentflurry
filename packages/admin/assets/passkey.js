@@ -45,12 +45,21 @@
     waiting?.abort();
     waiting = new AbortController();
     const { signal } = waiting;
-    const purpose = button.dataset.passkeySignin === "confirm" ? "confirm" : "signin";
+    const asked = button.dataset.passkeySignin;
+    const purpose = asked === "confirm" || asked === "approve" ? asked : "signin";
     const csrf = button.dataset.csrf || "";
+    // Approving one change: the passkey signs for it, and what was typed beside it goes along.
+    const about = button.dataset.about ? { about: button.dataset.about } : {};
+    const typed = Object.fromEntries(
+      [...(button.closest("form")?.querySelectorAll("[name^='secret_']") ?? [])].map((i) => [
+        i.name,
+        i.value,
+      ]),
+    );
     let chosen = !quiet;
     if (!quiet) say(button, "Waiting for your passkey…");
     try {
-      const { options } = await post(`${base}/${purpose}/options`, { _csrf: csrf });
+      const { options } = await post(`${base}/${purpose}/options`, { _csrf: csrf, ...about });
       const credential = await navigator.credentials.get({
         signal,
         ...(quiet ? { mediation: "conditional" } : {}),
@@ -81,6 +90,8 @@
         _csrf: csrf,
         next: button.dataset.next || "",
         credential: JSON.stringify(response),
+        ...about,
+        ...typed,
       });
       const then = button.dataset.then && document.getElementById(button.dataset.then);
       if (then) then.submit();
