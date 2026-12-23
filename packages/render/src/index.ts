@@ -12,9 +12,8 @@ export {
 export type { Note, NoteFinder } from "./notes.ts";
 export type { SlotFiller } from "./places.ts";
 export { Renderer } from "./renderer.ts";
-export { resolveModule, type SandboxKind } from "./resolve-module.ts";
 export { type RenderResult, unfinished } from "./result.ts";
-export type { HostCall, SandboxLimits, SandboxRun } from "./sandbox.ts";
+export type { HostCall, SandboxKind, SandboxLimits, ThemeRun as SandboxRun } from "./sandbox.ts";
 export { runInSandbox, runInSandboxNow, SandboxError } from "./sandbox.ts";
 export type { FeedItem, PageMeta } from "./seo.ts";
 export {
