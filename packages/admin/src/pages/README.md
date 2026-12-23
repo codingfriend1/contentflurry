@@ -35,7 +35,7 @@ webhooks.post("/", checked, (c) => {
 formFor(webhook, saved); // the form's fields, filled with what's saved
 ```
 
-Keep nothing at the top of the file that belongs to one site, such as a list or a count: one process can run several sites, as the demo does, and a test checks it. Webhooks, trash and backups are written this way so far. The other files still take the app and add their pages to it, as below, until each is changed.
+Keep nothing at the top of the file that belongs to one site, such as a list or a count: one process can run several sites, as the demo does, and a test checks it. Most sections are written this way. The rest still take the app and add their pages to it, as below, until each is changed: their list is in [`admin.ts`](../admin.ts).
 
 ```ts
 app.get("/admin/teams", async (c) =>

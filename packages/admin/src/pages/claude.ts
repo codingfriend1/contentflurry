@@ -1,31 +1,31 @@
-import type { Hono } from "hono";
+import { Hono } from "hono";
 import { html } from "hono/html";
+import type { AdminEnv } from "../env.ts";
 import { listOf } from "../role-words.ts";
 import { formData } from "../session.ts";
-import type { Admin } from "../tools.ts";
 
-/** What Claude may do. */
-export function claudeRoutes(app: Hono, admin: Admin): void {
-  const { broker, options, me, page, hidden, savedRoles, roleHelpOf } = admin;
+/** At /admin/claude: what Claude may do. */
+export const claude = new Hono<AdminEnv>();
 
-  app.get("/admin/claude", (c) => {
-    const agent = broker.principal({
-      id: options.agentId,
-      kind: "agent",
-      name: "Claude (desktop app)",
-    });
-    const roles = agent.roles ?? [];
-    const opens = broker.agents.opensAdmin(options.agentId);
-    const publishes = broker.roles.types().some((t) => broker.may(agent, "publish", t));
-    return page(c, {
-      title: "Claude",
-      heading: "What Claude can do",
-      body: html`${
-        agent.paused
-          ? html`<p class="warning" role="status"><strong>Claude is paused.</strong> It can't read or change
+claude.get("/", (c) => {
+  const { broker, options, page, hidden, savedRoles, roleHelpOf } = c.var;
+  const agent = broker.principal({
+    id: options.agentId,
+    kind: "agent",
+    name: "Claude (desktop app)",
+  });
+  const roles = agent.roles ?? [];
+  const opens = broker.agents.opensAdmin(options.agentId);
+  const publishes = broker.roles.types().some((t) => broker.may(agent, "publish", t));
+  return page(c, {
+    title: "Claude",
+    heading: "What Claude can do",
+    body: html`${
+      agent.paused
+        ? html`<p class="warning" role="status"><strong>Claude is paused.</strong> It can't read or change
         anything here until you let it carry on.</p>`
-          : ""
-      }
+        : ""
+    }
         <section class="card">
           <p>Claude has roles, like a person. It works for whoever is asking, so it can do what its roles open and that person can do too, and nothing more.</p>
           <form method="post" action="/admin/claude" class="access-form">
@@ -57,22 +57,24 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
           <p>${agent.paused ? "Claude gets back what you chose above. Anything it had scheduled stays cancelled." : "Stops Claude at once, and cancels anything it has scheduled. What it already made stays."}</p>
           <form method="post" action="/admin/claude/pause">${hidden(c)}<button name="paused" value="${agent.paused ? "no" : "yes"}">${agent.paused ? "Let Claude carry on" : "Pause Claude"}</button></form>
         </section>`,
-    });
   });
+});
 
-  app.post("/admin/claude", (c) => {
-    broker.agents.update(me(), options.agentId, { roles: listOf(formData(c).role) });
-    return c.redirect("/admin/claude");
-  });
+claude.post("/", (c) => {
+  const { broker, options, me } = c.var;
+  broker.agents.update(me, options.agentId, { roles: listOf(formData(c).role) });
+  return c.redirect("/admin/claude");
+});
 
-  app.post("/admin/claude/admin", (c) => {
-    broker.agents.update(me(), options.agentId, { opensAdmin: formData(c).opens === "yes" });
-    return c.redirect("/admin/claude");
-  });
+claude.post("/admin", (c) => {
+  const { broker, options, me } = c.var;
+  broker.agents.update(me, options.agentId, { opensAdmin: formData(c).opens === "yes" });
+  return c.redirect("/admin/claude");
+});
 
-  app.post("/admin/claude/pause", (c) => {
-    if (formData(c).paused === "no") broker.agents.resume(me(), options.agentId);
-    else broker.agents.pause(me(), options.agentId);
-    return c.redirect("/admin/claude");
-  });
-}
+claude.post("/pause", (c) => {
+  const { broker, options, me } = c.var;
+  if (formData(c).paused === "no") broker.agents.resume(me, options.agentId);
+  else broker.agents.pause(me, options.agentId);
+  return c.redirect("/admin/claude");
+});

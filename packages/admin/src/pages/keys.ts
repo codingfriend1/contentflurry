@@ -1,9 +1,9 @@
-import type { Context, Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import { shortDate, when } from "../dates.ts";
+import type { AdminEnv } from "../env.ts";
 import { listOf } from "../role-words.ts";
 import { formData } from "../session.ts";
-import type { Admin } from "../tools.ts";
 import { hookBadge, hostOf } from "./webhooks.ts";
 
 // Keys for outside tools. The same steps as inviting a person: name it, choose roles, see
@@ -19,122 +19,128 @@ const keyChoice = (body: Record<string, unknown>) => ({
 });
 
 /** Outside tools: the keys they use to read and write here. */
-export function keyRoutes(app: Hono, admin: Admin): void {
-  const { accessTable, broker, me, page, roleName, who, hidden, originOf, roleHelpOf, savedRoles } =
-    admin;
+export const keys = new Hono<AdminEnv>();
 
-  const keyPreview = (choice: { roles: readonly string[]; publish: boolean }) =>
-    html`<div data-access-preview aria-live="polite">${accessTable(broker.keys.preview(me(), choice), "this key")}</div>`;
+const keyPreview = (
+  c: Context<AdminEnv>,
+  choice: { roles: readonly string[]; publish: boolean },
+) => {
+  const { accessTable, broker, me } = c.var;
+  return html`<div data-access-preview aria-live="polite">${accessTable(broker.keys.preview(me, choice), "this key")}</div>`;
+};
 
-  const keysPage = (c: Context, made?: { token: string; name: string }) => {
-    const keys = broker.keys.find(me());
-    const hooks = broker.webhooks.find(me());
-    return page(c, {
-      title: "Outside tools",
-      lede: html`Connect other apps and scripts to your site. A <strong>key</strong> lets a tool read and write here. A <strong>webhook</strong> tells a tool when something happens here.`,
-      body: html`${
-        made
-          ? html`<section class="card fresh-link"><h2>Copy the key for ${made.name}</h2>
-            <p class="copy-row"><input readonly class="mono" value="${made.token}" aria-label="The key for ${made.name}" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy key</button></p>
-            <p class="muted">This is the only time it's shown. Paste it into the tool now.
-              Anyone who has it can do what the key allows, so treat it like a password.</p>
-              </section>`
-          : ""
-      }
-      <div class="tools-head"><h2>Keys</h2><a class="button" href="/admin/keys/new">Make a key</a></div>
-      ${
-        keys.length
-          ? html`<section class="card"><ul class="rows key-rows">${keys.map(
-              (k) => html`<li>
-                <div class="grow"><strong>${k.name}</strong> ${k.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${k.publish ? html`<span class="badge">Can publish</span> ` : ""}${k.stopped ? html`<span class="badge low">${k.stopped === "ended" ? "Ended" : "Stopped"}</span>` : ""}
-                <p class="muted">${k.stopped === "maker" ? `${who(k.madeBy.id)} made it and can't sign in now, so it doesn't work.` : `${k.stopped ? "Ended" : "Ends"} ${shortDate(k.expiresAt).replace("Today", "today")}. ${k.lastUsedAt ? `Last used ${shortDate(k.lastUsedAt).replace("Today", "today")}.` : "Not used yet."} Made by ${k.madeBy.id === me().id ? "you" : k.madeBy.name}.`} The key ends in <span class="mono">${k.hint}</span>.</p>
-                  </div>
-                <form method="post" action="/admin/keys/${k.id}/end" data-confirm="${`End the key for ${k.name}? The tool using it stops working straight away.`}">${hidden(c)}<button aria-label="End key: ${k.name}">End key</button></form>
-                  </li>`,
-            )}</ul></section>`
-          : html`<section class="card empty"><p><strong>No keys.</strong> Only your team and Claude can change content.</p></section>`
-      }
-      <div class="tools-head"><h2>Webhooks</h2><a class="button" href="/admin/webhooks/new">Add a webhook</a></div>
-      ${
-        hooks.length
-          ? html`<section class="card"><ul class="rows key-rows">${hooks.map(
-              (
-                w,
-              ) => html`<li><div class="grow"><a href="/admin/webhooks/${w.id}"><strong>${w.name}</strong></a> ${hookBadge(w)}
-                <p class="muted">Tells ${hostOf(w.url)} about ${w.events.length === 1 ? "one thing" : `${w.events.length} things`}. ${w.last ? `Last sent ${when(w.last.at)}.` : "Nothing sent yet."}</p>
-                  </div>
-                <a class="button" href="/admin/webhooks/${w.id}" aria-label="Open ${w.name}">Open</a></li>`,
-            )}</ul></section>`
-          : html`<section class="card empty">
-            <p><strong>No webhooks.</strong> Add one to post to a chat, rebuild another site or start an automation when you publish.</p>
+const keysPage = (c: Context<AdminEnv>, made?: { token: string; name: string }) => {
+  const { broker, me, page, roleName, who, hidden, originOf } = c.var;
+  const keys = broker.keys.find(me);
+  const hooks = broker.webhooks.find(me);
+  return page(c, {
+    title: "Outside tools",
+    lede: html`Connect other apps and scripts to your site. A <strong>key</strong> lets a tool read and write here. A <strong>webhook</strong> tells a tool when something happens here.`,
+    body: html`${
+      made
+        ? html`<section class="card fresh-link"><h2>Copy the key for ${made.name}</h2>
+          <p class="copy-row"><input readonly class="mono" value="${made.token}" aria-label="The key for ${made.name}" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy key</button></p>
+          <p class="muted">This is the only time it's shown. Paste it into the tool now.
+            Anyone who has it can do what the key allows, so treat it like a password.</p>
             </section>`
-      }
-      <section class="card"><h2>Using a key</h2>
-        <p>The tool sends its key with every request. To check that one works:</p>
-        <pre tabindex="0"><code>curl -H "Authorization: Bearer YOUR_KEY" ${originOf(c)}/api/v1/me</code></pre>
-        <p><a href="/admin/api">See everything the API has, and try it</a></p>
-        <p class="muted"><a href="https://contentflurry.com/docs/web-api">Read the guide to the web API</a></p></section>
-      <section class="card"><h2>Connecting an AI agent</h2>
-        <p>Claude Code, Codex, VS Code and others can work on your site with a key of their own. Give them this address and the key. In Claude Code:</p>
-        <pre tabindex="0"><code>claude mcp add --transport http my-site ${originOf(c)}/mcp --header "Authorization: Bearer YOUR_KEY"</code></pre>
-        <p class="muted"><a href="https://contentflurry.com/guides/ai-agents">How to connect each one</a></p></section>`,
-    });
-  };
-
-  app.get("/admin/keys", (c) => {
-    return keysPage(c);
+        : ""
+    }
+    <div class="tools-head"><h2>Keys</h2><a class="button" href="/admin/keys/new">Make a key</a></div>
+    ${
+      keys.length
+        ? html`<section class="card"><ul class="rows key-rows">${keys.map(
+            (k) => html`<li>
+              <div class="grow"><strong>${k.name}</strong> ${k.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${k.publish ? html`<span class="badge">Can publish</span> ` : ""}${k.stopped ? html`<span class="badge low">${k.stopped === "ended" ? "Ended" : "Stopped"}</span>` : ""}
+              <p class="muted">${k.stopped === "maker" ? `${who(k.madeBy.id)} made it and can't sign in now, so it doesn't work.` : `${k.stopped ? "Ended" : "Ends"} ${shortDate(k.expiresAt).replace("Today", "today")}. ${k.lastUsedAt ? `Last used ${shortDate(k.lastUsedAt).replace("Today", "today")}.` : "Not used yet."} Made by ${k.madeBy.id === me.id ? "you" : k.madeBy.name}.`} The key ends in <span class="mono">${k.hint}</span>.</p>
+                </div>
+              <form method="post" action="/admin/keys/${k.id}/end" data-confirm="${`End the key for ${k.name}? The tool using it stops working straight away.`}">${hidden(c)}<button aria-label="End key: ${k.name}">End key</button></form>
+                </li>`,
+          )}</ul></section>`
+        : html`<section class="card empty"><p><strong>No keys.</strong> Only your team and Claude can change content.</p></section>`
+    }
+    <div class="tools-head"><h2>Webhooks</h2><a class="button" href="/admin/webhooks/new">Add a webhook</a></div>
+    ${
+      hooks.length
+        ? html`<section class="card"><ul class="rows key-rows">${hooks.map(
+            (
+              w,
+            ) => html`<li><div class="grow"><a href="/admin/webhooks/${w.id}"><strong>${w.name}</strong></a> ${hookBadge(w)}
+              <p class="muted">Tells ${hostOf(w.url)} about ${w.events.length === 1 ? "one thing" : `${w.events.length} things`}. ${w.last ? `Last sent ${when(w.last.at)}.` : "Nothing sent yet."}</p>
+                </div>
+              <a class="button" href="/admin/webhooks/${w.id}" aria-label="Open ${w.name}">Open</a></li>`,
+          )}</ul></section>`
+        : html`<section class="card empty">
+          <p><strong>No webhooks.</strong> Add one to post to a chat, rebuild another site or start an automation when you publish.</p>
+          </section>`
+    }
+    <section class="card"><h2>Using a key</h2>
+      <p>The tool sends its key with every request. To check that one works:</p>
+      <pre tabindex="0"><code>curl -H "Authorization: Bearer YOUR_KEY" ${originOf(c)}/api/v1/me</code></pre>
+      <p><a href="/admin/api">See everything the API has, and try it</a></p>
+      <p class="muted"><a href="https://contentflurry.com/docs/web-api">Read the guide to the web API</a></p></section>
+    <section class="card"><h2>Connecting an AI agent</h2>
+      <p>Claude Code, Codex, VS Code and others can work on your site with a key of their own. Give them this address and the key. In Claude Code:</p>
+      <pre tabindex="0"><code>claude mcp add --transport http my-site ${originOf(c)}/mcp --header "Authorization: Bearer YOUR_KEY"</code></pre>
+      <p class="muted"><a href="https://contentflurry.com/guides/ai-agents">How to connect each one</a></p></section>`,
   });
+};
 
-  app.get("/admin/keys/new", (c) => {
-    const roles = savedRoles();
-    const start = {
-      roles: roles.filter((r) => r.id === "writer").map((r) => r.id),
-      publish: false,
-    };
-    return page(c, {
-      title: "Make a key",
-      back: ["Outside tools", "/admin/keys"],
-      lede: "Use one key for each tool, so you can end one without stopping the rest.",
-      body: html`<form method="post" action="/admin/keys" class="access-form with-preview" data-key-form><div class="card">
-            ${hidden(c)}
-            <label>Which tool is it for? <input name="name" required maxlength="60" placeholder="Sign-up form" /></label>
-            <fieldset class="checks described choices"><legend>What it can work with</legend>
-              ${roles.map((r) => html`<label class="check"><input type="checkbox" name="role" value="${r.id}" ${start.roles.includes(r.id) ? "checked" : ""} /> <span><strong>${r.name}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`)}
-              <p class="muted">Whatever its roles say, a key never deletes, and it publishes only if you allow that below.
-                What “they made” means things this key made. To open only some items or fields, <a href="/admin/roles?new">make a role for it</a>.</p>
-            </fieldset>
-            <fieldset class="checks described"><legend>Publishing</legend>
-              <label class="check"><input type="checkbox" name="publish" value="yes" /> <span><strong>Let it publish without asking</strong> <span class="muted">Off, what it writes waits as a draft for someone to look at. On, it publishes where its roles allow.</span></span></label>
-            </fieldset>
-            <label>Ends after <select name="days">${keyDays.map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select></label>
-            <p class="muted">Every key ends, so a forgotten one can't stay open. You can make a new one at any time.</p>
+keys.get("/", (c) => {
+  return keysPage(c);
+});
+
+keys.get("/new", (c) => {
+  const { page, hidden, roleHelpOf, savedRoles } = c.var;
+  const roles = savedRoles();
+  const start = {
+    roles: roles.filter((r) => r.id === "writer").map((r) => r.id),
+    publish: false,
+  };
+  return page(c, {
+    title: "Make a key",
+    back: ["Outside tools", "/admin/keys"],
+    lede: "Use one key for each tool, so you can end one without stopping the rest.",
+    body: html`<form method="post" action="/admin/keys" class="access-form with-preview" data-key-form><div class="card">
+          ${hidden(c)}
+          <label>Which tool is it for? <input name="name" required maxlength="60" placeholder="Sign-up form" /></label>
+          <fieldset class="checks described choices"><legend>What it can work with</legend>
+            ${roles.map((r) => html`<label class="check"><input type="checkbox" name="role" value="${r.id}" ${start.roles.includes(r.id) ? "checked" : ""} /> <span><strong>${r.name}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`)}
+            <p class="muted">Whatever its roles say, a key never deletes, and it publishes only if you allow that below.
+              What “they made” means things this key made. To open only some items or fields, <a href="/admin/roles?new">make a role for it</a>.</p>
+          </fieldset>
+          <fieldset class="checks described"><legend>Publishing</legend>
+            <label class="check"><input type="checkbox" name="publish" value="yes" /> <span><strong>Let it publish without asking</strong> <span class="muted">Off, what it writes waits as a draft for someone to look at. On, it publishes where its roles allow.</span></span></label>
+          </fieldset>
+          <label>Ends after <select name="days">${keyDays.map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select></label>
+          <p class="muted">Every key ends, so a forgotten one can't stay open. You can make a new one at any time.</p>
 </div>
 <aside class="card can-preview">
-  <h2>What this key can do</h2>${keyPreview(start)}<p class="muted">It can never do more than you can, and it stops if you lose your access.</p>
-  </aside>
+<h2>What this key can do</h2>${keyPreview(c, start)}<p class="muted">It can never do more than you can, and it stops if you lose your access.</p>
+</aside>
 <div class="actions"><button class="primary">Make key</button><a class="button quiet" href="/admin/keys">Cancel</a></div>
 </form>`,
-    });
   });
+});
 
-  app.post("/admin/keys/preview", (c) => {
-    return c.html(keyPreview(keyChoice(formData(c))), 200, { "Cache-Control": "no-store" });
-  });
+keys.post("/preview", (c) => {
+  return c.html(keyPreview(c, keyChoice(formData(c))), 200, { "Cache-Control": "no-store" });
+});
 
-  app.post("/admin/keys", (c) => {
-    const body = formData(c);
-    const name = String(body.name ?? "").trim();
-    const token = broker.keys.create(me(), {
-      name,
-      ...keyChoice(body),
-      days: Number(body.days),
-    });
-    c.header("Cache-Control", "no-store");
-    return keysPage(c, { token, name });
+keys.post("/", (c) => {
+  const { broker, me } = c.var;
+  const body = formData(c);
+  const name = String(body.name ?? "").trim();
+  const token = broker.keys.create(me, {
+    name,
+    ...keyChoice(body),
+    days: Number(body.days),
   });
+  c.header("Cache-Control", "no-store");
+  return keysPage(c, { token, name });
+});
 
-  app.post("/admin/keys/:id/end", (c) => {
-    broker.keys.end(me(), c.req.param("id"));
-    return c.redirect("/admin/keys");
-  });
-}
+keys.post("/:id/end", (c) => {
+  const { broker, me } = c.var;
+  broker.keys.end(me, c.req.param("id"));
+  return c.redirect("/admin/keys");
+});
