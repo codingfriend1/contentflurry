@@ -480,7 +480,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
           : [[says, toPlugin(plugin), "See the plugin"]];
       }),
     ];
-    const pages = missingPages(admin);
+    const pages = missingPages({ ...admin, me: admin.me() });
     if (pages.length)
       steps.push([
         `Your theme has a design for ${pages.length === 1 ? "a page" : "pages"} your site doesn't have yet: ${andList(pages.map((x) => x.label))}.`,
