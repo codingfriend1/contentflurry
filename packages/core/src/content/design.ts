@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Data } from "../data/broker/types.ts";
+import { plainIssue } from "../errors/did-you-mean.ts";
 import { placeLabel } from "./places.ts";
 import {
   type SettingField,
@@ -107,6 +108,10 @@ const look = z.discriminatedUnion("kind", [
   }),
 ]);
 
+/** What's wrong, in our words rather than the checking library's, without where: that's said already. */
+const words = (shape: z.core.$ZodType, issue: z.core.$ZodIssue | undefined) =>
+  issue && plainIssue(shape, issue).slice(issue.path.length ? issue.path.join(".").length + 2 : 0);
+
 /** The options a theme's `theme.json` declares. A mistake is an error that says where it is. */
 export function parseThemeOptions(json: string | undefined): Record<string, ThemeOption> {
   let raw: { options?: Record<string, unknown> } | null;
@@ -120,12 +125,13 @@ export function parseThemeOptions(json: string | undefined): Record<string, Them
   return Object.fromEntries(
     Object.entries(raw?.options ?? {}).map(([name, value]) => {
       const named = settingName.safeParse(name);
-      if (!named.success) throw wrong(name, named.error.issues[0]?.message);
+      if (!named.success) throw wrong(name, words(settingName, named.error.issues[0]));
       const kind = String((value as { kind?: unknown } | null)?.kind);
-      const read = (looks.includes(kind) ? look : settingField).safeParse(value);
+      const shape = looks.includes(kind) ? look : settingField;
+      const read = shape.safeParse(value);
       if (!read.success) {
         const issue = read.error.issues[0];
-        throw wrong([name, ...(issue?.path ?? [])].join("."), issue?.message);
+        throw wrong([name, ...(issue?.path ?? [])].join("."), words(shape, issue));
       }
       const option = read.data as ThemeOption;
       if (!isLook(option) || option.kind === "color") return [name, option];
@@ -319,7 +325,7 @@ export function themeIdProblem(json: string | undefined): string | null {
     const id = (JSON.parse(json ?? "") as { id?: unknown } | null)?.id;
     const read = settingName.safeParse(id);
     if (!id || read.success) return null;
-    const why = read.error.issues[0]?.message;
+    const why = words(settingName, read.error.issues[0]);
     return `theme.json, id: ${JSON.stringify(id)} can't be used, so its settings aren't kept apart: ${why}`;
   } catch {
     return null;

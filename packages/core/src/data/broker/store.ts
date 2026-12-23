@@ -1,5 +1,11 @@
 import { shortIp } from "@contentflurry/middleware";
-import { type ContentType, type FieldDef, isCollection, typeToZod } from "@contentflurry/schema";
+import {
+  type ContentType,
+  check,
+  type FieldDef,
+  isCollection,
+  typeToZod,
+} from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
 import {
@@ -12,6 +18,7 @@ import {
 import { builtInTypes } from "../../content/built-in-types.ts";
 import { isPluginKind, wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { plainIssue } from "../../errors/did-you-mean.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
 import { ActivitySeal } from "../activity-seal.ts";
 import type { Database } from "../database.ts";
@@ -280,9 +287,18 @@ export abstract class Store {
     }
     const result = (mode === "full" ? v.full : v.draft).safeParse(data);
     if (result.success) return result.data as Data;
-    const issues = result.error.issues
-      .map((i) => `${i.path.join(".") || "(fields)"}: ${i.message}`)
-      .join("; ");
+    // Each in a sentence about the field, as a form says it, never in the checking library's words.
+    // Code that saved it is told the name it used too.
+    const named = Object.fromEntries(
+      Object.entries(this.typeDef(type).fields).map(([name, f]) => [
+        name,
+        { ...f, label: f.label && f.label !== name ? `${f.label} (${name})` : name },
+      ]),
+    );
+    const { problems } = check(named, data, { partial: mode !== "full" });
+    const issues = problems.length
+      ? problems.map((p) => p.problem).join(" ")
+      : result.error.issues.map((i) => plainIssue(v.full, i)).join("; ");
     throw new ContentFlurryError("CF-DOC002", { type, issues });
   }
 

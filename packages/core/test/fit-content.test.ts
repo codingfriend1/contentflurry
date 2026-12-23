@@ -141,7 +141,7 @@ describe("when a content type changes", () => {
     expect(after.get(owner, id)?.data).toMatchObject({ size: 3, place: "Barn" });
     expect(() =>
       after.updateDraft(owner, id, { place: "x" }, { baseVersionId: edited.versionId }),
-    ).toThrow(/Unrecognized/);
+    ).toThrow(/nothing called “place”/);
     // It's back once the field is.
     expect(open(event({ place: f.text() })).get(owner, id)?.data.place).toBe("Barn");
     expect(open({}).fitting.misfits(owner)).toEqual([

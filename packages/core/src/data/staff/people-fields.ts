@@ -1,5 +1,5 @@
 import type { FieldDef } from "@contentflurry/schema";
-import { typeToZod } from "@contentflurry/schema";
+import { check, typeToZod } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { BrokerHost } from "../members.ts";
@@ -60,9 +60,10 @@ export class PeopleFields {
     const checked = typeToZod({ fields: described }).partial().safeParse(given);
     if (!checked.success)
       throw new ContentFlurryError("CF-AUTH014", {
-        reason: checked.error.issues
-          .map((i) => `${i.path.join(".")} ${i.message.toLowerCase()}`)
-          .join("; "),
+        reason: check(described, given, { partial: true })
+          .problems.map((p) => p.problem)
+          .join(" ")
+          .replace(/\.$/, ""),
       });
     const next = { ...kept, ...checked.data };
     this.host.change(() => {

@@ -32,4 +32,4 @@ throw new AppError("SHOP-001", { item: "soup" });
 | `newReference()` | A short id to put in the log and in the answer, so they can be matched |
 | `nearest(word, names)` | The name that was probably meant, for “did you mean…?” |
 | `didYouMean(word, names)` | That, as a sentence, or nothing |
-| `plainIssue(issue)` | A Zod issue as a sentence |
+| `plainIssue(schema, issue)` | A Zod issue as a sentence: a missing name, a size, a format, a choice |

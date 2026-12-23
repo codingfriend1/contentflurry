@@ -221,3 +221,19 @@ describe("text, number, list and image settings", () => {
     });
   });
 });
+
+describe("a theme's settings that can't be used", () => {
+  it("says what's wrong in plain words, and where", () => {
+    const wrong = (options: unknown) => () => parseThemeOptions(JSON.stringify({ options }));
+    expect(wrong({ dates: { kind: "boolean", label: "" } })).toThrow(
+      "theme.json, options.dates.label: it can't be empty",
+    );
+    expect(wrong({ dates: { kind: "boolean", label: "x".repeat(200) } })).toThrow(/at most/);
+    for (const options of [
+      { dates: { kind: "boolean", label: "" } },
+      { dates: { kind: "number", label: "Size", min: "a" } },
+      { "Bad Name": { kind: "boolean", label: "x" } },
+    ])
+      expect(wrong(options)).toThrow(/^(?!.*(Too (small|big)|Invalid input|expected))/);
+  });
+});
