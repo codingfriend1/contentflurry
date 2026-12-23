@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { imageWidths, sizedName, stripLocation } from "@contentflurry/images";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { existing } from "../../errors/existing.ts";
-import { imageWidths, sizedName } from "../../media/sizes.ts";
-import { stripLocation } from "../../media/strip-location.ts";
 import { namesImage } from "../../media/swap.ts";
 import { trashCutoff, trashJob, uuidv7 } from "../broker/helpers.ts";
 import type { ImageSwap, Media, NewMedia, Origin } from "../broker/types.ts";

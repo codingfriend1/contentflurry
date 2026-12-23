@@ -48,7 +48,7 @@ function rest(): void {
   idle.unref();
 }
 
-/** `makeSizes`, in a thread of its own, so the site goes on answering visitors meanwhile. */
+/** `makeSizes`, in a thread of its own, so the app goes on answering requests meanwhile. */
 export function makeSizesApart(bytes: Uint8Array, mime: string): Promise<Made> {
   if (idle) clearTimeout(idle);
   const to = thread();
