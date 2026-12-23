@@ -35,6 +35,11 @@ interface Common {
    */
   explicit?: boolean;
   /**
+   * Only the site knows it, such as who sent something and whether they work here. No form asks for it
+   * and no request can set it: only the site itself, or the plugin the type is from.
+   */
+  bySite?: boolean;
+  /**
    * It says who the item is about, such as a buyer's name on an order. It's emptied when that person asks
    * to be erased, and the rest of the item stays (D-211). One such field is an `f.email`.
    */

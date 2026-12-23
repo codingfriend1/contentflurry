@@ -21,6 +21,7 @@ import {
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { signInsFor } from "../../accounts/accounts.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
+import { pluginKind } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { BrokerHost } from "../members.ts";
@@ -309,8 +310,22 @@ export abstract class Access extends Store {
     permissions: readonly Permission[],
     op: "see" | "write",
   ): Fields {
-    const every = Object.keys(this.types[type]?.fields ?? {});
-    return fieldsIn(permissions, op, { every, named: this.byName(p, type, op) });
+    const fields = this.types[type]?.fields ?? {};
+    const every = Object.keys(fields);
+    const open = fieldsIn(permissions, op, { every, named: this.byName(p, type, op) });
+    // What only the site knows, such as who sent something, is never sent in a request.
+    const bySite =
+      op === "write" && !this.siteSets(p, type) ? every.filter((n) => fields[n]?.bySite) : [];
+    if (!bySite.length) return open;
+    return (open === "all" ? every : open).filter((name) => !bySite.includes(name));
+  }
+
+  /** Whether `p` is what sets a type's `bySite` fields: the site itself, or the plugin the type is from. */
+  private siteSets(p: Principal, type: string): boolean {
+    return (
+      p.kind === "system" ||
+      (p.kind === "plugin" && type.startsWith(pluginKind(p.id.replace(/^plugin:/, ""), "")))
+    );
   }
 
   /** Whether that's every field but the sensitive ones, which is all that a page or a search shows. */
@@ -568,9 +583,11 @@ export abstract class Access extends Store {
     for (const field of this.changed(row.type, before, after)) {
       if (!covers(now.edit, field))
         refuse(
-          covers(now.read, field)
-            ? `your role can't change ${label(field)}`
-            : "it changes a field your role doesn't open",
+          this.types[row.type]?.fields[field]?.bySite && covers(now.read, field)
+            ? `${label(field)} is set by the site, never by hand`
+            : covers(now.read, field)
+              ? `your role can't change ${label(field)}`
+              : "it changes a field your role doesn't open",
         );
       if (!covers(then.edit, field))
         refuse(`changing ${label(field)} would take it outside what your role covers`);
@@ -598,6 +615,9 @@ export abstract class Access extends Store {
       // What every new item starts with isn't something they wrote.
       const started = startingData(this.typeDef(type));
       for (const field of new Set([this.titleOf(type), ...this.changed(type, started, data)])) {
+        const def = this.types[type]?.fields[field];
+        if (def?.bySite && !this.siteSets(q, type))
+          refuse(`“${def.label ?? field}” is set by the site, never by hand`);
         if (!covers(this.openTo(q, type, possible, "write"), field))
           refuse("it needs a field your role doesn't open");
         if (!covers(edit, field))
