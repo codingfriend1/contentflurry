@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.33.0",
+  "version": "0.33.1",
   "releases": [
+    {
+      "version": "0.33.1",
+      "changes": [
+        "Site health no longer lists your comments as saved content without a place. They were never missing."
+      ]
+    },
     {
       "version": "0.33.0",
       "changes": [
