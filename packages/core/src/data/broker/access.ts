@@ -16,7 +16,7 @@ import {
   within,
 } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
-import { SignIns } from "../../accounts/sign-ins.ts";
+import { signInsFor } from "../../accounts/accounts.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
@@ -51,7 +51,7 @@ const inBoth = (a: Fields, b: Fields): Fields =>
 /** Who may do what. Every public method of the broker asks here first (invariant 2). */
 export abstract class Access extends Store {
   /** How the people who run the site sign in. */
-  protected readonly signIns = new SignIns({
+  protected readonly signIns = signInsFor({
     sessions: this.db.sessions,
     passkeys: this.db.passkeys,
     now: () => this.now(),

@@ -29,7 +29,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | **The core** | |
 | [The broker](../packages/core/src/data/README.md) | Reading and changing everything, drafts, versions, the activity log |
 | [Access](../packages/core/src/access/README.md) | Roles and permissions |
-| [Accounts](../packages/core/src/accounts/README.md) | Signing in: passkeys, links, codes |
+| [Accounts](../packages/core/src/accounts/README.md) | How the team and the members sign in, with the site's hash and error codes |
 | [Proofreading](../packages/core/src/proofreading/README.md) | Is this ready to publish? The owner's rules, in plain words |
 | [The site's tables](../packages/core/src/query/README.md) | What each table keeps about people, and what a restore does with it |
 | [Content types](../packages/schema/README.md) | Describing kinds of content and settings |
@@ -46,6 +46,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [WordPress](../packages/import-wordpress/README.md) | Bringing a site in, and taking one back |
 | [Tests](../packages/testing/README.md) | Running and writing them |
 | **Libraries** | General parts, in `libraries/`, that know nothing about ContentFlurry |
+| [Authentication](../libraries/authentication/README.md) | Who is this? Sign-ins, passkeys, and codes by email, for each list of people |
 | [Authorization](../libraries/authorization/README.md) | Roles, and what they open: yes, no, or only these records and fields |
 | [Cache](../libraries/cache/README.md) | Keeps what was slow to make until something it was made from changes |
 | [Errors](../libraries/errors/README.md) | Codes, plain messages, fixes, and the answer to send |

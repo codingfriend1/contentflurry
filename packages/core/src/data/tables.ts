@@ -1,7 +1,7 @@
 import { forADay } from "@contentflurry/query";
 import type { FieldDef } from "@contentflurry/schema";
 import type { Permission } from "../access/role.ts";
-import { codeTable, passkeyTable, sessionTable } from "../accounts/tables.ts";
+import { codesOf, passkeysOf, sessionsOf } from "../accounts/tables.ts";
 import { visitDevices, visitSources } from "../net/visit.ts";
 import { type Rule, ruleLevels } from "../proofreading/rules.ts";
 import {
@@ -54,11 +54,11 @@ const principals = table({
   },
 });
 
-const sessions = sessionTable("signIns");
+const sessions = sessionsOf("signIns");
 
-const passkeys = passkeyTable("passkeys", "keep");
+const passkeys = passkeysOf("passkeys", "keep");
 
-const signInCodes = codeTable("signInCodes");
+const signInCodes = codesOf("signInCodes");
 
 const invites = table({
   about: "invites",
@@ -809,11 +809,11 @@ const recordSettings = settings({
   },
 });
 
-const memberPasskeys = passkeyTable("memberSignIns", "members");
+const memberPasskeys = passkeysOf("memberSignIns", "members");
 
-const memberSessions = sessionTable("memberSignIns");
+const memberSessions = sessionsOf("memberSignIns");
 
-const memberCodes = codeTable("memberMail");
+const memberCodes = codesOf("memberMail");
 
 const memberHelp = table({
   about: "members",

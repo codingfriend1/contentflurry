@@ -34,6 +34,12 @@ export const table = <C extends Columns>(
   described: Omit<PlainTable<C>, "index"> & { index?: readonly IndexOn<C>[] } & Kept,
 ): Table<C> => described as Table<C>;
 
+/** A table described elsewhere, such as by a library, as a table of the site's. */
+export const siteTable = <C extends Columns>(described: PlainTable<C>, kept: Kept): Table<C> => ({
+  ...described,
+  ...kept,
+});
+
 export const settings = <C extends Columns>(
   described: Omit<PlainTable<C>, "index" | "sql"> & Kept,
 ): Settings<C> & Kept => ({

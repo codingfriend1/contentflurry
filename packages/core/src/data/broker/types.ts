@@ -1,6 +1,6 @@
+import type { Device } from "@contentflurry/authentication";
 import type { Query } from "@contentflurry/schema/content";
 import type { Fields, Operation, Permission } from "../../access/role.ts";
-import type { Device } from "../../accounts/sign-ins.ts";
 import type { RowOf } from "../tables.ts";
 import type { PackageVersion } from "../updates.ts";
 
@@ -275,22 +275,7 @@ export interface TrashedItem {
   goesAt: string;
 }
 
-export interface PasskeyInfo {
-  id: string;
-  name: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-}
-
-export interface NewPasskey {
-  /** The credential id, base64url. */
-  id: string;
-  /** The public key, base64url (COSE). */
-  publicKey: string;
-  counter: number;
-  transports?: string[];
-  name: string;
-}
+export type { NewPasskey, PasskeyInfo } from "@contentflurry/authentication";
 
 export interface Person {
   id: string;

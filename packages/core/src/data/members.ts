@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
+import type { Device, EmailCodes, PasskeyToCheck, SignIns } from "@contentflurry/authentication";
 import type { Action } from "../access/action.ts";
 import type { Principal } from "../access/principal.ts";
 import type { Operation } from "../access/role.ts";
-import { EmailCodes } from "../accounts/email-codes.ts";
-import { type Device, type PasskeyToCheck, SignIns } from "../accounts/sign-ins.ts";
+import { emailCodesFor, signInsFor } from "../accounts/accounts.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { KeptAbout } from "./about-people.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
@@ -234,13 +234,13 @@ export class Members {
 
   constructor(host: MemberHost) {
     this.host = host;
-    this.signIns = new SignIns({
+    this.signIns = signInsFor({
       sessions: host.db.memberSessions,
       passkeys: host.db.memberPasskeys,
       now: host.now,
       confirmMinutes: memberConfirmMinutes,
     });
-    this.codes = new EmailCodes({
+    this.codes = emailCodesFor({
       codes: host.db.memberCodes,
       now: host.now,
       guessed: (ip) =>
