@@ -114,8 +114,8 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
     ]),
   },
   claude: {
-    description: "What Claude can do, within what the person it works for can do",
-    ...role("Claude", [
+    description: "What an AI helper can do, within what the person it works for can do",
+    ...role("AI helper", [
       {
         can: ["see", "create", "write"],
         tables: [...writing, "design", "menus", "images"],

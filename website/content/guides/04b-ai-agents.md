@@ -85,7 +85,7 @@ Ask the agent: "What can you do with my site?" Then: "Find images without a desc
 | `media_find`, `media_get`, `media_update`, `media_move`, `media_tag` | Find images, look at them, describe them, and put them in folders or tag them |
 | `rules_suggest` | Suggest something to check before publishing, for you to turn on |
 
-It can never delete anything, or reach people, plugins, the design, settings or backups.
+It does what its roles open and nothing more, and it can never reach people, plugins, settings or backups.
 
 - **To add an image**, the agent sends the file to the [web API](/docs/web-api) with the same key.
 - **To describe an image on a live page**, the key has to be allowed to publish, since that shows at once.

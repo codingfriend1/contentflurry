@@ -322,7 +322,12 @@ const lastSeen = (c: Context<AdminEnv>, at: string | null) => {
 };
 
 peoplePages.get("/staff", (c) => {
-  const { broker, me, page, button } = c.var;
+  const { broker, me, page, button, options, roleName } = c.var;
+  // Claude is on the staff too, with roles like a person, and a page of its own.
+  const helper = broker.principal({ id: options.agentId, kind: "agent", name: "Claude" });
+  const claudeRow = html`<li><a href="/admin/claude"><span class="avatar" aria-hidden="true">AI</span>
+      <span class="grow"><strong>Claude</strong><span>${helper.paused ? html`<span class="badge low">Paused</span>` : ""}${(helper.roles ?? []).map((r) => html`<span class="badge">${roleName(r)}</span>`)}</span></span>
+      <span class="muted seen">AI helper</span></a></li>`;
   const all = broker.staff.review(me).people;
   const former = broker.staff.former(me);
   const q = (c.req.query("q") ?? "").trim().slice(0, 100);
@@ -350,6 +355,7 @@ peoplePages.get("/staff", (c) => {
         }
         <div data-results>
           ${open.length ? html`<section class="card">${rows(open)}</section>` : html`<p class="muted">Nobody here matches “${q}”.</p>`}
+          ${q ? "" : html`<section class="card"><ul class="rows people-rows">${claudeRow}</ul></section>`}
           ${closed.length ? html`<section class="card"><h2>Can't get in now</h2>${rows(closed)}</section>` : ""}
         </div>
         ${

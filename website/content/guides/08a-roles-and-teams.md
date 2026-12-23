@@ -17,7 +17,7 @@ A role is a list of permissions, and each one opens something. **Everything else
 | Designer | The theme, its settings, menus, and adding images |
 | Community | Members and comments |
 | Reviewer | Reading drafts, without changing anything |
-| Claude | What Claude can do. [Limit it](/guides/claude-desktop#limit-what-claude-can-reach) |
+| AI helper | What Claude can do. [Limit it](/guides/claude-desktop#limit-what-claude-can-reach) |
 
 Owner and Manager never change. Change the others, remove them, or add your own.
 

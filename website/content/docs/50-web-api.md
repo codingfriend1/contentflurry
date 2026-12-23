@@ -121,7 +121,7 @@ Just looking? `https://contentflurry.com/openapi.json` describes a small example
 
 - **Only what its roles allow**, and never more than the person who made it.
 - **It writes drafts.** It publishes only if you tick **Let it publish without asking**.
-- **It never deletes**, or reaches people, plugins, design, settings or backups.
+- **It never reaches** people, plugins, settings or backups.
 - **It gets no [sensitive fields](/docs/fields#keep-a-field-secret)**, unless a role names one.
 - **It ends** after a year at most. **End key** stops it at once.
 

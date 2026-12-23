@@ -423,13 +423,13 @@ export abstract class Access extends Store {
     if (p.kind === "user" || p.kind === "system") return false;
     // Nobody is there to confirm, so a sensitive action is for people only.
     if (this.isSensitive(op, on)) return true;
-    if (op === "share") return true;
-    if (p.kind === "plugin") return false;
+    if (p.kind === "plugin") return op === "share";
+    // An AI helper or a key does what its role opens, within what its person can do: trashing, sharing
+    // and switching the theme too. Which plugins run and what they're allowed, who has access, the
+    // site's settings, backups and the activity log are for people (D-248).
     return (
-      op === "delete" ||
       (op === "publish" && Boolean(p.draftsOnly)) ||
-      // Themes and plugins are code, so a person decides which ones run.
-      ((op === "write" || op === "publish") && (on === "themes" || on === "plugins")) ||
+      ((op === "write" || op === "publish") && on === "plugins") ||
       (op !== "read" && (reserved as readonly string[]).includes(on))
     );
   }
