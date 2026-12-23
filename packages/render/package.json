@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@contentflurry/cache": "workspace:*",
     "@contentflurry/core": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/theme-sdk": "workspace:*",

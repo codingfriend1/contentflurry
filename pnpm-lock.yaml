@@ -231,6 +231,8 @@ importers:
         specifier: 2.1.13
         version: 2.1.13(hono@4.13.27)
 
+  libraries/cache: {}
+
   libraries/errors:
     dependencies:
       zod:
@@ -430,6 +432,9 @@ importers:
 
   packages/render:
     dependencies:
+      '@contentflurry/cache':
+        specifier: workspace:*
+        version: link:../../libraries/cache
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
