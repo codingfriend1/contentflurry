@@ -21,7 +21,7 @@ export function startChores(site: {
     () => {
       // With pages kept elsewhere, nobody may ask for one, which is when this is noticed otherwise.
       if (broker.cdn.isOn()) renderer.kept.checkOutside();
-      for (const r of broker.publishDue()) {
+      for (const r of broker.schedule.publishDue()) {
         if (r.published) log.info("Published on schedule", { id: r.id });
         else if (r.error)
           log.error("Didn't publish on schedule", { id: r.id, ...errorFields(r.error) });

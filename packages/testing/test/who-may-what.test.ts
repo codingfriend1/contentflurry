@@ -71,7 +71,7 @@ beforeAll(async () => {
   ids.draft = draft("draft");
   ids.draftVersion = broker.get(owner, ids.draft, { drafts: true }).versionId;
   ids.scheduled = draft("later");
-  broker.schedulePublish(owner, ids.scheduled, new Date("2099-01-01T00:00:00Z"));
+  broker.schedule.publishAt(owner, ids.scheduled, new Date("2099-01-01T00:00:00Z"));
   ids.members = draft("for-members");
   broker.setAudience(owner, ids.members, "members");
   ids.other = broker.images.create(owner, {

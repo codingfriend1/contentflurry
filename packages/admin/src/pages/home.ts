@@ -32,7 +32,7 @@ const health = (c: Context<AdminEnv>) => {
         ? `${count("active")} on, ${count("pending")} waiting for approval, ${count("disabled")} off`
         : "None installed",
     ],
-    ["Scheduled to publish", String(broker.upcoming(p, 100).length)],
+    ["Scheduled to publish", String(broker.schedule.upcoming(p, 100).length)],
     [
       "Versions kept",
       `The last ${broker.versionLimit} of each page or post, plus the live one and the draft`,
@@ -132,7 +132,7 @@ home.get("/", async (c) => {
   } = c.var;
   const p = me;
   const review = broker.needsReview(p, 10);
-  const soon = broker.upcoming(p, 5);
+  const soon = broker.schedule.upcoming(p, 5);
   // What's broken comes first, and what can wait comes last, so a long list is never in the way.
   const wrong: Html[] = [];
   const todo: Html[] = [];

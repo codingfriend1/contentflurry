@@ -405,9 +405,9 @@ describe("checking before something is published", () => {
   it("lets a scheduled post go live, and tells the owner until it's dealt with", async () => {
     const { broker, later, post } = await site(await rule(cover));
     const doc = post("late");
-    broker.schedulePublish(owner, doc.id, new Date("2026-12-15T13:00:00Z"));
+    broker.schedule.publishAt(owner, doc.id, new Date("2026-12-15T13:00:00Z"));
     later(61);
-    expect(broker.publishDue()).toMatchObject([{ published: true }]);
+    expect(broker.schedule.publishDue()).toMatchObject([{ published: true }]);
     const why = expect.stringContaining("Call it Good");
     expect(broker.publishing.troubles(owner)).toMatchObject([{ id: doc.id, live: true, why }]);
     later(8 * 24 * 60);

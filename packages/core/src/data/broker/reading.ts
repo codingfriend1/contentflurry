@@ -220,15 +220,6 @@ export abstract class Reading extends People {
     return row?.n ?? 0;
   }
 
-  /** Those of these items that go live by themselves later. */
-  scheduledOf(ids: readonly string[]): Set<string> {
-    const rows = this.db.ask<{ id: string }>(
-      "SELECT document_id AS id FROM schedules WHERE document_id IN (SELECT value FROM json_each(?))",
-      JSON.stringify(ids),
-    );
-    return new Set(rows.map(({ id }) => id));
-  }
-
   find(p: Principal, type: string, options: FindOptions = {}): Doc[] {
     const def = this.typeDef(type);
     const { version, clauses, params } = this.matching(p, type, options);
@@ -680,23 +671,6 @@ export abstract class Reading extends People {
       })),
       total,
     };
-  }
-
-  /** The soonest scheduled publishes `p` can see. */
-  upcoming(p: Principal, limit = 5): { doc: Doc; at: string }[] {
-    const rows = this.db.schedules.oldest("publishAt").limit(100).all();
-    const out: { doc: Doc; at: string }[] = [];
-    for (const r of rows) {
-      const doc = this.load(r.documentId, "head");
-      if (
-        this.collectedTypes.has(doc.type) ||
-        !this.holds(p, "see", doc.type, this.row(r.documentId))
-      )
-        continue;
-      out.push({ doc: this.view(p, doc), at: r.publishAt });
-      if (out.length >= limit) break;
-    }
-    return out;
   }
 
   /** How many versions of each document are kept. */

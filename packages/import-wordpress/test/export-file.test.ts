@@ -153,10 +153,10 @@ describe("a WordPress export file", () => {
     expect(find("Half done & dusted")?.data.publishedAt).toBeUndefined();
     expect(find("Mine only")?.data.publishedAt).toBe("2024-03-03T23:00:00Z");
     expect(find("Thrown away")).toBeUndefined();
-    expect(broker.scheduleOf(owner, String(find("Soon")?.id))?.publishAt).toBe(
+    expect(broker.schedule.of(owner, String(find("Soon")?.id))?.publishAt).toBe(
       "2999-01-01T10:00:00.000Z",
     );
-    expect(broker.scheduleOf(owner, String(find("Was soon")?.id))).toBeNull();
+    expect(broker.schedule.of(owner, String(find("Was soon")?.id))).toBeNull();
     const notes = report.notes.join("\n");
     expect(notes).toContain(
       "6 posts and pages weren't public on the old site: 1 not finished, 1 private, 1 waiting for review, 1 behind a password, 2 scheduled.",

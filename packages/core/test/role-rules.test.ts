@@ -232,7 +232,9 @@ describe("publishing with some fields", () => {
 
     edit(owner, broker.get(owner, doc.id), { notes: "not ready" });
     expect(() => broker.publish(p, doc.id)).toThrow(limited);
-    expect(() => broker.schedulePublish(p, doc.id, new Date(Date.now() + 60_000))).toThrow(limited);
+    expect(() => broker.schedule.publishAt(p, doc.id, new Date(Date.now() + 60_000))).toThrow(
+      limited,
+    );
     expect(() => broker.discardDraft(p, doc.id)).toThrow(limited);
     expect(broker.may(p, "publish", { id: doc.id })).toBe(false);
     expect(broker.get(owner, doc.id).data.notes).toBe("secret");

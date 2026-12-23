@@ -291,9 +291,9 @@ describe("a new page", () => {
 
   it("goes out when it's published on schedule too", () => {
     const doc = broker.createDraft(owner, "posts", { title: "Later", slug: "later" });
-    broker.schedulePublish(owner, doc.id, new Date(clock.getTime() + 3_600_000));
+    broker.schedule.publishAt(owner, doc.id, new Date(clock.getTime() + 3_600_000));
     minutes(61);
-    broker.publishDue();
+    broker.schedule.publishDue();
     minutes(11);
     expect(sendAll()).toMatchObject([{ about: doc.id }]);
   });

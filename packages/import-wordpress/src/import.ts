@@ -890,7 +890,7 @@ export async function importWordPress(
       if (!doc || !at || at.getTime() <= Date.now()) continue;
       const title = htmlToText(item.title?.rendered ?? "");
       try {
-        broker.schedulePublish(p, doc.id, at);
+        broker.schedule.publishAt(p, doc.id, at);
         notes.add(`“${title}” is scheduled, as it was on the old site. Check its time.`);
       } catch (err) {
         notes.add(

@@ -1018,7 +1018,7 @@ describe("admin", () => {
     const home = (await get("/admin")).text;
     expect(home).not.toContain("turned itself off");
     expect(home).toContain("Waiting for review (1)");
-    broker.schedulePublish(ownerPrincipal, draft.id, new Date("2026-03-05T12:00:00Z"));
+    broker.schedule.publishAt(ownerPrincipal, draft.id, new Date("2026-03-05T12:00:00Z"));
     const later = (await get("/admin")).text;
     expect(later).toContain("Waiting for review (0)");
     expect(later).toContain("Coming up");
@@ -1274,14 +1274,14 @@ describe("admin", () => {
       .toISOString()
       .slice(0, 16);
     expect((await post(`/admin/schedule/${d.id}`, { publish_at: local })).status).toBe(302);
-    expect(broker.scheduleOf(ownerPrincipal, d.id)?.publishAt.slice(0, 16)).toBe(
+    expect(broker.schedule.of(ownerPrincipal, d.id)?.publishAt.slice(0, 16)).toBe(
       at.toISOString().slice(0, 16),
     );
     const edit = (await get(`/admin/edit/${d.id}`)).text;
     expect(edit).toContain("Cancel scheduled publish");
     expect(edit).toContain("including your save from");
     await post(`/admin/unschedule/${d.id}`, {});
-    expect(broker.scheduleOf(ownerPrincipal, d.id)).toBeNull();
+    expect(broker.schedule.of(ownerPrincipal, d.id)).toBeNull();
     expect((await post(`/admin/schedule/${d.id}`, { publish_at: "2000-01-01T00:00" })).status).toBe(
       422,
     );

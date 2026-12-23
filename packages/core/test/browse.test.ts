@@ -158,7 +158,7 @@ describe("lists", () => {
     );
     const draft = make("100% grace_notes", "notes");
     const later = make("Later", "later");
-    broker.schedulePublish(owner, later.id, new Date(Date.UTC(2030, 0, 1)));
+    broker.schedule.publishAt(owner, later.id, new Date(Date.UTC(2030, 0, 1)));
 
     expect(broker.count(owner, "posts", { drafts: true })).toBe(4);
     expect(
@@ -186,7 +186,7 @@ describe("lists", () => {
     ).toEqual([changed.id]);
     const sched = broker.find(owner, "posts", { state: "scheduled", drafts: true });
     expect(sched.map((d) => d.id)).toEqual([later.id]);
-    expect(broker.scheduledOf([later.id, live.id])).toEqual(new Set([later.id]));
+    expect(broker.schedule.among([later.id, live.id])).toEqual(new Set([later.id]));
     expect(
       broker.find(owner, "posts", { drafts: true, sort: { title: 1 } }).map((d) => d.data.title),
     ).toEqual(["100% grace_notes", "Faith and works (new)", "Grace alone", "Later"]);

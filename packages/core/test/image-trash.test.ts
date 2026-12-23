@@ -95,10 +95,10 @@ describe("putting another image in one's place", () => {
   it("keeps a scheduled page scheduled, with the new image", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
     const doc = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon", cover: a.id });
-    broker.schedulePublish(owner, doc.id, new Date("2026-12-20T10:00:00Z"));
+    broker.schedule.publishAt(owner, doc.id, new Date("2026-12-20T10:00:00Z"));
     broker.images.swap(owner, a.id, b.id);
     later(6);
-    broker.publishDue();
+    broker.schedule.publishDue();
     expect(broker.get(owner, doc.id).data.cover).toBe(b.id);
   });
 
@@ -142,7 +142,7 @@ describe("putting another image in one's place", () => {
   it("asks first for a scheduled page too, so its schedule is never cancelled", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
     const doc = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon", cover: a.id });
-    broker.schedulePublish(owner, doc.id, new Date("2026-12-20T10:00:00Z"));
+    broker.schedule.publishAt(owner, doc.id, new Date("2026-12-20T10:00:00Z"));
     broker.setSensitiveActions(owner, ["publish posts"]);
     expect(() => broker.images.swap({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
