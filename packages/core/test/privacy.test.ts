@@ -66,8 +66,8 @@ describe("what is kept", () => {
       t.about,
       ...Object.values(t.columns).flatMap((c) => c.purpose ?? []),
     ]);
-    // Errors are in a file of their own, and items about people in the content of their types.
-    expect(new Set([...kept, "errors", "keptAbout"])).toEqual(
+    // Errors are in a file of their own, and items about people, comments too, in the content of their types.
+    expect(new Set([...kept, "errors", "keptAbout", "comments"])).toEqual(
       new Set([...Object.keys(personalData), "nothing"]),
     );
   });

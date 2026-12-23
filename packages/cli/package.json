@@ -5,7 +5,8 @@
     {
       "version": "0.33.0",
       "changes": [
-        "A site made before 0.32.0 has to update to 0.32.0 first. If yours is older, it says so, and how."
+        "A site made before 0.32.0 has to update to 0.32.0 first. If yours is older, it says so, and how.",
+        "Your site removes the old copy of its comments it kept from before 0.32.0. The comments themselves stay as they are."
       ]
     },
     {
