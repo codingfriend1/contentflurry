@@ -20,6 +20,7 @@ const health = (c: Context<AdminEnv>) => {
   const plugins = options.plugins?.find() ?? [];
   const count = (st: string) => plugins.filter((x) => x.state.status === st).length;
   const rows: [string, string][] = [
+    ...(options.version ? [["ContentFlurry", options.version] as [string, string]] : []),
     [
       "Last backup",
       last

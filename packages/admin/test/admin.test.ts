@@ -973,6 +973,7 @@ describe("admin", () => {
       secret: "s",
       agentId: agent.id,
       clock: () => time.getTime(),
+      version: "9.8.7",
       plugins: { find: () => [plugin], status: () => plugin, widgets: { find: () => [] } } as never,
     });
     await signIn();
@@ -986,7 +987,9 @@ describe("admin", () => {
     const stale = (await get("/admin")).text;
     expect(stale).toContain("The last backup is 3 days old.");
     expect(stale).toContain('action="/admin/backups/now"');
-    expect((await get("/admin/area/health")).text).toContain("1 off");
+    const health = (await get("/admin/area/health")).text;
+    expect(health).toContain("1 off");
+    expect(health).toContain("<dt>ContentFlurry</dt><dd>9.8.7</dd>");
 
     // A site that makes no backups, such as a copy in the demo, isn't told to make one.
     app = new Hono();

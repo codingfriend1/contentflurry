@@ -131,6 +131,7 @@ export function answerRequests(site: OpenSite): Hono {
           },
         }
       : {}),
+    ...(site.version ? { version: site.version } : {}),
     sendWebhook: (id) => webhooks?.send(id) ?? Promise.resolve(),
     ...(mail
       ? {

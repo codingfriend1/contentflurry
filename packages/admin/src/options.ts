@@ -89,6 +89,8 @@ export interface AdminOptions {
   };
   broker: Broker;
   secret: string;
+  /** The ContentFlurry version the site runs, shown in Site health. */
+  version?: string;
   /** The desktop agent whose permissions the owner manages on the Claude page. */
   agentId: string;
   /** The site's plugins; the owner approves and turns them off on the Plugins page. */
