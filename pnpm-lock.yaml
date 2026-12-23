@@ -306,6 +306,15 @@ importers:
 
   libraries/query: {}
 
+  libraries/sandbox:
+    dependencies:
+      '@jitl/quickjs-wasmfile-release-sync':
+        specifier: 0.32.0
+        version: 0.32.0
+      quickjs-emscripten-core:
+        specifier: 0.32.0
+        version: 0.32.0
+
   libraries/storage:
     dependencies:
       '@contentflurry/outbound':
@@ -539,24 +548,21 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/sandbox':
+        specifier: workspace:*
+        version: link:../../libraries/sandbox
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
       '@contentflurry/theme-sdk':
         specifier: workspace:*
         version: link:../theme-sdk
-      '@jitl/quickjs-wasmfile-release-sync':
-        specifier: 0.32.0
-        version: 0.32.0
       preact:
         specifier: 11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
       preact-render-to-string:
         specifier: 6.8.4
         version: 6.8.4(preact@11.3.0)
-      quickjs-emscripten-core:
-        specifier: 0.32.0
-        version: 0.32.0
       sucrase:
         specifier: 3.35.1
         version: 3.35.1

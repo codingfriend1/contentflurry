@@ -3,17 +3,17 @@ import {
   newQuickJSWASMModuleFromVariant,
   type QuickJSDeferredPromise,
 } from "quickjs-emscripten-core";
-import { resolveModule } from "./resolve-module.ts";
+import { Line } from "./line.ts";
+import { resolveModule } from "./resolve.ts";
 import type { End, Failure, FromSandbox, Job } from "./sandbox.ts";
-import { Line } from "./sandbox-line.ts";
 
-// The thread that themes' and plugins' code runs in, one piece at a time. It has nothing of the site:
-// what the code asks for goes to the site's own thread, which can end this one at any moment.
+// The thread that untrusted code runs in, one piece at a time. It has nothing of the app: what the
+// code asks for goes to the app's own thread, which can end this one at any moment.
 
-const { port, signals, vendor } = workerData as {
+const { port, signals, shared } = workerData as {
   port: MessagePort;
   signals: SharedArrayBuffer;
-  vendor: Record<string, string>;
+  shared: Record<string, string>;
 };
 const site = new Line<FromSandbox, Job | string | [number, string][]>(port, signals, "sandbox");
 const engine = await newQuickJSWASMModuleFromVariant(import("@jitl/quickjs-wasmfile-release-sync"));
@@ -28,8 +28,9 @@ function worked(): number {
 }
 
 function run(job: Job): End {
-  const { kind, limits } = job;
-  const all: Record<string, string> = { ...(kind === "theme" ? vendor : {}), ...job.modules };
+  const { space, limits } = job;
+  const kind = space.name;
+  const all: Record<string, string> = { ...(job.shared ? shared : {}), ...job.modules };
   const names = new Set(Object.keys(all));
   const denied = new Map<string, string>();
 
@@ -49,7 +50,7 @@ function run(job: Job): End {
     },
     (base, spec) => {
       try {
-        return resolveModule(base, spec, names, kind);
+        return resolveModule(base, spec, names, space);
       } catch (err) {
         // QuickJS drops normalizer error messages, so carry the reason to the loader in the name.
         const reason = (err as Error).message;
@@ -169,7 +170,7 @@ function run(job: Job): End {
   return broken ? { ...answer, broken } : answer;
 }
 
-function failure(dumped: unknown, late: boolean, kind: Job["kind"]): Failure {
+function failure(dumped: unknown, late: boolean, kind: string): Failure {
   const { message: said, stack } = (
     typeof dumped === "object" && dumped !== null ? dumped : {}
   ) as { message?: unknown; stack?: unknown };

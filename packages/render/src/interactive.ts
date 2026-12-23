@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { scriptHash } from "@contentflurry/core";
+import { resolveModule } from "@contentflurry/sandbox";
 import { transform } from "sucrase";
-import { resolveModule, type SandboxKind } from "./resolve-module.ts";
-import { SandboxError } from "./sandbox.ts";
+import { SandboxError, type SandboxKind, spaces } from "./sandbox.ts";
 import { vendorModules } from "./vendor.ts";
 
 /**
@@ -42,7 +42,7 @@ function bundle(entry: string, modules: Record<string, string>, kind: SandboxKin
     const needs = new Map<string, string>();
     const code = transform(modules[name] as string, { transforms: ["imports"] }).code;
     for (const [, spec = ""] of code.matchAll(/\brequire\(['"]([^'"]+)['"]\)/g))
-      needs.set(spec, resolveModule(name, spec, known, kind));
+      needs.set(spec, resolveModule(name, spec, known, spaces[kind]));
     used.set(
       name,
       `${JSON.stringify(name)}:[function(require,exports){${code}\n},${JSON.stringify(Object.fromEntries(needs))}]`,

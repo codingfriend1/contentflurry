@@ -58,6 +58,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [Middleware](../libraries/middleware/README.md) | What happens to every request: the visitor's address, the log, compression, https only |
 | [Outbound](../libraries/outbound/README.md) | Requests to an address someone typed, never to this computer or its network |
 | [Query](../libraries/query/README.md) | Describing tables and asking them questions, in the words permissions use |
+| [Sandbox](../libraries/sandbox/README.md) | Runs code you didn't write, with only what you hand it and limits on time and memory |
 | [Storage](../libraries/storage/README.md) | Put, get, list and remove in S3 and storage like it, never on this computer |
 
 A library could be used in another app without saying “post”, “theme” or “ContentFlurry”, and a test checks that it never imports from `packages/`. Each is private, so nothing new is published on npm. ContentFlurry's packages put them together and give them what's ours, such as the list of error codes in `packages/core/src/errors/codes.ts`.

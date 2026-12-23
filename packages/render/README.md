@@ -32,7 +32,7 @@ Drawing one page goes through these files:
 
 ## The sandbox
 
-Themes and plugins are code we didn't write, so neither runs in the site's own JavaScript. [`sandbox.ts`](src/sandbox.ts) runs them in QuickJS, a small JavaScript engine compiled to WebAssembly.
+Themes and plugins are code we didn't write, so neither runs in the site's own JavaScript. The [sandbox library](../../libraries/sandbox/README.md) runs them in QuickJS, a small JavaScript engine compiled to WebAssembly. [`sandbox.ts`](src/sandbox.ts) tells it which packages each may import, gives every thread Preact once, and adds hints to common mistakes.
 
 ```ts
 await runInSandbox({
@@ -46,10 +46,10 @@ await runInSandbox({
 
 There are no files, network, environment or processes inside, because nothing hands them in. Each run gets a new runtime, so nothing is left from the one before. `timeoutMs` is how long the code itself may work. What other programs do on a busy server doesn't count, nor does the site's time answering `host` calls, up to 5 seconds on the clock for a run (D-205). A new thread's start and waiting for `later` calls never count.
 
-It happens in a thread of its own, [`sandbox-worker.ts`](src/sandbox-worker.ts):
+It happens in a thread of its own:
 
 1. The site gives the thread a job, and answers other visitors until it says something.
-2. A `host` call comes back over the [line](src/sandbox-line.ts) between them. The site answers, and the code goes on.
+2. A `host` call comes back over the line between them. The site answers, and the code goes on.
 3. At the limit, QuickJS stops the code. If it can't, because it's in the middle of something built in, the site ends the thread half a second after the most it may take on the clock and starts another for the next run.
 
 One thread is always ready. A second stays for a minute after it was needed, and one whose run used more than 32 MB is ended, since the engine never gives memory back (D-243). A run that waits for another service keeps its thread, so 16 of those go at once and the rest wait their turn. Drawing pages never waits for them.

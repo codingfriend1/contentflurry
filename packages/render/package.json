@@ -10,12 +10,11 @@
   "dependencies": {
     "@contentflurry/cache": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/sandbox": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/theme-sdk": "workspace:*",
-    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "preact": "11.3.0",
     "preact-render-to-string": "6.8.4",
-    "quickjs-emscripten-core": "0.32.0",
     "sucrase": "3.35.1"
   }
 }

@@ -1,4 +1,4 @@
-import type { SandboxKind } from "./resolve-module.ts";
+import type { SandboxKind } from "./sandbox.ts";
 
 /** What a plugin uses in place of what it would have in Node.js or a browser. */
 const inPlugins: Record<string, string> = {
