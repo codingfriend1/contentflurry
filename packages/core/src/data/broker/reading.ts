@@ -1,3 +1,4 @@
+import { type Comparison, fieldTest } from "@contentflurry/query";
 import type { TypeDef } from "@contentflurry/schema";
 import type { Query } from "@contentflurry/schema/content";
 import type { Principal } from "../../access/principal.ts";
@@ -6,7 +7,7 @@ import { textOf } from "../../content/search.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { didYouMean } from "../../errors/did-you-mean.ts";
 import { testsOf } from "../../query/asked.ts";
-import { isTest, type Plain, signs } from "../../query/compare.ts";
+import { isTest } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { Images } from "../images/images.ts";
 import { orderSql } from "../insights.ts";
@@ -431,36 +432,17 @@ export abstract class Reading extends People {
         const own = name === "id" ? "d.id" : name === "status" && options.drafts ? "d.status" : "";
         const column = own || this.indexedColumn(def, type, name);
         const many = field?.kind === "choice" && field.many;
-        const test = (sql: string, than: unknown) => {
+        const compared = { kind: own ? "text" : (field?.kind ?? "text"), many };
+        const add = (test: Comparison, than: unknown) => {
+          if (many && !["is", "$in", "$ne", "$exists"].includes(test))
+            throw new ContentFlurryError("CF-QRY005", { test, field: name, type });
+          const { sql, values } = fieldTest(column, compared, test, than);
           clauses.push(sql);
-          if (than !== undefined)
-            params.push(
-              typeof than === "boolean" ? Number(than) : (than as Plain & (string | number)),
-            );
+          params.push(...values);
         };
-        if (typeof value !== "object") {
-          test(many ? `? IN (SELECT value FROM json_each(${column}))` : `${column} = ?`, value);
-        } else if (!isTest(value)) {
-          throw new ContentFlurryError("CF-QRY002", { field: name, type });
-        } else
-          for (const [sign, than] of testsOf(value, name, type)) {
-            if (sign === "$exists") test(`${column} IS ${than ? "NOT " : ""}NULL`, undefined);
-            else if (many && sign !== "$in" && sign !== "$ne")
-              throw new ContentFlurryError("CF-QRY005", { test: sign, field: name, type });
-            else if (many)
-              test(
-                `${sign === "$ne" ? "NOT " : ""}EXISTS (SELECT 1 FROM json_each(${column}) c WHERE c.value IN (SELECT value FROM json_each(?)))`,
-                JSON.stringify([than].flat()),
-              );
-            else if (sign === "$in")
-              test(
-                `${column} IN (SELECT value FROM json_each(?))`,
-                JSON.stringify(
-                  (than as Plain[]).map((v) => (typeof v === "boolean" ? Number(v) : v)),
-                ),
-              );
-            else test(`${column} ${signs[sign]} ?`, than);
-          }
+        if (typeof value !== "object") add("is", value);
+        else if (!isTest(value)) throw new ContentFlurryError("CF-QRY002", { field: name, type });
+        else for (const [sign, than] of testsOf(value, name, type)) add(sign, than);
         if (own) continue;
       }
       if (!this.sees(p, type, name, !options.drafts)) clauses.push("0");

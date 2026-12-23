@@ -11,6 +11,7 @@
     "@contentflurry/authorization": "workspace:*",
     "@contentflurry/errors": "workspace:*",
     "@contentflurry/log": "workspace:*",
+    "@contentflurry/query": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@jsquash/jpeg": "1.6.0",
     "@jsquash/png": "3.1.1",
