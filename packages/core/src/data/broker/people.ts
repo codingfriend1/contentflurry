@@ -1,6 +1,7 @@
 import { AccessChecks } from "../staff/access-checks.ts";
 import { Agents } from "../staff/agents.ts";
 import { worker } from "../staff/checks.ts";
+import { Connections } from "../staff/connections.ts";
 import { EmailSignIn } from "../staff/email-sign-in.ts";
 import type { StaffHost } from "../staff/host.ts";
 import { Invites } from "../staff/invites.ts";
@@ -45,6 +46,9 @@ export abstract class People extends Notices {
     accessSummary: (p, choice) => this.access.summary(p, choice),
     isSensitive: (verb, on) => this.isSensitive(verb, on),
   });
+
+  /** AI apps that work for someone, connected with OAuth (D-252). */
+  readonly connections = new Connections(this.staffHost());
 
   /** The views of a list that staff keep. */
   readonly savedViews = new SavedViews({

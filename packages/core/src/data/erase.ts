@@ -29,6 +29,7 @@ export function scrubPerson(db: Database, id: string, placeholder: string, now: 
   db.principals.find({ id, removedAt: { $exists: false } }).set({ removedAt: now });
   db.sessions.find({ personId: id }).remove();
   db.passkeys.find({ personId: id }).remove();
+  db.connections.find({ personId: id }).remove();
   endKeys(db, keysMadeBy(db, id), now);
   db.shares.find({ principalId: id }).remove();
   dropViews(db, id);

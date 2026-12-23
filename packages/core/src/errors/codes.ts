@@ -203,6 +203,11 @@ export const errorCodes = {
     message: "This change can't be asked for or approved: {reason}.",
     fix: "Ask again from Claude if it's still wanted. Each approval is for one change, within an hour.",
   },
+  "CF-AUTH016": {
+    status: 400,
+    message: "The AI app can't connect: {reason}.",
+    fix: "Connect it again from the app. If it keeps happening, the app may not support connecting this way yet.",
+  },
   "CF-AUTH002": {
     status: 401,
     message: "This link has expired or was already used.",

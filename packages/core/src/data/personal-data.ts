@@ -34,7 +34,7 @@ export const personalData = {
     kept: "{codeMinutes} minutes, then deleted within an hour",
   },
   apiKeys: {
-    what: "Keys for outside tools: who made each one, its name, and when it was last used",
+    what: "Keys for outside tools, and AI apps someone let work for them: whose each one is, its name, and when it was last used",
     why: "So a tool can never do more than the person who connected it, and a forgotten key is easy to spot.",
     kept: "Until the key is ended or the person is removed, and at most {endedKeyDays} days after its last day",
   },
