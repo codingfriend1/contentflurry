@@ -213,6 +213,17 @@ describe("content", () => {
     expect(JSON.parse(JSON.stringify(soup))).not.toHaveProperty("related");
   });
 
+  it("brings what links to each item, such as each category's posts", async () => {
+    const { categories, tags } = content();
+    const list = await categories?.find({ with: { posts: { fields: { title: true } } } });
+    expect(titles(list?.[0]?.posts ?? [])).toEqual(["Pie", "Soup"]);
+    const tea = (await tags?.find({ with: { posts: true } }))?.[0];
+    expect(titles(tea?.posts ?? [])).toEqual(["Soup"]);
+    // A visitor gets only what's live, as with `related`.
+    const shown = await content(visitor).categories?.find({ with: { posts: { limit: 1 } } });
+    expect(titles(shown?.[0]?.posts ?? [])).toEqual(["Pie"]);
+  });
+
   it("has none of what a kind can't link to, so one layout can draw several", async () => {
     const { pages } = content();
     const { id } = (await pages?.create({ title: "About", slug: "about" })) ?? { id: "" };

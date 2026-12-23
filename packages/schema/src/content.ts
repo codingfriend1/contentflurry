@@ -36,7 +36,15 @@ export type Fields = Record<string, boolean>;
  * `insights` work for everything.
  */
 export interface With {
-  [field: string]: boolean | { fields?: Fields; with?: With };
+  [field: string]:
+    | boolean
+    | {
+        fields?: Fields;
+        with?: With;
+        /** For what links back, such as a category's posts: how many, and in which order. */
+        limit?: number;
+        sort?: Record<string, 1 | -1>;
+      };
 }
 
 /** What a kind of content holds: its fields, and what those that link to other content bring. */
