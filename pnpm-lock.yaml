@@ -221,6 +221,9 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@contentflurry/limits':
+        specifier: workspace:*
+        version: link:../../libraries/limits
       '@contentflurry/server':
         specifier: workspace:*
         version: link:../../packages/server
@@ -241,6 +244,8 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  libraries/limits: {}
+
   libraries/log: {}
 
   libraries/query: {}
@@ -253,6 +258,9 @@ importers:
       '@contentflurry/import-wordpress':
         specifier: workspace:*
         version: link:../import-wordpress
+      '@contentflurry/limits':
+        specifier: workspace:*
+        version: link:../../libraries/limits
       '@contentflurry/plugins':
         specifier: workspace:*
         version: link:../plugins
@@ -314,6 +322,9 @@ importers:
       '@contentflurry/errors':
         specifier: workspace:*
         version: link:../../libraries/errors
+      '@contentflurry/limits':
+        specifier: workspace:*
+        version: link:../../libraries/limits
       '@contentflurry/log':
         specifier: workspace:*
         version: link:../../libraries/log
@@ -484,6 +495,9 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/limits':
+        specifier: workspace:*
+        version: link:../../libraries/limits
       '@contentflurry/mcp':
         specifier: workspace:*
         version: link:../mcp

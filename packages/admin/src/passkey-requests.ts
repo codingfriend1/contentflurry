@@ -1,4 +1,5 @@
-import { Counter, type NewPasskey, onlyValues, problemFor } from "@contentflurry/core";
+import { type NewPasskey, onlyValues, problemFor } from "@contentflurry/core";
+import { Limit } from "@contentflurry/limits";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { type PasskeyStore, Passkeys } from "./passkeys.ts";
@@ -43,7 +44,7 @@ interface UsedPasskey {
 export function passkeyRequests(options: PasskeyRequestOptions) {
   const { path, cookie, who } = options;
   const passkeys = new Passkeys(options.store, options.now);
-  const noted = new Counter(1, 10 * 60_000);
+  const noted = new Limit({ most: 1, minutes: 10 });
   const no = (c: Context, status: number, why: string) => problem(c, problemFor(status, why));
   const rp = (c: Context) => {
     const { hostname, origin } = new URL(options.originOf(c));

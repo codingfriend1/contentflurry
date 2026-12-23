@@ -12,7 +12,8 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createLoginLink } from "@contentflurry/admin";
-import { Counter, fillMediaSizes } from "@contentflurry/core";
+import { fillMediaSizes } from "@contentflurry/core";
+import { Limit } from "@contentflurry/limits";
 import { createSite } from "@contentflurry/server";
 
 export const limits = {
@@ -75,7 +76,7 @@ export const barCss = `.cf-try-bar{position:sticky;top:0;z-index:2147483647;disp
 export class Sandboxes {
   /** @type {Map<string, { site: import("@contentflurry/server").Site, expires: number }>} */
   #live = new Map();
-  #starts = new Counter(limits.perAddressPerHour, 60 * 60 * 1000);
+  #starts = new Limit({ most: limits.perAddressPerHour, minutes: 60 });
   #root;
   #signingKey;
   #env;

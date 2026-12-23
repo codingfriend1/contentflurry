@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { Limit } from "@contentflurry/limits";
 import { hashToken } from "../data/broker/helpers.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { Counter } from "../net/counter.ts";
 import { increment, type Query } from "../query/query.ts";
 import type { codeTable } from "./tables.ts";
 
@@ -50,9 +50,12 @@ export class EmailCodes {
   readonly #now: () => string;
   readonly #guessed: (ip: string) => void;
   // Counted in memory, and only by hash, so what people typed isn't kept just to limit them.
-  readonly #sent = perAddress.map((l) => ({ ...l, counter: new Counter(l.most, l.within) }));
-  readonly #asked = new Counter(30, 60 * minute);
-  readonly #strangers = new Counter(200, 60 * minute);
+  readonly #sent = perAddress.map((l) => ({
+    ...l,
+    counter: new Limit({ most: l.most, minutes: l.within / minute }),
+  }));
+  readonly #asked = new Limit({ most: 30, minutes: 60 });
+  readonly #strangers = new Limit({ most: 200, minutes: 60 });
 
   constructor({ codes, now, guessed }: Options) {
     this.#codes = codes;

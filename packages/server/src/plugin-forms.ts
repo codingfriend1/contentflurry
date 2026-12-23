@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { Counter, problemFor } from "@contentflurry/core";
+import { problemFor } from "@contentflurry/core";
+import { Limit } from "@contentflurry/limits";
 import type { PluginHost, Visitor, Voter } from "@contentflurry/plugins";
 import type { Context, Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
@@ -29,8 +30,8 @@ export function pluginForms(
   },
 ): void {
   const { plugins } = options;
-  const sent = new Counter(10);
-  const asked = new Counter(60);
+  const sent = new Limit({ most: 10 });
+  const asked = new Limit({ most: 60 });
 
   /** Which widget a request is about, and what it's told about where it is. */
   const widgetOf = (c: Context) => {

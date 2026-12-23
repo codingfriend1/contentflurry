@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Counter, visitorAddress } from "../src/index.ts";
+import { visitorAddress } from "../src/index.ts";
 
 describe("where a request came from", () => {
   it("believes the proxy in front of the site, not what a visitor made up", () => {
@@ -30,16 +30,4 @@ describe("where a request came from", () => {
     expect(visitorAddress("[2607:f8b0:4005:80a:9:9:9:9]:443", "::1")).toBe("2607:f8b0:4005:80a::");
     expect(visitorAddress("2607:F8B0::7", undefined)).toBe("2607:f8b0:0:0::");
   });
-});
-
-it("counts within a time, and forgets the quietest name when there are too many", () => {
-  const c = new Counter(2, 1000);
-  c.add("a", 0);
-  c.add("a", 500);
-  expect(c.full("a", 900)).toBe(true);
-  expect(c.full("a", 1000)).toBe(false);
-  for (let i = 0; i < 10_000; i++) c.add(`n${i}`, 900);
-  expect(c.full("a", 900)).toBe(false);
-  c.add("n9999", 901);
-  expect(c.full("n9999", 901)).toBe(true);
 });
