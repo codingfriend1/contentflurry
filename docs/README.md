@@ -52,6 +52,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [Jobs](../libraries/jobs/README.md) | What an app does by itself now and then, all ending together when it closes |
 | [Limits](../libraries/limits/README.md) | How often each name may do something, such as ten tries a minute |
 | [Log](../libraries/log/README.md) | Log lines with secrets hidden, and a list of recent errors |
+| [Mail](../libraries/mail/README.md) | One set of words as text and HTML, sent encrypted, never to this computer |
 | [Outbound](../libraries/outbound/README.md) | Requests to an address someone typed, never to this computer or its network |
 | [Query](../libraries/query/README.md) | One comparison on one field, as SQL, read the way a permission reads a record |
 
