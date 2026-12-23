@@ -7,19 +7,24 @@ import {
   type Principal,
   themeSettingsFor,
 } from "@contentflurry/core";
+import {
+  compressAnswers,
+  httpsOnly,
+  keepNothingPrivate,
+  noteVisitors,
+  oneAddress,
+} from "@contentflurry/middleware";
 import type { PluginHost } from "@contentflurry/plugins";
 import type { Renderer } from "@contentflurry/render";
 import { type Context, Hono } from "hono";
-import { logRequests } from "./access-log.ts";
+import { logEachRequest } from "./access-log.ts";
 import { Answers, publicHeaders } from "./answers.ts";
 import { apiProblem, keyGate, runAs, siteApi } from "./api.ts";
 import type { Cdn } from "./cdn.ts";
-import { compressAnswers } from "./compress.ts";
 import { handleErrors } from "./errors.ts";
 import type { SitePlugins } from "./extensions/plugins.ts";
 import type { SiteThemes } from "./extensions/themes.ts";
 import { siteFeeds } from "./feeds.ts";
-import { httpsOnly, keepNothingPrivate, oneAddress } from "./front.ts";
 import type { Mailer } from "./mail.ts";
 import { agentAddress } from "./mcp.ts";
 import type { memberLetter } from "./member-letters.ts";
@@ -37,7 +42,7 @@ import { siteFiles } from "./site-files.ts";
 import { stopMailPages } from "./stop-mail-pages.ts";
 import { subscribePages } from "./subscribe-pages.ts";
 import type { startUpdates, Updater } from "./updates.ts";
-import { limitBodies, noteVisitors } from "./visitors.ts";
+import { limitBodies } from "./visitors.ts";
 import type { startWebhooks } from "./webhooks.ts";
 import { WhoAsks } from "./who-asks.ts";
 
@@ -98,14 +103,14 @@ export function answerRequests(site: OpenSite): Hono {
     return designCss(themeSettingsFor(design?.data, renderer.theme.id), renderer.theme.options);
   };
   const app = new Hono();
-  noteVisitors(app, site.proxies);
-  logRequests(app, log);
-  httpsOnly(app, publicUrl);
-  oneAddress(app, publicUrl);
-  compressAnswers(app);
+  app.use(noteVisitors(site.proxies));
+  app.use(logEachRequest(log));
+  app.use(httpsOnly(publicUrl));
+  app.use(oneAddress(publicUrl));
+  app.use(compressAnswers());
   const who = new WhoAsks(broker, Boolean(mail));
   limitBodies(app, (c) => who.team(c) !== null);
-  keepNothingPrivate(app);
+  app.use(keepNothingPrivate());
   const isApi = (c: Context) => /^\/(api\/v1\/|mcp$)/.test(new URL(c.req.url).pathname);
   handleErrors(app, log, showErrors, (c, err) => (isApi(c) ? apiProblem(err) : undefined));
   const answers = new Answers({ broker, secret, who, publicUrl, cdn, showErrors });

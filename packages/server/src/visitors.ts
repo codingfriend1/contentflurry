@@ -1,4 +1,4 @@
-import { problemFor, visitorAddress } from "@contentflurry/core";
+import { problemFor } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { sendProblem } from "./errors.ts";
@@ -6,22 +6,7 @@ import { sendProblem } from "./errors.ts";
 /** The most a request may send: a form, or pictures from someone who is signed in to the admin. */
 const bodyLimits = { form: 64 * 1024, signedIn: 110 * 1024 * 1024 };
 
-/** Works out where each request came from, before anything that logs or counts it. */
-export function noteVisitors(app: Hono, proxies: number): void {
-  app.use(async (c, next) => {
-    const peer = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)
-      ?.incoming?.socket?.remoteAddress;
-    c.set(
-      "visitor" as never,
-      visitorAddress(c.req.header("x-forwarded-for"), peer, proxies) as never,
-    );
-    await next();
-  });
-}
-
-/** Where a request came from: an address, or "local". */
-export const visitorOf = (c: Context): string =>
-  (c.get("visitor" as never) as string | undefined) ?? "local";
+export { visitorOf } from "@contentflurry/middleware";
 
 /**
  * No more sent than makes sense. A body is read into memory, so without a limit anyone could fill

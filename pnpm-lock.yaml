@@ -290,6 +290,18 @@ importers:
         specifier: 10.6.10
         version: 10.6.10
 
+  libraries/middleware:
+    dependencies:
+      '@contentflurry/log':
+        specifier: workspace:*
+        version: link:../log
+      '@contentflurry/outbound':
+        specifier: workspace:*
+        version: link:../outbound
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+
   libraries/outbound: {}
 
   libraries/query: {}
@@ -390,6 +402,9 @@ importers:
       '@contentflurry/mail':
         specifier: workspace:*
         version: link:../../libraries/mail
+      '@contentflurry/middleware':
+        specifier: workspace:*
+        version: link:../../libraries/middleware
       '@contentflurry/outbound':
         specifier: workspace:*
         version: link:../../libraries/outbound
@@ -572,6 +587,9 @@ importers:
       '@contentflurry/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@contentflurry/middleware':
+        specifier: workspace:*
+        version: link:../../libraries/middleware
       '@contentflurry/outbound':
         specifier: workspace:*
         version: link:../../libraries/outbound

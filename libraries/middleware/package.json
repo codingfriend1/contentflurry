@@ -1,0 +1,15 @@
+{
+  "name": "@contentflurry/middleware",
+  "version": "0.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@contentflurry/log": "workspace:*",
+    "@contentflurry/outbound": "workspace:*",
+    "hono": "5.0.3"
+  }
+}
