@@ -2,6 +2,8 @@
 
 Each file here holds the pages for one part of the admin. A page says what it's called and what it shows, and `page` draws everything around it.
 
+The folders follow the admin's menu: `content/`, `audience/` (members, groups, subscribers), `design/`, `staff/` (people, roles, keys, signing in), `settings/` and `health/`. Home and plugins are their own areas, so they're at the top.
+
 A section is its own Hono app, as in [Hono's docs](https://hono.dev/docs/guides/best-practices), and [`admin.ts`](../admin.ts) mounts it at its address. What it needs is on `c.var`, typed in [`env.ts`](../env.ts):
 
 ```ts
@@ -37,7 +39,7 @@ formFor(webhook, saved); // the form's fields, filled with what's saved
 
 Keep nothing at the top of the file that belongs to one site, such as a list or a count: one process can run several sites, as the demo does, and a test checks it. Something a site keeps between requests belongs to its broker, such as `broker.activity.changedLately(p, now)`.
 
-Every section is written this way except signing in ([`sign-in.ts`](sign-in.ts)), which adds the check that every other page goes through, so it's added to the app first.
+Every section is written this way except signing in ([`sign-in.ts`](staff/sign-in.ts)), which adds the check that every other page goes through, so it's added to the app first.
 
 A page:
 

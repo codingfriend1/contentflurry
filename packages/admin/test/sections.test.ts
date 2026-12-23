@@ -12,13 +12,13 @@ const pages = fileURLToPath(new URL("../src/pages", import.meta.url));
 // The demo runs several sites in one process. A section is made once for all of them, so anything
 // it kept at the top of its file would be shared between sites. What belongs to one site is on c.var.
 describe("admin sections", () => {
-  const sections = readdirSync(pages)
+  const sections = readdirSync(pages, { recursive: true, encoding: "utf8" })
     .filter((f) => f.endsWith(".ts"))
     .map((f) => ({ f, code: readFileSync(join(pages, f), "utf8") }))
     .filter(({ code }) => /^export const \w+ = new Hono<AdminEnv>\(\);$/m.test(code));
 
   it("are found", () => {
-    expect(sections.map(({ f }) => f)).toEqual(expect.arrayContaining(["webhooks.ts"]));
+    expect(sections.map(({ f }) => f)).toEqual(expect.arrayContaining(["staff/webhooks.ts"]));
   });
 
   it("keep nothing at the top of their file that could belong to one site", () => {
