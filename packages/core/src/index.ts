@@ -18,6 +18,7 @@ export {
   fieldNameProblem,
   type If,
   kindNameProblem,
+  linkOf,
   listed,
   type Operation,
   type Permission,

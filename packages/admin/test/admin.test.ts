@@ -1704,6 +1704,27 @@ describe("roles page", () => {
     expect(named("Team lead")?.permissions[0]?.whose).toBe("any");
   });
 
+  it("shows a condition on what an item links to, and keeps it when the form is saved", async () => {
+    const { id } = broker.roles.create(ownerPrincipal, {
+      name: "Section editor",
+      permissions: [
+        {
+          can: ["write"],
+          tables: ["pages"],
+          fields: ["all"],
+          whose: "any",
+          if: { "parent.slug": "about" },
+        },
+      ],
+    });
+    const role = (await get(`/admin/roles?edit=${id}`)).text;
+    expect(role).toMatch(/only when its parent&#39;s .*Slug.* is about/i);
+    const edit = /href="(\/admin\/roles\/permission\?[^"]*n=0[^"]*)"/.exec(role)?.[1] ?? "";
+    const [n = "", was = ""] = /n=(\d)&amp;was=(\w+)/.exec(edit)?.slice(1) ?? [];
+    await permit(id, { table: "pages", can: ["write"], whose: "any", every: "all", n, was });
+    expect(named("Section editor")?.permissions[0]?.if).toEqual({ "parent.slug": "about" });
+  });
+
   it("says a permission in words before it's saved", async () => {
     const said = async (fields: Record<string, string | string[]>) =>
       (

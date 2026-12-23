@@ -25,4 +25,39 @@ describe("a role", () => {
     expect(open(["people"])).not.toBeNull();
     expect(open(["nothing"])).not.toBeNull();
   });
+
+  it("can depend on one field of a record it links to", () => {
+    const comments: Table = {
+      fields: {
+        post: { kind: "reference", to: "posts" },
+        tags: { kind: "reference", to: "tags", many: true },
+      },
+    };
+    const open = { fields: { ...posts.fields, open: { kind: "boolean" } } };
+    const commenter = {
+      id: "ann",
+      permissions: [
+        { can: ["create"], tables: ["comments"], whose: "any", if: { "post.open": true } },
+      ] as const,
+    };
+    const onPost = (data: Record<string, unknown> | undefined) => ({
+      data: { post: "p1" },
+      linked: (field: string) => (field === "post" && data ? { data, def: open } : undefined),
+    });
+    expect(may(commenter, "create", "comments", onPost({ open: true }), comments)).toBe(true);
+    expect(may(commenter, "create", "comments", onPost({ open: false }), comments)).toBe(false);
+    expect(may(commenter, "create", "comments", onPost(undefined), comments)).toBe(false);
+
+    const world = { types: { posts: open, comments }, teams: [] };
+    const asks = (name: string, value: unknown = true) =>
+      problem(
+        { can: ["create"], tables: ["comments"], whose: "any", if: { [name]: value } } as never,
+        world,
+      );
+    expect(asks("post.open")).toBeNull();
+    expect(asks("post.open", "yes")).toMatch(/fits the field/);
+    expect(asks("post.nothing")).toMatch(/posts has no field called nothing/);
+    expect(asks("tags.name")).toMatch(/links to several/);
+    expect(asks("post.author.name")).toMatch(/one link/);
+  });
 });

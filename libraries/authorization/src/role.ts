@@ -42,7 +42,10 @@ export type InTeams = Readonly<Record<string, string | { $in: readonly string[] 
 
 /** What has to be so about the record, before and after a change. `true` is always. */
 export type If = true | Conditions;
-/** Fields of the record, and `published`: whether it's live. Several must all be so. */
+/**
+ * Fields of the record, and `published`: whether it's live. Several must all be so. A field of a record
+ * it links to is written with a dot, `post.allowComments`, one step and only through a link to one.
+ */
 export type Conditions = Readonly<Record<string, Plain | Test>>;
 
 /**
@@ -56,6 +59,9 @@ export interface Field {
   kind: string;
   /** What a `choice` can be. */
   choices?: Readonly<Record<string, unknown>>;
+  /** Which table a `reference` links to, and whether to several records. */
+  to?: string;
+  many?: boolean;
 }
 /** A table, as far as permissions need to know it. */
 export interface Table {
@@ -91,7 +97,23 @@ export interface Facts {
   /** Whether it's live. */
   published?: boolean;
   data?: Readonly<Record<string, unknown>> | undefined;
+  /**
+   * The record that a link in `data` points to, with its table, for a condition such as
+   * `post.allowComments`. Undefined when there's none, or it isn't one that conditions can look at.
+   */
+  linked?: (field: string) => Linked | undefined;
 }
+
+export interface Linked {
+  data: Readonly<Record<string, unknown>>;
+  def: Table | undefined;
+}
+
+/** A condition's field split at its dot: `post.allowComments` is `allowComments` of what `post` links to. */
+export const linkOf = (name: string): [link: string, field: string] | null => {
+  const [link, field, ...more] = name.split(".");
+  return link && field && !more.length ? [link, field] : null;
+};
 
 export const listed = <T>(x: T | readonly T[]): readonly T[] => (Array.isArray(x) ? x : [x as T]);
 
@@ -124,8 +146,17 @@ export function matches(
   conditions: Conditions,
   data: Readonly<Record<string, unknown>>,
   def: Table | undefined,
+  linked?: Facts["linked"],
 ): boolean {
   return Object.entries(conditions).every(([name, wanted]) => {
+    const link = linkOf(name);
+    if (link) {
+      const [via, inner] = link;
+      const field = fieldOf(def, via);
+      if (field?.kind !== "reference" || field.many) return false;
+      const other = linked?.(via);
+      return other !== undefined && matches({ [inner]: wanted }, other.data, other.def);
+    }
     const field = fieldOf(def, name);
     const tests = testsIn(wanted);
     if (!field || !tests.length) return false;
@@ -196,7 +227,8 @@ function fits(conditions: If, op: Operation, record: Facts, def: Table | undefin
   // Asking for what's live, it is.
   if (live !== undefined && (op === "read" ? true : record.published) !== live) return false;
   return (
-    !Object.keys(rest).length || (record.data !== undefined && matches(rest, record.data, def))
+    !Object.keys(rest).length ||
+    (record.data !== undefined && matches(rest, record.data, def, record.linked))
   );
 }
 
@@ -321,8 +353,19 @@ export function problem(
     );
     if (missing) return `${table} has no field called ${missing}`;
     for (const [name, wanted] of Object.entries(rest)) {
-      const field = fieldOf(def, name);
-      if (!field) return `${table} has no field called ${name}`;
+      const link = linkOf(name);
+      if (!link && name.includes(".")) return `a condition can only follow one link, not ${name}`;
+      const via = link && fieldOf(def, link[0]);
+      if (link && (via?.kind !== "reference" || !via.to))
+        return `${link[0]} isn't a field of ${table} that links to something`;
+      if (via?.many)
+        return `${link?.[0]} links to several, so there's no one ${link?.[1]} to look at`;
+      const target = via?.to && Object.hasOwn(types, via.to) ? types[via.to] : undefined;
+      const field = link ? fieldOf(target, link[1]) : fieldOf(def, name);
+      if (!field)
+        return link
+          ? `${via?.to} has no field called ${link[1]}`
+          : `${table} has no field called ${name}`;
       const why = testProblem(wanted, field);
       if (why) return `the condition on ${name} ${why}`;
     }

@@ -73,3 +73,50 @@ it("finds exactly what a permission with the same words opens", () => {
     expect(listed.sort(), JSON.stringify(query)).toEqual(opened.sort());
   }
 });
+
+it("opens what a linked item allows, as that item is live, in lists and one at a time", () => {
+  const types = {
+    ...builtInTypes,
+    books: type.collection({ fields: { title: f.text(), open: f.boolean() } }),
+    chapters: type.collection({ fields: { title: f.text(), book: f.reference("books") } }),
+  };
+  const broker = new Broker({ db: openDatabase(":memory:"), types, confirmChanges: false });
+  broker.principal(owner);
+  const book = (title: string, open: boolean) => {
+    const { id } = broker.createDraft(owner, "books", { title, open });
+    broker.publish(owner, id);
+    return id;
+  };
+  const [open, closed] = [book("Open", true), book("Closed", false)];
+  const chapters = [open, closed, open].map((id, i) => {
+    const doc = broker.createDraft(owner, "chapters", { title: `C${i}`, book: id });
+    broker.publish(owner, doc.id);
+    return doc.id;
+  });
+  const role = broker.roles.create(owner, {
+    name: "Readers",
+    permissions: [
+      {
+        can: ["see"],
+        tables: ["chapters"],
+        fields: ["all"],
+        whose: "any",
+        if: { "book.open": true },
+      },
+    ],
+  }).id;
+  const token = broker.invites.create(owner, { name: "Reader", roles: [role] });
+  const reader = broker.principal(broker.invites.accept(token, { name: "Reader" }).principal);
+  const seen = () => broker.find(reader, "chapters", { drafts: true }).map((d) => d.data.title);
+
+  expect(seen().sort()).toEqual(["C0", "C2"]);
+  expect(chapters.map((id) => broker.may(reader, "see", { id }))).toEqual([true, false, true]);
+  // A change to the book that isn't live yet opens nothing.
+  const base = broker.get(owner, closed, { drafts: true })?.versionId ?? "";
+  broker.updateDraft(owner, closed, { open: true }, { baseVersionId: base });
+  expect(seen().sort()).toEqual(["C0", "C2"]);
+  expect(broker.may(reader, "see", { id: chapters[1] ?? "" })).toBe(false);
+  broker.publish(owner, closed);
+  expect(seen().sort()).toEqual(["C0", "C1", "C2"]);
+  expect(broker.may(reader, "see", { id: chapters[1] ?? "" })).toBe(true);
+});
