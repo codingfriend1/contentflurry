@@ -28,6 +28,11 @@ export type Permission = {
    * part that can be left out, which means anyone. A field they can change themselves never counts.
    */
   asker?: Conditions;
+  /**
+   * Opens nothing by itself: whoever holds it may ask a person for one change of this kind, which the
+   * person approves, change by change. Only for the tables in `World.approvable`.
+   */
+  needsApproval?: true;
 } & (
   | { can: readonly Exclude<Can, "see" | "write">[]; fields?: never }
   /** Which fields to see or write: some by name, or `all`. `published` always has to be named. */
@@ -221,8 +226,11 @@ const reaches = (p: Permission, table: string) =>
   p.tables.includes(table) || p.tables.includes(all);
 
 /** The permissions that could open something in this table, whichever record it turns out to be. */
+/** The permissions that open this. One that needs approval never does by itself. */
 export const about = (who: Who, op: Operation, table: string): Permission[] =>
-  who.permissions.filter((p) => says(p, op) && reaches(p, table) && fitsAsker(p, who));
+  who.permissions.filter(
+    (p) => !p.needsApproval && says(p, op) && reaches(p, table) && fitsAsker(p, who),
+  );
 
 function made(whose: Whose, who: Who, record: Facts): boolean {
   if (whose === "any") return true;
@@ -295,7 +303,7 @@ export function fieldsIn(
   return [...new Set([...open, ...names])].filter((name) => name !== published && name !== all);
 }
 
-const parts = ["can", "tables", "fields", "whose", "if", "asker"];
+const parts = ["can", "tables", "fields", "whose", "if", "asker", "needsApproval"];
 
 /** What a permission is checked against. */
 export interface World {
@@ -309,15 +317,18 @@ export interface World {
   had?: readonly string[];
   /** The fields people have, for `asker`. */
   people?: Table;
+  /** What a permission with `needsApproval` can be about, reserved or not. */
+  approvable?: readonly string[];
 }
 
 /** Why a permission can't be saved, in words that finish "it can't be saved, because", or null. */
 export function problem(
   p: Permission,
-  { types, teams, had, areas = {}, reserved = [], people }: World,
+  { types, teams, had, areas = {}, reserved = [], people, approvable = [] }: World,
 ): string | null {
   const extra = Object.keys(p).find((key) => !parts.includes(key));
   if (extra) return `a permission has no part called ${extra}`;
+  if (p.needsApproval !== undefined) return approvalProblem(p, approvable);
   const can = p.can as readonly Can[];
   const { tables, fields, whose } = p;
   if (![can, tables].every((list) => Array.isArray(list) && list.length))
@@ -396,6 +407,22 @@ export function problem(
       }
     }
   }
+  return null;
+}
+
+/** A permission to ask for approval is about whole tables, one change at a time. */
+function approvalProblem(p: Permission, approvable: readonly string[]): string | null {
+  if (p.needsApproval !== true) return "needsApproval is true, or left out";
+  const wrong = p.tables.find((table) => !approvable.includes(table));
+  if (wrong || !p.tables.length)
+    return approvable.length
+      ? `asking for approval is only for ${approvable.join(" and ")}, not ${wrong ?? "nothing"}`
+      : "nothing here can be asked for";
+  const can = p.can as readonly Can[];
+  if (can.length !== 1 || can[0] !== "write" || p.fields?.join() !== all)
+    return "asking for approval is for writing all its fields, as one change";
+  if (p.whose !== "any" || p.if !== true || p.asker)
+    return "asking for approval is for any change, with whose any and if true";
   return null;
 }
 

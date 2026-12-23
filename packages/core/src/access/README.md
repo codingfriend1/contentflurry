@@ -63,6 +63,7 @@ The parts of the site, such as `images`, `themes` and `comments`, are in `areas`
 - **A new kind of content is closed** to everyone but the Owner and Managers until a role names it.
 - **Some parts are never in a role you can edit**: people, settings, how often pages are read, backups, raw HTML and the activity log (`reserved`). So no role can give itself more.
 - **An AI helper never does more than the person it works for**, whatever its own role says. Within that its roles decide, trashing, sharing and switching the theme included. It never chooses which plugins run, and never reaches people, settings, backups or the activity log (`never` in `access.ts`).
+- **An AI helper can ask for one change to settings** when a permission with `needsApproval: true` says so. Its person approves it with a passkey, and the broker opens that one call, never more (`approvals.ts`, D-250).
 
 ## Ask before doing something
 

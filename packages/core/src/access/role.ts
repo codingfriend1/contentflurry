@@ -77,5 +77,8 @@ export function sensitiveProblem(def: Pick<ContentType, "fields" | "titleField">
 }
 
 /** Why a permission can't be saved on this site, or null. */
+/** What an AI helper's role can let it ask a person for, one change at a time (D-250). */
+export const approvable = ["settings"] as const;
+
 export const problem = (p: Permission, world: Omit<World, "areas" | "reserved">): string | null =>
-  problemIn(p, { ...world, areas, reserved });
+  problemIn(p, { ...world, areas, reserved, approvable });

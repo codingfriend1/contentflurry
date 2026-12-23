@@ -252,6 +252,8 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
   };
   /** One permission in words: "Write and publish posts and pages they made." */
   const permissionWords = (p: Permission): string => {
+    if (p.needsApproval)
+      return "Ask the person it works for to approve one change to the site's settings at a time.";
     const can = new Set<string>(p.can);
     const kinds = p.tables.filter((table) => !isArea(table));
     const said: string[] = [];
