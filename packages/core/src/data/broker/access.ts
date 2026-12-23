@@ -93,6 +93,33 @@ export abstract class Access extends Store {
     };
   }
 
+  /**
+   * Helpers that may make one change a person approved, for as long as the site makes it: the table it's
+   * in. Kept here, keyed by the very object, so no code can claim one by writing it on a principal.
+   */
+  private readonly approved = new WeakMap<Principal, string>();
+
+  /** Run `make` as `p`, with one approved change to `table` open to it, and nothing after. */
+  protected withApproval<T>(p: Principal, table: string, make: (q: Principal) => T): T {
+    const q = { ...p };
+    this.approved.set(q, table);
+    try {
+      return make(q);
+    } finally {
+      this.approved.delete(q);
+    }
+  }
+
+  /** Whether `p`, an AI helper or a key, may ask the person it works for to approve a change to `table`. */
+  mayAskFor(p: Principal, table: string): boolean {
+    if (p.kind !== "agent" || !p.for || p.paused) return false;
+    const asks = this.withRoles(p.roles ?? []).permissions.some(
+      (s) => s.needsApproval && s.tables.includes(table),
+    );
+    const person = p.within?.find((q) => q.kind === "user");
+    return asks && Boolean(person) && this.holds(person as Principal, "write", table);
+  }
+
   /** Load a stored principal with its roles, creating it on first use. */
   principal(defaults: Principal): Principal {
     const { id } = defaults;
@@ -189,7 +216,10 @@ export abstract class Access extends Store {
    * `asker` never opens anything for it.
    */
   private who(p: Principal): Who {
-    const permissions = p.permissions ?? this.withRoles(p.roles ?? []).permissions;
+    // One that needs approval opens nothing by itself (`mayAskFor`).
+    const permissions = (p.permissions ?? this.withRoles(p.roles ?? []).permissions).filter(
+      (s) => !s.needsApproval,
+    );
     if (!permissions.some((s) => s.asker !== undefined)) return { id: p.id, permissions };
     const row =
       p.kind === "user" ? this.db.principals.find({ id: p.id }).only("fields").first() : null;
@@ -757,6 +787,14 @@ export abstract class Access extends Store {
    * tool, so none of them can forget it. A sensitive action may also ask for a passkey.
    */
   protected allow(p: Principal, action: Action): void {
+    const grant = action.can !== "anyone" && this.approved.get(p);
+    if (grant && action.can !== "delete" && action.table === grant) {
+      // The person it works for approved this one change with their passkey, so it's as if they made it.
+      const person = p.within?.find((q) => q.kind === "user");
+      if (!person) throw new Error("An approval is for a helper working for someone.");
+      this.allow({ ...person, confirmed: true }, action);
+      return;
+    }
     if (action.can !== "anyone") this.opened(p, action);
     if (action.person && p.kind !== "user")
       throw new ContentFlurryError("CF-AUTH001", {

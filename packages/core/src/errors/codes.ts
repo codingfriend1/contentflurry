@@ -198,6 +198,11 @@ export const errorCodes = {
     message: "These people fields can't be saved: {reason}.",
     fix: "Change that and try again. Nothing was saved.",
   },
+  "CF-AUTH015": {
+    status: 403,
+    message: "This change can't be asked for or approved: {reason}.",
+    fix: "Ask again from Claude if it's still wanted. Each approval is for one change, within an hour.",
+  },
   "CF-AUTH002": {
     status: 401,
     message: "This link has expired or was already used.",

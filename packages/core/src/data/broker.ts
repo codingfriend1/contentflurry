@@ -5,6 +5,8 @@ import { keptAbout } from "./about-people.ts";
 import { Activity, Errors } from "./activity.ts";
 import { Addresses } from "./addresses.ts";
 import { endedKeyDays } from "./api-keys.ts";
+import { approvableActions } from "./approvable-actions.ts";
+import { Approvals } from "./approvals.ts";
 import { KindLayer } from "./broker/kinds.ts";
 import type { BrokerOptions } from "./broker/store.ts";
 import { Cdn } from "./cdn.ts";
@@ -69,6 +71,16 @@ export class Broker extends KindLayer {
 
   /** What members write under pages. */
   readonly comments = new Comments(this.commentHost());
+
+  /** Changes an AI helper asks for, which a person approves one at a time with their passkey (D-250). */
+  readonly approvals = new Approvals({
+    actions: approvableActions({ webhooks: this.webhooks, offsite: this.offsite }),
+    now: () => Date.parse(this.now()),
+    mayAskFor: (p, table) => this.mayAskFor(p, table),
+    helper: (id, person) => this.principal({ id, kind: "agent", name: id, for: { id: person } }),
+    withApproval: (p, table, make) => this.withApproval(p, table, make),
+    audit: (...line) => this.audit(...line),
+  });
 
   /** People who get an email when something new is published. */
   readonly subscribers = new Subscribers({
