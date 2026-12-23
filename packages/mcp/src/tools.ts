@@ -766,6 +766,25 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     },
   );
 
+  tool(
+    "approval_ask",
+    "Ask the person to approve one change to the site's settings, which your role can't make by itself: " +
+      "`webhooks.create` (input: name, url, events, as in webhooks) or `offsite.save` (input: endpoint, region, bucket, accessKey; never the secret key, which the person types on the site). " +
+      "Only when the person asks for that change. They read what the site says it will do and approve it with their passkey, within an hour. Tell them what `says` says and where to approve it.",
+    {
+      action: z.enum(["webhooks.create", "offsite.save"]),
+      input: z.record(z.string(), z.unknown()),
+    },
+    ({ action, input }) => {
+      const asked = broker.approvals.ask(agent(), action, input);
+      return {
+        says: asked.says,
+        until: asked.until,
+        status: `Waiting. Ask the person to approve it at ${ctx.siteUrl}/admin/approvals.`,
+      };
+    },
+  );
+
   if (ctx.openAdmin) {
     const open = ctx.openAdmin;
     tool(

@@ -22,6 +22,8 @@ interface Pending {
   challenge: string;
   purpose: "signin" | "confirm" | "register";
   personId?: string;
+  /** The one change this signature approves, when it's for more than who they are. */
+  about?: string;
   expires: number;
 }
 
@@ -85,8 +87,16 @@ export class Passkeys {
     return p && p.purpose === purpose && p.expires >= this.now() ? p : null;
   }
 
-  /** Options for signing in (any passkey on this site) or confirming it's you (only yours). */
-  async assertionOptions(rp: Relying, purpose: "signin" | "confirm", principal?: PasskeyOwner) {
+  /**
+   * Options for signing in (any passkey on this site) or confirming it's you (only yours). `about` ties
+   * the answer to one thing, such as a change to approve: it only counts for that.
+   */
+  async assertionOptions(
+    rp: Relying,
+    purpose: "signin" | "confirm",
+    principal?: PasskeyOwner,
+    about?: string,
+  ) {
     const mine = principal ? this.store.passkeys.find(principal) : [];
     const options = await (await webauthn()).generateAuthenticationOptions({
       rpID: rp.rpID,
@@ -97,6 +107,7 @@ export class Passkeys {
       challenge: options.challenge,
       purpose,
       ...(principal ? { personId: principal.id } : {}),
+      ...(about ? { about } : {}),
     });
     return { options, handle };
   }
@@ -110,9 +121,10 @@ export class Passkeys {
     handle: string,
     purpose: "signin" | "confirm",
     response: AuthenticationResponseJSON,
+    about?: string,
   ): Promise<{ personId: string; credentialId: string; counter: number } | null> {
     const pending = this.take(handle, purpose);
-    if (!pending || typeof response?.id !== "string") return null;
+    if (!pending || pending.about !== about || typeof response?.id !== "string") return null;
     const key = this.store.passkeys.toCheck(response.id);
     if (!key) return null;
     if (purpose === "confirm" && key.personId !== pending.personId) return null;

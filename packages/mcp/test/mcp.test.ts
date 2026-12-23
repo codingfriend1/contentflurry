@@ -71,6 +71,31 @@ describe("MCP tools for Claude", () => {
     expect(lines.find((l) => l.reference === reference)?.stack).toContain("SQLITE_BOOM");
   });
 
+  it("asks the person to approve one change, which waits until they do", async () => {
+    const hook = { name: "Chat", url: "https://chat.example/in", events: ["content.published"] };
+    expect((await call("approval_ask", { action: "webhooks.create", input: hook })).isError).toBe(
+      true,
+    );
+    const asks = broker.roles.create(owner, {
+      name: "Asks",
+      permissions: [
+        {
+          can: ["write"],
+          tables: ["settings"],
+          fields: ["all"],
+          whose: "any",
+          if: true,
+          needsApproval: true,
+        },
+      ],
+    });
+    broker.agents.update(owner, agent.id, { roles: ["claude", asks.id] });
+    const r = await call("approval_ask", { action: "webhooks.create", input: hook });
+    expect(r.value.status).toContain("http://localhost:4321/admin/approvals");
+    expect(broker.approvals.find(owner)).toHaveLength(1);
+    expect(broker.webhooks.find(owner)).toEqual([]);
+  });
+
   it("says what's wrong with what a tool was given in plain words", async () => {
     const r = await call("content_get", { id: 5, more: true });
     expect(r.isError).toBe(true);
@@ -100,6 +125,7 @@ describe("MCP tools for Claude", () => {
   it("lists the tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "approval_ask",
       "content_create",
       "content_find",
       "content_get",

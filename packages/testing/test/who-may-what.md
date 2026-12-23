@@ -29,6 +29,8 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/api | yes | yes | yes | yes | yes | yes | yes | sign in |
 | GET /admin/api/:group | yes | yes | yes | yes | yes | yes | yes | sign in |
 | POST /admin/api/run | yes | yes | yes | yes | not there | not there | not there | sign in |
+| GET /admin/approvals | yes | yes | yes | yes | yes | yes | yes | sign in |
+| POST /admin/approvals/:id/refuse | nothing | nothing | nothing | nothing | nothing | nothing | nothing | sign in |
 | GET /admin/area/:area | yes | yes | not there | not there | not there | not there | not there | sign in |
 | POST /admin/audience/:id/everyone | yes | yes | yes | no | no | no | no | sign in |
 | POST /admin/audience/:id/members | yes | yes | yes | no | no | no | no | sign in |
@@ -60,6 +62,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/claude | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/claude | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/claude/admin | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/claude/asks | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/claude/pause | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/collected/:type | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/comments | yes | yes | yes | no | no | yes | no | sign in |
@@ -129,6 +132,8 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/new/:type | yes | yes | yes | yes | no | no | no | sign in |
 | GET /admin/passkey.js | yes | yes | yes | yes | yes | yes | yes | yes |
 | POST /admin/passkey/:id/remove | not there | not there | not there | not there | not there | not there | not there | sign in |
+| POST /admin/passkey/approve | sign in | sign in | sign in | sign in | sign in | sign in | sign in | sign in |
+| POST /admin/passkey/approve/options | asks | asks | asks | asks | asks | asks | asks | sign in |
 | POST /admin/passkey/confirm | sign in | sign in | sign in | sign in | sign in | sign in | sign in | sign in |
 | POST /admin/passkey/confirm/options | nothing | nothing | nothing | nothing | nothing | nothing | nothing | sign in |
 | POST /admin/passkey/register | asks | asks | asks | asks | asks | asks | asks | sign in |

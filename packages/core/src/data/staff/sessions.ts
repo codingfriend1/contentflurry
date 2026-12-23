@@ -63,6 +63,19 @@ export class Sessions {
    * the session's new token: the old one stops working, so a copy someone stole earlier doesn't
    * become confirmed too.
    */
+  /**
+   * A passkey signed for one change, such as one an AI helper asked for: keep its counter, without
+   * opening other big changes as `confirm` does (D-250).
+   */
+  usedFor(token: string, passkeyId: string, counter: number): void {
+    this.host.tx(() => {
+      const personId = this.host.signIns.find(token)?.personId;
+      if (!personId || this.host.signIns.passkey(passkeyId)?.personId !== personId)
+        throw new ContentFlurryError("CF-AUTH002", {});
+      this.host.signIns.usedPasskey(passkeyId, counter);
+    });
+  }
+
   confirm(token: string, passkeyId: string, counter: number): string {
     return this.host.tx(() => {
       const personId = this.host.signIns.find(token)?.personId;

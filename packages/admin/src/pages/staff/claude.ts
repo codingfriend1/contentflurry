@@ -1,3 +1,4 @@
+import type { Permission } from "@contentflurry/core";
 import { Hono } from "hono";
 import { html } from "hono/html";
 import type { AdminEnv } from "../../env.ts";
@@ -6,6 +7,17 @@ import { formData } from "../../session.ts";
 
 /** At /admin/claude: what Claude may do. */
 export const claude = new Hono<AdminEnv>();
+
+/** What lets an AI helper ask its person to approve one change to settings (D-250). */
+const asks: Permission = {
+  can: ["write"],
+  tables: ["settings"],
+  fields: ["all"],
+  whose: "any",
+  if: true,
+  needsApproval: true,
+};
+const asksFor = (permissions: readonly Permission[]) => permissions.some((p) => p.needsApproval);
 
 claude.get("/", (c) => {
   const { broker, options, page, hidden, savedRoles, roleHelpOf } = c.var;
@@ -17,6 +29,7 @@ claude.get("/", (c) => {
   const roles = agent.roles ?? [];
   const opens = broker.agents.opensAdmin(options.agentId);
   const publishes = broker.roles.types().some((t) => broker.may(agent, "publish", t));
+  const asking = broker.mayAskFor(agent, "settings");
   return page(c, {
     title: "Claude",
     heading: "What Claude can do",
@@ -44,7 +57,13 @@ claude.get("/", (c) => {
           </form>
           <p>${roles.map((r) => html`<a class="button" href="/admin/roles?edit=${encodeURIComponent(r)}">Change the ${broker.roles.label(r)} role</a> `)}</p>
           <p class="muted">Whatever its roles say, Claude can never manage people or roles, choose the plugins that run,
-            change the site's settings or backups, or do anything that asks for a passkey.</p>
+            or change the site's settings or backups by itself.</p>
+        </section>
+        <section class="card">
+          <h2>Asking you to approve a change</h2>
+          <p>${asking ? "Claude can ask you for one change to the site's settings at a time, such as adding a webhook or backups off the server. You read what it will do and approve it with your passkey." : "Claude can't ask you to approve changes to the site's settings."}
+            <a href="/admin/approvals">See what's waiting</a>.</p>
+          <form method="post" action="/admin/claude/asks">${hidden(c)}<button name="asks" value="${asking ? "no" : "yes"}">${asking ? "Stop Claude asking" : "Let Claude ask"}</button></form>
         </section>
         <section class="card">
           <h2>Opening this admin</h2>
@@ -63,6 +82,21 @@ claude.get("/", (c) => {
 claude.post("/", (c) => {
   const { broker, options, me } = c.var;
   broker.agents.update(me, options.agentId, { roles: listOf(formData(c).role) });
+  return c.redirect("/admin/claude");
+});
+
+claude.post("/asks", (c) => {
+  const { broker, options, me } = c.var;
+  const agent = broker.principal({ id: options.agentId, kind: "agent", name: "Claude" });
+  const roles = agent.roles ?? [];
+  const asking = broker.roles.find(me).filter((r) => asksFor(r.permissions));
+  const kept = roles.filter((id) => !asking.some((r) => r.id === id));
+  const role =
+    asking.find((r) => r.permissions.length === 1) ??
+    broker.roles.create(me, { name: "Asks for approval", permissions: [asks] });
+  broker.agents.update(me, options.agentId, {
+    roles: formData(c).asks === "yes" ? [...kept, role.id] : kept,
+  });
   return c.redirect("/admin/claude");
 });
 

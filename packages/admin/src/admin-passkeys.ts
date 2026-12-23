@@ -14,7 +14,7 @@ export const safeNext = (next: string | undefined) =>
 export const stoppedHelp = "Your access is paused or has ended. Ask the site owner or a manager.";
 
 /** Passkeys of the people who run the site. */
-export function adminPasskeys({ broker, now, originOf, cookieOpts, me }: Session) {
+export function adminPasskeys({ broker, now, originOf, cookieOpts, me, secret }: Session) {
   const token = (c: Context) => getCookie(c, sessionCookie) ?? "";
   const keep = (c: Context, session: string) => setCookie(c, sessionCookie, session, cookieOpts);
   return passkeyRequests({
@@ -41,6 +41,14 @@ export function adminPasskeys({ broker, now, originOf, cookieOpts, me }: Session
     confirm(c, key) {
       keep(c, broker.sessions.confirm(token(c), key.credentialId, key.counter));
       return "/admin/account";
+    },
+    // Only this change: the session isn't confirmed for others, as Claude may be clicking in it (D-250).
+    approve(c, key, about, typed) {
+      broker.sessions.usedFor(token(c), key.credentialId, key.counter);
+      const asked = broker.approvals.find(me()).find((a) => a.fingerprint === about);
+      broker.approvals.approve(me(), about, typed, { secret, host: new URL(originOf(c)).hostname });
+      // Backups off the server show the recovery key next, which only the person sees.
+      return asked?.action === "offsite.save" ? "/admin/backups" : "/admin/approvals?done=approved";
     },
     add: (_, key) => broker.passkeys.create(me(), key),
     added: (next) => (next ? safeNext(next) : "/admin/account"),
