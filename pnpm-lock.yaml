@@ -221,6 +221,9 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@contentflurry/limits':
+        specifier: workspace:*
+        version: link:../../libraries/limits
       '@contentflurry/server':
         specifier: workspace:*
         version: link:../../packages/server
