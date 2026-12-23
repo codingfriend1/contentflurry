@@ -627,8 +627,8 @@ export const errorCodes = {
   },
   "CF-UPD004": {
     message:
-      "This site's database was made by a trial version of ContentFlurry, before 0.6.0, and newer versions can't open it.",
-    fix: "Start a new site in an empty folder with `npm create contentflurry`. To keep using this one as it is, run `npm install --save-exact contentflurry@0.5.0` in its folder. Nothing in it was changed.",
+      "This site's database was made by a version of ContentFlurry before 0.31.0, and this version can't open it.",
+    fix: "Run `npm install --save-exact contentflurry@0.31.0` in the site's folder and start the site once, which brings it up to date. Then update again. Nothing in it was changed.",
   },
 } as const satisfies ErrorCodes;
 

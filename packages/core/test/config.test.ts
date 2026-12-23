@@ -55,13 +55,6 @@ describe("loadConfig", () => {
     expect(content.notices).toMatchObject({ public: true });
   });
 
-  it("still opens a site whose settings have the old, empty `types`", () => {
-    expect(parseConfig({ types: {} }).content).toEqual({});
-    expect(() => parseConfig({ types: { event: { kind: "collection", fields: {} } } })).toThrow(
-      /called `content` now/,
-    );
-  });
-
   it("refuses a page address on a type there's only one of", () => {
     expect(() =>
       parseConfig({ content: { notes: { single: true, url: "/notes/:slug", fields: {} } } }),

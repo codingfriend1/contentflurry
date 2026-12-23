@@ -10,8 +10,9 @@
         "Claude has its own place on the Staff list, with a starting role called “AI helper”. Its roles now decide whether it may trash, share or switch the theme. It still never reaches plugins, people, settings, backups or the activity log. If a role you gave Claude would now open more, Claude keeps a copy of it without that.",
         "Comments are kept like the rest of your content, with their earlier wording. When someone erases their data, that goes too. Restoring a backup keeps today's comments, as before.",
         "Site health shows which version of ContentFlurry your site runs.",
+        "A site made before 0.31.0 has to update to 0.31.0 first. If yours is older, it says so, and how.",
         "Every message the site shows is a whole sentence, with its fix.",
-        "For theme and plugin makers: items can bring related items with `with`, including the ones that link back to them, such as the posts in a category. Permissions can follow one link, and can depend on fields the site sets for a person, such as a plan, through `asker`. A link field can point to several types. Fields can be marked `explicit` for words from outside or `bySite` for values only the site sets, and a type can limit how many items one person adds in a while with `rateLimit`. Nothing that worked before stops working."
+        "For theme and plugin makers: items can bring related items with `with`, including the ones that link back to them, such as the posts in a category. Permissions can follow one link, and can depend on fields the site sets for a person, such as a plan, through `asker`. A link field can point to several types. Fields can be marked `explicit` for words from outside or `bySite` for values only the site sets, and a type can limit how many items one person adds in a while with `rateLimit`. To list in the owner's order, write sort: { order: 1 }, since sort: { postOrder: 1 } no longer works. A site or plugin that still says `types` instead of `content` gets an error instead of a hint."
       ]
     },
     {

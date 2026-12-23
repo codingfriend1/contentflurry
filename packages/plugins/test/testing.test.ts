@@ -57,10 +57,7 @@ export default definePlugin({ name: "shelf", version: "1.0.0", description: "For
     expect(info.types["plugins.shelf.quote"]).toMatchObject({ public: true });
   });
 
-  it("says what to write instead of the old way, and what a page needs", async () => {
-    const old = "types: { shelf: type.collection({ fields: {} }) }";
-    for (const dir of [of(old, "definePlugin, f, type"), of("types: { shelf: { fields: {} } }")])
-      await expect(loadPlugin(dir)).rejects.toThrow(/called `content` now/);
+  it("says what a page needs", async () => {
     await expect(
       loadPlugin(of('content: { shelf: { url: "/books/:slug", fields: { title: f.text() } } }')),
     ).rejects.toThrow(/has a `url`, so it needs slug/);

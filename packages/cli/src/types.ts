@@ -105,7 +105,7 @@ export function writeTypes(siteDir: string, types: Readonly<Record<string, Conte
   return true;
 }
 
-/** Whether the site's own tsconfig.json leaves the file out, as one from before 0.15.0 does. */
+/** Whether the site's own tsconfig.json leaves the file out, so its editor doesn't know the types. */
 export function leftOut(siteDir: string): boolean {
   const file = join(siteDir, "tsconfig.json");
   return existsSync(file) && !readFileSync(file, "utf8").includes(typesName);

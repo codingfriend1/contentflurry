@@ -111,16 +111,6 @@ describe("the order of all posts", () => {
     ]);
   });
 
-  it("still follows it by its old name, for themes made before", () => {
-    const { post, arrange, broker } = blog();
-    const [knead, bake] = [post("knead", 1), post("bake", 2)];
-    arrange([knead, bake]);
-    expect(broker.find(owner, "posts", { sort: { postOrder: 1 } }).map((d) => d.id)).toEqual([
-      knead,
-      bake,
-    ]);
-  });
-
   it("says that such a list also changes with the site's settings", () => {
     const { broker } = blog();
     expect(broker.typesIn("posts", {}, { order: 1 })).toEqual(["posts", "site"]);
