@@ -60,6 +60,7 @@ beforeEach(async () => {
   broker = new Broker({
     db: openDatabase(":memory:"),
     mediaDir: mkdtempSync(join(tmpdir(), "cf-admin-media-")),
+    peopleFields: { plan: { kind: "choice", choices: { free: "Free", paid: "Paid" } } },
   });
   app = new Hono();
   mountAdmin(app, {
@@ -1726,6 +1727,28 @@ describe("roles page", () => {
     const [n = "", was = ""] = /n=(\d)&amp;was=(\w+)/.exec(edit)?.slice(1) ?? [];
     await permit(id, { table: "pages", can: ["write"], whose: "any", every: "all", n, was });
     expect(named("Section editor")?.permissions[0]?.if).toEqual({ "parent.slug": "about" });
+  });
+
+  it("says what has to be so about whoever asks, and keeps it when the form is saved", async () => {
+    const { id } = broker.roles.create(ownerPrincipal, {
+      name: "Paid readers",
+      permissions: [
+        {
+          can: ["see"],
+          tables: ["pages"],
+          fields: ["all"],
+          whose: "any",
+          if: true,
+          asker: { plan: "paid" },
+        },
+      ],
+    });
+    const role = (await get(`/admin/roles?edit=${id}`)).text;
+    expect(role).toMatch(/for someone whose Plan is Paid/);
+    const edit = /href="(\/admin\/roles\/permission\?[^"]*n=0[^"]*)"/.exec(role)?.[1] ?? "";
+    const [n = "", was = ""] = /n=(\d)&amp;was=(\w+)/.exec(edit)?.slice(1) ?? [];
+    await permit(id, { table: "pages", can: ["see"], whose: "any", every: "all", n, was });
+    expect(named("Paid readers")?.permissions[0]?.asker).toEqual({ plan: "paid" });
   });
 
   it("says a permission in words before it's saved", async () => {

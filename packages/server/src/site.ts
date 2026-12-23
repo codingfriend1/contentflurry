@@ -132,6 +132,7 @@ export async function createSite(
     db,
     secret,
     types: config.content,
+    peopleFields: config.people.fields,
     defaultLocale: config.site.defaultLocale,
     siteUrl: env.publicUrl ?? config.site.url,
     ...places,

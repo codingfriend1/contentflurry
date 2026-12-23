@@ -213,8 +213,11 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
       .map((t) => [t, broker.types[t]] as const)
       .filter((e): e is readonly [string, NonNullable<(typeof e)[1]>] => Boolean(e[1]))
       .map(([t]) => [t, plural(t)] as const);
-  const fieldName = (type: string, name: string) =>
-    broker.types[type]?.fields[name]?.label ?? label(name);
+  // What the site keeps about people, read like a type's fields. No type can have a space in its name.
+  const people = "people fields";
+  const defOf = (type: string) =>
+    type === people ? { fields: broker.peopleFields } : broker.types[type];
+  const fieldName = (type: string, name: string) => defOf(type)?.fields[name]?.label ?? label(name);
   const describeCondition = (type: string, w: Condition): string => {
     if (w.field === published && "value" in w) return w.value ? "it's live" : "it isn't live";
     // `book.open`: a field of what it links to, such as “its book's Open is yes”.
@@ -222,7 +225,7 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
     const to = via ? broker.types[type]?.fields[via] : undefined;
     if (via && inner && to?.kind === "reference")
       return `its ${fieldName(type, via).toLowerCase()}'s ${describeCondition(to.to, { ...w, field: inner })}`;
-    const field = broker.types[type]?.fields[w.field];
+    const field = defOf(type)?.fields[w.field];
     const start = `${fieldName(type, w.field)} ${opWord(w.op, field)}`;
     if (!("value" in w)) return start;
     const values = (Array.isArray(w.value) ? w.value : [w.value]) as unknown[];
@@ -266,8 +269,11 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
       const type = kinds[0] ?? "";
       const when = conditionsOf(p.if, broker.types[type]).map((w) => describeCondition(type, w));
       const only = fields.includes(all) ? [] : fields.map((n) => fieldName(type, n));
+      const asker = p.asker
+        ? conditionsOf(p.asker, defOf(people)).map((w) => describeCondition(people, w))
+        : [];
       said.push(
-        `${andList(verbs) || "…"} ${andList(kinds.map((t) => typeName(t).toLowerCase()))}${whoseWords(p.whose)}${when.length ? `, only when ${andList(when)}` : ""}${only.length ? `, only these fields: ${andList(only)}` : ""}`,
+        `${andList(verbs) || "…"} ${andList(kinds.map((t) => typeName(t).toLowerCase()))}${whoseWords(p.whose)}${when.length ? `, only when ${andList(when)}` : ""}${only.length ? `, only these fields: ${andList(only)}` : ""}${asker.length ? `, for someone whose ${andList(asker)}` : ""}`,
       );
     }
     for (const table of p.tables.filter(isArea)) {

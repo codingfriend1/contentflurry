@@ -6,6 +6,7 @@ import type { StaffHost } from "../staff/host.ts";
 import { Invites } from "../staff/invites.ts";
 import { Keys } from "../staff/keys.ts";
 import { Passkeys } from "../staff/passkeys.ts";
+import { PeopleFields } from "../staff/people-fields.ts";
 import { SavedViews } from "../staff/saved-views.ts";
 import { Sessions } from "../staff/sessions.ts";
 import { Teams } from "../staff/teams.ts";
@@ -31,6 +32,9 @@ export abstract class People extends Notices {
     sessions: this.sessions,
     managesPeople: (id) => this.holds(this.knownPerson(id), "write", "people"),
   });
+
+  /** What the site keeps about each person, such as a plan, for permissions that ask about them. */
+  readonly people = new PeopleFields({ ...this.context(), described: () => this.peopleFields });
 
   /** What Claude and other agents may do. */
   readonly agents = new Agents(this.staffHost());

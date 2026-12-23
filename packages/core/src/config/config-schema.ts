@@ -1,4 +1,9 @@
-import { type ContentType, currencyProblem, erasableProblem } from "@contentflurry/schema";
+import {
+  type ContentType,
+  currencyProblem,
+  erasableProblem,
+  type FieldDef,
+} from "@contentflurry/schema";
 import { z } from "zod";
 import { fieldNameProblem, kindNameProblem, sensitiveProblem } from "../access/role.ts";
 
@@ -79,6 +84,28 @@ export const configSchema = z.strictObject({
         .transform(known),
     )
     .default({}),
+  /**
+   * What the site keeps about each person who works here, such as a plan, for permissions that ask
+   * about whoever asks (`asker`). Only the Owner and a Manager set them, except a field with `self: true`.
+   */
+  people: z
+    .strictObject({
+      fields: z
+        .record(
+          z.string().refine((name) => !fieldNameProblem(name), {
+            error: (issue) => fieldNameProblem(String(issue.input)) ?? "use another name",
+          }),
+          z.custom<FieldDef>(
+            (f) =>
+              typeof f === "object" &&
+              f !== null &&
+              typeof (f as { kind?: unknown }).kind === "string",
+            'describe it with f, such as f.choice(["free", "paid"])',
+          ),
+        )
+        .refine((all) => Object.keys(all).length <= 30, "people can have up to 30 fields"),
+    })
+    .default({ fields: {} }),
 });
 
 export type ContentFlurryConfigInput = z.input<typeof configSchema>;

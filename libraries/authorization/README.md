@@ -31,6 +31,13 @@ may(who, "create", "comments", { data: comment, linked: (field) => ({ data: post
 
 `problem` checks that the field links to one record, and that the record has the field.
 
+One part can be left out: `asker`, what has to be so about whoever asks, in fields the app keeps about them. `{ plan: "paid" }` opens the rest only for someone on the paid plan. A field marked `self` is one people change themselves, so `problem` refuses it, and a permission that names one never opens anything:
+
+```ts
+const people = { fields: { plan: { kind: "choice", choices: { free: "Free", paid: "Paid" } } } };
+may({ id: "ann", permissions, fields: { plan: "paid" }, people }, "see", "posts");
+```
+
 ## Checking a permission before it's saved
 
 Before a role is saved, `problem` checks each of its permissions. It gives back what's wrong, as words that finish "it can't be saved, because", or null when the permission is fine:

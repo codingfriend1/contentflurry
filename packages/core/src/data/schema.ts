@@ -447,6 +447,8 @@ CREATE TABLE used_links (
   expires_at TEXT NOT NULL,
   PRIMARY KEY (id)
 );`,
+  // 0.32.0: people fields, such as a plan the site sets for someone.
+  `ALTER TABLE principals ADD COLUMN fields TEXT NOT NULL DEFAULT '{}';`,
 ];
 
 /** The version of a database that has everything. */

@@ -51,6 +51,8 @@ const principals = table({
     removedAt: time().optional(),
     /** For Claude: whether it may open the admin signed in as the owner it works for. */
     opensAdmin: boolean().default(false),
+    /** What the site's people fields say about them, such as `{ plan: "paid" }`. */
+    fields: json<Record<string, unknown>>().default({}),
   },
 });
 

@@ -81,6 +81,7 @@ describe("loadConfig", () => {
       theme: "@contentflurry/theme-starter",
       plugins: [],
       content: {},
+      people: { fields: {} },
     });
   });
 });
