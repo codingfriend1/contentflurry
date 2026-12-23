@@ -1,0 +1,186 @@
+/* Roles and teams to tick: each is a target as wide as the form. */
+.choices .check {
+  position: relative;
+  gap: 0.7rem;
+  margin: 0.45rem 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.choices .check:hover {
+  border-color: var(--muted);
+}
+.choices .check:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.choices .check:has(input:focus-visible) {
+  box-shadow: var(--ring);
+}
+.choices .check strong {
+  display: block;
+}
+.choices .check .muted {
+  font-size: 0.9rem;
+}
+.choices .check:has(input:checked) .muted {
+  color: color-mix(in srgb, var(--text) 78%, var(--accent));
+}
+.people-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.4rem;
+}
+.people-checks legend {
+  margin-bottom: 0.35rem;
+}
+/* A role: a list of permissions that read as sentences. */
+.role-lines .row-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+.rows .row-fixed {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0.65rem 0.75rem;
+}
+.kinds,
+fieldset.levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+}
+.whose label.field,
+.whose + label.field {
+  display: block;
+  margin: 0.9rem 0 0;
+}
+.kind-links .button {
+  margin: 0 0.25rem 0.4rem 0;
+}
+button.small {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+}
+.some-parts {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.some-parts > .card {
+  margin: 0;
+}
+.field-grid .every {
+  border: 0;
+  padding: 0;
+  margin: 0 0 0.75rem;
+}
+.own-rules {
+  margin-bottom: 1rem;
+}
+.own-rules .actions {
+  flex-wrap: nowrap;
+}
+.own-rules select {
+  width: auto;
+}
+.some-form + .card {
+  margin-top: 1.5rem;
+}
+.conditions h3 {
+  margin: 1.25rem 0 0.2rem;
+  font-size: 1rem;
+}
+.conditions .add-condition {
+  max-width: 18rem;
+  margin-top: 0.75rem;
+}
+.conditions .condition[hidden] {
+  display: none;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 50rem) {
+  .people-rows a {
+    align-items: flex-start;
+  }
+  .people-rows a::after {
+    align-self: center;
+  }
+  .people-rows .grow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+  }
+  .people-rows .seen {
+    font-size: 0.85rem;
+    text-align: right;
+    max-width: 6rem;
+  }
+  .choices-list li {
+    flex-wrap: wrap;
+  }
+  .page-head:has(> .button) {
+    flex-wrap: wrap;
+  }
+}
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+.views nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.view {
+  padding: 0.28rem 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 550;
+  text-decoration: none;
+}
+.view:hover {
+  background: var(--soft);
+}
+.view[aria-current] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.views form {
+  margin: 0;
+}
+.view-save summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.view-save form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  align-items: center;
+  margin: 0.6rem 0 0.3rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}

@@ -6,6 +6,7 @@
       "**/*.tsx",
       "**/*.json",
       "packages/*/assets/*.css",
+      "packages/admin/assets/css/*.css",
       "packages/core/assets/page/*.js",
       "packages/admin/assets/passkey.js",
       "!**/node_modules",
