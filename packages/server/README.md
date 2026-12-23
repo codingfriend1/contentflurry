@@ -65,7 +65,7 @@ A site contacts nobody until its owner asks it to. An address someone typed is o
 | --- | --- |
 | [`mail.ts`](src/mail.ts) | The owner's email account |
 | [`webhooks.ts`](src/webhooks.ts) | Signed messages to other tools |
-| [`offsite.ts`](src/offsite.ts), [`s3.ts`](src/s3.ts) | Backups, locked before they leave |
+| [`offsite.ts`](src/offsite.ts), [storage](../../libraries/storage/README.md) | Backups, locked before they leave |
 | [`cdn.ts`](src/cdn.ts) | Telling Cloudflare which pages changed |
 | [`updates.ts`](src/updates.ts) | Whether npm has a newer ContentFlurry |
 | [`extensions/`](src/extensions/README.md) | Themes and plugins from npm |

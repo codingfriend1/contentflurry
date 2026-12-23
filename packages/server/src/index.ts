@@ -1,3 +1,4 @@
+export { type S3Options, s3 } from "@contentflurry/storage";
 export { publicHeaders } from "./answers.ts";
 export { type NpmKeys, npmSigned } from "./extensions/npm-signature.ts";
 export { SitePlugins } from "./extensions/plugins.ts";
@@ -7,7 +8,6 @@ export { findPort, openInBrowser } from "./local.ts";
 export { fetchBackup, storageProblem, storedBackups } from "./offsite.ts";
 export { describeApi } from "./openapi.ts";
 export { desktopAgentId } from "./requests.ts";
-export { type S3Options, s3 } from "./s3.ts";
 export { themeDir } from "./shelf.ts";
 export type { Site, SiteOptions } from "./site.ts";
 export { createSite } from "./site.ts";

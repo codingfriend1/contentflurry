@@ -1,0 +1,14 @@
+{
+  "name": "@contentflurry/storage",
+  "version": "0.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@contentflurry/outbound": "workspace:*",
+    "aws4fetch": "1.0.20"
+  }
+}

@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { isPublicAddress } from "@contentflurry/outbound";
+import type { StorageProblem } from "@contentflurry/storage";
 import type { NewOffsiteSettings } from "./offsite.ts";
 
 /**
@@ -271,16 +272,7 @@ function secretKeyProblem(kind: StorageProviderId, secret: string, id: string): 
 
 /** What went wrong when the storage was tried, in a form that can be explained for each provider. */
 export interface StorageTrouble {
-  kind:
-    | "keyId"
-    | "secret"
-    | "region"
-    | "bucket"
-    | "refused"
-    | "address"
-    | "clock"
-    | "busy"
-    | "other";
+  kind: StorageProblem;
   /** What was being done when it happened. */
   step: "write" | "read" | "list";
   /** In plain words, with the provider's own code, for looking it up. */

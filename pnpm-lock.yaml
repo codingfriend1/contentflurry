@@ -266,6 +266,15 @@ importers:
 
   libraries/query: {}
 
+  libraries/storage:
+    dependencies:
+      '@contentflurry/outbound':
+        specifier: workspace:*
+        version: link:../outbound
+      aws4fetch:
+        specifier: 1.0.20
+        version: 1.0.20
+
   packages/admin:
     dependencies:
       '@contentflurry/core':
@@ -356,6 +365,9 @@ importers:
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
+      '@contentflurry/storage':
+        specifier: workspace:*
+        version: link:../../libraries/storage
       '@jsquash/jpeg':
         specifier: 1.6.0
         version: 1.6.0
@@ -556,6 +568,9 @@ importers:
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
+      '@contentflurry/storage':
+        specifier: workspace:*
+        version: link:../../libraries/storage
       '@contentflurry/theme-editorial':
         specifier: workspace:*
         version: link:../../themes/editorial
@@ -565,9 +580,6 @@ importers:
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@5.0.3)
-      aws4fetch:
-        specifier: 1.0.20
-        version: 1.0.20
       hono:
         specifier: 5.0.3
         version: 5.0.3

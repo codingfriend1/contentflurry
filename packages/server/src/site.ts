@@ -16,6 +16,7 @@ import {
 import { sendOutside } from "@contentflurry/outbound";
 import { type OutsideRequest, PluginHost } from "@contentflurry/plugins";
 import { Renderer } from "@contentflurry/render";
+import type { S3Options } from "@contentflurry/storage";
 import type { Hono } from "hono";
 import { logActivity } from "./access-log.ts";
 import { type Cdn, type CdnRequest, startCdn } from "./cdn.ts";
@@ -34,7 +35,6 @@ import { News } from "./news.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
 import { answerRequests } from "./requests.ts";
-import type { S3Options } from "./s3.ts";
 import { builtInPlugins, builtInThemes, installCommand, themeDir } from "./shelf.ts";
 import { subscribeForm } from "./subscribe-pages.ts";
 import { startTimers } from "./timers.ts";

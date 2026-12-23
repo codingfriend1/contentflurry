@@ -2,9 +2,12 @@ import { createHash } from "node:crypto";
 import { type ClientRequest, request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { Readable } from "node:stream";
-import type { StorageTrouble } from "@contentflurry/core";
 import { isPublicAddress, lookupOf, PrivateAddress, refusedIp } from "@contentflurry/outbound";
 import { AwsV4Signer } from "aws4fetch";
+
+/** What kind of trouble it was, so the right box and advice can be pointed to. */
+export type StorageProblem =
+  "keyId" | "secret" | "region" | "bucket" | "refused" | "address" | "clock" | "busy" | "other";
 
 /**
  * The few S3 requests backups need: put, get, list and delete. Requests are signed as Amazon
@@ -27,15 +30,15 @@ export interface S3Options {
   signal?: AbortSignal;
 }
 
-/** Storage said no, or couldn't be reached. The message is fit to show the owner. */
+/** Storage said no, or couldn't be reached. The message is fit to show the person who set it up. */
 export class StorageError extends Error {
   readonly status: number;
-  readonly kind: StorageTrouble["kind"];
+  readonly kind: StorageProblem;
   readonly region: string | undefined;
   constructor(
     message: string,
     status = 0,
-    kind: StorageTrouble["kind"] = status === 0 ? "busy" : "other",
+    kind: StorageProblem = status === 0 ? "busy" : "other",
     region?: string,
   ) {
     super(message);
@@ -233,7 +236,7 @@ function meaning(
   code: string,
   text: string,
   region?: string,
-): [StorageTrouble["kind"], string] {
+): [StorageProblem, string] {
   // R2 says InvalidArgument for a key's ID of the wrong length, and Unauthorized for an unknown one.
   if (
     /InvalidAccessKeyId|Malformed_?Access|^Unauthorized$/.test(code) ||
