@@ -1,4 +1,5 @@
 import { Backups } from "../backups/backups.ts";
+import { commentType } from "../comment-store.ts";
 import { siteTheme } from "../extensions/versions.ts";
 import { Fitting } from "../fit-content.ts";
 import { Offsite } from "../offsite.ts";
@@ -48,7 +49,8 @@ export abstract class BackupLayer extends Extensions {
       Object.fromEntries(
         [...this.ownTypes, ...this.made].map((t) => [t, this.typeDef(t)] as const),
       ),
-    known: () => new Set(Object.keys(this.types)),
+    // Comments are items too, kept by `Comments` rather than as a type of the site (D-251).
+    known: () => new Set([...Object.keys(this.types), commentType]),
     removedByOwner: (type, field) => this.removedFields.get(type)?.has(field) ?? false,
     backUp: (p) => {
       if (this.backups.on) this.backups.create(p, "before-change");
