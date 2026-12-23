@@ -1,14 +1,17 @@
-import {
-  type ContentType,
-  currencyProblem,
-  erasableProblem,
-  type TypeDef,
-  toTypeDef,
-} from "@contentflurry/schema";
+import { type ContentType, currencyProblem, erasableProblem } from "@contentflurry/schema";
 import { z } from "zod";
 import { fieldNameProblem, kindNameProblem, sensitiveProblem } from "../access/role.ts";
 
 const localeCode = z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, "must look like `en` or `en-US`");
+
+/** Only what a content type says, so a name that means nothing isn't carried along. */
+const known = (t: ContentType): ContentType => {
+  const keys = ["label", "one", "titleField", "public", "url", "single"] as const;
+  return Object.assign(
+    { fields: t.fields },
+    ...keys.flatMap((k) => (t[k] === undefined ? [] : [{ [k]: t[k] }])),
+  );
+};
 
 export const configSchema = z.strictObject({
   site: z
@@ -49,7 +52,7 @@ export const configSchema = z.strictObject({
             if (wrong)
               ctx.addIssue({ code: "custom", message: wrong, path: ["fields", name, "currency"] });
           }
-          const apart = sensitiveProblem(toTypeDef(t));
+          const apart = sensitiveProblem(t);
           if (apart) ctx.addIssue({ code: "custom", message: apart, path: ["fields"] });
           if (t.single && t.url !== undefined)
             ctx.addIssue({
@@ -73,7 +76,7 @@ export const configSchema = z.strictObject({
               path: ["personal"],
             });
         })
-        .transform((t): TypeDef => toTypeDef(t)),
+        .transform(known),
     )
     .default({}),
 });

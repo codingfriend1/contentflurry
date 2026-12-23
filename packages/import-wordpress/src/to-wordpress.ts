@@ -6,7 +6,7 @@ import {
   type Principal,
   zoneOffset,
 } from "@contentflurry/core";
-import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import type { ContentType, FieldDef } from "@contentflurry/schema";
 import { docToBlocks, escapeHtml } from "./blocks.ts";
 import { writePhpList } from "./php.ts";
 
@@ -163,13 +163,13 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
   };
 
   // ---- Which kinds come along, and what WordPress will call each. It allows 20 letters.
-  const kinds = new Map<string, { key: string; def: TypeDef }>([
-    ["posts", { key: "post", def: broker.types.posts as TypeDef }],
-    ["pages", { key: "page", def: broker.types.pages as TypeDef }],
+  const kinds = new Map<string, { key: string; def: ContentType }>([
+    ["posts", { key: "post", def: broker.types.posts as ContentType }],
+    ["pages", { key: "page", def: broker.types.pages as ContentType }],
   ]);
   const left: string[] = [];
   for (const [type, def] of Object.entries(broker.types)) {
-    if (kinds.has(type) || def.kind === "singleton") continue;
+    if (kinds.has(type) || def.single === true) continue;
     if (["categories", "tags", "menus"].includes(type)) continue;
     // Such as messages from a form or orders. WordPress would treat them as pages.
     if (broker.isPrivateType(type)) {
@@ -247,7 +247,7 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
     let name = "";
     try {
       const { type, data } = broker.get(me, id, { drafts: true });
-      name = text(data[broker.types[type]?.title ?? "title"]);
+      name = text(data[broker.types[type]?.titleField ?? "title"]);
     } catch {
       // It was deleted, or isn't theirs to see.
     }
@@ -294,7 +294,7 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
   // WordPress would put the address of the page above in front of theirs.
   let under = 0;
   for (const [type, { key, def }] of kinds) {
-    const titleField = def.title ?? "title";
+    const titleField = def.titleField ?? "title";
     const bodyField =
       def.fields.body?.kind === "richText"
         ? "body"
@@ -317,7 +317,7 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
       const status = live ? (open ? "publish" : "private") : goesLive && open ? "future" : "draft";
       const number = numberOf(doc.id);
       const slug = doc.slug ?? text(data.slug);
-      const path = def.route ? prefixOf(broker, me, type, def) : key;
+      const path = def.url ? prefixOf(broker, me, type, def) : key;
       const { utc, here, at } = dates(
         (!live && goesLive) || text(data.publishedAt) || doc.createdAt,
       );
@@ -448,8 +448,8 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
           others.map(([type, { key, def }]) => ({
             key,
             ...broker.kinds.called(type),
-            open: Boolean(def.route),
-            path: def.route ? prefixOf(broker, me, type, def) : "",
+            open: Boolean(def.url),
+            path: def.url ? prefixOf(broker, me, type, def) : "",
           })),
         )
       : null,
@@ -481,9 +481,9 @@ const own = (name: string, { kind }: FieldDef): boolean =>
   })[name] ?? true;
 
 /** The part of an address before the slug, such as `blog`, or "" at the top. */
-function prefixOf(broker: Broker, me: Principal, type: string, def?: TypeDef): string {
+function prefixOf(broker: Broker, me: Principal, type: string, def?: ContentType): string {
   const chosen = broker.addresses.find(me).find((one) => one.type === type)?.prefix;
-  return (chosen ?? def?.route?.replace(/:slug$/, "") ?? "").replace(/^\/+|\/+$/g, "");
+  return (chosen ?? def?.url?.replace(/:slug$/, "") ?? "").replace(/^\/+|\/+$/g, "");
 }
 
 const php = (value: string): string => `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;

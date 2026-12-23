@@ -449,4 +449,4 @@ export class SitePlugins extends SiteExtensions {
 
 /** What it keeps for itself. Types with pages are listed with what it may do. */
 const ownLists = (types: LoadedPlugin["info"]["types"]): string[] =>
-  Object.keys(types).filter((t) => !types[t]?.route);
+  Object.keys(types).filter((t) => !types[t]?.url);

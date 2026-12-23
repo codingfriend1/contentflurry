@@ -68,8 +68,7 @@ places.get("/", async (c) => {
   const newest = broker
     .find(me, "posts", { sort: { publishedAt: -1 }, limit: 20 })
     .find((d) => d.audience === "everyone");
-  const article =
-    (newest?.slug && broker.types.posts?.route?.replace(":slug", newest.slug)) || null;
+  const article = (newest?.slug && broker.types.posts?.url?.replace(":slug", newest.slug)) || null;
   const see = c.req.query("see") === "home" || !article ? "home" : "article";
   const at = see === "home" ? "/" : (article ?? "/");
   return page(c, {

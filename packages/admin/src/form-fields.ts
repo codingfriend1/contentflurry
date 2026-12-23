@@ -136,13 +136,13 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     const blank = { label: "", url: "", level: 0 };
     const all = [...rows, blank, blank, blank];
     const targets = Object.entries(broker.types).flatMap(([t, d]) =>
-      d.route && !broker.isCollected(t)
+      d.url && !broker.isCollected(t)
         ? broker
             .find(me(), t, { limit: 500 })
             .filter((doc) => doc.slug)
             .map((doc) => ({
-              url: d.route?.replace(":slug", String(doc.slug)) ?? "",
-              title: `${String(doc.data[d.title ?? "title"] ?? doc.slug)} (${singular(t).toLowerCase()})`,
+              url: d.url?.replace(":slug", String(doc.slug)) ?? "",
+              title: `${String(doc.data[d.titleField ?? "title"] ?? doc.slug)} (${singular(t).toLowerCase()})`,
             }))
         : [],
     );
@@ -220,7 +220,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
       rows.filter((d) => (order.includes(d.id) ? place(d) < order.indexOf(id) : newFirst)).length;
     const one = singular(type);
     const many = plural(type).toLowerCase();
-    const title = broker.types[type]?.title ?? "title";
+    const title = broker.types[type]?.titleField ?? "title";
     const later = newFirst
       ? "Your theme can list them in this order, such as on your home page. Posts you add later go first."
       : type === "posts"

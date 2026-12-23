@@ -6,7 +6,7 @@ import {
   slugify,
   toZoned,
 } from "@contentflurry/core";
-import { moneyFromText, type TypeDef } from "@contentflurry/schema";
+import { type ContentType, moneyFromText } from "@contentflurry/schema";
 import { normalizeDoc } from "../editor/normalize.ts";
 import { siteZone } from "./dates.ts";
 
@@ -29,7 +29,7 @@ export function describePictures(data: Data, body: Record<string, unknown>): Dat
   return data;
 }
 
-export function readFields(def: TypeDef, body: Record<string, string | string[] | File>): Data {
+export function readFields(def: ContentType, body: Record<string, string | string[] | File>): Data {
   const data: Data = {};
   for (const [name, field] of Object.entries(def.fields)) {
     if (body[`${name}__theme`] === "1" && body[name] === body[`${name}__shown`]) {

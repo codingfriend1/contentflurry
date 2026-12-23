@@ -153,7 +153,7 @@ export function siteApi(options: {
   };
   /** The address of its live page, as themes and plugins get it. */
   const urlOf = (d: Doc) => {
-    const route = d.publishedVersionId && broker.types[d.type]?.route;
+    const route = d.publishedVersionId && broker.types[d.type]?.url;
     return route && d.slug ? buildPath(route, { slug: d.slug }) : null;
   };
   const item = (d: Doc, drafts: boolean) => ({

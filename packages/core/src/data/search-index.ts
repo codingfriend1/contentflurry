@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import type { Fields, Operation } from "../access/role.ts";
 import {
@@ -16,7 +16,7 @@ import type { BrokerHost } from "./members.ts";
 
 /** What search needs from the broker: who may read what, and the pages as they're published. */
 export interface SearchHost extends BrokerHost {
-  types: Readonly<Record<string, TypeDef>>;
+  types: Readonly<Record<string, ContentType>>;
   defaultLocale: string;
   /** Whether a type is collected through a plugin's form, which has no page of its own. */
   collected(type: string): boolean;
@@ -48,14 +48,14 @@ export class SearchIndex {
       .find({ id, deletedAt: { $exists: false }, publishedVersionId: { $exists: true } })
       .first();
     const def = row ? this.host.types[row.type] : undefined;
-    if (!row || !def?.route) return;
+    if (!row || !def?.url) return;
     const doc = this.host.load(id, "published");
-    const title = String(doc.data[def.title ?? "title"] ?? "");
+    const title = String(doc.data[def.titleField ?? "title"] ?? "");
     const body = Object.entries(def.fields)
       .filter(
         ([name, f]) =>
           (f.kind === "text" || f.kind === "richText") &&
-          name !== (def.title ?? "title") &&
+          name !== (def.titleField ?? "title") &&
           !f.sensitive,
       )
       .map(([name]) => textOf(doc.data[name]))
@@ -102,7 +102,7 @@ export class SearchIndex {
     );
     const shown = linked.filter(
       (t) =>
-        this.host.types[t.type]?.route &&
+        this.host.types[t.type]?.url &&
         !this.host.collected(t.type) &&
         !this.host.sensitiveIn(t.from).includes(t.field),
     );
@@ -207,7 +207,7 @@ export class SearchIndex {
     const match = ftsQuery(input);
     if (!match) return [];
     const types = (options.types ?? Object.keys(this.host.types)).filter(
-      (t) => this.host.types[t]?.route && this.host.holds(p, "read", t),
+      (t) => this.host.types[t]?.url && this.host.holds(p, "read", t),
     );
     if (!types.length) return [];
     const limit = Math.min(Math.max(options.limit ?? 20, 1), 200);

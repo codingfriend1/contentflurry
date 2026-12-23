@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { Data, DocRow } from "../broker/types.ts";
@@ -10,13 +10,13 @@ import type { CustomField } from "./fields.ts";
 /** What the site knows about its kinds of content while it runs. All the subjects here share one. */
 export interface KnownKinds {
   /** Every kind there is, with the fields it has now. */
-  readonly types: Record<string, TypeDef>;
+  readonly types: Record<string, ContentType>;
   /** What each kind a site can add fields to comes with. */
-  readonly own: Map<string, TypeDef["fields"]>;
+  readonly own: Map<string, ContentType["fields"]>;
   /** The ones this site made. */
   readonly made: Set<string>;
   /** The ones plugins bring, as they describe them. */
-  readonly plugin: Map<string, TypeDef>;
+  readonly plugin: Map<string, ContentType>;
   /** The ones only a plugin reads and writes. */
   readonly collected: Set<string>;
   /** Fields that were added and removed again. */
@@ -28,14 +28,14 @@ export interface KnownKinds {
 
 export interface KindHost extends BrokerHost {
   known: KnownKinds;
-  typeDef(type: string): TypeDef;
+  typeDef(type: string): ContentType;
   one(type: string): string;
   titleOf(type: string): string;
   /** Say what's different now, so pages are drawn again. */
   changed(tags: string[]): void;
   indexAll(types?: string[]): void;
   /** Give a kind the address the owner chose for it. */
-  addressed(type: string, def: TypeDef): TypeDef;
+  addressed(type: string, def: ContentType): ContentType;
   chosenPrefixes(): Map<string, string>;
   forgetPrefixes(): void;
 }

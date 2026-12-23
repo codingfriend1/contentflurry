@@ -30,7 +30,7 @@ describe("addresses", () => {
     broker.onPublicChange((t) => tags.push(...t));
     expect(broker.addresses.update(owner, { posts: "/Articles/" })).toEqual({ moved: 1 });
     expect(tags).toEqual(expect.arrayContaining(["routes", "type:posts"]));
-    expect(broker.types.posts?.route).toBe("/articles/:slug");
+    expect(broker.types.posts?.url).toBe("/articles/:slug");
     expect(at("/articles/hello")).toBe("document");
     expect(at("/blog/hello")).toBe("to /articles/hello");
     expect(at("/2020/hello/")).toBe("to /articles/hello");
@@ -67,7 +67,7 @@ describe("addresses", () => {
     expect(() => broker.addresses.update(owner, { posts: "", tags: "topics" })).toThrow(/\/hello/);
     expect(at("/blog/hello")).toBe("document");
     expect(at("/tag/hope")).toBe("document");
-    expect(broker.types.tags?.route).toBe("/tag/:slug");
+    expect(broker.types.tags?.url).toBe("/tag/:slug");
   });
 
   it("refuses addresses the site uses itself, and ones that aren't addresses", () => {
@@ -100,12 +100,12 @@ describe("addresses", () => {
 
   it("is seen by another process, and comes back with a backup", async () => {
     const other = open();
-    expect(other.types.posts?.route).toBe("/blog/:slug");
+    expect(other.types.posts?.url).toBe("/blog/:slug");
     const backup = broker.backups.create(owner);
     broker.addresses.update(owner, { posts: "articles" });
-    expect(other.types.posts?.route).toBe("/articles/:slug");
+    expect(other.types.posts?.url).toBe("/articles/:slug");
     await broker.backups.restore(owner, backup.name);
-    expect(broker.types.posts?.route).toBe("/blog/:slug");
+    expect(broker.types.posts?.url).toBe("/blog/:slug");
     expect(at("/blog/hello")).toBe("document");
   });
 });

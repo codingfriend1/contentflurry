@@ -223,7 +223,7 @@ export async function importWordPress(
     return typeFor(choice, label);
   }
   function typeFor(choice: KindChoice, label: string): string | null {
-    if ("into" in choice) return broker.types[choice.into]?.route ? choice.into : null;
+    if ("into" in choice) return broker.types[choice.into]?.url ? choice.into : null;
     const same = Object.keys(broker.types).find(
       (t) =>
         canHold(broker, t) &&
@@ -338,7 +338,7 @@ export async function importWordPress(
     }
   };
   const newPath = (type: string, data: Data) => {
-    const pattern = broker.types[type]?.route;
+    const pattern = broker.types[type]?.url;
     if (!pattern) return null;
     return routeParams(pattern).reduce(
       (path, param) => path.replace(`:${param}`, encodeURIComponent(String(data[param] ?? ""))),
@@ -663,7 +663,7 @@ export async function importWordPress(
       }
       const parent = key.startsWith("page:") && idOf("page", item.parent);
       if (parent) data.parent = parent;
-      const { title: titled = "title" } = broker.types[type] ?? {};
+      const { titleField: titled = "title" } = broker.types[type] ?? {};
       if (titled !== "title") data[titled] = title;
       // A plugin's type may have no place for some of it.
       data = Object.fromEntries(Object.entries(data).filter(([name]) => name in fields));
@@ -1049,7 +1049,7 @@ export async function importWordPress(
 
 /** Whether old content can go in this type: it has pages, and isn't for sorting others. */
 export const canHold = (broker: Broker, type: string): boolean =>
-  Boolean(broker.types[type]?.route) &&
+  Boolean(broker.types[type]?.url) &&
   type !== "categories" &&
   type !== "tags" &&
   !broker.isCollected(type);

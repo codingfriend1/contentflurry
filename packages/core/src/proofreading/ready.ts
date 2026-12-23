@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import { all } from "../access/role.ts";
 import type { Reading } from "../data/broker/reading.ts";
@@ -34,8 +34,8 @@ export function checkOf(advice: ContentCheck): ReadyCheck | null {
 }
 
 /** The ones that make sense for a type. None for what has no page of its own, such as settings. */
-export function checksFor(def: TypeDef): ReadyCheck[] {
-  if (!def.route) return [];
+export function checksFor(def: ContentType): ReadyCheck[] {
+  if (!def.url) return [];
   const has = (...kinds: string[]) => Object.values(def.fields).some((f) => kinds.includes(f.kind));
   const fits: Record<ReadyCheck, boolean> = {
     pictures: has("richText", "media"),
@@ -72,7 +72,7 @@ export function readyFixes(
   });
 }
 
-function wordsFor(check: ContentCheck, def: TypeDef): string {
+function wordsFor(check: ContentCheck, def: ContentType): string {
   switch (check.what) {
     case "picture":
       return `Describe the picture ${short(check.src)} in “${fieldLabel(def, check.field)}”.`;

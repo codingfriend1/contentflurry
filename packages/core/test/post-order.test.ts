@@ -201,7 +201,7 @@ describe("the order the site gives any type", () => {
     const types = {
       ...builtInTypes,
       steps: type.collection({
-        title: "name",
+        titleField: "name",
         fields: { name: f.text(), order: f.int({ indexed: true }) },
       }),
     };

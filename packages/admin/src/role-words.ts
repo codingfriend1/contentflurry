@@ -14,7 +14,7 @@ import {
   type Whose,
   within,
 } from "@contentflurry/core";
-import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import type { ContentType, FieldDef } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { localTime } from "./dates.ts";
 import type { Html } from "./html.ts";
@@ -154,7 +154,7 @@ export function readCondition(
 
 /** One permission as the form has it. The broker checks it. */
 export function permissionFrom(
-  types: Readonly<Record<string, TypeDef>>,
+  types: Readonly<Record<string, ContentType>>,
   teams: readonly { kind: string }[],
   body: ReturnType<typeof formData>,
 ): Permission {

@@ -6,7 +6,7 @@ import {
   published,
   type World,
 } from "@contentflurry/authorization";
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import { itemWords } from "@contentflurry/schema/content";
 
 export * from "@contentflurry/authorization";
@@ -65,11 +65,11 @@ export const fieldNameProblem = (name: string): string | null =>
  * Why a field can't be kept apart from the others as sensitive, or null. A title and an address are how
  * anyone tells items apart, so nobody can be kept from seeing those.
  */
-export function sensitiveProblem(def: Pick<TypeDef, "fields" | "title">): string | null {
+export function sensitiveProblem(def: Pick<ContentType, "fields" | "titleField">): string | null {
   const name = Object.keys(def.fields).find(
     (f) =>
       def.fields[f]?.sensitive &&
-      (f === (def.title ?? "title") || f === "slug" || def.fields[f]?.kind === "slug"),
+      (f === (def.titleField ?? "title") || f === "slug" || def.fields[f]?.kind === "slug"),
   );
   return name === undefined
     ? null

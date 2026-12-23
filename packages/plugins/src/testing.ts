@@ -11,13 +11,8 @@ import {
   pluginKind,
   type View,
 } from "@contentflurry/core";
-import type {
-  ActionResponse,
-  ContentType,
-  EventName,
-  WebhookResponse,
-} from "@contentflurry/plugin-sdk";
-import { type TypeDef, toTypeDef } from "@contentflurry/schema";
+import type { ActionResponse, EventName, WebhookResponse } from "@contentflurry/plugin-sdk";
+import type { ContentType } from "@contentflurry/schema";
 import type { Given } from "./handler.ts";
 import { widgetGiven } from "./host/widgets.ts";
 import { PluginHost } from "./host.ts";
@@ -149,7 +144,7 @@ export interface TestPlugin {
 export async function testPlugin(
   dir: string,
   options: TestPluginOptions = {},
-  siteTypes: Record<string, TypeDef> = {},
+  siteTypes: Record<string, ContentType> = {},
 ): Promise<TestPlugin> {
   const plugin = await loadPlugin(dir);
   const { name, permissions, widgets, actions, events, schedules } = plugin.info;
@@ -158,7 +153,7 @@ export async function testPlugin(
   // Images a plugin saves go in a folder that's thrown away with the system's other temporary files.
   const mediaDir = mkdtempSync(join(tmpdir(), "cf-plugin-test-"));
   const types = { ...siteTypes };
-  for (const [name, type] of Object.entries(options.content ?? {})) types[name] = toTypeDef(type);
+  for (const [name, type] of Object.entries(options.content ?? {})) types[name] = type;
   const broker = new Broker({ db, types, mediaDir, ...clock });
   broker.pluginKinds.set(pluginTypes([plugin]));
   // A test may fail a handler on purpose, more often than a site would put up with.
@@ -315,8 +310,7 @@ export async function testPlugin(
         broker.createDraft(owner, type, { ...slug, ...data }).id,
       );
       const doc = broker.get(owner, id);
-      const path =
-        doc.slug && broker.types[type]?.route?.replace(":slug", () => doc.slug as string);
+      const path = doc.slug && broker.types[type]?.url?.replace(":slug", () => doc.slug as string);
       return { id, type, locale: doc.locale, ...(path ? { path } : {}) };
     },
     async happen(event, data) {

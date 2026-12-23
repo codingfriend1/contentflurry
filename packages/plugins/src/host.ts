@@ -235,7 +235,7 @@ export class PluginHost {
       every: broker.roles.types().filter((t) => !broker.isCollected(t)),
       fields: (type) =>
         Object.hasOwn(broker.types, type) ? broker.types[type]?.fields : undefined,
-      titleOf: (type) => broker.types[type]?.title ?? "title",
+      titleOf: (type) => broker.types[type]?.titleField ?? "title",
       idsOf: (type, slug) => broker.idsAt(type, slug),
       isSensitive: (table, name) =>
         Boolean(broker.types[kindOf(table, kinds) ?? ""]?.fields[name]?.sensitive),

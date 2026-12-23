@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import { blockHtml, htmlToText } from "./html-blocks.ts";
 
 // What a theme's list needs from an item's text without carrying the text itself into the sandbox,
@@ -27,7 +27,7 @@ interface Node {
 }
 
 /** The facts about the text of every rich text field of an item, in the order the type lists them. */
-export function factsOf(def: TypeDef | undefined, data: Record<string, unknown>): TextFacts {
+export function factsOf(def: ContentType | undefined, data: Record<string, unknown>): TextFacts {
   const parts: string[] = [];
   const embeds: string[] = [];
   const walk = (n: Node) => {

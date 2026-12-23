@@ -1,4 +1,9 @@
-import { type ErasableField, erasableFields, settings, type TypeDef } from "@contentflurry/schema";
+import {
+  type ContentType,
+  type ErasableField,
+  erasableFields,
+  settings,
+} from "@contentflurry/schema";
 import type { Database } from "./database.ts";
 
 /**
@@ -16,7 +21,7 @@ export interface KeptAbout {
   data: Record<string, unknown>;
 }
 
-type Types = Readonly<Record<string, TypeDef>>;
+type Types = Readonly<Record<string, ContentType>>;
 
 /** The types whose items are each about one person, as their plugin describes them. */
 const aboutSomeone = (types: Types) =>
@@ -30,7 +35,7 @@ const aboutSomeone = (types: Types) =>
  * When a plugin's update doesn't fit what the owner chose, nothing outlasts the address, which is how
  * the rest is found.
  */
-export function keptFields(db: Database, type: string, def: TypeDef): ErasableField[] {
+export function keptFields(db: Database, type: string, def: ContentType): ErasableField[] {
   const chosen = new Map(
     db.eraseRules
       .find({ type })
@@ -123,7 +128,7 @@ export function dueToGo(
 ): { id: string; type: string; fields: string[] }[] {
   const due = new Map<string, { id: string; type: string; fields: string[] }>();
   for (const [type] of aboutSomeone(types))
-    for (const field of keptFields(db, type, types[type] as TypeDef))
+    for (const field of keptFields(db, type, types[type] as ContentType))
       for (const item of db.ask<{ id: string } & Ages>(
         `SELECT d.id, d.created_at AS createdAt, d.updated_at AS updatedAt
          FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
@@ -147,7 +152,7 @@ export function dueToGo(
  */
 export function eraseAsked(
   db: Database,
-  def: TypeDef,
+  def: ContentType,
   item: { id: string; type: string } & Ages,
   now: string,
   taxYears: number,

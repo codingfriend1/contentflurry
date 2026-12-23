@@ -1,5 +1,6 @@
 import { type CustomField, isContentFlurryError, oneOf } from "@contentflurry/core";
 import type { FieldDef } from "@contentflurry/schema";
+import { isCollection } from "@contentflurry/schema";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import type { AdminEnv } from "../../env.ts";
@@ -41,7 +42,7 @@ const about = (type: string, name = "") =>
 
 const address = (c: Context<AdminEnv>, type: string) => {
   const { broker } = c.var;
-  return broker.types[type]?.route?.replace(":slug", "…");
+  return broker.types[type]?.url?.replace(":slug", "…");
 };
 
 /** Said after a field's choices became a list of their own (D-187). */
@@ -274,7 +275,7 @@ const form = (
   const kind: FieldKind = saved ? kindOf(saved.field) : isFieldKind(sent.kind) ? sent.kind : "text";
   const choices = saved?.field.kind === "choice" ? saved.field.choices : {};
   const links = Object.entries(broker.types).filter(
-    ([t, def]) => def.kind === "collection" && t !== "menus" && !broker.isCollected(t),
+    ([t, def]) => isCollection(def) && t !== "menus" && !broker.isCollected(t),
   );
   const sensitive = problem ? sent.sensitive : saved?.field.sensitive;
   return page(c, {

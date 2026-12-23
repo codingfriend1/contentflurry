@@ -22,11 +22,10 @@ const nothing = async () => {
 };
 
 const books = {
-  kind: "collection" as const,
   label: "Books",
   one: "Book",
-  route: "/books/:slug",
-  title: "title",
+  url: "/books/:slug",
+  titleField: "title",
   fields: {
     title: f.text({ required: true }),
     slug: f.slug({ required: true, unique: true }),
@@ -37,10 +36,9 @@ const books = {
   },
 };
 const messages = {
-  kind: "collection" as const,
   label: "Messages",
   one: "Message",
-  title: "from",
+  titleField: "from",
   fields: { from: f.text() },
 };
 

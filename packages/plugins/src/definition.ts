@@ -23,13 +23,7 @@ import {
   weekdays,
 } from "@contentflurry/core";
 import { freshSeconds, type InteractiveParts } from "@contentflurry/render";
-import {
-  type ContentType,
-  currencyProblem,
-  erasableProblem,
-  type TypeDef,
-  toTypeDef,
-} from "@contentflurry/schema";
+import { type ContentType, currencyProblem, erasableProblem } from "@contentflurry/schema";
 import { z } from "zod";
 import { type SentEvent, siteEvent } from "./permissions.ts";
 import { type PluginService, servicesSchema } from "./services.ts";
@@ -60,7 +54,7 @@ export interface PluginInfo {
   description: string;
   /** What the owner approves: what its code needs, what it reacts to and how often it runs. */
   permissions: string[];
-  types: Record<string, TypeDef>;
+  types: Record<string, ContentType>;
   settings: Record<string, SettingField>;
   /** What it shows on pages. Here and below, `run` is the group and name a handler has in the definition. */
   widgets: Record<string, PluginWidget>;
@@ -248,9 +242,9 @@ export const manifestSchema = z.strictObject({
           public: z.boolean().optional(),
         })
         .superRefine((t, ctx) => {
-          const message = sensitiveProblem(toTypeDef(t as ContentType));
+          const message = sensitiveProblem(t as ContentType);
           if (message) ctx.addIssue({ code: "custom", message, path: ["fields"] });
-          const problem = erasableProblem(t.fields as TypeDef["fields"]);
+          const problem = erasableProblem(t.fields as ContentType["fields"]);
           if (problem)
             ctx.addIssue({
               code: "custom",
@@ -258,7 +252,7 @@ export const manifestSchema = z.strictObject({
               path: ["fields", problem.field],
             });
         })
-        .transform((t): TypeDef => toTypeDef(t as ContentType)),
+        .transform((t) => t as ContentType),
     )
     .default({}),
   /** What the owner can change in the admin; handlers read it as `options`. */

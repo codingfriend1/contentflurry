@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { textOf } from "../../content/search.ts";
@@ -19,7 +19,7 @@ interface PublishHost extends BrokerHost {
   versionData(id: string): Data;
   titleOf(type: string): string;
   one(type: string): string;
-  typeDef(type: string): TypeDef;
+  typeDef(type: string): ContentType;
 }
 
 /** What plugins say before something goes live (D-113), and what went wrong at its time. */
@@ -39,7 +39,7 @@ export class Publishing {
 
   /** Only what has a page of its own, not the site's settings or design. */
   ask(row: DocRow, data: Data, path: string | null, ahead = false): PublishVerdict[] {
-    if (!this.host.typeDef(row.type).route || this.host.isCollected(row.type)) return [];
+    if (!this.host.typeDef(row.type).url || this.host.isCollected(row.type)) return [];
     return this.check(
       { id: row.id, type: row.type, path, live: Boolean(row.publishedVersionId), data },
       ahead,

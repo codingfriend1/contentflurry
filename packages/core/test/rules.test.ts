@@ -1,4 +1,4 @@
-import { f, type TypeDef, type } from "@contentflurry/schema";
+import { type ContentType, f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import { builtInTypes } from "../src/content/built-in-types.ts";
 import {
@@ -179,7 +179,7 @@ describe("rules before publishing", () => {
 
 describe("rules the owner puts together", () => {
   const product = type.collection({
-    route: "/shop/:slug",
+    url: "/shop/:slug",
     fields: {
       title: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
@@ -189,7 +189,7 @@ describe("rules the owner puts together", () => {
       body: f.richText(),
     },
   });
-  const shop = (types: Record<string, TypeDef> = { product }, db = openDatabase(":memory:")) =>
+  const shop = (types: Record<string, ContentType> = { product }, db = openDatabase(":memory:")) =>
     new Broker({ db, types, confirmChanges: false });
   const rule: Rule = {
     type: "product",
@@ -297,7 +297,7 @@ describe("rules the owner puts together", () => {
 
 describe("richer rules", () => {
   const event = type.collection({
-    route: "/events/:slug",
+    url: "/events/:slug",
     fields: {
       title: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
@@ -311,9 +311,9 @@ describe("richer rules", () => {
       body: f.richText(),
     },
   });
-  const tags = builtInTypes.tags as TypeDef;
+  const tags = builtInTypes.tags as ContentType;
   const person = type.collection({
-    title: "name",
+    titleField: "name",
     fields: { name: f.text({ required: true }), bio: f.text() },
   });
   const setup = (must: unknown[], rest: Partial<Rule> = {}) => {

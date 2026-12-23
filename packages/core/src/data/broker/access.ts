@@ -1,4 +1,4 @@
-import { startingData, type TypeDef } from "@contentflurry/schema";
+import { type ContentType, isCollection, startingData } from "@contentflurry/schema";
 import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
@@ -37,7 +37,7 @@ import {
 } from "./types.ts";
 
 /** Says which fields decide what a role covers, so someone knows what to fill in. */
-function conditionFields(permissions: readonly Permission[], def: TypeDef | undefined): string {
+function conditionFields(permissions: readonly Permission[], def: ContentType | undefined): string {
   const names = [
     ...new Set(permissions.flatMap((s) => Object.keys(s.if)).filter((f) => f !== published)),
   ].map((f) => `“${def?.fields[f]?.label ?? f}”`);
@@ -185,7 +185,7 @@ export abstract class Access extends Store {
   /** Whether what's live of this kind is for anyone to read: it has pages, or pages show it. */
   private isPublic(on: string): boolean {
     const def = this.types[on];
-    return Boolean(def?.route || def?.shown) || Object.hasOwn(builtInTypes, on) || on === "images";
+    return Boolean(def?.url || def?.public) || Object.hasOwn(builtInTypes, on) || on === "images";
   }
 
   /**
@@ -293,7 +293,7 @@ export abstract class Access extends Store {
   }
 
   protected mayShare(p: Principal, row: Origin & { type: string }): boolean {
-    return this.types[row.type]?.kind === "collection" && this.holds(p, "share", row.type, row);
+    return isCollection(this.types[row.type]) && this.holds(p, "share", row.type, row);
   }
 
   /** Whether a plugin keeps this kind to itself, such as the messages its form collects. */
@@ -523,7 +523,7 @@ export abstract class Access extends Store {
 
   /** What starting one takes. There's always one of a singleton, so its first version is a change. */
   protected makes(type: string): "create" | "write" {
-    return this.types[type]?.kind === "singleton" ? "write" : "create";
+    return this.types[type]?.single === true ? "write" : "create";
   }
 
   /** A new item. Without a title nobody could tell it apart, so a role that can't write one can't start items. */
@@ -603,7 +603,7 @@ export abstract class Access extends Store {
   private scopeAlone(p: Principal, op: "see" | "read", type: string): Where | null {
     if (this.holdsAlone(p, op, type)) return { sql: "1 = 1", params: [] };
     const permissions = this.permissionsAbout(p, op, type);
-    if (!permissions.length || this.never(p, op, type) || this.types[type]?.kind === "singleton")
+    if (!permissions.length || this.never(p, op, type) || this.types[type]?.single === true)
       return null;
     const version =
       op === "see"
@@ -733,7 +733,7 @@ export abstract class Access extends Store {
       ...Object.entries(this.types).flatMap(([type, def]) =>
         this.isCollected(type)
           ? []
-          : [one("publish", type), ...(def.kind === "collection" ? [one("delete", type)] : [])],
+          : [one("publish", type), ...(isCollection(def) ? [one("delete", type)] : [])],
       ),
       one("publish", "themes"),
     ];

@@ -17,7 +17,7 @@ export abstract class Leaving extends ImageLayer {
       this.visible(this.fieldsOf(p, item).read, this.versionData(version)),
     titleIn: (version, type) => {
       const data = this.versionData(version);
-      return String(data[this.types[type]?.title ?? "title"] ?? data.name ?? type);
+      return String(data[this.types[type]?.titleField ?? "title"] ?? data.name ?? type);
     },
     whereUsed: (id) => this.whereUsed(id),
     unusedImagesOf: (person) => unusedImagesBy(this.db, person),

@@ -1,4 +1,4 @@
-import { type FieldDef, fieldToZod, type TypeDef } from "@contentflurry/schema";
+import { type ContentType, type FieldDef, fieldToZod } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import type { Permission } from "../access/role.ts";
 import type { Rule } from "../proofreading/rules.ts";
@@ -56,14 +56,14 @@ export function converted(field: FieldDef, value: unknown): unknown {
 }
 
 /** `[old, new]` for each field that says what it was called before. */
-export function renames(def: TypeDef): [string, string][] {
+export function renames(def: ContentType): [string, string][] {
   return Object.entries(def.fields).flatMap(([name, { renamedFrom: old }]) =>
     old && old !== name && !Object.hasOwn(def.fields, old) ? [[old, name]] : [],
   );
 }
 
 /** The data in the type's shape of today, or null when it already is. */
-export function fitted(def: TypeDef, data: Data): Data | null {
+export function fitted(def: ContentType, data: Data): Data | null {
   const now = { ...data };
   for (const [old, name] of renames(def))
     if (!empty(now[old]) && empty(now[name])) {
@@ -76,7 +76,7 @@ export function fitted(def: TypeDef, data: Data): Data | null {
 }
 
 /** Every version of a type that has to change, with what it becomes. */
-export function outdated(db: Database, type: string, def: TypeDef) {
+export function outdated(db: Database, type: string, def: ContentType) {
   const changes: { id: string; documentId: string; data: Data }[] = [];
   const rows = db
     .prepare(
@@ -218,7 +218,7 @@ function importedAs(db: Database, from: string, to: string): void {
 /** What's live or a draft and has no place in the types of today. `known` are those the site has. */
 export function misfits(
   db: Database,
-  types: Record<string, TypeDef>,
+  types: Record<string, ContentType>,
   known: ReadonlySet<string>,
 ): Misfit[] {
   const found = new Map<string, Misfit>();
@@ -280,7 +280,7 @@ const fitJob: Principal = {
 /** What fitting content needs from the broker. */
 export interface FittingHost extends BrokerHost {
   /** The types whose content is the site's own: from its settings file, or made here. */
-  settled(): Record<string, TypeDef>;
+  settled(): Record<string, ContentType>;
   /** Every type the site has now, plugins' included. */
   known(): ReadonlySet<string>;
   /** Whether the owner removed this field themselves. */

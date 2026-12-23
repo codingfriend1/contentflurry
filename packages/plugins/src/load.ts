@@ -9,7 +9,7 @@ import {
   readSources,
   runInSandbox,
 } from "@contentflurry/render";
-import { erasableFields, type TypeDef } from "@contentflurry/schema";
+import { type ContentType, erasableFields } from "@contentflurry/schema";
 import { infoOf, type LoadedPlugin, manifestSchema, type PluginInfo } from "./definition.ts";
 import { inferPermissions } from "./infer.ts";
 import {
@@ -188,8 +188,7 @@ export async function loadPluginFiles(
     );
   const noSlug = Object.entries(info.types).find(
     ([, t]) =>
-      t.route &&
-      (t.fields.slug?.kind !== "slug" || !t.fields.slug.required || !t.fields.slug.unique),
+      t.url && (t.fields.slug?.kind !== "slug" || !t.fields.slug.required || !t.fields.slug.unique),
   )?.[0];
   if (noSlug)
     fail(
@@ -238,6 +237,6 @@ function notItsOwn(
 }
 
 /** Content types the plugins bring, to add to the site's own. */
-export function pluginTypes(plugins: readonly LoadedPlugin[]): Record<string, TypeDef> {
+export function pluginTypes(plugins: readonly LoadedPlugin[]): Record<string, ContentType> {
   return Object.assign({}, ...plugins.map((p) => p.info.types));
 }

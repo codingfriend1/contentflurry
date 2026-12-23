@@ -19,7 +19,7 @@ const many = (c: Context<AdminEnv>, type: string) =>
   typeWords(c.var.broker).plural(type).toLowerCase();
 const at = (c: Context<AdminEnv>, type: string) => {
   const { broker } = c.var;
-  return broker.types[type]?.route?.replace(":slug", "…");
+  return broker.types[type]?.url?.replace(":slug", "…");
 };
 const query = (values: Record<string, string>) => new URLSearchParams(values).toString();
 const wrong = (problem?: Problem) =>

@@ -31,8 +31,8 @@ const fix = (run: () => unknown) => {
 };
 const plugin = {
   films: type.collection({
-    route: "/films/:slug",
-    title: "title",
+    url: "/films/:slug",
+    titleField: "title",
     fields: { title: f.text({ required: true }), slug: f.slug({ required: true, unique: true }) },
   }),
   signup: type.collection({ fields: { email: f.text() } }),
@@ -146,7 +146,7 @@ describe("content types of your own", () => {
     expect(() => broker.kinds.remove(owner, "posts")).toThrow();
     // Made again, it starts empty.
     broker.kinds.create(owner, "Book");
-    expect(broker.types.books?.route).toBe("/books/:slug");
+    expect(broker.types.books?.url).toBe("/books/:slug");
     expect(broker.types.books?.fields).not.toHaveProperty("writer");
   });
 
@@ -156,8 +156,8 @@ describe("content types of your own", () => {
     const { id } = broker.createDraft(owner, "films", { title: "Heat", slug: "heat" });
     broker.pluginKinds.set({
       "plugins.film.films": type.collection({
-        route: "/movies/:slug",
-        title: "title",
+        url: "/movies/:slug",
+        titleField: "title",
         fields: { title: f.text(), slug: f.slug({ from: "title" }), same: f.reference("films") },
       }),
     });
@@ -175,12 +175,12 @@ describe("content types of your own", () => {
   it("gives what a plugin stored before 0.24.0 its new name, with all that's said about it", () => {
     const { broker, open, db } = site();
     const order = type.collection({
-      title: "item",
+      titleField: "item",
       fields: { item: f.text(), email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 90 }) },
     });
     const product = type.collection({
-      route: "/shop/:slug",
-      title: "title",
+      url: "/shop/:slug",
+      titleField: "title",
       fields: { title: f.text(), slug: f.slug({ from: "title" }) },
     });
     broker.pluginKinds.set({ shop_order: order, shop_product: product });
@@ -226,7 +226,7 @@ describe("content types of your own", () => {
     const { broker } = site();
     broker.plugins.approve(owner, "opening-hours", ["shown:opening_hours_day"]);
     broker.pluginKinds.set({
-      "plugins.opening_hours.day": type.collection({ shown: true, fields: { day: f.text() } }),
+      "plugins.opening_hours.day": type.collection({ public: true, fields: { day: f.text() } }),
     });
     expect(broker.plugins.state("opening-hours").approved).toEqual([
       "shown:plugins.opening_hours.day",
@@ -287,7 +287,7 @@ describe("calling categories something else", () => {
       label: "Books",
       to: "categories",
     });
-    expect(broker.types.categories?.route).toBe("/category/:slug");
+    expect(broker.types.categories?.url).toBe("/category/:slug");
     const backup = broker.backups.create(owner);
     broker.kinds.call(owner, "categories", null);
     expect(broker.kinds.called("categories")).toEqual({ one: "Category", many: "Categories" });
@@ -326,7 +326,7 @@ describe("what a kind of content is called", () => {
     const broker = new Broker({
       db: openDatabase(":memory:"),
       types: {
-        products: { kind: "collection", label: "Shop items", one: "Shop item", fields: {} },
+        products: { label: "Shop items", one: "Shop item", fields: {} },
       },
       mediaDir: join(dir, "media"),
       backupDir: join(dir, "backups"),

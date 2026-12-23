@@ -6,7 +6,7 @@ import { Broker, type Doc, openDatabase, type Permission, type Principal } from 
 const types = {
   ...builtInTypes,
   book: type.collection({
-    title: "title",
+    titleField: "title",
     fields: {
       title: f.text({ required: true }),
       slug: f.slug(),
