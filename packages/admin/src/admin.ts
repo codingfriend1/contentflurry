@@ -8,6 +8,7 @@ import { apiPage } from "./pages/api.ts";
 import { assetRoutes } from "./pages/assets.ts";
 import { backups } from "./pages/backups.ts";
 import { cdn } from "./pages/cdn.ts";
+import { changeType } from "./pages/change-type.ts";
 import { claude } from "./pages/claude.ts";
 import { commentPages } from "./pages/comments.ts";
 import { contentRoutes } from "./pages/content.ts";
@@ -27,13 +28,13 @@ import { places } from "./pages/places.ts";
 import { pluginPages } from "./pages/plugins.ts";
 import { privacy } from "./pages/privacy.ts";
 import { readers } from "./pages/readers.ts";
-import { roleRoutes } from "./pages/roles.ts";
+import { rolePages } from "./pages/roles.ts";
 import { rulePages } from "./pages/rules.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { subscriberPages } from "./pages/subscribers.ts";
 import { themePages } from "./pages/theme.ts";
 import { trash } from "./pages/trash.ts";
-import { typeRoutes } from "./pages/types.ts";
+import { typePages } from "./pages/types.ts";
 import { updates } from "./pages/updates.ts";
 import { webhooks } from "./pages/webhooks.ts";
 import { formData } from "./session.ts";
@@ -80,6 +81,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   pages.route("/admin", rulePages);
   pages.route("/admin/plugins", pluginPages);
   pages.route("/admin", themePages);
+  pages.route("/admin/roles", rolePages);
+  pages.route("/admin/types", changeType);
+  pages.route("/admin/types", typePages);
   pages.onError((err, c) => {
     if (c.req.header("accept") === "application/json") throw err;
     return admin.fail(c, err);
@@ -89,10 +93,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     homeRoutes,
     contentRoutes,
     editorRoutes,
-    typeRoutes,
     importRoutes,
     accountRoutes,
-    roleRoutes,
     peopleRoutes,
   ])
     routes(pages as unknown as Hono, admin);
