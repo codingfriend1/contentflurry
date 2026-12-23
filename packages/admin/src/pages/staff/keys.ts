@@ -105,7 +105,7 @@ keys.get("/new", (c) => {
           <label>Which tool is it for? <input name="name" required maxlength="60" placeholder="Sign-up form" /></label>
           <fieldset class="checks described choices"><legend>What it can work with</legend>
             ${roles.map((r) => html`<label class="check"><input type="checkbox" name="role" value="${r.id}" ${start.roles.includes(r.id) ? "checked" : ""} /> <span><strong>${r.name}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`)}
-            <p class="muted">Whatever its roles say, a key never deletes, and it publishes only if you allow that below.
+            <p class="muted">Whatever its roles say, a key never reaches people, plugins, settings or backups, and it publishes only if you allow that below.
               What “they made” means things this key made. To open only some items or fields, <a href="/admin/roles?new">make a role for it</a>.</p>
           </fieldset>
           <fieldset class="checks described"><legend>Publishing</legend>

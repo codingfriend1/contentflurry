@@ -280,7 +280,7 @@ describe("permissions (checked in the broker)", () => {
     ]);
   });
 
-  it("an explicit grant lets an agent publish, but never delete", () => {
+  it("an explicit grant lets an agent publish and trash, but never manage people or settings", () => {
     const granted: Principal = {
       ...agent,
       permissions: [
@@ -298,9 +298,9 @@ describe("permissions (checked in the broker)", () => {
     };
     const d = broker.createDraft(granted, "posts", { title: "Ok", slug: "ok" });
     expect(broker.publish(granted, d.id).status).toBe("published");
-    expect(() => broker.trash(granted, d.id)).toThrow(
-      expect.objectContaining({ code: "CF-AUTH011" }),
-    );
+    broker.trash(granted, d.id);
+    for (const part of ["people", "settings", "backups", "activity", "plugins"])
+      expect(broker.may(granted, "write", part)).toBe(false);
   });
 
   it("people keep to their own items when their role says so; writers can't publish", () => {

@@ -164,7 +164,7 @@ describe("Claude's own limits hold even when the owner asks", () => {
     expect(broker.find(claude, "posts", { drafts: true }).map((d) => d.id)).toEqual([made.id]);
   });
 
-  it("publishes when its role says so, and never deletes or runs the site", async () => {
+  it("publishes, trashes and switches the theme when its role says so, and never manages people", async () => {
     limit(
       role(
         {
@@ -187,8 +187,8 @@ describe("Claude's own limits hold even when the owner asks", () => {
     const claude = claudeFor(owner);
     const made = post(claude, "made");
     expect(broker.publish(claude, made.id).status).toBe("published");
-    expect(() => broker.trash(claude, made.id)).toThrow(limited);
-    await expect(broker.extensions.use(claude, "theme", siteTheme, null)).rejects.toThrow(limited);
+    broker.trash(claude, made.id);
+    await broker.extensions.use(claude, "theme", siteTheme, null);
     expect(() => broker.staff.find(claude)).toThrow(limited);
   });
 

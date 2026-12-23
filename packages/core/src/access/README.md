@@ -62,7 +62,7 @@ The parts of the site, such as `images`, `themes` and `comments`, are in `areas`
 - **Publishing doesn't reveal.** Someone who may publish a record still sees only the fields opened to them.
 - **A new kind of content is closed** to everyone but the Owner and Managers until a role names it.
 - **Some parts are never in a role you can edit**: people, settings, how often pages are read, backups, raw HTML and the activity log (`reserved`). So no role can give itself more.
-- **Claude never does more than the person it works for**, whatever its own role says. It never deletes, shares, or chooses the theme or plugins.
+- **An AI helper never does more than the person it works for**, whatever its own role says. Within that its roles decide, trashing, sharing and switching the theme included. It never chooses which plugins run, and never reaches people, settings, backups or the activity log (`never` in `access.ts`).
 
 ## Ask before doing something
 

@@ -61,11 +61,11 @@ describe("a key for an outside tool", () => {
     });
   });
 
-  it("publishes only when that was chosen, and never deletes, whatever its roles", () => {
+  it("publishes only when that was chosen, and trashes when its role does", () => {
     const key = as(make(owner, ["editor"], true));
     const draft = post(key, "hello");
     expect(broker.publish(key, draft.id).status).toBe("published");
-    expect(() => broker.trash(key, draft.id)).toThrow();
+    broker.trash(key, draft.id);
     // Allowed to publish, but its role can't.
     const weak = as(make(owner, ["writer"], true));
     expect(() => broker.publish(weak, post(weak, "two").id)).toThrow(refused);

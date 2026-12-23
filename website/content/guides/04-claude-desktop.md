@@ -60,7 +60,7 @@ Each draft comes with a private link to look at it. Everything Claude does is in
 
 ## Limit what Claude can reach
 
-Claude has a role, like a person. It can also never do more than whoever is asking.
+Claude is on your staff list with a role, **AI helper** to start with, and does what its role opens, like a person. It can also never do more than whoever is asking, and it never reaches people, plugins, settings or backups.
 
 - **Change it** under **Staff → Claude**, such as to let it publish posts. [How roles work](/guides/roles-and-teams#make-a-role).
 - **Stop it at once** with **Pause Claude**.

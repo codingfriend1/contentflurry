@@ -1729,6 +1729,12 @@ describe("roles page", () => {
     expect(named("Section editor")?.permissions[0]?.if).toEqual({ "parent.slug": "about" });
   });
 
+  it("lists Claude on the staff, with its roles", async () => {
+    const staff = (await get("/admin/staff")).text;
+    expect(staff).toContain('href="/admin/claude"');
+    expect(staff).toContain("AI helper");
+  });
+
   it("says what has to be so about whoever asks, and keeps it when the form is saved", async () => {
     const { id } = broker.roles.create(ownerPrincipal, {
       name: "Paid readers",
@@ -1803,9 +1809,10 @@ describe("seeing what someone can do", () => {
 
     // Its work shows under its own name, not as Claude's.
     const doc = broker.createDraft(key, "posts", { title: "From a form", slug: "from-a-form" });
-    expect((await get(`/admin/access?who=person:${key.id}&item=${doc.id}`)).text).toContain(
-      "This key can never delete anything.",
-    );
+    const access = (await get(`/admin/access?who=person:${key.id}&item=${doc.id}`)).text;
+    expect(access).toContain("Sign-up form (outside tool)");
+    // What it may do comes from its roles, as for a person.
+    expect(access).not.toContain("can never delete");
     expect((await get("/admin/activity")).text).toContain("Sign-up form");
 
     expect(

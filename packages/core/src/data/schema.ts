@@ -1,4 +1,5 @@
 import { schemaOf } from "@contentflurry/query";
+import { aiHelperRoles } from "./ai-helper-roles.ts";
 import type { Bare } from "./database.ts";
 import { approvalsAsRoles } from "./plugin-approvals.ts";
 import { freeItemWords, pluralNames } from "./plural-names.ts";
@@ -447,8 +448,11 @@ CREATE TABLE used_links (
   expires_at TEXT NOT NULL,
   PRIMARY KEY (id)
 );`,
-  // 0.32.0: people fields, such as a plan the site sets for someone.
-  `ALTER TABLE principals ADD COLUMN fields TEXT NOT NULL DEFAULT '{}';`,
+  // 0.32.0: people fields, such as a plan the site sets for someone. AI helpers keep what they could do.
+  (db) => {
+    db.exec("ALTER TABLE principals ADD COLUMN fields TEXT NOT NULL DEFAULT '{}';");
+    aiHelperRoles(db);
+  },
 ];
 
 /** The version of a database that has everything. */

@@ -25,8 +25,6 @@ const accessReason = (
   const who = a.who.key ? "This key" : a.who.kind === "agent" ? "Claude" : "";
   if (a.who.stopped)
     return a.who.stopped === "paused" ? "Their access is paused." : "Their access has ended.";
-  if (who && check.verb === "delete") return `${who} can never delete anything.`;
-  if (who && check.verb === "share") return "Only people can share.";
   if (check.stoppedBy === "paused") return a.who.key ? "It has ended." : "Claude is paused.";
   if (check.stoppedBy === "person")
     return a.who.key ? "The person who made it can't do this either." : "You can't do this either.";

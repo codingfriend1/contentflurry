@@ -428,3 +428,73 @@ it("moves the order of all posts in with the order of each other type", () => {
   expect(data("v4")).toEqual({ name: "Bread", postOrder: ["a"] });
   now.close();
 });
+
+it("gives an AI helper a copy of a role that would now let it trash, share or switch the theme", () => {
+  const path = file();
+  const old = openDatabase(path);
+  const at = "2026-01-01T00:00:00.000Z";
+  const role = (id: string, name: string, permissions: unknown) =>
+    `INSERT INTO roles (id, name, description, permissions, created_at, updated_at) VALUES ('${id}', '${name}', '', '${JSON.stringify(permissions)}', '${at}', '${at}');`;
+  const editing = {
+    can: ["see", "create", "write", "delete"],
+    tables: ["posts"],
+    fields: ["all", "published"],
+    whose: "any",
+    if: true,
+  };
+  const everything = {
+    can: ["see", "write"],
+    tables: ["all"],
+    fields: ["all", "published"],
+    whose: "any",
+    if: true,
+  };
+  const reading = { can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true };
+  old.exec(`
+    ${role("claude", "Claude", [reading])}
+    ${role("editor", "Editor", [editing])}
+    ${role("all", "Everything", [everything])}
+    INSERT INTO documents (id, type, locale, status, created_by, created_at, updated_at)
+      VALUES ('b', 'books', 'en', 'draft', 'p', '${at}', '${at}');
+    INSERT INTO principals (id, kind, name, created_at) VALUES
+      ('agent:a', 'agent', 'Helper', '${at}'), ('user:u', 'user', 'Ann', '${at}');
+    INSERT INTO role_holders (holder, role) VALUES
+      ('agent:a', 'claude'), ('agent:a', 'editor'), ('agent:a', 'all'), ('user:u', 'editor');
+    ALTER TABLE principals DROP COLUMN fields;
+    PRAGMA user_version = ${latestVersion - 1};
+  `);
+  old.close();
+  const now = openDatabase(path);
+  const roles = now.prepare("SELECT id, name, permissions FROM roles").all() as {
+    id: string;
+    name: string;
+    permissions: string;
+  }[];
+  const named = (name: string) => roles.find((r) => r.name === name);
+  const holds = (holder: string) =>
+    (
+      now.prepare("SELECT role FROM role_holders WHERE holder = ? ORDER BY role").all(holder) as {
+        role: string;
+      }[]
+    ).map((r) => named(roles.find((x) => x.id === r.role)?.name ?? "")?.name);
+  expect(named("AI helper")?.id).toBe("claude");
+  // A person keeps the role. The helper holds a copy that can't trash.
+  expect(holds("user:u")).toEqual(["Editor"]);
+  expect(holds("agent:a").sort()).toEqual([
+    "AI helper",
+    "Editor (for AI helpers)",
+    "Everything (for AI helpers)",
+  ]);
+  expect(JSON.parse(named("Editor (for AI helpers)")?.permissions ?? "")).toEqual([
+    { ...editing, can: ["see", "create", "write"] },
+  ]);
+  // "Everything" becomes each table but themes, and themes without choosing one.
+  const all = JSON.parse(named("Everything (for AI helpers)")?.permissions ?? "") as {
+    tables: string[];
+    fields: string[];
+  }[];
+  expect(all[0]?.tables).toContain("books");
+  expect(all[0]?.tables).not.toContain("themes");
+  expect(all[1]).toMatchObject({ tables: ["themes"], fields: ["all"] });
+  now.close();
+});

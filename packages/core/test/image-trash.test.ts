@@ -128,7 +128,7 @@ describe("putting another image in one's place", () => {
     const doc = broker.createDraft(owner, "posts", { title: "Live", slug: "live", cover: a.id });
     broker.publish(owner, doc.id);
     expect(() => broker.images.swap(agent, a.id, b.id)).toThrow(/not allowed/);
-    expect(() => broker.images.trash(agent, b.id)).toThrow(/can't delete/);
+    expect(() => broker.images.trash(agent, b.id)).toThrow(/not allowed/);
     expect(() => broker.images.swap(owner, a.id, a.id)).toThrow(/can't take this one's place/);
     broker.setSensitiveActions(owner, ["publish posts"]);
     const draft = broker.createDraft(owner, "posts", { title: "D", slug: "d", cover: a.id });
