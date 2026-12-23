@@ -16,9 +16,8 @@ const event = (fields: ContentType["fields"]) => ({
 });
 
 /** A site whose settings file is changed: each `open` is a start with other types. */
-function site() {
+function site(db = openDatabase(":memory:")) {
   const dir = mkdtempSync(join(tmpdir(), "cf-fit-"));
-  const db = openDatabase(":memory:");
   let tick = 0;
   return (types: Record<string, ContentType>) => {
     const broker = new Broker({
@@ -39,6 +38,14 @@ const save = (broker: Broker, data: Record<string, unknown>) =>
   );
 
 describe("when a content type changes", () => {
+  it("knows comments, which are items without being a type of the site", () => {
+    const db = openDatabase(":memory:");
+    const at = "2026-01-01T00:00:00.000Z";
+    db.exec(`INSERT INTO documents (id, type, locale, status, created_by, created_at, updated_at)
+      VALUES ('c1', 'comments', 'en', 'published', 'system:comments', '${at}', '${at}')`);
+    expect(site(db)(event({})).fitting.misfits(owner)).toEqual([]);
+  });
+
   it("also moves what's in the trash, so the site starts", () => {
     const open = site();
     const before = open(event({ place: f.text() }));
