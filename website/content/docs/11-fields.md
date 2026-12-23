@@ -44,6 +44,7 @@ fields: {
 | `indexed` | You can filter and sort by it. Without it, `query` and `sort` refuse the field |
 | `sensitive` | Visitors and themes never get it. [See below](#keep-a-field-secret) |
 | `explicit` | Words from outside, such as a stranger's review. [See below](#words-from-outside) |
+| `bySite` | Only the site sets it, such as whether a message came from someone who works here. No form asks for it, and a request that sends it is refused. Your plugin can set it on its own types |
 | `eraseOnRequest` | It's erased when the person it's about asks. [See below](#erase-what-says-who-someone-is) |
 
 ## Keep a field secret
