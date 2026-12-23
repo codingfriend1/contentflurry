@@ -361,7 +361,7 @@ export function siteApi(options: {
     const q = (c.req.query("q") ?? "").trim().slice(0, 200);
     if (!q) throw new ContentFlurryError("CF-API006", { reason: "say what to look for with `q`" });
     const locale = c.req.query("locale");
-    const found = broker.search(c.var.key, q, {
+    const found = broker.search.find(c.var.key, q, {
       types: types(c.var.key),
       limit: limitOf(c),
       ...(locale ? { locale } : {}),

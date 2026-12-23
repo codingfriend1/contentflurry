@@ -569,7 +569,7 @@ export abstract class Documents extends RuleLayer {
       );
       if (live) this.notifyContent("content.published", changed, path);
       // Pages open to everyone aren't found by the name of one that isn't.
-      this.renameLinked(id);
+      this.search.renameLinked(id);
     });
     if (live) this.emit(row.type, id);
     return this.view(p, this.load(id, "head"));

@@ -304,7 +304,9 @@ export class Drawing {
         Math.max(Math.trunc(searching.show) || searchStep, searchStep),
         searchMost,
       );
-      const found = query ? this.broker.search(viewer, query, { locale, limit: show + 1 }) : [];
+      const found = query
+        ? this.broker.search.find(viewer, query, { locale, limit: show + 1 })
+        : [];
       search = {
         query,
         results: found

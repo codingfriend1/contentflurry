@@ -353,7 +353,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     ({ query, limit }) =>
       untrusted(
         JSON.stringify(
-          broker.search(agent(), query, { limit: limit ?? 10 }).map((r) => ({
+          broker.search.find(agent(), query, { limit: limit ?? 10 }).map((r) => ({
             ...summary(r.doc),
             snippet: r.snippet.replaceAll(matchStart, "**").replaceAll(matchEnd, "**"),
             ...(r.close ? { close: true } : {}),

@@ -78,7 +78,7 @@ describe("content types of your own", () => {
     for (const b of [broker, open()]) {
       expect(fields(b)).not.toContain("body");
       expect(b.get(visitor, id).data).not.toHaveProperty("body");
-      expect(b.search(visitor, "rain")).toHaveLength(0);
+      expect(b.search.find(visitor, "rain")).toHaveLength(0);
     }
     const edited = broker.updateDraft(
       owner,

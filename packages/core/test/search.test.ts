@@ -37,26 +37,26 @@ describe("search", () => {
     add("Café notes", "Notes from a café.");
     add("Secret draft", "Grace, unpublished.", false);
 
-    expect(broker.search(owner, "grace").map((r) => r.doc.data.title)).toEqual([
+    expect(broker.search.find(owner, "grace").map((r) => r.doc.data.title)).toEqual([
       "Walking in grace",
       "Freedom",
     ]);
-    expect(broker.search(owner, "walked").map((r) => r.doc.data.title)).toEqual([
+    expect(broker.search.find(owner, "walked").map((r) => r.doc.data.title)).toEqual([
       "Walking in grace",
     ]);
-    expect(broker.search(owner, "free").length).toBe(2);
-    expect(broker.search(owner, "cafe").map((r) => r.doc.data.title)).toEqual(["Café notes"]);
-    const [hit] = broker.search(owner, "meaning");
+    expect(broker.search.find(owner, "free").length).toBe(2);
+    expect(broker.search.find(owner, "cafe").map((r) => r.doc.data.title)).toEqual(["Café notes"]);
+    const [hit] = broker.search.find(owner, "meaning");
     expect(hit?.snippet).toContain(`${matchStart}meaning${matchEnd}`);
   });
 
   it("follows unpublishing and deletion, and treats search syntax as plain words", () => {
     const { broker, add } = site();
     const d = add("Hope", "Hope does not disappoint.");
-    expect(broker.search(owner, "hope")).toHaveLength(1);
+    expect(broker.search.find(owner, "hope")).toHaveLength(1);
     broker.unpublish(owner, d.id);
-    expect(broker.search(owner, "hope")).toHaveLength(0);
-    expect(broker.search(owner, 'hope OR "x" NEAR(*')).toHaveLength(0);
+    expect(broker.search.find(owner, "hope")).toHaveLength(0);
+    expect(broker.search.find(owner, 'hope OR "x" NEAR(*')).toHaveLength(0);
     expect(ftsQuery("  ")).toBeNull();
     expect(ftsQuery('a "b" c*')).toBe('"a" "b" "c"*');
   });
@@ -71,7 +71,7 @@ describe("search", () => {
     });
     first.publish(owner, d.id);
     db.exec("DELETE FROM search");
-    expect(new Broker({ db }).search(owner, "peace")).toHaveLength(1);
+    expect(new Broker({ db }).search.find(owner, "peace")).toHaveLength(1);
   });
 
   const titles = (found: { doc: { data: Record<string, unknown> } }[]) =>
@@ -82,22 +82,22 @@ describe("search", () => {
     add("Freedom", "Grace gives freedom and happiness to everyone.");
     add("Walking", "A long walk by the river.");
     for (const typo of ["fredom", "freedmo", "grase", "hapiness", "walknig river"]) {
-      const found = broker.search(owner, typo);
+      const found = broker.search.find(owner, typo);
       expect(found.length, typo).toBe(1);
       expect(found[0]?.close, typo).toBe(true);
     }
-    expect(broker.search(owner, "fredom")[0]?.snippet).toMatch(/freedom/i);
-    expect(broker.search(owner, "freedom")[0]?.close).toBe(false);
+    expect(broker.search.find(owner, "fredom")[0]?.snippet).toMatch(/freedom/i);
+    expect(broker.search.find(owner, "freedom")[0]?.close).toBe(false);
     // Short words and unlike words aren't guessed at.
     for (const other of ["rvr", "zebra", "xx"])
-      expect(broker.search(owner, other), other).toEqual([]);
+      expect(broker.search.find(owner, other), other).toEqual([]);
   });
 
   it("offers pages with some of the words when none has them all", () => {
     const { broker, add } = site();
     add("Sourdough", "How to bake bread at home.");
     add("Gardening", "How to grow roses.");
-    const found = broker.search(owner, "how to bake rye bread");
+    const found = broker.search.find(owner, "how to bake rye bread");
     expect(titles(found)).toEqual(["Sourdough"]);
     expect(found[0]?.close).toBe(true);
   });
@@ -113,7 +113,7 @@ describe("search", () => {
       categories: [category.id],
     });
     broker.publish(owner, post.id);
-    expect(titles(broker.search(owner, "recipes loaf"))).toEqual(["Rye loaf"]);
+    expect(titles(broker.search.find(owner, "recipes loaf"))).toEqual(["Rye loaf"]);
 
     const edited = broker.updateDraft(
       owner,
@@ -122,9 +122,9 @@ describe("search", () => {
       { baseVersionId: category.versionId },
     );
     broker.publish(owner, edited.id);
-    expect(titles(broker.search(owner, "baking loaf"))).toEqual(["Rye loaf"]);
+    expect(titles(broker.search.find(owner, "baking loaf"))).toEqual(["Rye loaf"]);
     broker.unpublish(owner, category.id);
-    expect(broker.search(owner, "baking").map((r) => r.doc.id)).toEqual([]);
+    expect(broker.search.find(owner, "baking").map((r) => r.doc.id)).toEqual([]);
   });
 
   it("doesn't give away words from pages the searcher can't read", () => {
@@ -144,8 +144,8 @@ describe("search", () => {
         { can: ["see"], tables: ["pages"], fields: ["all"], whose: "any", if: { published: true } },
       ],
     };
-    expect(broker.search(plugin, "zeppelin")).toEqual([]);
-    expect(broker.search(plugin, "zepelin")).toEqual([]);
+    expect(broker.search.find(plugin, "zeppelin")).toEqual([]);
+    expect(broker.search.find(plugin, "zepelin")).toEqual([]);
   });
 });
 
@@ -179,10 +179,10 @@ describe("search for members with groups (D-212)", () => {
       member: true,
       groups,
     });
-    const fixed = vi.spyOn(broker as unknown as { corrected: () => string[] }, "corrected");
-    expect(broker.search(member([]), "quokkka")).toEqual([]);
+    const fixed = vi.spyOn(broker.search as unknown as { corrected: () => string[] }, "corrected");
+    expect(broker.search.find(member([]), "quokkka")).toEqual([]);
     expect(fixed.mock.results.at(-1)?.value).toEqual(["quokkka"]);
-    expect(broker.search(member(["donations:supporters"]), "quokkka")).toHaveLength(1);
+    expect(broker.search.find(member(["donations:supporters"]), "quokkka")).toHaveLength(1);
     expect(fixed.mock.results.at(-1)?.value).toEqual(["quokka"]);
   });
 });

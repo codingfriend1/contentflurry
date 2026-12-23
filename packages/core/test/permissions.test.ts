@@ -165,7 +165,7 @@ describe("the field published", () => {
     expect(() => broker.find(ann, "book", { drafts: true })).toThrow(refused);
     expect(() => broker.get(ann, doc.id, { drafts: true })).toThrow(refused);
     expect(broker.get(ann, doc.id).data.notes).toBe("old");
-    expect(JSON.stringify(broker.search(ann, "secret"))).not.toContain("secret");
+    expect(JSON.stringify(broker.search.find(ann, "secret"))).not.toContain("secret");
   });
 });
 

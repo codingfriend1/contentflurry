@@ -24,7 +24,7 @@ export abstract class KindLayer extends BackupLayer {
     one: (type) => this.one(type),
     titleOf: (type) => this.titleOf(type),
     changed: (tags) => this.emitTags(tags),
-    indexAll: (types) => this.indexAll(types),
+    indexAll: (types) => this.search.indexAll(types),
     addressed: (type, def) => this.addressed(type, def),
     chosenPrefixes: () => this.chosenPrefixes(),
     forgetPrefixes: () => {

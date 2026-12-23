@@ -136,7 +136,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`notices`](broker/notices.ts) | `mail`, `webhooks`, `pluginJobs`, and telling all of them about a change |
 | [`people`](broker/people.ts) | Everything in [`staff/`](staff/), such as `access`, which checks what someone can do with an item |
 | [`reading`](broker/reading.ts) | Getting, finding and listing content, history, sharing |
-| [`search`](broker/search.ts) | Full-text search |
+| [`search`](broker/search.ts) | `search`, full-text search of published pages ([`search-index.ts`](search-index.ts)), and telling the rest of the site what a change shows on |
 | [`rules`](broker/rules.ts) | `rules` and `publishing` |
 | [`documents`](broker/documents.ts) | Drafts, publishing, scheduling, the trash |
 | [`images`](broker/images.ts) | `images`, which changes pages too, and emptying the trash of both |
