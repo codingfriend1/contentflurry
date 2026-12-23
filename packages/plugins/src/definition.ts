@@ -23,7 +23,12 @@ import {
   weekdays,
 } from "@contentflurry/core";
 import { freshSeconds, type InteractiveParts } from "@contentflurry/render";
-import { type ContentType, currencyProblem, erasableProblem } from "@contentflurry/schema";
+import {
+  type ContentType,
+  currencyProblem,
+  erasableProblem,
+  explicitProblem,
+} from "@contentflurry/schema";
 import { z } from "zod";
 import { type SentEvent, siteEvent } from "./permissions.ts";
 import { type PluginService, servicesSchema } from "./services.ts";
@@ -242,6 +247,8 @@ export const manifestSchema = z.strictObject({
           public: z.boolean().optional(),
         })
         .superRefine((t, ctx) => {
+          const outside = explicitProblem(t as ContentType);
+          if (outside) ctx.addIssue({ code: "custom", message: outside, path: ["titleField"] });
           const message = sensitiveProblem(t as ContentType);
           if (message) ctx.addIssue({ code: "custom", message, path: ["fields"] });
           const problem = erasableProblem(t.fields as ContentType["fields"]);

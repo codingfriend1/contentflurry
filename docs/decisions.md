@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-246**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-247**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -99,6 +99,7 @@ Add a decision to the subject it belongs to, with the next number: **D-246**. Wh
 - **D-088. One place decides who can open a page.** The broker gives each principal the audiences it can open, so lists, search and feeds leave the rest out by themselves.
 - **D-160. A page can be only for the team.** Visitors get the ordinary not-found page, and nothing tells them it exists.
 - **D-245. A permission can ask about whoever asks, only in fields the site sets.** `asker: { plan: "paid" }` reads the site's people fields, which only the Owner and a Manager set. A field people can change themselves, such as a date of birth, is marked `self`, and no permission can depend on it: saving such a role is refused, and one that names a field marked later opens nothing, so nobody can type their way into more. The broker reads the fields from the database each time, never from the request. An agent has none of its own. There's no admin page for them yet: the settings file describes them, and `broker.people` sets them.
+- **D-246. Words from outside are a field marked `explicit`.** Anyone reads them once the item is live, like any other field. Before that, and to change them, a role has to name the field, because `all` doesn't include it. The Owner, a Manager and the site itself have it. An AI helper or a plugin needs it named even when it's live, so a stranger's words never reach one unless the owner chose that. It isn't searched, so nobody finds an item by words they can't read, and it can't be what names an item, which always shows. `sensitive` is what hides a field from visitors.
 
 ## Signing in
 

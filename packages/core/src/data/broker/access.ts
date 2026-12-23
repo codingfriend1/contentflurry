@@ -257,10 +257,12 @@ export abstract class Access extends Store {
   /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */
   sees(p: Principal, type: string, field: string, live = false): boolean {
     if (field === this.titleOf(type) || field === "slug") return true;
-    const sensitive = Boolean(this.types[type]?.fields[field]?.sensitive);
+    const def = this.types[type]?.fields[field];
     return this.everyone(p).every((q) => {
       const some = about(this.who(q), "read", type);
-      if (sensitive && !some.length) return false;
+      // What's public is no way round a field that has to be named.
+      const apart = def?.sensitive || (def?.explicit && (this.isCode(q) || !live));
+      if (apart && !some.length) return false;
       const byName = this.byName(q, type, "see").includes(field);
       // Whatever opens some of the items, something else may open the field on all of those.
       return some.every((one) => {
@@ -279,13 +281,26 @@ export abstract class Access extends Store {
     return Object.keys(fields).filter((name) => fields[name]?.sensitive);
   }
 
+  /** The fields of a type with words from outside, which a role has to name. */
+  private explicitIn(type: string): string[] {
+    const { fields = {} } = this.types[type] ?? {};
+    return Object.keys(fields).filter((name) => fields[name]?.explicit);
+  }
+
+  /** Whether `p` is code: an AI helper, a key or a plugin. */
+  private isCode(p: Principal): boolean {
+    return p.kind === "agent" || p.kind === "plugin";
+  }
+
   /**
    * The fields that a permission for `all` doesn't open to `p`, so it has to name them (D-228). A person
    * has what their role says. What the site does by itself may save them, and never shows them.
    */
   private byName(p: Principal, type: string, op: "see" | "write"): string[] {
     const free = p.kind === "user" || (p.kind === "system" && op === "write");
-    return free ? [] : this.sensitiveIn(type);
+    // Words from outside are for the Owner, a Manager and the site itself, or a role that names them.
+    const all = p.kind === "system" || Boolean(p.roles?.some(isFixed));
+    return [...(free ? [] : this.sensitiveIn(type)), ...(all ? [] : this.explicitIn(type))];
   }
 
   private openTo(
@@ -493,14 +508,23 @@ export abstract class Access extends Store {
       about(this.who(q), "read", item.type).some((s) => fieldsIn([s], "see") !== "all"),
     );
     const looking = live ? "read" : "see";
-    if (hides) return this.fieldsOf(p, item, undefined, looking).read;
-    // What's public doesn't include what's sensitive.
-    const closed = this.sensitiveIn(item.type).filter((name) =>
-      this.everyone(p).some((q) => {
-        const permissions = this.permissionsFor(q, looking, item);
-        return !covers(this.openTo(q, item.type, permissions, "see"), name);
-      }),
-    );
+    // Words from outside are for anyone once they're live, except code, which needs them named.
+    const shown =
+      live && !this.everyone(p).some((q) => this.isCode(q)) ? this.explicitIn(item.type) : [];
+    if (hides) {
+      const read = this.fieldsOf(p, item, undefined, looking).read;
+      return read === "all" ? read : [...new Set([...read, ...shown])];
+    }
+    // What's public doesn't include what's sensitive, or words from outside that aren't live.
+    const apart = [...this.sensitiveIn(item.type), ...this.explicitIn(item.type)];
+    const closed = apart
+      .filter((name) => !shown.includes(name))
+      .filter((name) =>
+        this.everyone(p).some((q) => {
+          const permissions = this.permissionsFor(q, looking, item);
+          return !covers(this.openTo(q, item.type, permissions, "see"), name);
+        }),
+      );
     if (!closed.length) return "all";
     return Object.keys(this.types[item.type]?.fields ?? {}).filter((f) => !closed.includes(f));
   }

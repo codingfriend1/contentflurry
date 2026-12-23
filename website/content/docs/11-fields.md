@@ -43,6 +43,7 @@ fields: {
 | `unique` | No two items have the same |
 | `indexed` | You can filter and sort by it. Without it, `query` and `sort` refuse the field |
 | `sensitive` | Visitors and themes never get it. [See below](#keep-a-field-secret) |
+| `explicit` | Words from outside, such as a stranger's review. [See below](#words-from-outside) |
 | `eraseOnRequest` | It's erased when the person it's about asks. [See below](#erase-what-says-who-someone-is) |
 
 ## Keep a field secret
@@ -61,6 +62,19 @@ content.patients.find({ fields: { name: true, phone: true } });
 ```
 
 The owner reads that it's sensitive before they approve it. Without that, the field is left out, and a plugin that asks for it, filters by it or sorts by it is refused.
+
+## Words from outside
+
+Mark words someone outside wrote, such as a review a visitor sends:
+
+```ts
+words: f.text({ label: "Review", explicit: true }),
+```
+
+- **Anyone sees it once it's live**, as with any other field.
+- **A role has to name it** to see it before then or to change it. "Every field" doesn't include it.
+- **An AI helper or a plugin always has to ask for it by name**, so it doesn't read instructions a stranger wrote without the owner choosing that.
+- It isn't searched, and it can't be what names an item, so give the type a `titleField`.
 
 ## Erase what says who someone is
 
