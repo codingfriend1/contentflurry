@@ -9,6 +9,7 @@ import {
   confirmMinutes,
   keyIdPrefix,
   typeName as label,
+  linkOf,
   type Permission,
   permissionProblem,
   published,
@@ -439,7 +440,17 @@ rolePages.post("/permission", (c) => {
   const body = formData(c);
   const text = (key: string) => (typeof body[key] === "string" ? (body[key] as string) : undefined);
   const found = roleAndPermission(c, text("role"), text("n"), text("was"));
-  const next = read(c, body);
+  // The form shows conditions on the item's own fields. One on what it links to, such as `book.open`,
+  // is kept as it was, so saving the form never opens more than before.
+  const was = found.permission;
+  const linked =
+    was && was.if !== true && was.tables.join() === listOf(body.table).join()
+      ? Object.entries(was.if).filter(([name]) => linkOf(name))
+      : [];
+  const asked = read(c, body);
+  const next: Permission = linked.length
+    ? { ...asked, if: { ...(asked.if === true ? {} : asked.if), ...Object.fromEntries(linked) } }
+    : asked;
   const wrong = permissionProblem(next, { types: broker.types, teams: broker.teams.find(me) });
   if (wrong) {
     return permissionPage(

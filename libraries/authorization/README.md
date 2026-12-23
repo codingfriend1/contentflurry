@@ -23,6 +23,14 @@ Every part of a permission is always written out, so nobody has to know what lea
 | `whose` | Whose records: `own` (made by them), `shared` (also shared with them), `any`, or made by someone in these teams: `{ department: "news" }` |
 | `if` | `true`, or conditions on the record: `{ size: { $gt: 5 }, published: false }` |
 
+A condition can look at a record that this one links to, such as the post a comment is on: `{ "post.allowComments": true }`. It's one step, through a field that links to one record, so there's one value to compare. The app says what that record is with `linked` in what it knows about the record:
+
+```ts
+may(who, "create", "comments", { data: comment, linked: (field) => ({ data: post, def: posts }) }, commentsTable);
+```
+
+`problem` checks that the field links to one record, and that the record has the field.
+
 ## Checking a permission before it's saved
 
 Before a role is saved, `problem` checks each of its permissions. It gives back what's wrong, as words that finish "it can't be saved, because", or null when the permission is fine:

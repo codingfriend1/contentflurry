@@ -7,6 +7,7 @@ import {
   type Facts,
   type Fields,
   fieldsIn,
+  linkOf,
   may,
   type Operation,
   opening,
@@ -313,11 +314,23 @@ export abstract class Access extends Store {
    * One record, as a role looks at it: as it's live, as it would be with `as`, or else as its latest
    * draft. What has to be looked up is only looked up when a permission asks for it.
    */
-  private facts(row: Origin, as: Partial<Facts> = {}, live = false): Facts {
+  private facts(row: Origin, as: Partial<Facts> = {}, live = false, type?: string): Facts {
     const { id = "" } = row;
     const { db } = this;
     const data = () => (id ? this.dataNow(id, live) : undefined);
     return {
+      // What a condition such as `post.allowComments` looks at: the linked item as it's live, so a
+      // change nobody published yet can't open anything.
+      linked: (field) => {
+        const to = type ? this.types[type]?.fields[field] : undefined;
+        const linkedId = (as.data ?? data())?.[field];
+        if (to?.kind !== "reference" || to.many || typeof linkedId !== "string") return undefined;
+        const doc = db.documents
+          .find({ id: linkedId, type: to.to, deletedAt: { $exists: false } })
+          .first();
+        if (!doc?.publishedVersionId) return undefined;
+        return { data: this.versionData(doc.publishedVersionId), def: this.types[to.to] };
+      },
       by: row.agentId ? [row.createdBy, row.agentId] : [row.createdBy],
       get sharedWith() {
         return (
@@ -352,7 +365,7 @@ export abstract class Access extends Store {
     if (this.never(p, op, on)) return false;
     // What's live on the site is there for anyone, except that a plugin asks before it reads it.
     if (op === "read" && p.kind !== "plugin" && this.isPublic(on)) return true;
-    return may(this.who(p), op, on, doc && this.facts(doc, {}, op === "read"), this.types[on]);
+    return may(this.who(p), op, on, doc && this.facts(doc, {}, op === "read", on), this.types[on]);
   }
 
   /** What's closed to someone whatever their roles say. */
@@ -429,7 +442,7 @@ export abstract class Access extends Store {
       this.who(p),
       op,
       item.type,
-      this.facts(item, as, op === "read"),
+      this.facts(item, as, op === "read", item.type),
       this.types[item.type],
     );
   }
@@ -633,12 +646,32 @@ export abstract class Access extends Store {
         );
       const { published: live, ...rest } = conditions === true ? {} : conditions;
       if (live !== undefined) add(`d.published_version_id IS ${live ? "NOT NULL" : "NULL"}`);
-      if (Object.keys(rest).length)
+      const own = Object.entries(rest).filter(([name]) => !linkOf(name));
+      if (own.length)
         add(
           `cf_matches(?, ?, (SELECT data FROM versions WHERE id = ${version}))`,
           type,
-          JSON.stringify(rest),
+          JSON.stringify(Object.fromEntries(own)),
         );
+      // `post.allowComments`: the same question, about the linked item as it's live.
+      for (const [name, wanted] of Object.entries(rest)) {
+        const [via = "", inner = ""] = linkOf(name) ?? [];
+        const to = this.types[type]?.fields[via];
+        if (!via) continue;
+        if (to?.kind !== "reference" || to.many) {
+          add("1 = 0");
+          continue;
+        }
+        add(
+          `cf_matches(?, ?, (SELECT lv.data FROM documents ld JOIN versions lv ON lv.id = ld.published_version_id
+            WHERE ld.type = ? AND ld.deleted_at IS NULL
+              AND ld.id = (SELECT json_extract(data, '$.' || ?) FROM versions WHERE id = ${version})))`,
+          to.to,
+          JSON.stringify({ [inner]: wanted }),
+          to.to,
+          via,
+        );
+      }
       return { sql: `(${sql.join(" AND ")})`, params };
     });
     return {

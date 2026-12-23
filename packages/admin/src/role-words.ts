@@ -8,6 +8,7 @@ import {
   conditionsOf,
   ifOf,
   typeName as label,
+  linkOf,
   type Permission,
   published,
   type RuleCondition,
@@ -216,6 +217,11 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
     broker.types[type]?.fields[name]?.label ?? label(name);
   const describeCondition = (type: string, w: Condition): string => {
     if (w.field === published && "value" in w) return w.value ? "it's live" : "it isn't live";
+    // `book.open`: a field of what it links to, such as “its book's Open is yes”.
+    const [via, inner] = linkOf(w.field) ?? [];
+    const to = via ? broker.types[type]?.fields[via] : undefined;
+    if (via && inner && to?.kind === "reference")
+      return `its ${fieldName(type, via).toLowerCase()}'s ${describeCondition(to.to, { ...w, field: inner })}`;
     const field = broker.types[type]?.fields[w.field];
     const start = `${fieldName(type, w.field)} ${opWord(w.op, field)}`;
     if (!("value" in w)) return start;
