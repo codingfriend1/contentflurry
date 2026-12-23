@@ -43,8 +43,8 @@ describe("several roles", () => {
     const post = broker.createDraft(owner, "posts", { title: "B", slug: "b" });
     broker.publish(sam, page.id);
     expect(() => broker.publish(sam, post.id)).toThrow(refused);
-    const publish = broker
-      .checkAccess(owner, { id: sam.id }, page.id)
+    const publish = broker.access
+      .check(owner, { id: sam.id }, page.id)
       .can.find((x) => x.verb === "publish");
     expect(publish).toMatchObject({ allowed: true, permissions: [{ role, applies: true }] });
 

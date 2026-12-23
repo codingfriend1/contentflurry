@@ -315,7 +315,7 @@ describe("checking access with rules", () => {
           const p = holder(...rules);
           let doc = book({ stage });
           if (live) doc = edit(owner, broker.publish(owner, doc.id), { notes: "waiting" });
-          const said = broker.checkAccess(owner, { id: p.id }, doc.id);
+          const said = broker.access.check(owner, { id: p.id }, doc.id);
           const can = Object.fromEntries(said.can.map((c) => [c.verb, c.allowed]));
           const works = (act: () => unknown) => {
             try {
@@ -345,7 +345,7 @@ describe("checking access with rules", () => {
                 field.name,
               ).toBe(field.access === "edit");
           }
-          const after = broker.checkAccess(owner, { id: p.id }, doc.id).can;
+          const after = broker.access.check(owner, { id: p.id }, doc.id).can;
           const allowed = (verb: string) => after.find((c) => c.verb === verb)?.allowed;
           const publish = allowed("publish");
           const trash = allowed("delete");
@@ -360,7 +360,7 @@ describe("checking access with rules", () => {
       name: "Ideas",
       permissions: rule({ if: when, write: ["price"] }),
     }).id;
-    const check = (stage: string) => broker.checkAccess(owner, { role: id }, book({ stage }).id);
+    const check = (stage: string) => broker.access.check(owner, { role: id }, book({ stage }).id);
     const write = (stage: string) => check(stage).can.find((c) => c.verb === "write");
     expect(write("idea")).toMatchObject({ allowed: true, permissions: [{ applies: true }] });
     expect(write("ready")).toMatchObject({ allowed: false, permissions: [{ applies: false }] });

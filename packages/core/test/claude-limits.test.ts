@@ -264,8 +264,8 @@ describe("Claude's own limits hold even when the owner asks", () => {
   it("says in Check access whether it's Claude's role or the person", () => {
     const page = broker.createDraft(owner, "pages", { title: "P", slug: "p" });
     limit(role({ can: ["see"], tables: ["posts"], fields: ["all"], whose: "any", if: true }));
-    const write = broker
-      .checkAccess(owner, { id: claudeId }, page.id)
+    const write = broker.access
+      .check(owner, { id: claudeId }, page.id)
       .can.find((x) => x.verb === "write");
     expect(write).toMatchObject({ allowed: false, stoppedBy: "role" });
   });

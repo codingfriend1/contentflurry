@@ -382,8 +382,8 @@ describe("a new kind of content", () => {
 describe("checking access", () => {
   const answers = (who: { id: string } | { role: string }, item: string) =>
     Object.fromEntries(
-      broker
-        .checkAccess(owner, who, item)
+      broker.access
+        .check(owner, who, item)
         .can.map((c) => [
           c.verb,
           `${c.allowed ? "yes" : "no"} ${c.permissions.filter((s) => s.applies).length}/${c.permissions.length}`,
@@ -409,7 +409,7 @@ describe("checking access", () => {
       share: "no 0/0",
     });
     broker.share(owner, theirs.id, [sam.id]);
-    expect(broker.checkAccess(owner, { id: sam.id }, theirs.id)).toMatchObject({
+    expect(broker.access.check(owner, { id: sam.id }, theirs.id)).toMatchObject({
       mine: false,
       shared: true,
     });
@@ -441,7 +441,7 @@ describe("checking access", () => {
           // Viewers can't be shared with, so the choice is left out.
           if (shared) broker.share(owner, doc.id, [sam.id]);
           const said = Object.fromEntries(
-            broker.checkAccess(owner, { id: sam.id }, doc.id).can.map((c) => [c.verb, c.allowed]),
+            broker.access.check(owner, { id: sam.id }, doc.id).can.map((c) => [c.verb, c.allowed]),
           );
           const works = (act: () => unknown) => {
             try {
@@ -478,7 +478,7 @@ describe("checking access", () => {
     expect(answers({ role: "writer" }, doc.id).write).toBe("no 0/1");
     expect(answers({ role: "reviewer" }, doc.id).write).toBe("no 0/0");
     expect(broker.activity.find(owner, { limit: 100 }).total).toBe(before);
-    expect(() => broker.checkAccess(owner, { role: "role:gone" }, doc.id)).toThrow(
+    expect(() => broker.access.check(owner, { role: "role:gone" }, doc.id)).toThrow(
       expect.objectContaining({ code: "CF-DOC001" }),
     );
   });
@@ -488,8 +488,8 @@ describe("checking access", () => {
     const denied = expect.objectContaining({ code: "CF-AUTH001" });
     for (const role of ["editor", "reviewer"]) {
       const sam = person(role, role);
-      expect(() => broker.accessSubjects(sam)).toThrow(denied);
-      expect(() => broker.checkAccess(sam, { role: "editor" }, doc.id)).toThrow(denied);
+      expect(() => broker.access.subjects(sam)).toThrow(denied);
+      expect(() => broker.access.check(sam, { role: "editor" }, doc.id)).toThrow(denied);
     }
     const claude = broker.principal({
       id: "agent:claude",
@@ -497,7 +497,7 @@ describe("checking access", () => {
       name: "Claude",
       roles: ["claude"],
     });
-    expect(() => broker.checkAccess(claude, { role: "editor" }, doc.id)).toThrow();
+    expect(() => broker.access.check(claude, { role: "editor" }, doc.id)).toThrow();
     expect(answers({ id: claude.id }, doc.id)).toMatchObject({
       write: "yes 1/1",
       publish: "no 0/0",
