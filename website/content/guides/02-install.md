@@ -35,6 +35,8 @@ It checks your Node.js version, settings and data folder, and says how to fix wh
 
 ## Update
 
+**Site health** says which version of ContentFlurry your site runs.
+
 1. Open **Site health → Updates**. Turn on **Check for new versions**, and **Home** tells you when there's one.
 2. Read what's new, and choose **Update**.
 

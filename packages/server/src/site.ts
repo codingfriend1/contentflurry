@@ -40,6 +40,7 @@ import { News } from "./members/news.ts";
 import { subscribeForm } from "./members/subscribe-pages.ts";
 import { logActivity } from "./middleware/access-log.ts";
 import { answerRequests } from "./requests.ts";
+import { ownVersion } from "./version.ts";
 
 export interface Site {
   app: Hono;
@@ -306,7 +307,7 @@ export async function createSite(
     log,
     proxies: env.proxies ?? 0,
     showErrors: Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:"),
-    version: fromNpm?.version,
+    version: fromNpm?.version ?? ownVersion,
     updater: fromNpm?.install,
     installWith: installCommand(siteDir),
     pluginProblems: () => [...folders.problems.values()],
