@@ -50,6 +50,14 @@ export interface Tokens {
   refresh_token: string;
 }
 
+export interface Asked {
+  client: ConnectionClient;
+  redirectUri: string;
+  codeChallenge: string;
+  state: string | null;
+  until: number;
+}
+
 interface Code {
   clientId: string;
   redirectUri: string;
@@ -90,6 +98,8 @@ export class Connections {
   private readonly host: StaffHost;
   /** Codes waiting to be traded, by their hash. In memory: one works for ten minutes. */
   private readonly codes = new Map<string, Code>();
+  /** What apps asked, waiting for the person, by id. */
+  private readonly asks = new Map<string, Asked>();
 
   constructor(host: StaffHost) {
     this.host = host;
@@ -122,6 +132,62 @@ export class Connections {
     const client = { id: randomUUID(), name: plain || "An AI app", redirectUris: uris as string[] };
     this.host.db.oauthClients.add({ ...client, createdAt: this.host.now(), usedAt: null });
     return client;
+  }
+
+  /**
+   * An app sends someone here to let it in. What it asks is checked before they see anything, and kept
+   * for ten minutes under an id: one that isn't registered, or would be sent somewhere it didn't
+   * register, is never sent anywhere (RFC 9700).
+   */
+  ask(q: Readonly<Record<string, string | undefined>>, resource: string): string {
+    this.prune();
+    const client = this.client(q.client_id ?? "");
+    if (!client || !q.redirect_uri || !client.redirectUris.includes(q.redirect_uri))
+      throw wrong("this app isn't registered here with that address");
+    if (q.response_type !== "code")
+      throw wrong("the app has to ask for a code (response_type=code)");
+    if (q.code_challenge_method !== "S256" || !/^[\w-]{43}$/.test(q.code_challenge ?? ""))
+      throw wrong("the app has to send a code_challenge made with S256");
+    if (q.resource && q.resource.replace(/\/$/, "") !== resource)
+      throw wrong(`this site gives access to ${resource}, not ${q.resource}`);
+    // Anyone can open the address, so how many wait is limited.
+    if (this.asks.size >= 1000)
+      throw wrong("too many are waiting to be let in. Try again in a few minutes");
+    const id = randomUUID();
+    this.asks.set(id, {
+      client,
+      redirectUri: q.redirect_uri,
+      codeChallenge: q.code_challenge ?? "",
+      state: q.state ?? null,
+      until: this.ms() + codeMinutes * 60_000,
+    });
+    return id;
+  }
+
+  /** What an app asked, for the person to answer, or null when it ended. */
+  asked(id: string): Asked | null {
+    const one = this.asks.get(id);
+    return one && one.until > this.ms() ? one : null;
+  }
+
+  /** Answer what an app asked: where to send the person back to, with a code or with no. Once. */
+  answer(p: Principal, id: string, yes: boolean, issuer: string): string {
+    const one = this.asked(id);
+    if (!one) throw wrong("that was asked more than ten minutes ago. Connect again from the app");
+    const code = yes
+      ? this.allow(p, {
+          clientId: one.client.id,
+          redirectUri: one.redirectUri,
+          codeChallenge: one.codeChallenge,
+        })
+      : null;
+    this.asks.delete(id);
+    const back = new URL(one.redirectUri);
+    if (code) back.searchParams.set("code", code);
+    else back.searchParams.set("error", "access_denied");
+    if (one.state !== null) back.searchParams.set("state", one.state);
+    back.searchParams.set("iss", issuer);
+    return back.href;
   }
 
   /** The app that registered with this id, or null. */
@@ -318,6 +384,7 @@ export class Connections {
   private prune(): void {
     const now = this.ms();
     for (const [key, code] of this.codes) if (code.until < now) this.codes.delete(key);
+    for (const [id, one] of this.asks) if (one.until < now) this.asks.delete(id);
     const before = new Date(now - unusedClientHours * 3_600_000).toISOString();
     this.host.db.oauthClients
       .find({ usedAt: { $exists: false }, createdAt: { $lt: before } })

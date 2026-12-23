@@ -66,6 +66,12 @@ claude.get("/", (c) => {
           <form method="post" action="/admin/claude/asks">${hidden(c)}<button name="asks" value="${asking ? "no" : "yes"}">${asking ? "Stop Claude asking" : "Let Claude ask"}</button></form>
         </section>
         <section class="card">
+          <h2>Claude on the web and other AI apps</h2>
+          <p>In Claude, add a connector with this site's address followed by <code>/mcp</code>. Your site opens, and you allow it with your passkey.
+            It then works as Claude, for whoever allowed it.</p>
+          <p><a href="/admin/account">Your account</a> lists the apps that work for you, where you can end them.</p>
+        </section>
+        <section class="card">
           <h2>Opening this admin</h2>
           <p>${opens ? "You can ask Claude to open this admin, already signed in as you." : "Claude can't open this admin for you."} It only works when you own the site.</p>
           ${opens && !broker.passkeys.ownerHasOne() ? html`<p class="muted">For now that's how you get in. <a href="/admin/account">Add a passkey</a> before you turn it off.</p>` : ""}

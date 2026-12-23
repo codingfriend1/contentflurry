@@ -49,6 +49,7 @@ What ContentFlurry does since **0.31.0**, and what comes next.
 **AI and other tools**
 - Claude in its desktop app, and other agents over the web, with drafts you approve
 - Changes to settings an AI helper asks for, one at a time, which you approve with a passkey
+- Claude on the web and other AI apps connecting by signing in (OAuth), each working for the person who let it in
 - A web API with keys, a page in the admin to read about it and try it, and signed webhooks
 
 **Readers**
@@ -69,7 +70,6 @@ What ContentFlurry does since **0.31.0**, and what comes next.
 ## Next
 
 - **Try it for real**: Cloudflare with a live account, Mailchimp, and a large WordPress export
-- **Signing in for agents that can't use a key**
 - **The admin in other languages**
 - **Docker**
 - **An outside security review** of the sandbox, backup encryption, request signing and the permission checks, before many sites depend on them
