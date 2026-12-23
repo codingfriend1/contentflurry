@@ -12,7 +12,7 @@ import { changeType } from "./pages/change-type.ts";
 import { claude } from "./pages/claude.ts";
 import { commentPages } from "./pages/comments.ts";
 import { contentPages } from "./pages/content.ts";
-import { editorRoutes } from "./pages/editor.ts";
+import { editorPages } from "./pages/editor.ts";
 import { emailPages } from "./pages/email.ts";
 import { exportPage } from "./pages/export.ts";
 import { fixes } from "./pages/fixes.ts";
@@ -87,13 +87,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   pages.route("/admin", home);
   pages.route("/admin", contentPages);
   pages.route("/admin", importPages);
+  pages.route("/admin", editorPages);
   pages.onError((err, c) => {
     if (c.req.header("accept") === "application/json") throw err;
     return admin.fail(c, err);
   });
   // The older sections still add themselves to the app they're given, until each becomes its own Hono.
-  for (const routes of [editorRoutes, accountRoutes, peopleRoutes])
-    routes(pages as unknown as Hono, admin);
+  for (const routes of [accountRoutes, peopleRoutes]) routes(pages as unknown as Hono, admin);
   // People sign in to the public site with a code by email, so without email there are no members.
   // After the pages about people, which take /admin/people/<name> first.
   if (options.sendMail) {
