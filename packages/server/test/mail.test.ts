@@ -217,8 +217,8 @@ describe("email in the admin", () => {
       readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
       createLogger({ sink: (line) => void logs.push(line) }),
       {
-        noBackups: true,
-        sendMail: async (_account, l) => {
+        backups: false,
+        mail: async (_account, l) => {
           sent.push(l);
           return answer;
         },
@@ -347,7 +347,7 @@ describe("email in the admin", () => {
   });
 
   it("isn't offered where a visitor could email anyone", async () => {
-    const s = await site({ noMail: true });
+    const s = await site({ mail: false });
     expect((await s.get("/admin/email")).status).toBe(404);
     expect((await s.get("/admin/email/edit")).status).toBe(404);
     expect((await s.post("/admin/email", { provider: "gmail" })).status).toBe(404);

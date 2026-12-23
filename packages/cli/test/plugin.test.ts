@@ -122,7 +122,7 @@ describe("contentflurry dev", () => {
       readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
       log,
       {
-        noConfirm: true,
+        confirm: false,
         onFolderChange: (change) => changes.push(change),
       },
     );

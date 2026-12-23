@@ -50,9 +50,9 @@ beforeEach(async () => {
     readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
     createLogger({ sink: () => {} }),
     {
-      noBackups: true,
-      requestOutside: async () => ({ status: 200, headers: {}, body: "{}" }),
-      sendMail: async (_account, letter) => {
+      backups: false,
+      outside: async () => ({ status: 200, headers: {}, body: "{}" }),
+      mail: async (_account, letter) => {
         letters.push(letter);
         return null;
       },

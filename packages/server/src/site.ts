@@ -65,39 +65,33 @@ export interface Site {
   close(): void;
 }
 
+/**
+ * One option for each part of the site. Leave one out for the usual. `false` turns a part off, as the
+ * demo does for anything a visitor could aim at someone else. A function stands in for how the part
+ * reaches the world, for tests.
+ */
 export interface SiteOptions {
-  /** Render for `contentflurry export`: no search box, forms or plugin slots (see Renderer). */
+  /** Render for `contentflurry export`: no search box, forms or plugin slots, and nothing runs by itself. */
   staticSite?: boolean;
-  /** Skip the automatic daily backup (for short-lived sites such as demo sandboxes). */
-  noBackups?: boolean;
-  /** Keep no list of errors for the owner (for demo sandboxes, where anyone is the owner). */
-  noErrorLog?: boolean;
-  /** Don't ask people to confirm it's them before sensitive changes (for demo sandboxes, which have no passkeys). */
-  noConfirm?: boolean;
-  /** Send no webhooks (for demo sandboxes, where a visitor could point them at anyone). */
-  noWebhooks?: boolean;
-  /** Let plugins contact no other services (for demo sandboxes, where a visitor could call anyone). */
-  noPluginRequests?: boolean;
-  /** How plugins' requests go out, for tests. */
-  requestOutside?: OutsideRequest;
-  /** Send no email, and don't offer to set it up (for demo sandboxes, where a visitor could email anyone). */
-  noMail?: boolean;
-  /** Don't offer a content delivery network, such as for a site that's only for trying things. */
-  noCdn?: boolean;
-  /** Stands in for Cloudflare and the site's own address. For tests. */
-  askCdn?: CdnRequest;
-  /** How backup storage is reached, for tests. */
-  backupStorage?: S3Options;
-  /** The version of ContentFlurry that's running. Without it, the admin doesn't offer updates. */
-  version?: string;
-  /** What can install a newer version. Without it, the admin explains how to do it by hand. */
-  updater?: Updater;
-  /** How npm is asked for a newer version, for tests. */
-  askNpm?: typeof fetch;
-  /** The keys that npm signs with, for tests. */
-  npmKeys?: NpmKeys;
-  /** How mail goes out, for tests. */
-  sendMail?: SendMail;
+  /** The daily backup, and where backups are kept off the server. */
+  backups?: false | { storage?: S3Options };
+  /** The owner's list of errors. */
+  errorLog?: false;
+  /** Asking people to confirm it's them before sensitive changes. The demo has no passkeys. */
+  confirm?: false;
+  /** Webhooks, which a demo visitor could point at anyone. */
+  webhooks?: false;
+  /** How plugins contact other services. */
+  outside?: false | OutsideRequest;
+  /** How email goes out. `false` sends none, and doesn't offer to set it up. */
+  mail?: false | SendMail;
+  /** A content delivery network, and how Cloudflare and the site's own address are asked. */
+  cdn?: false | CdnRequest;
+  /**
+   * Where ContentFlurry itself comes from npm: this version, what installs a newer one, and how npm is
+   * asked. Without it, the admin doesn't offer updates, also not of themes and plugins from npm.
+   */
+  updates?: { version: string; install?: Updater; npm?: typeof fetch; npmKeys?: NpmKeys };
   /**
    * Show the full error in the browser, to someone on this computer (see `mayShowDetails`). Only
    * `contentflurry dev` turns it on.
@@ -122,7 +116,8 @@ export async function createSite(
   const places = { mediaDir: join(dataDir, "media"), backupDir: join(dataDir, "backups") };
   mkdirSync(dataDir, { recursive: true });
   // Everything logged as an error is also kept for the owner's Errors page.
-  const errors = options.noErrorLog ? undefined : new ErrorLog(join(dataDir, "errors.json"));
+  const errors =
+    options.errorLog === false ? undefined : new ErrorLog(join(dataDir, "errors.json"));
   const log = errors ? keepErrors(serverLog, errors) : serverLog;
   const stopWatching = errors && keepCrashes(errors);
   const folders = new FolderPlugins(siteDir, config.plugins, log);
@@ -143,7 +138,7 @@ export async function createSite(
     keepActivityDays: config.site.keepActivityDays,
     onActivity: logActivity(log),
     ...(errors ? { errorLog: errors } : {}),
-    confirmChanges: !options.noConfirm,
+    confirmChanges: options.confirm !== false,
   });
   const pruned = broker.pruneAllVersions();
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
@@ -155,12 +150,13 @@ export async function createSite(
     keepOn: Boolean(options.onFolderChange),
     siteUrl: env.publicUrl ?? config.site.url,
     outside:
-      options.staticSite || options.noPluginRequests
+      options.staticSite || options.outside === false
         ? undefined
-        : { secret, request: options.requestOutside ?? sendOutside },
+        : { secret, request: options.outside ?? sendOutside },
   });
   // Only where ContentFlurry itself comes from npm: not on the demo or in a static copy.
-  const npm = options.version ? { npm: options.askNpm ?? fetch, npmKeys: options.npmKeys } : {};
+  const { updates: fromNpm } = options;
+  const npm = fromNpm ? { npm: fromNpm.npm ?? fetch, npmKeys: fromNpm.npmKeys } : {};
   const pluginVersions = new SitePlugins({
     broker,
     host: plugins,
@@ -187,9 +183,9 @@ export async function createSite(
     ...npm,
   });
   const cdn: Cdn | undefined =
-    options.staticSite || options.noCdn
+    options.staticSite || options.cdn === false
       ? undefined
-      : startCdn({ broker, secret, log, ...(options.askCdn ? { send: options.askCdn } : {}) });
+      : startCdn({ broker, secret, log, ...(options.cdn ? { send: options.cdn } : {}) });
   const renderer = new Renderer({
     broker,
     ...(cdn ? { onPurge: cdn.changed } : {}),
@@ -198,7 +194,7 @@ export async function createSite(
     slots: async (slot, path, page, inText, visitor) => {
       const drawn = await plugins.widgets.draw(slot, path, page, inText, visitor);
       // Pages without the form carry the tag too, so turning it on draws them again.
-      const here = !options.noMail && broker.subscribers.settings()?.place === slot;
+      const here = options.mail !== false && broker.subscribers.settings()?.place === slot;
       return {
         ...drawn,
         html: (here ? subscribeForm(broker) : "") + drawn.html,
@@ -229,25 +225,25 @@ export async function createSite(
     ? undefined
     : startPluginJobs({ broker, plugins, log, timers });
   const webhooks =
-    options.staticSite || options.noWebhooks
+    options.staticSite || options.webhooks === false
       ? undefined
       : startWebhooks({ broker, secret, siteUrl: publicUrl, log, timers });
   const offsite: Offsite | undefined =
-    options.staticSite || options.noBackups
+    options.staticSite || options.backups === false
       ? undefined
       : startOffsite({
           broker,
           secret,
           log,
-          ...(options.backupStorage ? { s3: options.backupStorage } : {}),
+          ...(options.backups?.storage ? { s3: options.backups.storage } : {}),
         });
-  const updates = options.version
+  const updates = fromNpm
     ? startUpdates({
         broker,
-        version: options.version,
+        version: fromNpm.version,
         log,
         timers,
-        ...(options.askNpm ? { fetch: options.askNpm } : {}),
+        ...(fromNpm.npm ? { fetch: fromNpm.npm } : {}),
         also: async () => {
           await pluginVersions.checkAllNpm();
           await themes.checkAllNpm();
@@ -275,7 +271,7 @@ export async function createSite(
     log,
   });
   const mail: Mailer | undefined =
-    options.staticSite || options.noMail
+    options.staticSite || options.mail === false
       ? undefined
       : startMail({
           broker,
@@ -286,7 +282,7 @@ export async function createSite(
           subscriberLetter: (notice) => news.letter(notice),
           log,
           timers,
-          ...(options.sendMail ? { sender: options.sendMail } : {}),
+          ...(options.mail ? { sender: options.mail } : {}),
         });
   // A receipt goes as soon as it's asked for, not at the next turn.
   if (mail) plugins.onMail = () => void mail.flush();
@@ -304,19 +300,19 @@ export async function createSite(
     publicUrl,
     cdn,
     offsite,
-    backups: !options.noBackups && !options.staticSite,
+    backups: options.backups !== false && !options.staticSite,
     webhooks,
     updates,
     log,
     proxies: env.proxies ?? 0,
     showErrors: Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:"),
-    version: options.version,
-    updater: options.updater,
+    version: fromNpm?.version,
+    updater: fromNpm?.install,
     installWith: installCommand(siteDir),
     pluginProblems: () => [...folders.problems.values()],
     agents: !options.staticSite,
   });
-  startChores({ broker, renderer, log, timers, offsite, backups: !options.noBackups });
+  startChores({ broker, renderer, log, timers, offsite, backups: options.backups !== false });
   if (!options.staticSite) fillSizes(broker, log, timers.ending);
 
   const close = () => {

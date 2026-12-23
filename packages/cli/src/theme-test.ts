@@ -217,7 +217,7 @@ export async function testTheme(siteDir: string, out: Out): Promise<number> {
       folder,
       readEnv({ CONTENTFLURRY_DATA_DIR: dataDir }),
       createLogger({ sink: () => {} }),
-      { noConfirm: true, noCdn: true, noPluginRequests: true, sendMail: async () => null },
+      { confirm: false, cdn: false, outside: false, mail: async () => null },
     );
     const { broker, renderer } = site;
     const owner = broker.principal(ownerPrincipal);

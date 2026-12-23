@@ -59,7 +59,7 @@ beforeEach(async () => {
     dir,
     readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
     createLogger({ sink: () => {} }),
-    { requestOutside: async () => ({ status: 200, headers: {}, body: "{}" }) },
+    { outside: async () => ({ status: 200, headers: {}, body: "{}" }) },
   );
   site.broker.plugins.approve(owner(), "pay", site.plugins.status("pay").plugin.info.permissions);
 });

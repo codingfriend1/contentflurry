@@ -43,7 +43,7 @@ beforeEach(async () => {
     dir,
     readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
     createLogger({ sink: () => {} }),
-    { noBackups: true },
+    { backups: false },
   );
   site.broker.plugins.approve(owner(), "shop", site.plugins.status("shop").plugin.info.permissions);
   const link = new URL(createLoginLink(site.secret, "http://localhost"));

@@ -26,7 +26,7 @@ async function start(storage?: Awaited<ReturnType<typeof fakeStorage>>) {
     fixture,
     readEnv({ CONTENTFLURRY_DATA_DIR: dataDir }),
     createLogger({ sink: (l) => logs.push(l) }),
-    { backupStorage: store.options },
+    { backups: { storage: store.options } },
   );
   closing.push(() => s.close());
   const link = new URL(createLoginLink(s.secret, "http://localhost"));

@@ -70,7 +70,7 @@ beforeEach(async () => {
     fixture,
     readEnv({ CONTENTFLURRY_DATA_DIR: dir, CONTENTFLURRY_PUBLIC_URL: "https://example.com" }),
     createLogger({ sink: () => {} }),
-    { noBackups: true, noConfirm: true, askCdn: edge.ask },
+    { backups: false, confirm: false, cdn: edge.ask },
   );
   site.broker.principal(owner);
 });

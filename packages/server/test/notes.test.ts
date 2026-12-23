@@ -83,7 +83,7 @@ describe("notes on words in the text", () => {
       readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
       createLogger({ sink: () => {} }),
       {
-        requestOutside: async (url) => {
+        outside: async (url) => {
           asked.push(url);
           return {
             status: 200,

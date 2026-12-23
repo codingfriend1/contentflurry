@@ -55,7 +55,7 @@ export interface Published {
 }
 
 /** A site, and an npm that holds whatever the test publishes. */
-export async function openWithNpm(options: SiteOptions = { version: "0.4.1" }) {
+export async function openWithNpm(options: SiteOptions = { updates: { version: "0.4.1" } }) {
   const npm = new Map<string, Published>();
   const asked: string[] = [];
   const askNpm = (async (input: string) => {
@@ -89,7 +89,10 @@ export async function openWithNpm(options: SiteOptions = { version: "0.4.1" }) {
     dir,
     readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
     createLogger({ sink: () => {} }),
-    { ...options, askNpm, npmKeys },
+    {
+      ...options,
+      ...(options.updates ? { updates: { ...options.updates, npm: askNpm, npmKeys } } : {}),
+    },
   );
   closing.push(() => s.close());
   const link = new URL(createLoginLink(s.secret, "http://localhost"));
