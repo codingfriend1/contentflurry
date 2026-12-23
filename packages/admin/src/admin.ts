@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import type { AdminEnv } from "./env.ts";
 import type { AdminOptions } from "./options.ts";
 import { access } from "./pages/access.ts";
-import { accountRoutes } from "./pages/account.ts";
+import { accountPages } from "./pages/account.ts";
+import { accountEmail } from "./pages/account-email.ts";
 import { activity } from "./pages/activity.ts";
 import { apiPage } from "./pages/api.ts";
 import { assetRoutes } from "./pages/assets.ts";
@@ -22,7 +23,7 @@ import { importPages } from "./pages/import.ts";
 import { keys } from "./pages/keys.ts";
 import { mediaPages } from "./pages/media.ts";
 import { memberPages } from "./pages/members.ts";
-import { peopleRoutes } from "./pages/people.ts";
+import { peoplePages } from "./pages/people.ts";
 import { peopleKinds } from "./pages/people-kinds.ts";
 import { places } from "./pages/places.ts";
 import { pluginPages } from "./pages/plugins.ts";
@@ -45,8 +46,8 @@ import { adminTools } from "./tools.ts";
 /**
  * The admin. Each area has a file of its own in `pages/`, and what they share comes from `tools.ts`.
  * `signInRoutes` goes before the others: it adds the check that every page after it needs.
- * A section in the newer style is its own `new Hono<AdminEnv>()`, mounted at its address below,
- * and takes what it needs from `c.var`.
+ * Each other section is its own `new Hono<AdminEnv>()`, mounted at its address below, and takes
+ * what it needs from `c.var`.
  */
 export function mountAdmin(app: Hono, options: AdminOptions): void {
   const admin = adminTools(options);
@@ -88,12 +89,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   pages.route("/admin", contentPages);
   pages.route("/admin", importPages);
   pages.route("/admin", editorPages);
+  pages.route("/admin/account/email", accountEmail);
+  pages.route("/admin", accountPages);
+  pages.route("/admin", peoplePages);
   pages.onError((err, c) => {
     if (c.req.header("accept") === "application/json") throw err;
     return admin.fail(c, err);
   });
-  // The older sections still add themselves to the app they're given, until each becomes its own Hono.
-  for (const routes of [accountRoutes, peopleRoutes]) routes(pages as unknown as Hono, admin);
   // People sign in to the public site with a code by email, so without email there are no members.
   // After the pages about people, which take /admin/people/<name> first.
   if (options.sendMail) {
