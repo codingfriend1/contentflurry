@@ -6,25 +6,25 @@ import { stoppedHelp } from "../admin-passkeys.ts";
 import { deviceOf } from "../device.ts";
 import type { Html } from "../html.ts";
 import { sessionCookie } from "../login-link.ts";
-import { formData, from, sameSite } from "../session.ts";
+import { from, sameSite } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
-interface Asked {
+export interface Asked {
   email: string;
   /** Only whoever holds this can use the code, so it stays in the page that asked. */
   handle: string;
 }
 
-const textOf = (body: Record<string, unknown>, name: string) =>
+export const textOf = (body: Record<string, unknown>, name: string) =>
   typeof body[name] === "string" ? (body[name] as string) : "";
 
-const warning = (err: unknown, code: string) => {
+export const warning = (err: unknown, code: string) => {
   if (!isContentFlurryError(err) || !err.code.startsWith(code)) throw err;
   return html`<p class="warning" role="alert">${err.message} ${err.fix}</p>`;
 };
 
 /** The page for typing in the code from an email. */
-const codeForm = (
+export const codeForm = (
   action: string,
   asked: Asked,
   about: Html,
@@ -45,7 +45,8 @@ const emailForm = (error: Html | string = "", typed = "") =>
     <label>Email <input name="email" type="email" required maxlength="254" autocomplete="email" value="${typed}" ${error ? html`aria-invalid="true"` : ""} /></label>
     <p><button>Sign in by email</button></p></form>`;
 
-const isOn = ({ options, broker }: Admin) => Boolean(options.sendMail) && broker.emailSignIn.isOn();
+export const isOn = ({ options, broker }: Pick<Admin, "options" | "broker">) =>
+  Boolean(options.sendMail) && broker.emailSignIn.isOn();
 
 /** Shown under the passkey button, when the site lets people sign in by email. */
 export const emailSignInForm = (admin: Admin) => (isOn(admin) ? emailForm() : "");
@@ -189,92 +190,4 @@ export function emailSignInRoutes(app: Hono, admin: Admin): void {
       ),
     ),
   );
-}
-
-/** Someone's own address to sign in with, on their account page. */
-export const emailSignInCard = (
-  admin: Admin,
-  c: Context,
-  typed = "",
-  error: Html | string = "",
-) => {
-  if (!isOn(admin)) return html``;
-  const { broker, me, hidden, button } = admin;
-  const now = broker.emailSignIn.address(me());
-  return html`<section class="card" id="email"><h2>Sign in by email</h2>
-    <p class="muted">For when you don't have your passkey with you. We email you a code and a link.
-      Your passkey is still asked for before anything sensitive, so keep one.</p>
-    ${now ? html`<p>You can sign in with <strong>${now}</strong>.</p>` : ""}${error}
-    <form method="post" action="/admin/account/email" class="hook-form">${hidden(c)}
-      <label>${now ? "Change it to" : "Your email address"} <input name="email" type="email" required maxlength="254" autocomplete="email" value="${typed}" ${error ? html`aria-invalid="true"` : ""} /></label>
-      <p class="muted">Only used for this. It's deleted when you stop.</p>
-      <div class="actions"><button class="primary">Email me a code</button></div></form>
-    ${now ? button(c, "/admin/account/email/stop", "Stop signing in by email", "danger", "Stop signing in by email? Your address is deleted.") : ""}</section>`;
-};
-
-export function accountEmailRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, options, page, fail, hidden, siteName } = admin;
-
-  const enterCode = (c: Context, asked: Asked, error: Html | string = "") =>
-    page(c, {
-      title: "Enter your code",
-      heading: false,
-      status: error ? 422 : 200,
-      body: codeForm(
-        "/admin/account/email/check",
-        asked,
-        html`<p>We sent an email to ${asked.email}.</p>`,
-        error,
-        hidden(c),
-      ),
-    });
-
-  app.post("/admin/account/email", async (c) => {
-    if (!options.sendMail) return c.notFound();
-    const email = textOf(formData(c), "email").trim();
-    const again = (error: Html) =>
-      page(c, {
-        title: "Your account",
-        status: 422,
-        body: emailSignInCard(admin, c, email, error),
-      });
-    try {
-      const { handle, mail } = broker.emailSignIn.askToAdd(me(), email, from(c));
-      const problem = await options.sendMail({
-        to: mail.to,
-        subject: `Your code for ${siteName(c)}`,
-        paragraphs: [
-          `Your code is ${mail.code}`,
-          `Type it in to sign in to ${siteName(c)} with this address from now on. It works for ${codeMinutes} minutes, and only once.`,
-          "If you didn't ask for this, you can ignore it.",
-        ],
-      });
-      if (problem)
-        return again(
-          html`<p class="warning" role="alert"><strong>The email didn't go out.</strong> ${problem}.</p>`,
-        );
-      return enterCode(c, { email, handle });
-    } catch (err) {
-      const aboutIt =
-        isContentFlurryError(err, "CF-MAIL004") || isContentFlurryError(err, "CF-MEM003");
-      return aboutIt ? again(warning(err, "CF-M")) : fail(c, err);
-    }
-  });
-
-  app.post("/admin/account/email/check", (c) => {
-    const body = formData(c);
-    const asked = { email: textOf(body, "email"), handle: textOf(body, "handle") };
-    try {
-      broker.emailSignIn.add(me(), asked.handle, textOf(body, "code"), from(c));
-      return c.redirect("/admin/account?done=email#email", 303);
-    } catch (err) {
-      if (!isContentFlurryError(err) || !err.code.startsWith("CF-MEM")) return fail(c, err);
-      return enterCode(c, asked, warning(err, "CF-MEM"));
-    }
-  });
-
-  app.post("/admin/account/email/stop", (c) => {
-    broker.emailSignIn.remove(me());
-    return c.redirect("/admin/account#email", 303);
-  });
 }

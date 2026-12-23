@@ -35,17 +35,22 @@ webhooks.post("/", checked, (c) => {
 formFor(webhook, saved); // the form's fields, filled with what's saved
 ```
 
-Keep nothing at the top of the file that belongs to one site, such as a list or a count: one process can run several sites, as the demo does, and a test checks it. Most sections are written this way. The rest still take the app and add their pages to it, as below, until each is changed: their list is in [`admin.ts`](../admin.ts).
+Keep nothing at the top of the file that belongs to one site, such as a list or a count: one process can run several sites, as the demo does, and a test checks it. Something a site keeps between requests belongs to its broker, such as `broker.activity.changedLately(p, now)`.
+
+Every section is written this way except signing in ([`sign-in.ts`](sign-in.ts)), which adds the check that every other page goes through, so it's added to the app first.
+
+A page:
 
 ```ts
-app.get("/admin/teams", async (c) =>
-  page(c, {
+peoplePages.get("/teams", (c) => {
+  const { broker, me, page } = c.var;
+  return page(c, {
     title: "Teams",
     lede: "Give people who do the same work the same roles.",
     actions: html`<a class="button primary" href="/admin/teams?new">Make a team</a>`,
-    body: list(await teams.find()),
-  }),
-);
+    body: list(broker.teams.find(me)),
+  });
+});
 ```
 
 Only `title` and `body` are needed. Everything else is in `Page`, in [`frame.ts`](../frame.ts):
