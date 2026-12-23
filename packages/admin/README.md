@@ -33,4 +33,4 @@ Adding a kind of block means adding it in both, and in the theme SDK's `RichText
 
 ## Signing in
 
-Passkeys, sign-in links and emails are in [Accounts](../core/src/accounts/README.md). A sign-in link works once. Every form carries a token, and every change has to come from the site itself.
+Passkeys, sign-in links and emails are in [authentication](../../libraries/authentication/README.md). A sign-in link works once. Every form carries a token, and every change has to come from the site itself.

@@ -234,6 +234,15 @@ importers:
         specifier: 2.1.13
         version: 2.1.13(hono@4.13.27)
 
+  libraries/authentication:
+    dependencies:
+      '@contentflurry/limits':
+        specifier: workspace:*
+        version: link:../limits
+      '@contentflurry/query':
+        specifier: workspace:*
+        version: link:../query
+
   libraries/authorization:
     dependencies:
       '@contentflurry/query':
@@ -360,6 +369,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@contentflurry/authentication':
+        specifier: workspace:*
+        version: link:../../libraries/authentication
       '@contentflurry/authorization':
         specifier: workspace:*
         version: link:../../libraries/authorization

@@ -1,8 +1,6 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { Limit } from "@contentflurry/limits";
 import { increment, type Query } from "@contentflurry/query";
-import { hashToken } from "../data/broker/helpers.ts";
-import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { codeTable } from "./tables.ts";
 
 /** How long a code and its link work, and how many wrong tries a code allows. */
@@ -31,6 +29,13 @@ interface Options {
   now: () => string;
   /** Someone typed too many wrong codes in a row. */
   guessed: (ip: string) => void;
+  /** How a handle, link or address is hashed before it's stored or counted. */
+  hash: (text: string) => string;
+  /**
+   * The error to throw: a code that isn't right, one that's used up or ran out, or too many asked for
+   * (`wait` says how long, such as "an hour").
+   */
+  refuse: (why: "wrong" | "gone" | "tooMany", wait?: string) => Error;
 }
 
 const minute = 60_000;
@@ -49,6 +54,8 @@ export class EmailCodes {
   readonly #codes: Options["codes"];
   readonly #now: () => string;
   readonly #guessed: (ip: string) => void;
+  readonly #hash: Options["hash"];
+  readonly #refuse: Options["refuse"];
   // Counted in memory, and only by hash, so what people typed isn't kept just to limit them.
   readonly #sent = perAddress.map((l) => ({
     ...l,
@@ -57,10 +64,12 @@ export class EmailCodes {
   readonly #asked = new Limit({ most: 30, minutes: 60 });
   readonly #strangers = new Limit({ most: 200, minutes: 60 });
 
-  constructor({ codes, now, guessed }: Options) {
+  constructor({ codes, now, guessed, hash, refuse }: Options) {
     this.#codes = codes;
     this.#now = now;
     this.#guessed = guessed;
+    this.#hash = hash;
+    this.#refuse = refuse;
   }
 
   /**
@@ -69,14 +78,14 @@ export class EmailCodes {
    */
   limit(email: string, ip: string, stranger = false): void {
     const now = Date.parse(this.#now());
-    const key = hashToken(email);
+    const key = this.#hash(email);
     const full = this.#sent.find((l) => l.counter.full(key, now));
     // Without a visitor's address, everyone would share one limit, so there's none.
     const many =
       (ip !== "local" && this.#asked.full(ip, now)) ||
       (stranger && this.#strangers.full("all", now));
     const wait = full?.wait ?? (many ? "an hour" : null);
-    if (wait) throw new ContentFlurryError("CF-MEM003", { wait });
+    if (wait) throw this.#refuse("tooMany", wait);
     for (const { counter } of this.#sent) counter.add(key, now);
     this.#asked.add(ip, now);
     if (stranger) this.#strangers.add("all", now);
@@ -89,8 +98,8 @@ export class EmailCodes {
     const code = String(randomInt(10 ** codeLength)).padStart(codeLength, "0");
     this.#codes.find({ email, purpose }).remove();
     this.#codes.add({
-      id: hashToken(handle),
-      link: hashToken(link),
+      id: this.#hash(handle),
+      link: this.#hash(link),
       purpose,
       email,
       personId,
@@ -103,17 +112,17 @@ export class EmailCodes {
 
   /** Check a typed code and use it up. Wrong ones count, and the last one allowed ends it. */
   useCode(purpose: string, handle: string, typed: string, ip: string): Proven {
-    const found = this.#codes.find({ id: hashToken(handle), purpose, expiresAt: this.#open() });
+    const found = this.#codes.find({ id: this.#hash(handle), purpose, expiresAt: this.#open() });
     const row = found.first();
-    if (!row) throw new ContentFlurryError("CF-MEM002", {});
+    if (!row) throw this.#refuse("gone");
     if (!same(row.code, hashCode(handle, typed.replace(/\D/g, "")))) {
       if (row.tries + 1 >= codeTries) {
         found.remove();
         this.#guessed(ip);
-        throw new ContentFlurryError("CF-MEM002", {});
+        throw this.#refuse("gone");
       }
       found.set({ tries: increment(1) });
-      throw new ContentFlurryError("CF-MEM001", {});
+      throw this.#refuse("wrong");
     }
     found.remove();
     return row;
@@ -126,7 +135,7 @@ export class EmailCodes {
 
   useLink(purpose: string, link: string): Proven {
     const row = this.readLink(purpose, link);
-    if (!row) throw new ContentFlurryError("CF-MEM002", {});
+    if (!row) throw this.#refuse("gone");
     this.#byLink(purpose, link).remove();
     return row;
   }
@@ -142,7 +151,7 @@ export class EmailCodes {
   }
 
   #byLink(purpose: string, link: string) {
-    return this.#codes.find({ link: hashToken(link), purpose, expiresAt: this.#open() });
+    return this.#codes.find({ link: this.#hash(link), purpose, expiresAt: this.#open() });
   }
 
   #open() {

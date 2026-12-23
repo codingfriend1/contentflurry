@@ -1,0 +1,14 @@
+{
+  "name": "@contentflurry/authentication",
+  "version": "0.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@contentflurry/limits": "workspace:*",
+    "@contentflurry/query": "workspace:*"
+  }
+}

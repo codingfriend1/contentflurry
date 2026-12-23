@@ -1,5 +1,6 @@
+import type { EmailCodes } from "@contentflurry/authentication";
 import type { Principal } from "../../access/principal.ts";
-import { EmailCodes } from "../../accounts/email-codes.ts";
+import { emailCodesFor } from "../../accounts/accounts.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { isMailAddress } from "../mail.ts";
 import { stopped } from "./checks.ts";
@@ -28,7 +29,7 @@ export class EmailSignIn {
 
   constructor(host: EmailSignInHost) {
     this.host = host;
-    this.codes = new EmailCodes({
+    this.codes = emailCodesFor({
       codes: host.db.signInCodes,
       now: () => host.now(),
       guessed: (ip) => host.sessions.failed("Too many wrong sign-in codes in a row", ip),

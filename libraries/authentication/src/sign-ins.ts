@@ -1,7 +1,5 @@
 import { randomBytes } from "node:crypto";
 import type { Query } from "@contentflurry/query";
-import { hashToken } from "../data/broker/helpers.ts";
-import type { NewPasskey, PasskeyInfo } from "../data/broker/types.ts";
 import type { passkeyTable, sessionTable } from "./tables.ts";
 
 /** How long a sign-in lasts. */
@@ -23,6 +21,25 @@ export interface Device {
   current: boolean;
 }
 
+/** A passkey, to show. */
+export interface PasskeyInfo {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+/** A passkey to add, once its signature was checked. */
+export interface NewPasskey {
+  /** The credential id, base64url. */
+  id: string;
+  /** The public key, base64url (COSE). */
+  publicKey: string;
+  counter: number;
+  transports?: string[];
+  name: string;
+}
+
 /** What checking a passkey's signature needs. */
 export interface PasskeyToCheck {
   personId: string;
@@ -38,6 +55,8 @@ interface Options {
   now: () => string;
   /** How long proving who they are counts, before a sensitive change asks again. */
   confirmMinutes: number;
+  /** How a token is hashed before it's stored. Keep it the same, or everyone is signed out. */
+  hash: (token: string) => string;
 }
 
 /**
@@ -52,12 +71,14 @@ export class SignIns {
   readonly #passkeys: Options["passkeys"];
   readonly #now: () => string;
   readonly #confirmMinutes: number;
+  readonly #hash: (token: string) => string;
 
-  constructor({ sessions, passkeys, now, confirmMinutes }: Options) {
+  constructor({ sessions, passkeys, now, confirmMinutes, hash }: Options) {
     this.#sessions = sessions;
     this.#passkeys = passkeys;
     this.#now = now;
     this.#confirmMinutes = confirmMinutes;
+    this.#hash = hash;
   }
 
   // ---------- being signed in ----------
@@ -67,7 +88,7 @@ export class SignIns {
     const token = randomBytes(32).toString("base64url");
     const now = this.#now();
     this.#sessions.add({
-      id: hashToken(token),
+      id: this.#hash(token),
       personId,
       device: device.slice(0, 200),
       createdAt: now,
@@ -82,7 +103,7 @@ export class SignIns {
   find(token: string): SignIn | null {
     const row =
       token &&
-      this.#sessions.find({ id: hashToken(token), expiresAt: { $gt: this.#now() } }).first();
+      this.#sessions.find({ id: this.#hash(token), expiresAt: { $gt: this.#now() } }).first();
     return row
       ? {
           personId: row.personId,
@@ -94,7 +115,7 @@ export class SignIns {
 
   /** Note that they're here. Every few minutes at most, so reading doesn't write on every request. */
   seen(token: string): void {
-    const id = hashToken(token);
+    const id = this.#hash(token);
     const row = this.#sessions.find({ id }).first();
     if (row && this.#since(row.lastSeenAt) > 5 * 60_000)
       this.#sessions.find({ id }).set({ lastSeenAt: this.#now() });
@@ -107,19 +128,19 @@ export class SignIns {
   confirm(token: string): string {
     const next = randomBytes(32).toString("base64url");
     this.#sessions
-      .find({ id: hashToken(token) })
-      .set({ id: hashToken(next), verifiedAt: this.#now() });
+      .find({ id: this.#hash(token) })
+      .set({ id: this.#hash(next), verifiedAt: this.#now() });
     return next;
   }
 
   end(token: string): void {
-    this.#sessions.find({ id: hashToken(token) }).remove();
+    this.#sessions.find({ id: this.#hash(token) }).remove();
   }
 
   /** Sign someone out on every device, or on every other one. */
   endAll(personId: string, except?: string): void {
     this.#sessions
-      .find({ personId, ...(except ? { id: { $ne: hashToken(except) } } : {}) })
+      .find({ personId, ...(except ? { id: { $ne: this.#hash(except) } } : {}) })
       .remove();
   }
 
@@ -133,7 +154,7 @@ export class SignIns {
       device,
       createdAt,
       lastSeenAt,
-      current: id === hashToken(token),
+      current: id === this.#hash(token),
     }));
   }
 

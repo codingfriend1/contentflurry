@@ -1,3 +1,10 @@
+export {
+  codeLength,
+  codeMinutes,
+  type Device,
+  type PasskeyToCheck,
+  sessionDays,
+} from "@contentflurry/authentication";
 export { canResize, imageWidths, makeSizes, sizedName } from "@contentflurry/images";
 export { isPublicAddress } from "@contentflurry/outbound";
 export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
@@ -20,8 +27,6 @@ export {
   within,
 } from "./access/role.ts";
 export { fixedRoles, isFixed, startingRoles } from "./access/starting-roles.ts";
-export { codeLength, codeMinutes } from "./accounts/email-codes.ts";
-export { type Device, type PasskeyToCheck, sessionDays } from "./accounts/sign-ins.ts";
 export type { ContentFlurryConfig, ContentFlurryConfigInput } from "./config/config-schema.ts";
 export { configSchema, defineConfig } from "./config/config-schema.ts";
 export type { Env } from "./config/env.ts";
