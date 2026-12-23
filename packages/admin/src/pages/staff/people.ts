@@ -50,7 +50,7 @@ export const peoplePages = new Hono<AdminEnv>();
 peoplePages.post("/staff/preview", (c) => {
   const { broker, me, accessTable } = c.var;
   const body = formData(c);
-  const summary = broker.accessSummary(me, {
+  const summary = broker.access.summary(me, {
     roles: listOf(body.role),
     teams: listOf(body.team),
   });
@@ -432,7 +432,7 @@ function personPage(c: Context<AdminEnv>, id: string, fresh?: string, mailed?: M
         <div class="card-head"><h2>What they can do</h2>
           <div class="row-actions">${self ? "" : html`<a class="button" href="${addressOf(`person:${id}`)}">Check one item</a>`}
             ${fixed ? "" : html`<a class="button primary" href="/admin/staff/${id}/access">Change access</a>`}</div></div>
-        ${accessTable(broker.accessSummary(me, { roles: person.roles, teams: person.teams.map((g) => g.id) }))}
+        ${accessTable(broker.access.summary(me, { roles: person.roles, teams: person.teams.map((g) => g.id) }))}
         ${sources.length > 1 ? html`<p class="muted">Added together from ${andList(sources)}.</p>` : ""}
         ${locked ? html`<p class="muted">${person.allRoles.includes("owner") ? "The owner's access can't be changed." : "Only the owner can change a manager."}</p>` : ""}
       </section>

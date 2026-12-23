@@ -99,7 +99,7 @@ describe("pausing someone", () => {
     broker.staff.pause({ ...now(owner), confirmed: false }, sam.id);
     expect(broker.sessions.who(session)).toBeNull();
     expect(() => broker.get(now(sam), item.id, { drafts: true })).toThrow(refused);
-    expect(broker.checkAccess(owner, { id: sam.id }, item.id).who.stopped).toBe("paused");
+    expect(broker.access.check(owner, { id: sam.id }, item.id).who.stopped).toBe("paused");
     expect(() => broker.staff.resume({ ...now(owner), confirmed: false }, sam.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );

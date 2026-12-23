@@ -53,7 +53,7 @@ const accessReason = (
 access.get("/", async (c) => {
   const { broker, content, me, contentTypes, roleName, page, fieldName, savedRoles } = c.var;
   const { titleOf } = typeWords(broker);
-  const people = broker.accessSubjects(me);
+  const people = broker.access.subjects(me);
   const teams = broker.teams.find(me);
   const who = c.req.query("who") ?? "";
   const itemId = c.req.query("item") ?? "";
@@ -73,7 +73,7 @@ access.get("/", async (c) => {
   const id = rest.join(":");
   const result =
     item && id && (kind === "person" || kind === "role" || kind === "team")
-      ? broker.checkAccess(
+      ? broker.access.check(
           me,
           kind === "person" ? { id } : kind === "team" ? { team: id } : { role: id },
           item.id,

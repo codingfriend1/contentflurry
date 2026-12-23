@@ -187,7 +187,7 @@ describe("a key for an outside tool", () => {
     for (const roles of [[], ["admin"], ["owner"], ["role:nope"]])
       expect(() => bad({ roles })).toThrow();
     expect(broker.keys.find(owner)).toEqual([]);
-    expect(broker.accessSubjects(owner).filter((s) => s.kind === "agent")).toEqual([]);
+    expect(broker.access.subjects(owner).filter((s) => s.kind === "agent")).toEqual([]);
   });
 
   it("is kept only as a hash, and is hidden from logs", () => {

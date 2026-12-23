@@ -21,7 +21,7 @@ describe("a summary of what roles add up to", () => {
       ],
     }).id;
     const team = broker.teams.create(owner, { name: "News", roles: ["writer"], members: [] }).id;
-    const both = broker.accessSummary(owner, { roles: [pages], teams: [team] });
+    const both = broker.access.summary(owner, { roles: [pages], teams: [team] });
     expect(both.roles).toEqual([pages, "writer"]);
     expect(both.everything).toBe(false);
     expect(both.permissions[0]).toEqual({
@@ -35,15 +35,15 @@ describe("a summary of what roles add up to", () => {
       },
     });
     expect(both.permissions.slice(1).every((s) => s.role === "writer")).toBe(true);
-    expect(broker.accessSummary(owner, { roles: ["manager"] }).everything).toBe(true);
-    expect(broker.accessSummary(owner, { roles: [] }).permissions).toEqual([]);
+    expect(broker.access.summary(owner, { roles: ["manager"] }).everything).toBe(true);
+    expect(broker.access.summary(owner, { roles: [] }).permissions).toEqual([]);
   });
 
   it("is only for people who manage people", () => {
     const { principal } = broker.invites.accept(
       broker.invites.create(owner, { name: "Sam", roles: ["editor"] }),
     );
-    expect(() => broker.accessSummary(broker.principal(principal), { roles: [] })).toThrow(
+    expect(() => broker.access.summary(broker.principal(principal), { roles: [] })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
   });
