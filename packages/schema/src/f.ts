@@ -46,6 +46,11 @@ interface Common {
   group?: string;
   /** What this field was called before, so what's already saved moves along to the new name. */
   renamedFrom?: string;
+  /**
+   * For a people field: the person can change it themselves, such as their date of birth. Without it,
+   * only the site sets it, and only then can a permission depend on it.
+   */
+  self?: boolean;
 }
 
 export type FieldDef =

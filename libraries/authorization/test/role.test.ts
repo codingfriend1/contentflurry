@@ -60,4 +60,51 @@ describe("a role", () => {
     expect(asks("tags.name")).toMatch(/links to several/);
     expect(asks("post.author.name")).toMatch(/one link/);
   });
+
+  it("can depend on fields the site sets for whoever asks, never ones they change themselves", () => {
+    const people: Table = {
+      fields: {
+        plan: { kind: "choice", choices: { free: "Free", paid: "Paid" } },
+        age: { kind: "number", self: true },
+      },
+    };
+    const paid = [
+      {
+        can: ["see"],
+        tables: ["posts"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+        asker: { plan: "paid" },
+      },
+    ] as const;
+    const as = (fields?: Record<string, unknown>) => ({
+      id: "ann",
+      permissions: paid,
+      ...(fields ? { fields } : {}),
+      people,
+    });
+    expect(may(as({ plan: "paid" }), "see", "posts", {}, posts)).toBe(true);
+    expect(may(as({ plan: "free" }), "see", "posts", {}, posts)).toBe(false);
+    expect(may(as(), "see", "posts", {}, posts)).toBe(false);
+    // A field that became one they can change no longer opens anything.
+    const grown = [{ ...paid[0], asker: { age: { $gte: 18 } } }] as const;
+    expect(
+      may(
+        { id: "ann", permissions: grown, fields: { age: 30 }, people },
+        "see",
+        "posts",
+        {},
+        posts,
+      ),
+    ).toBe(false);
+
+    const world = { types, teams: [], people };
+    const asks = (asker: unknown) => problem({ ...paid[0], asker } as never, world);
+    expect(asks({ plan: "paid" })).toBeNull();
+    expect(asks({ age: { $gte: 18 } })).toMatch(/can change their own age/);
+    expect(asks({ height: 2 })).toMatch(/no field called height/);
+    expect(asks({ plan: "gold" })).toMatch(/fits the field/);
+    expect(asks({})).toMatch(/at least one field/);
+  });
 });

@@ -441,17 +441,23 @@ rolePages.post("/permission", (c) => {
   const text = (key: string) => (typeof body[key] === "string" ? (body[key] as string) : undefined);
   const found = roleAndPermission(c, text("role"), text("n"), text("was"));
   // The form shows conditions on the item's own fields. One on what it links to, such as `book.open`,
-  // is kept as it was, so saving the form never opens more than before.
+  // and what has to be so about whoever asks, are kept as they were, so saving never opens more.
   const was = found.permission;
   const linked =
     was && was.if !== true && was.tables.join() === listOf(body.table).join()
       ? Object.entries(was.if).filter(([name]) => linkOf(name))
       : [];
   const asked = read(c, body);
-  const next: Permission = linked.length
+  const kept: Permission = linked.length
     ? { ...asked, if: { ...(asked.if === true ? {} : asked.if), ...Object.fromEntries(linked) } }
     : asked;
-  const wrong = permissionProblem(next, { types: broker.types, teams: broker.teams.find(me) });
+  // The form doesn't show what has to be so about whoever asks yet, so that's kept too.
+  const next: Permission = was?.asker ? { ...kept, asker: was.asker } : kept;
+  const wrong = permissionProblem(next, {
+    types: broker.types,
+    teams: broker.teams.find(me),
+    people: { fields: broker.peopleFields },
+  });
   if (wrong) {
     return permissionPage(
       c,

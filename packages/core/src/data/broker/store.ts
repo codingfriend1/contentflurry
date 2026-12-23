@@ -1,5 +1,5 @@
 import { shortIp } from "@contentflurry/middleware";
-import { type ContentType, isCollection, typeToZod } from "@contentflurry/schema";
+import { type ContentType, type FieldDef, isCollection, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
 import {
@@ -58,11 +58,18 @@ export interface BrokerOptions {
   secret?: string;
   /** The site's own address, so a full link to it counts as one to the site itself. */
   siteUrl?: string | undefined;
+  /**
+   * What the site keeps about each person who works here, such as a plan, for permissions that depend
+   * on whoever asks. A field marked `self` is one they can change themselves.
+   */
+  peopleFields?: Record<string, FieldDef>;
 }
 
 /** What every part of the broker stands on: the database, the site's content types, the activity log, and telling the rest of the site that something changed. */
 export abstract class Store {
   readonly types: Record<string, ContentType>;
+  /** The site's people fields (`BrokerOptions.peopleFields`). */
+  readonly peopleFields: Record<string, FieldDef>;
   protected readonly collectedTypes: Set<string>;
   /** The types this site made (D-165). */
   protected readonly made = new Set<string>();
@@ -109,6 +116,7 @@ export abstract class Store {
     this.keepVersions = Math.max(2, options.keepVersions ?? 30);
     this.keepActivityDays = Math.max(7, options.keepActivityDays ?? 90);
     this.onActivity = options.onActivity;
+    this.peopleFields = { ...options.peopleFields };
     this.collectedTypes = new Set(options.collectedTypes ?? []);
     this.db = options.db;
     this.activitySeal = new ActivitySeal(options.db, options.secret ?? "");

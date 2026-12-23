@@ -7,6 +7,7 @@ import {
   type Facts,
   type Fields,
   fieldsIn,
+  fitsAsker,
   linkOf,
   may,
   type Operation,
@@ -14,6 +15,7 @@ import {
   type Permission,
   published,
   reserved,
+  type Who,
   within,
 } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
@@ -86,6 +88,7 @@ export abstract class Access extends Store {
       types: () => this.types,
       typeDef: (type) => this.typeDef(type),
       changed: (tags) => this.emitTags(tags),
+      peopleFields: () => this.peopleFields,
     };
   }
 
@@ -179,8 +182,24 @@ export abstract class Access extends Store {
     return this.permissionsOf(role);
   }
 
-  private who(p: Principal): { id: string; permissions: readonly Permission[] } {
-    return { id: p.id, permissions: p.permissions ?? this.withRoles(p.roles ?? []).permissions };
+  /**
+   * Someone with what their roles open. Their people fields are read from the database, never taken from
+   * `p`, and only when a permission asks about them. An agent has none of its own, so a permission with
+   * `asker` never opens anything for it.
+   */
+  private who(p: Principal): Who {
+    const permissions = p.permissions ?? this.withRoles(p.roles ?? []).permissions;
+    if (!permissions.some((s) => s.asker !== undefined)) return { id: p.id, permissions };
+    const row =
+      p.kind === "user" ? this.db.principals.find({ id: p.id }).only("fields").first() : null;
+    const who = {
+      id: p.id,
+      permissions,
+      fields: row?.fields ?? {},
+      people: { fields: this.peopleFields },
+    };
+    // Left out here, so nothing that reads `permissions` can count one that doesn't fit them.
+    return { ...who, permissions: permissions.filter((s) => fitsAsker(s, who)) };
   }
 
   /** Whether what's live of this kind is for anyone to read: it has pages, or pages show it. */

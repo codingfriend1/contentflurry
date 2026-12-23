@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-245**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-246**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -98,6 +98,7 @@ Add a decision to the subject it belongs to, with the next number: **D-245**. Wh
 - **D-079. Access can end on a day, or be paused.** It's checked whenever someone is looked up, so it holds at once and everywhere.
 - **D-088. One place decides who can open a page.** The broker gives each principal the audiences it can open, so lists, search and feeds leave the rest out by themselves.
 - **D-160. A page can be only for the team.** Visitors get the ordinary not-found page, and nothing tells them it exists.
+- **D-245. A permission can ask about whoever asks, only in fields the site sets.** `asker: { plan: "paid" }` reads the site's people fields, which only the Owner and a Manager set. A field people can change themselves, such as a date of birth, is marked `self`, and no permission can depend on it: saving such a role is refused, and one that names a field marked later opens nothing, so nobody can type their way into more. The broker reads the fields from the database each time, never from the request. An agent has none of its own. There's no admin page for them yet: the settings file describes them, and `broker.people` sets them.
 
 ## Signing in
 

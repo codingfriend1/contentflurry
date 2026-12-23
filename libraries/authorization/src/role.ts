@@ -23,6 +23,11 @@ export type Permission = {
   tables: readonly string[];
   whose: Whose;
   if: If;
+  /**
+   * What has to be so about whoever asks, in fields the site sets for them: `{ plan: "paid" }`. The one
+   * part that can be left out, which means anyone. A field they can change themselves never counts.
+   */
+  asker?: Conditions;
 } & (
   | { can: readonly Exclude<Can, "see" | "write">[]; fields?: never }
   /** Which fields to see or write: some by name, or `all`. `published` always has to be named. */
@@ -62,6 +67,8 @@ export interface Field {
   /** Which table a `reference` links to, and whether to several records. */
   to?: string;
   many?: boolean;
+  /** For a person's field: they can change it themselves, so no permission may depend on it. */
+  self?: boolean;
 }
 /** A table, as far as permissions need to know it. */
 export interface Table {
@@ -85,7 +92,17 @@ export const role = (name: string, permissions: readonly Permission[]): RoleDef 
 export interface Who {
   id: string;
   permissions: readonly Permission[];
+  /** Their fields, for a permission's `asker`, with what each field is. Without them, none fits. */
+  fields?: Readonly<Record<string, unknown>>;
+  people?: Table;
 }
+
+/** Whether a permission's `asker` fits them. A field they can change themselves never does. */
+export const fitsAsker = (p: Permission, who: Who): boolean =>
+  p.asker === undefined ||
+  (who.fields !== undefined &&
+    Object.keys(p.asker).every((name) => !fieldOf(who.people, name)?.self) &&
+    matches(p.asker, who.fields, who.people));
 
 /** A record, as far as it's known. What isn't known is never assumed to fit. */
 export interface Facts {
@@ -205,7 +222,7 @@ const reaches = (p: Permission, table: string) =>
 
 /** The permissions that could open something in this table, whichever record it turns out to be. */
 export const about = (who: Who, op: Operation, table: string): Permission[] =>
-  who.permissions.filter((p) => says(p, op) && reaches(p, table));
+  who.permissions.filter((p) => says(p, op) && reaches(p, table) && fitsAsker(p, who));
 
 function made(whose: Whose, who: Who, record: Facts): boolean {
   if (whose === "any") return true;
@@ -278,7 +295,7 @@ export function fieldsIn(
   return [...new Set([...open, ...names])].filter((name) => name !== published && name !== all);
 }
 
-const parts = ["can", "tables", "fields", "whose", "if"];
+const parts = ["can", "tables", "fields", "whose", "if", "asker"];
 
 /** What a permission is checked against. */
 export interface World {
@@ -290,12 +307,14 @@ export interface World {
   teams: readonly { kind: string; name: string }[];
   /** What the role is already about. Content that's gone, like a removed plugin's, may stay for when it's back. */
   had?: readonly string[];
+  /** The fields people have, for `asker`. */
+  people?: Table;
 }
 
 /** Why a permission can't be saved, in words that finish "it can't be saved, because", or null. */
 export function problem(
   p: Permission,
-  { types, teams, had, areas = {}, reserved = [] }: World,
+  { types, teams, had, areas = {}, reserved = [], people }: World,
 ): string | null {
   const extra = Object.keys(p).find((key) => !parts.includes(key));
   if (extra) return `a permission has no part called ${extra}`;
@@ -325,6 +344,8 @@ export function problem(
     return "it can't change whether something is published and also depend on it, since that has to be so before and after. Leave one of the two out";
   const who = whoseProblem(whose, teams);
   if (who) return who;
+  const asker = askerProblem(p.asker, people);
+  if (asker) return asker;
   for (const table of tables) {
     if (table === all || reserved.includes(table))
       return `only the Owner and Manager can have ${table}`;
@@ -369,6 +390,21 @@ export function problem(
       const why = testProblem(wanted, field);
       if (why) return `the condition on ${name} ${why}`;
     }
+  }
+  return null;
+}
+
+function askerProblem(asker: Permission["asker"], people: Table | undefined): string | null {
+  if (asker === undefined) return null;
+  if (typeof asker !== "object" || asker === null || !Object.keys(asker).length)
+    return "`asker` needs at least one field, or leave it out";
+  for (const [name, wanted] of Object.entries(asker)) {
+    const field = fieldOf(people, name);
+    if (!field) return `people have no field called ${name}`;
+    if (field.self)
+      return `people can change their own ${name}, so a permission can't depend on it`;
+    const why = testProblem(wanted, field);
+    if (why) return `the condition on their ${name} ${why}`;
   }
   return null;
 }
@@ -429,7 +465,8 @@ export function within(p: Permission, other: Permission): boolean {
       (typeof p.whose === "string" &&
         typeof other.whose === "string" &&
         reach.indexOf(p.whose) <= reach.indexOf(other.whose))) &&
-    narrows(p.if, other.if)
+    narrows(p.if, other.if) &&
+    narrows(p.asker ?? true, other.asker ?? true)
   );
 }
 

@@ -193,6 +193,11 @@ export const errorCodes = {
       "This backup is damaged: part of its database is missing or changed. Nothing on your site was changed.",
     fix: "Choose another backup. If you keep backups off the server, the same one may be whole there: open Backups, then Restore from storage.",
   },
+  "CF-AUTH014": {
+    status: 422,
+    message: "These people fields can't be saved: {reason}.",
+    fix: "Change that and try again. Nothing was saved.",
+  },
   "CF-AUTH002": {
     status: 401,
     message: "This link has expired or was already used.",

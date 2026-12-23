@@ -1,4 +1,4 @@
-import type { ContentType } from "@contentflurry/schema";
+import type { ContentType, FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { all, type Permission, problem, reserved, withTeam } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
@@ -22,6 +22,8 @@ export interface RoleHost extends BrokerHost {
   typeDef(type: string): ContentType;
   /** What changed, so pages that show it are drawn again. */
   changed(tags: string[]): void;
+  /** The fields people have, for a permission's `asker`. */
+  peopleFields(): Readonly<Record<string, FieldDef>>;
 }
 
 /** A line for the activity log. It names the fields compared, never the values, which can be private. */
@@ -224,6 +226,7 @@ export class Roles {
       types: this.host.types(),
       teams: this.db.teams.only("kind", "name").all(),
       had: before?.permissions.flatMap((s) => s.tables) ?? [],
+      people: { fields: this.host.peopleFields() },
     };
     const wrong = permissions.map((s) => problem(s, world)).find(Boolean);
     if (wrong) throw refused(name, wrong);

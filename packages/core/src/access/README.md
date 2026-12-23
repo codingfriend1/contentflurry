@@ -49,6 +49,7 @@ role("Organizer", [
 - **`shared`** is their own and those shared with them.
 - **A team** has a kind: `team`, `region`, or another you type under Staff. `{ team: { $in: ["Team A", "Team B"] } }` is either, and two kinds in one `whose` must both be so. Their own records aren't added by themselves.
 - **`if`** takes the same comparisons as a [query](../../../../libraries/query/README.md), apart from `$ne`, which would open what nobody named. Several conditions must all be so. `{ published: true }` opens only what's live, never a change that waits. A field of what it links to has a dot, `{ "book.open": true }`: one step, through a link to one item, as that item is live.
+- **`asker`** is the one part that can be left out: what has to be so about whoever asks, in the site's people fields (`people: { fields }` in the settings file), such as `{ plan: "paid" }`. The broker reads them from the database each time, never from the request. Only the Owner and a Manager set them (`broker.people.set`). A field with `self: true` is one people change themselves, such as a date of birth, so a permission can't depend on it, and an agent has no fields of its own, so it never fits one.
 
 The parts of the site, such as `images`, `themes` and `comments`, are in `areas` in [`role.ts`](role.ts), with what can be opened on each.
 
