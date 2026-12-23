@@ -147,7 +147,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 
 ## The database
 
-Every table is described once in [`tables.ts`](tables.ts), with what it keeps about people and what a restore does with it. [Queries](../query/README.md) explains how to ask one something. Only [`database.ts`](database.ts) imports SQLite.
+Every table is described once in [`tables.ts`](tables.ts), with what it keeps about people and what a restore does with it. The [query library](../../../../libraries/query/README.md) explains how to ask one something. Only [`database.ts`](database.ts) imports SQLite.
 
 What's in an item is JSON in `versions`, so a new content type needs no new table. When a type changes, [`fit-content.ts`](fit-content.ts) moves what's saved to the new shape at the next start, after a backup. Nothing is thrown away: what doesn't fit stays saved and is listed in Site health.
 

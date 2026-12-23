@@ -1,7 +1,7 @@
+import { increment } from "@contentflurry/query";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { increment } from "../../query/query.ts";
 import type { PluginState } from "../broker/types.ts";
 import { oneLine } from "../mail.ts";
 import type { BrokerHost } from "../members.ts";

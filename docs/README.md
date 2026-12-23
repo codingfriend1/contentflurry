@@ -31,7 +31,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [Access](../packages/core/src/access/README.md) | Roles and permissions |
 | [Accounts](../packages/core/src/accounts/README.md) | Signing in: passkeys, links, codes |
 | [Proofreading](../packages/core/src/proofreading/README.md) | Is this ready to publish? The owner's rules, in plain words |
-| [Queries](../packages/core/src/query/README.md) | Describing tables and asking them questions |
+| [The site's tables](../packages/core/src/query/README.md) | What each table keeps about people, and what a restore does with it |
 | [Content types](../packages/schema/README.md) | Describing kinds of content and settings |
 | **The site** | |
 | [Server](../packages/server/README.md) | Opening a site, answering requests, timers, reaching other servers |
@@ -55,7 +55,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [Log](../libraries/log/README.md) | Log lines with secrets hidden, and a list of recent errors |
 | [Mail](../libraries/mail/README.md) | One set of words as text and HTML, sent encrypted, never to this computer |
 | [Outbound](../libraries/outbound/README.md) | Requests to an address someone typed, never to this computer or its network |
-| [Query](../libraries/query/README.md) | One comparison on one field, as SQL, read the way a permission reads a record |
+| [Query](../libraries/query/README.md) | Describing tables and asking them questions, in the words permissions use |
 | [Storage](../libraries/storage/README.md) | Put, get, list and remove in S3 and storage like it, never on this computer |
 
 A library could be used in another app without saying “post”, “theme” or “ContentFlurry”, and a test checks that it never imports from `packages/`. Each is private, so nothing new is published on npm. ContentFlurry's packages put them together and give them what's ours, such as the list of error codes in `packages/core/src/errors/codes.ts`.

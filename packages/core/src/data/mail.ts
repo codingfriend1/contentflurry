@@ -1,7 +1,7 @@
 import { isMailAddress, oneLine } from "@contentflurry/mail";
+import { forADay } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { forADay } from "../query/queue.ts";
 import { openPassword, sealPassword } from "../security/sealed-password.ts";
 import type { Database } from "./database.ts";
 import type { BrokerHost } from "./members.ts";

@@ -1,8 +1,8 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { Limit } from "@contentflurry/limits";
+import { increment, type Query } from "@contentflurry/query";
 import { hashToken } from "../data/broker/helpers.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { increment, type Query } from "../query/query.ts";
 import type { codeTable } from "./tables.ts";
 
 /** How long a code and its link work, and how many wrong tries a code allows. */

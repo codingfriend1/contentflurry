@@ -21,4 +21,4 @@ timers.stop();
 - `ending` aborts when the app is about to close, and `closing` when it has.
 - A timer alone never keeps the program, or a test, running.
 
-Work that has to survive a restart belongs in a database, with its tries. These timers are what look at it now and then.
+Work that has to survive a restart waits in a database instead, in a waiting list of the [query library](../query/README.md), with its tries. These timers are what look at it now and then.

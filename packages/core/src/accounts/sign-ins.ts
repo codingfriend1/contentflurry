@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
+import type { Query } from "@contentflurry/query";
 import { hashToken } from "../data/broker/helpers.ts";
 import type { NewPasskey, PasskeyInfo } from "../data/broker/types.ts";
-import type { Query } from "../query/query.ts";
 import type { passkeyTable, sessionTable } from "./tables.ts";
 
 /** How long a sign-in lasts. */

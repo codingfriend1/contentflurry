@@ -1,10 +1,18 @@
+import { ask, type Bound, bind, increment, schemaOf } from "@contentflurry/query";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Database, openDatabase } from "../src/data/database.ts";
-import { type Bound, bind, schemaOf } from "../src/query/bind.ts";
 import { onlyValues } from "../src/query/compare.ts";
-import { ask, increment } from "../src/query/query.ts";
-import { queue } from "../src/query/queue.ts";
-import { boolean, json, number, oneOf, settings, table, text, time } from "../src/query/table.ts";
+import {
+  boolean,
+  json,
+  number,
+  oneOf,
+  queue,
+  settings,
+  table,
+  text,
+  time,
+} from "../src/query/table.ts";
 
 const about = "nothing";
 const restore = "never";

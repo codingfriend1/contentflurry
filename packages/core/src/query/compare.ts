@@ -1,1 +1,1 @@
-export * from "@contentflurry/authorization/compare";
+export * from "@contentflurry/query/compare";
