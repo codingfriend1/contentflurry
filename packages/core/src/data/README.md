@@ -142,7 +142,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`images`](broker/images.ts) | `images`, which changes pages too, and emptying the trash of both |
 | [`leaving`](broker/leaving.ts) | `staff`, which needs what they made here |
 | [`extensions`](broker/extensions.ts) | Everything in [`extensions/`](extensions/) |
-| [`backups`](broker/backups.ts) | `backups`, `offsite` and `updates`, and bringing content in line when its type changes |
+| [`backups`](broker/backups.ts) | `backups`, `offsite`, `updates`, and `fitting`, which brings content in line when its type changes |
 | [`kinds`](broker/kinds.ts) | Everything in [`kinds/`](kinds/) |
 
 ## The database

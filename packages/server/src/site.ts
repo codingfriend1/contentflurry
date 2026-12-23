@@ -169,7 +169,7 @@ export async function createSite(
   // The settings file or a plugin may have changed since last time. The site still starts if this can't
   // be done, such as with a full disk: nothing is lost, and it's tried again at the next start.
   try {
-    const fitted = broker.fitContent();
+    const fitted = broker.fitting.apply();
     if (fitted)
       log.info("Moved content to its types' new fields, after a backup", { items: fitted });
   } catch (err) {
