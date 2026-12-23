@@ -1,6 +1,6 @@
 import { type FieldDef, fieldToZod, type TypeDef } from "@contentflurry/schema";
 import type { Permission } from "../access/role.ts";
-import type { Rule } from "../checks/rules.ts";
+import type { Rule } from "../proofreading/rules.ts";
 import type { Database } from "./database.ts";
 
 /**

@@ -1,7 +1,9 @@
 import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
-import { checksFor, type readyChecks, readyFixes } from "../../checks/ready.ts";
+import { textOf } from "../../content/search.ts";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { checksFor, type readyChecks, readyFixes } from "../../proofreading/ready.ts";
 import {
   cleanRule,
   type NameOf,
@@ -12,9 +14,7 @@ import {
   ruleSentence,
   type SavedRule,
   type Unmet,
-} from "../../checks/rules.ts";
-import { textOf } from "../../content/search.ts";
-import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+} from "../../proofreading/rules.ts";
 import { uuidv7 } from "../broker/helpers.ts";
 import type { Reading } from "../broker/reading.ts";
 import type { Data, DocRow } from "../broker/types.ts";

@@ -22,34 +22,6 @@ export {
 export { fixedRoles, isFixed, startingRoles } from "./access/starting-roles.ts";
 export { codeLength, codeMinutes } from "./accounts/email-codes.ts";
 export { type Device, type PasskeyToCheck, sessionDays } from "./accounts/sign-ins.ts";
-export {
-  type ContentCheck,
-  checkContent,
-  gettingInTheWay,
-  type LinkStates,
-} from "./checks/advice.ts";
-export { fieldLabel } from "./checks/fields.ts";
-export { checkOf, checksFor, type ReadyCheck } from "./checks/ready.ts";
-export {
-  type Condition,
-  conditionOps,
-  conditionsOf,
-  ifOf,
-  type Need,
-  needSchema,
-  type Rule,
-  type RuleCondition,
-  type RuleLevel,
-  ruleConditionSchema,
-  ruleFields,
-  ruleLevels,
-  ruleOps,
-  ruleProblem,
-  ruleSentence,
-  ruleThan,
-  type SavedRule,
-  type Unmet,
-} from "./checks/rules.ts";
 export type { ContentFlurryConfig, ContentFlurryConfigInput } from "./config/config-schema.ts";
 export { configSchema, defineConfig } from "./config/config-schema.ts";
 export type { Env } from "./config/env.ts";
@@ -375,6 +347,34 @@ export {
 } from "./net/page-policy.ts";
 export { isRobot, readReport, visitDevice, visitFrom } from "./net/visit.ts";
 export { visitorAddress } from "./net/visitor-address.ts";
+export {
+  type ContentCheck,
+  checkContent,
+  gettingInTheWay,
+  type LinkStates,
+} from "./proofreading/advice.ts";
+export { fieldLabel } from "./proofreading/fields.ts";
+export { checkOf, checksFor, type ReadyCheck } from "./proofreading/ready.ts";
+export {
+  type Condition,
+  conditionOps,
+  conditionsOf,
+  ifOf,
+  type Need,
+  needSchema,
+  type Rule,
+  type RuleCondition,
+  type RuleLevel,
+  ruleConditionSchema,
+  ruleFields,
+  ruleLevels,
+  ruleOps,
+  ruleProblem,
+  ruleSentence,
+  ruleThan,
+  type SavedRule,
+  type Unmet,
+} from "./proofreading/rules.ts";
 export { holdsTest, onlyValues } from "./query/compare.ts";
 export { AgeError, ageDecrypt, ageEncrypt, recipientOf } from "./security/age.ts";
 export { shortIp } from "./security/short-ip.ts";

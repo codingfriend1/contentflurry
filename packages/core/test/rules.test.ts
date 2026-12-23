@@ -1,6 +1,5 @@
 import { f, type TypeDef, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
-import { looksLike } from "../src/checks/rules.ts";
 import { builtInTypes } from "../src/content/built-in-types.ts";
 import {
   Broker,
@@ -11,6 +10,7 @@ import {
   type RuleLevel,
   toProblem,
 } from "../src/index.ts";
+import { looksLike } from "../src/proofreading/rules.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };

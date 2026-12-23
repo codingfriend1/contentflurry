@@ -1,8 +1,8 @@
 import type { FieldDef } from "@contentflurry/schema";
 import type { Permission } from "../access/role.ts";
 import { codeTable, passkeyTable, sessionTable } from "../accounts/tables.ts";
-import { type Rule, ruleLevels } from "../checks/rules.ts";
 import { visitDevices, visitSources } from "../net/visit.ts";
+import { type Rule, ruleLevels } from "../proofreading/rules.ts";
 import { forADay, queue } from "../query/queue.ts";
 import {
   boolean,
