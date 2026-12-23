@@ -30,7 +30,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [The broker](../packages/core/src/data/README.md) | Reading and changing everything, drafts, versions, the activity log |
 | [Access](../packages/core/src/access/README.md) | Roles and permissions |
 | [Accounts](../packages/core/src/accounts/README.md) | Signing in: passkeys, links, codes |
-| [Checks](../packages/core/src/checks/README.md) | What has to be right before publishing |
+| [Proofreading](../packages/core/src/proofreading/README.md) | Is this ready to publish? The owner's rules, in plain words |
 | [Queries](../packages/core/src/query/README.md) | Describing tables and asking them questions |
 | [Content types](../packages/schema/README.md) | Describing kinds of content and settings |
 | **The site** | |
@@ -78,7 +78,7 @@ Someone presses **Publish**. An agent, a key or a schedule takes the same path.
 
 1. The admin calls `broker.publish(me, id)`.
 2. The broker asks [their permissions](../packages/core/src/access/README.md) whether one opens it.
-3. Every field is checked, then the owner's [rules](../packages/core/src/checks/README.md), and plugins may warn.
+3. Every field is checked, then the owner's [rules](../packages/core/src/proofreading/README.md), and plugins may warn.
 4. In one step, the version goes live, the address moves, the activity log gets a line, and webhooks and plugins get theirs to send later.
 5. The renderer hears what changed, and drops each page that read it.
 

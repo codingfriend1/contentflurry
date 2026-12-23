@@ -44,7 +44,7 @@ Every save is a version. An item points to the one that's live and the one that'
 
 - **`updateDraft`** needs the version the change was made from. When someone saved in between, it refuses with `CF-DOC003`, so nobody's work is overwritten. With `keepEditedAt: true`, a change that doesn't change what it says, such as a script tidying titles, keeps the item's `editedAt`, a theme's “Updated” date.
 - **Autosave** rewrites the writer's own version for up to 30 minutes, so the history has one version per sitting.
-- **`publish`** checks every field, gives a post its date, asks the [checks](../checks/README.md) and plugins, and moves the address. The old address redirects, always in one step.
+- **`publish`** checks every field, gives a post its date, asks [proofreading](../proofreading/README.md) and plugins, and moves the address. The old address redirects, always in one step.
 - **`schedulePublish`** follows later edits by someone who may publish. An edit by anyone else cancels it, so nothing unreviewed goes live on a timer.
 
 `audience` says who can open a live page: `everyone`, `members` or `team`. Each principal is given the audiences it can open, so lists, search, feeds and exports leave the rest out by themselves.
