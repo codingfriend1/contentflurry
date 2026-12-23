@@ -1,5 +1,6 @@
-import { builtInTypes, f, type } from "@contentflurry/schema";
+import { f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
+import { builtInTypes } from "../src/content/built-in-types.ts";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };

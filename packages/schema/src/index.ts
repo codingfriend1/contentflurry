@@ -19,9 +19,6 @@ export {
 export { check, type Problem } from "./problems.ts";
 export type { ContentType, TypeDef } from "./types.ts";
 export {
-  builtInTypes,
-  dateStyles,
-  pageType,
   routeParams,
   startingData,
   toTypeDef,

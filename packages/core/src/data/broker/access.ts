@@ -1,4 +1,4 @@
-import { builtInTypes, startingData, type TypeDef } from "@contentflurry/schema";
+import { startingData, type TypeDef } from "@contentflurry/schema";
 import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
@@ -17,6 +17,7 @@ import {
 } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { SignIns } from "../../accounts/sign-ins.ts";
+import { builtInTypes } from "../../content/built-in-types.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { BrokerHost } from "../members.ts";

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import {
+  builtInTypes,
   ContentFlurryError,
   isContentFlurryError,
   loadConfig,
@@ -16,7 +17,6 @@ import {
   typesNamed,
   worstFirst,
 } from "@contentflurry/plugins";
-import { builtInTypes } from "@contentflurry/schema";
 import { t } from "./messages.ts";
 import { configName, editorSettings } from "./site-files.ts";
 

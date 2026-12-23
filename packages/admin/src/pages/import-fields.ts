@@ -3,6 +3,7 @@ import {
   type CountedEvent,
   type EventName,
   oneOf,
+  pageType,
   typeNames as plural,
   typeName,
 } from "@contentflurry/core";
@@ -15,7 +16,7 @@ import {
   type WordPressSite,
   type WpItem,
 } from "@contentflurry/import-wordpress";
-import { type FieldDef, pageType } from "@contentflurry/schema";
+import type { FieldDef } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { fieldKinds, isFieldKind, kindOf, kindWords } from "../field-kinds.ts";
 import type { Html } from "../html.ts";
