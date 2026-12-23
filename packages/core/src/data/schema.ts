@@ -450,9 +450,33 @@ CREATE TABLE used_links (
   PRIMARY KEY (id)
 );`,
   // 0.32.0: people fields, such as a plan the site sets for someone. AI helpers keep what they could do.
-  // Comments become items, kept like the rest of the content.
+  // Comments become items, kept like the rest of the content. AI apps can connect with OAuth.
   (db) => {
     db.exec("ALTER TABLE principals ADD COLUMN fields TEXT NOT NULL DEFAULT '{}';");
+    db.exec(`CREATE TABLE IF NOT EXISTS oauth_clients (
+  id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  redirect_uris TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  used_at TEXT,
+  PRIMARY KEY (id)
+);
+CREATE TABLE IF NOT EXISTS connections (
+  id TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  person_id TEXT NOT NULL,
+  access_hash TEXT NOT NULL UNIQUE,
+  access_until TEXT NOT NULL,
+  refresh_hash TEXT NOT NULL,
+  old_refresh_hash TEXT,
+  refresh_until TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  used_at TEXT,
+  PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS connections_by_person_id ON connections (person_id);
+CREATE INDEX IF NOT EXISTS connections_by_refresh_hash ON connections (refresh_hash);
+CREATE INDEX IF NOT EXISTS connections_by_old_refresh_hash ON connections (old_refresh_hash);`);
     aiHelperRoles(db);
     commentsAsItems(db);
   },

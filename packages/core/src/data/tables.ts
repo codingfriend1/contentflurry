@@ -172,6 +172,40 @@ const shares = table({
 });
 
 /** Sign-in links that work once and were opened, by a hash, until they run out. */
+/** AI apps that registered to connect, such as Claude on the web (D-252). */
+const oauthClients = table({
+  about: "nothing",
+  restore: "never",
+  columns: {
+    id: text().key(),
+    name: text(),
+    redirectUris: json<string[]>(),
+    createdAt: time(),
+    /** When someone first let it in. One nobody did goes after a day. */
+    usedAt: time().optional(),
+  },
+});
+
+/** Someone let an AI app work for them (D-252). Only hashes of its tokens are kept. */
+const connections = table({
+  about: "apiKeys",
+  restore: "never",
+  index: ["personId", "refreshHash", "oldRefreshHash"],
+  columns: {
+    id: text().key(),
+    clientId: text(),
+    personId: text(),
+    accessHash: text().unique(),
+    accessUntil: time(),
+    refreshHash: text(),
+    /** The refresh token before the last. Sent again, it was stolen, so the connection ends. */
+    oldRefreshHash: text().optional(),
+    refreshUntil: time(),
+    createdAt: time(),
+    usedAt: time().optional(),
+  },
+});
+
 const usedLinks = table({
   about: "nothing",
   restore: "never",
@@ -1152,6 +1186,8 @@ export const tables = {
   commentSettings,
   comments,
   commentsClosed,
+  oauthClients,
+  connections,
   subscriberSettings,
   subscribers,
   mailings,
