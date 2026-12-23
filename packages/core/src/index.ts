@@ -331,7 +331,9 @@ export {
   serviceHost,
   type Webhook,
   type WebhookEvent,
+  webhook,
   webhookEvents,
+  webhookProblems,
   webhookSecret,
 } from "./data/webhooks.ts";
 export type { ErrorCode } from "./errors/codes.ts";

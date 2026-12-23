@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
+import { check as checkFields, f, type HoldsAll } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { isPublicAddress } from "../net/public-address.ts";
@@ -14,48 +15,48 @@ import type { OwnerMailQueue } from "./owner-mail.ts";
  */
 export const webhookEvents = {
   "content.published": {
-    area: "Content",
+    group: "Content",
     label: "Something goes live",
     help: "The first time, or again after it was unpublished.",
   },
   "content.updated": {
-    area: "Content",
+    group: "Content",
     label: "Something live changes",
     help: "New changes to it were published.",
   },
   "content.unpublished": {
-    area: "Content",
+    group: "Content",
     label: "Something is unpublished",
     help: "It's no longer on the site.",
   },
   "content.scheduled": {
-    area: "Content",
+    group: "Content",
     label: "Something is scheduled",
     help: "It has a time to go live. The time can still change.",
   },
   "content.trashed": {
-    area: "Content",
+    group: "Content",
     label: "Something moves to the trash",
     help: "Live or not.",
   },
   "review.waiting": {
-    area: "Review",
+    group: "Review",
     label: "A draft is waiting for review",
     help: "From Claude, a tool, a plugin or someone who can't publish.",
   },
-  "media.added": { area: "Images", label: "An image is added", help: "" },
+  "media.added": { group: "Images", label: "An image is added", help: "" },
   "form.received": {
-    area: "Forms",
+    group: "Forms",
     label: "Someone fills in a form",
     help: "Such as a message from the contact form. What they wrote isn't sent.",
   },
   "site.theme_changed": {
-    area: "Site",
+    group: "Site",
     label: "The theme is switched",
     help: "To another version, or back to the original.",
   },
   "site.backup_failed": {
-    area: "Site",
+    group: "Site",
     label: "The daily backup fails",
     help: "Told once, until one works again.",
   },
@@ -65,11 +66,31 @@ export type WebhookEvent = keyof typeof webhookEvents;
 /** What a message is about. `webhook.test` is the one sent by the test button. */
 export type DeliveryEvent = WebhookEvent | "webhook.test";
 
-export interface NewWebhook {
-  name: string;
-  url: string;
-  events: readonly string[];
-}
+/** What a person fills in. The form, the check in the admin and the check here all come from it. */
+export const webhook = {
+  name: f.text({
+    label: "Which tool is it for?",
+    placeholder: "Team chat",
+    maxLength: 60,
+    required: true,
+  }),
+  url: f.url({
+    label: "Where to send it",
+    help: "The tool gives you this address, often under “webhook” in its settings. Keep it private.",
+    placeholder: "https://",
+    https: true,
+    maxLength: 2000,
+    required: true,
+  }),
+  events: f.choice(webhookEvents, { label: "Tell it when", many: true, required: true }),
+};
+export type NewWebhook = HoldsAll<typeof webhook>;
+/** What's wrong, as the reason in CF-HOOK001: whole sentences, but the error adds the last full stop. */
+export const webhookProblems = (problems: readonly { problem: string }[]) =>
+  problems
+    .map((p) => p.problem)
+    .join(" ")
+    .replace(/\.$/, "");
 
 export interface Webhook {
   id: string;
@@ -260,16 +281,22 @@ export class Webhooks {
 
   private check(p: Principal, input: NewWebhook) {
     this.checkMayChange(p);
-    const name = input.name.trim().slice(0, 60);
-    const url = input.url.trim();
-    const events = [...new Set(input.events)].filter((e) => Object.hasOwn(webhookEvents, e));
+    const typed = {
+      name: input.name.trim(),
+      url: input.url.trim(),
+      events: [...new Set(input.events)],
+    };
     const stop = (reason: string) =>
-      new ContentFlurryError("CF-HOOK001", { name: name || "(unnamed)", reason });
-    if (!name) throw stop("it needs a name, such as the tool's");
-    const problem = webhookUrlProblem(url);
+      new ContentFlurryError("CF-HOOK001", { name: typed.name || "(unnamed)", reason });
+    // What's too long or unknown is refused, never cut or dropped, so what's saved is what was sent.
+    const { problems } = checkFields(webhook, typed);
+    // A required list can still be empty, so this one is checked here.
+    if (!typed.events.length)
+      problems.push({ field: "events", problem: "“Tell it when” needs at least one choice." });
+    if (problems.length) throw stop(webhookProblems(problems));
+    const problem = webhookUrlProblem(typed.url);
     if (problem) throw stop(problem);
-    if (!events.length) throw stop("choose at least one thing to send");
-    return { name, url, events };
+    return typed as NewWebhook;
   }
 
   private saved(

@@ -325,7 +325,11 @@ function fillForms(): void {
       to: `/admin/roles/permission/remove?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
     },
     "/admin/webhooks": {
-      fields: { name: "Hook", url: "https://example.com/new", event: "content.published" },
+      fields: { name: "Hook", url: "https://example.com/new", events: "content.published" },
+    },
+    "/admin/webhooks/:id": {
+      to: `/admin/webhooks/${ids.webhook}`,
+      fields: { name: "Hook", url: "https://example.com/new", events: "content.published" },
     },
     "/admin/webhooks/:id/:action": { to: `/admin/webhooks/${ids.webhook}/pause` },
     "/admin/welcome": { fields: { title: "Fieldnotes", timezone: "UTC" } },

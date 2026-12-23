@@ -1773,7 +1773,7 @@ describe("seeing what someone can do", () => {
     const made = await post("/admin/webhooks", {
       name: "Team chat",
       url: "https://tool.example/in",
-      event: "content.published",
+      events: "content.published",
     });
     expect(made.headers.get("cache-control")).toBe("no-store");
     const secret = /value="(whsec_[^"]+)"/.exec(await made.text())?.[1] as string;
@@ -1793,6 +1793,18 @@ describe("seeing what someone can do", () => {
     expect((await post("/admin/webhooks", { name: "X", url: "http://a.example" })).status).toBe(
       422,
     );
+    // What's too long or unknown is refused in plain words, never cut short or dropped.
+    const wrong = await post("/admin/webhooks", {
+      name: "x".repeat(61),
+      url: "https://chat.example/in",
+      events: ["content.published", "person.join"],
+      extra: "1",
+    });
+    expect(wrong.status).toBe(422);
+    const said = await wrong.text();
+    expect(said).toContain("“Which tool is it for?” can have at most 60 letters.");
+    expect(said).toContain("There&#39;s nothing called “extra” to fill in here.");
+    expect(said).not.toMatch(/invalid|expected|received/i);
   });
 
   it("shows what the ticked roles add up to, only to people who manage people", async () => {

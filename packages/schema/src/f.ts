@@ -76,10 +76,12 @@ export type FieldDef =
       kind: "choice";
       /** Each value, with the words people see. */
       choices: Readonly<Record<string, string>>;
+      /** More about some of them: a sentence under it, and the heading it's listed under. */
+      about?: Readonly<Record<string, { help?: string; group?: string }>>;
       many?: boolean;
       default?: string | readonly string[];
     } & Common)
-  | ({ kind: "url" } & Common)
+  | ({ kind: "url"; maxLength?: number; https?: boolean; placeholder?: string } & Common)
   | ({ kind: "media"; many?: boolean; accept?: readonly string[] } & Common)
   | ({ kind: "reference"; to: string; many?: boolean; onDelete?: "restrict" | "nullify" } & Common)
   | ({ kind: "json" } & Common);
@@ -96,7 +98,12 @@ type Options<K extends FieldDef["kind"], Given extends string = never> = Omit<
 >;
 /** An id, or a list of them with `many`. */
 type One<O> = O extends { many: true } ? string[] : string;
-type Choices<C extends string> = Readonly<Record<C, string>> | readonly C[];
+interface Described {
+  label: string;
+  help?: string;
+  group?: string;
+}
+type Choices<C extends string> = Readonly<Record<C, string | Described>> | readonly C[];
 
 function choice<const C extends string>(
   choices: Choices<C>,
@@ -113,9 +120,21 @@ function choice(
   choices: Choices<string>,
   o: Options<"choice", "choices"> = {},
 ): Field<string | string[]> {
-  const named = Array.isArray(choices) ? Object.fromEntries(choices.map((c) => [c, c])) : choices;
-  return { kind: "choice", choices: named as Record<string, string>, ...o };
+  const all: [string, string | Described][] = Array.isArray(choices)
+    ? choices.map((c) => [c, c])
+    : Object.entries(choices);
+  const named = Object.fromEntries(all.map(([id, c]) => [id, typeof c === "string" ? c : c.label]));
+  const about = all.flatMap(([id, c]) => (typeof c === "string" ? [] : [[id, c] as const]));
+  return {
+    kind: "choice",
+    choices: named,
+    ...(about.length ? { about: Object.fromEntries(about) } : {}),
+    ...o,
+  };
 }
+
+/** What a whole description holds: `HoldsAll<typeof webhook>`. */
+export type HoldsAll<F> = { [K in keyof F]: Holds<F[K]> };
 
 export const f = {
   /** Plain text: one line, or more with `multiline`. */
