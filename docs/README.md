@@ -49,6 +49,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [Authorization](../libraries/authorization/README.md) | Roles, and what they open: yes, no, or only these records and fields |
 | [Cache](../libraries/cache/README.md) | Keeps what was slow to make until something it was made from changes |
 | [Errors](../libraries/errors/README.md) | Codes, plain messages, fixes, and the answer to send |
+| [Jobs](../libraries/jobs/README.md) | What an app does by itself now and then, all ending together when it closes |
 | [Limits](../libraries/limits/README.md) | How often each name may do something, such as ten tries a minute |
 | [Log](../libraries/log/README.md) | Log lines with secrets hidden, and a list of recent errors |
 | [Query](../libraries/query/README.md) | One comparison on one field, as SQL, read the way a permission reads a record |
