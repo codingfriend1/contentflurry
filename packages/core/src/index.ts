@@ -1,3 +1,4 @@
+export { isPublicAddress } from "@contentflurry/outbound";
 export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
 export {
   all,
@@ -372,7 +373,6 @@ export {
   playScript,
   scriptHash,
 } from "./net/page-policy.ts";
-export { isPublicAddress } from "./net/public-address.ts";
 export { isRobot, readReport, visitDevice, visitFrom } from "./net/visit.ts";
 export { visitorAddress } from "./net/visitor-address.ts";
 export { holdsTest, onlyValues } from "./query/compare.ts";

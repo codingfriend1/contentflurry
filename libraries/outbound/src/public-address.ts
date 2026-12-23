@@ -1,6 +1,6 @@
 import { BlockList, isIP } from "node:net";
 
-// Addresses the site must never be talked into calling: this machine, the local network and cloud
+// Addresses an app must never be talked into calling: this machine, the local network and cloud
 // metadata services. Anything that fetches or sends to an address someone typed checks here first.
 const privateV4 = new BlockList();
 for (const [net, prefix] of [

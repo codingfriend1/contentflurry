@@ -13,6 +13,7 @@ import {
   type MemberMail,
   openDatabase,
 } from "@contentflurry/core";
+import { sendOutside } from "@contentflurry/outbound";
 import { type OutsideRequest, PluginHost } from "@contentflurry/plugins";
 import { Renderer } from "@contentflurry/render";
 import type { Hono } from "hono";
@@ -31,7 +32,6 @@ import { memberLetter } from "./member-letters.ts";
 import { helpLink } from "./member-pages.ts";
 import { News } from "./news.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
-import { sendOutside } from "./outbound.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
 import { answerRequests } from "./requests.ts";
 import type { S3Options } from "./s3.ts";

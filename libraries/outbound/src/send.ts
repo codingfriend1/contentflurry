@@ -2,7 +2,7 @@ import { lookup as dnsLookup } from "node:dns";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { LookupFunction } from "node:net";
-import { isPublicAddress } from "@contentflurry/core";
+import { isPublicAddress } from "./public-address.ts";
 
 export interface OutboundOptions {
   signal?: AbortSignal;

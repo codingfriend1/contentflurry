@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { isPublicAddress } from "./public-address.ts";
+import { isPublicAddress } from "@contentflurry/outbound";
 
 /**
  * Which address a request came from, for limits and for spotting trouble. `forwarded` is the

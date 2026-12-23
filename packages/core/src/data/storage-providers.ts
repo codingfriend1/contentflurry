@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { isPublicAddress } from "../net/public-address.ts";
+import { isPublicAddress } from "@contentflurry/outbound";
 import type { NewOffsiteSettings } from "./offsite.ts";
 
 /**

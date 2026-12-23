@@ -1,7 +1,7 @@
 import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, it } from "vitest";
-import { sendOutside } from "../src/outbound.ts";
+import { sendOutside } from "../src/index.ts";
 
 let server: Server | undefined;
 afterEach(() => {
