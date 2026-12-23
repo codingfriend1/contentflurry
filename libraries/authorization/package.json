@@ -1,0 +1,11 @@
+{
+  "name": "@contentflurry/authorization",
+  "version": "0.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./compare": "./src/compare.ts"
+  }
+}
