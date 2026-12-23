@@ -1,3 +1,4 @@
+export { canResize, imageWidths, makeSizes, sizedName } from "@contentflurry/images";
 export { isPublicAddress } from "@contentflurry/outbound";
 export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
 export {
@@ -363,7 +364,6 @@ export { errorFields, logCrashes, publicMessage } from "./log/errors.ts";
 export type { LogFormat, Logger, LogLevel, LogRecord, LogSink } from "./log/logger.ts";
 export { createLogger, formatPretty, logFormatFor, redact, redactText } from "./log/logger.ts";
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
-export { canResize, imageWidths, makeSizes, sizedName } from "./media/sizes.ts";
 export {
   answerScript,
   countScript,

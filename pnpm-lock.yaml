@@ -244,6 +244,21 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  libraries/images:
+    dependencies:
+      '@jsquash/jpeg':
+        specifier: 1.6.0
+        version: 1.6.0
+      '@jsquash/png':
+        specifier: 3.1.1
+        version: 3.1.1
+      '@jsquash/resize':
+        specifier: 2.1.1
+        version: 2.1.1
+      '@jsquash/webp':
+        specifier: 1.5.0
+        version: 1.5.0
+
   libraries/jobs: {}
 
   libraries/limits: {}
@@ -347,6 +362,9 @@ importers:
       '@contentflurry/errors':
         specifier: workspace:*
         version: link:../../libraries/errors
+      '@contentflurry/images':
+        specifier: workspace:*
+        version: link:../../libraries/images
       '@contentflurry/limits':
         specifier: workspace:*
         version: link:../../libraries/limits
@@ -368,18 +386,6 @@ importers:
       '@contentflurry/storage':
         specifier: workspace:*
         version: link:../../libraries/storage
-      '@jsquash/jpeg':
-        specifier: 1.6.0
-        version: 1.6.0
-      '@jsquash/png':
-        specifier: 3.1.1
-        version: 3.1.1
-      '@jsquash/resize':
-        specifier: 2.1.1
-        version: 2.1.1
-      '@jsquash/webp':
-        specifier: 1.5.0
-        version: 1.5.0
       age-encryption:
         specifier: 0.4.0
         version: 0.4.0
@@ -399,6 +405,15 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@jsquash/jpeg':
+        specifier: 1.6.0
+        version: 1.6.0
+      '@jsquash/png':
+        specifier: 3.1.1
+        version: 3.1.1
+      '@jsquash/webp':
+        specifier: 1.5.0
+        version: 1.5.0
       '@types/markdown-it':
         specifier: 14.2.0
         version: 14.2.0

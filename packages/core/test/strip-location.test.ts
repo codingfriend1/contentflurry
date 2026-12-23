@@ -3,10 +3,9 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { crc32 } from "node:zlib";
+import { imageSize, makeSizes, stripLocation } from "@contentflurry/images";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
-import { imageSize, makeSizes } from "../src/media/sizes.ts";
-import { stripLocation } from "../src/media/strip-location.ts";
 
 const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", roles: ["owner"] };
 const require = createRequire(import.meta.url);

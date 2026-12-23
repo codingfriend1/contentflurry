@@ -2,7 +2,7 @@ import { parentPort } from "node:worker_threads";
 import { makeSizes } from "./sizes.ts";
 
 // Makes resized copies in a thread of its own: an image takes the codecs up to a second, and the
-// site's own thread would answer nobody meanwhile.
+// app's own thread would answer nobody meanwhile.
 
 parentPort?.on(
   "message",

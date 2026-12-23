@@ -1,9 +1,8 @@
 import { readFile } from "node:fs/promises";
+import { canResize, makeSizesApart } from "@contentflurry/images";
 import type { Principal } from "../access/principal.ts";
 import type { Media } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
-import { makeSizesApart } from "./apart.ts";
-import { canResize } from "./sizes.ts";
 
 /** Makes resized copies of images; it can't read drafts or change content. */
 export const imageWorker: Principal = {
