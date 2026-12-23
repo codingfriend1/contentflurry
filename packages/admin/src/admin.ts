@@ -24,14 +24,14 @@ import { memberPages } from "./pages/members.ts";
 import { peopleRoutes } from "./pages/people.ts";
 import { peopleKinds } from "./pages/people-kinds.ts";
 import { places } from "./pages/places.ts";
-import { pluginRoutes } from "./pages/plugins.ts";
+import { pluginPages } from "./pages/plugins.ts";
 import { privacy } from "./pages/privacy.ts";
 import { readers } from "./pages/readers.ts";
 import { roleRoutes } from "./pages/roles.ts";
 import { rulePages } from "./pages/rules.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { subscriberPages } from "./pages/subscribers.ts";
-import { themeRoutes } from "./pages/theme.ts";
+import { themePages } from "./pages/theme.ts";
 import { trash } from "./pages/trash.ts";
 import { typeRoutes } from "./pages/types.ts";
 import { updates } from "./pages/updates.ts";
@@ -78,6 +78,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   pages.route("/admin/readers", readers);
   pages.route("/admin", activity);
   pages.route("/admin", rulePages);
+  pages.route("/admin/plugins", pluginPages);
+  pages.route("/admin", themePages);
   pages.onError((err, c) => {
     if (c.req.header("accept") === "application/json") throw err;
     return admin.fail(c, err);
@@ -87,8 +89,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     homeRoutes,
     contentRoutes,
     editorRoutes,
-    pluginRoutes,
-    themeRoutes,
     typeRoutes,
     importRoutes,
     accountRoutes,

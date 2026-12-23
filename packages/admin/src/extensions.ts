@@ -4,12 +4,12 @@ import {
   isContentFlurryError,
   type PackageVersion,
 } from "@contentflurry/core";
-import type { Hono } from "hono";
+import type { Context } from "hono";
 import { html } from "hono/html";
+import type { AdminEnv } from "./env.ts";
 import type { Html } from "./html.ts";
 import type { Extensions, NpmAbout } from "./options.ts";
 import { formData } from "./session.ts";
-import type { Frame, Session } from "./tools.ts";
 
 // What the pages about themes and plugins have in common (D-156): getting one from npm, and what an
 // update brings.
@@ -67,18 +67,16 @@ export const npmCard = (kind: ExtensionKind, fields: Html) =>
               ${npmForm(kind, fields)}</section>`;
 
 /** Looking one up shows what it is first. A mistake keeps what was typed. */
-export function npmLookup(
-  app: Hono,
-  { page, hidden, me, fail }: Frame & Session,
-  kind: ExtensionKind,
-  extensions: Extensions | undefined,
-): void {
-  const { at, get, page: title } = words[kind];
-  app.post(`${at}/npm/look`, async (c) => {
+export const npmLookup =
+  (kind: ExtensionKind, extensionsOf: (c: Context<AdminEnv>) => Extensions | undefined) =>
+  async (c: Context<AdminEnv>) => {
+    const { page, hidden, me, fail } = c.var;
+    const { at, get, page: title } = words[kind];
+    const extensions = extensionsOf(c);
     if (!extensions?.offersNpm) return c.notFound();
     const typed = String(formData(c).package ?? "");
     try {
-      const found = await extensions.look(me(), typed);
+      const found = await extensions.look(me, typed);
       return c.redirect(`${at}/npm/look?${new URLSearchParams({ ...found })}`, 303);
     } catch (err) {
       if (!isContentFlurryError(err, "CF-EXT")) return fail(c, err);
@@ -90,8 +88,7 @@ export function npmLookup(
           <section class="card">${npmForm(kind, hidden(c), typed)}</section>`,
       });
     }
-  });
-}
+  };
 
 const askClaude = (kind: ExtensionKind, label: string) =>
   `${kind === "theme" ? "My site's theme" : `The ${label} plugin on my site`} has a newer version. Please update it and keep the changes you made, then tell me how to look at it.`;
