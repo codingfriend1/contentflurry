@@ -1,7 +1,16 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.30.2",
+  "version": "0.31.0",
   "releases": [
+    {
+      "version": "0.31.0",
+      "changes": [
+        "ContentFlurry's own code is reorganized into smaller parts, each with one job, so it's quicker and safer to change. Nothing you see or do changes because of it.",
+        "A role that opens only some items now lists exactly those. For example, a role for items that aren't featured also shows the ones where Featured was never set.",
+        "A webhook's name can be up to 60 characters, and it can only listen for events your site really sends.",
+        "For theme and plugin makers: nothing changes."
+      ]
+    },
     {
       "version": "0.30.2",
       "changes": [
