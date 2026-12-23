@@ -17,10 +17,11 @@ export {
   moneyText,
 } from "./money.ts";
 export { check, type Problem } from "./problems.ts";
-export type { ContentType } from "./types.ts";
+export type { ContentType, RateLimit } from "./types.ts";
 export {
   explicitProblem,
   isCollection,
+  rateLimitProblem,
   routeParams,
   startingData,
   type,

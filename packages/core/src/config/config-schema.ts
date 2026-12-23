@@ -4,6 +4,7 @@ import {
   erasableProblem,
   explicitProblem,
   type FieldDef,
+  rateLimitProblem,
 } from "@contentflurry/schema";
 import { z } from "zod";
 import { fieldNameProblem, kindNameProblem, sensitiveProblem } from "../access/role.ts";
@@ -12,7 +13,7 @@ const localeCode = z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, "must look like 
 
 /** Only what a content type says, so a name that means nothing isn't carried along. */
 const known = (t: ContentType): ContentType => {
-  const keys = ["label", "one", "titleField", "public", "url", "single"] as const;
+  const keys = ["label", "one", "titleField", "public", "url", "single", "rateLimit"] as const;
   return Object.assign(
     { fields: t.fields },
     ...keys.flatMap((k) => (t[k] === undefined ? [] : [{ [k]: t[k] }])),
@@ -75,6 +76,8 @@ export const configSchema = z.strictObject({
               message: problem.message,
               path: ["fields", problem.field],
             });
+          const limit = t.rateLimit === undefined ? null : rateLimitProblem(t.rateLimit);
+          if (limit) ctx.addIssue({ code: "custom", message: limit, path: ["rateLimit"] });
           // Other names that mean nothing are harmless, but someone counts on this one.
           if ("personal" in t)
             ctx.addIssue({

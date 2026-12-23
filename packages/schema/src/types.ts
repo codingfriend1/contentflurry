@@ -21,6 +21,11 @@ export interface ContentType {
   url?: string;
   /** There's only one, such as the site's settings. It has no `url`. */
   single?: boolean;
+  /**
+   * How many one person can add in a while, such as `{ most: 5, minutes: 10 }`, for what strangers
+   * add: reviews, messages. Whoever manages the site isn't counted.
+   */
+  rateLimit?: RateLimit;
   fields: Record<string, FieldDef>;
 }
 
@@ -30,6 +35,23 @@ export const explicitProblem = (def: ContentType): string | null => {
   return def.fields[title]?.explicit
     ? `${title} names each item, which always shows, so it can't be explicit: name items by another field with titleField`
     : null;
+};
+
+export interface RateLimit {
+  most: number;
+  minutes: number;
+}
+
+/** Why a limit can't be used, or null. */
+export const rateLimitProblem = (limit: unknown): string | null => {
+  const { most, minutes } = (typeof limit === "object" && limit !== null ? limit : {}) as Partial<
+    Record<string, unknown>
+  >;
+  const whole = (n: unknown, top: number) =>
+    Number.isInteger(n) && Number(n) >= 1 && Number(n) <= top;
+  return whole(most, 10_000) && whole(minutes, 10_080)
+    ? null
+    : "write it as { most, minutes }: whole numbers, at most 10000 of them in up to 10080 minutes (a week)";
 };
 
 /** Whether a type has many items, such as posts, rather than one, such as the site's settings. */

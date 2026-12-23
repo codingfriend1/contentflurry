@@ -53,6 +53,7 @@ One line decides it:
 |---|---|
 | `label`, `one` | What the admin calls several and one. Left out, they're made from the name |
 | `titleField` | The field that names an item in lists and search |
+| `rateLimit` | How many one person can add in a while, such as reviews: `{ most: 5, minutes: 10 }`. Whoever manages the site isn't counted, and what someone removed still counts |
 | `fields` | [Its fields](/docs/fields) |
 
 ## Link types together
