@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { builtInTypes, f, type } from "@contentflurry/schema";
+import { builtInTypes } from "@contentflurry/core";
+import { f, type } from "@contentflurry/schema";
 import { expect, it } from "vitest";
 // @ts-expect-error: the installer is plain JavaScript
 import { siteFiles } from "../../create-contentflurry/index.js";

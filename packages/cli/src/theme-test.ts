@@ -4,6 +4,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { ownerPrincipal } from "@contentflurry/admin";
 import {
   type Broker,
+  builtInTypes,
   contrastRatio,
   createLogger,
   type Data,
@@ -17,7 +18,7 @@ import {
   themeIdProblem,
 } from "@contentflurry/core";
 import { isThemeSource, maxFontBytes, type RenderResult } from "@contentflurry/render";
-import { builtInTypes, type FieldDef, type TypeDef } from "@contentflurry/schema";
+import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import { createSite, type Site, themeDir } from "@contentflurry/server";
 import { t } from "./messages.ts";
 import { pageProblems } from "./page-checks.ts";

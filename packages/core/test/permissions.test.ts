@@ -1,8 +1,9 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { builtInTypes, f, type } from "@contentflurry/schema";
+import { f, type } from "@contentflurry/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { builtInTypes } from "../src/content/built-in-types.ts";
 import { Broker, type Doc, openDatabase, type Permission, type Principal } from "../src/index.ts";
 
 const types = {

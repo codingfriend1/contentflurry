@@ -1,6 +1,7 @@
-import { builtInTypes, type TypeDef } from "@contentflurry/schema";
+import type { TypeDef } from "@contentflurry/schema";
 import type { Query } from "@contentflurry/schema/content";
 import type { Principal } from "../../access/principal.ts";
+import { builtInTypes } from "../../content/built-in-types.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { didYouMean } from "../../errors/did-you-mean.ts";

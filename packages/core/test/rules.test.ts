@@ -1,6 +1,7 @@
-import { builtInTypes, f, type TypeDef, type } from "@contentflurry/schema";
+import { f, type TypeDef, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import { looksLike } from "../src/checks/rules.ts";
+import { builtInTypes } from "../src/content/built-in-types.ts";
 import {
   Broker,
   markdownToDoc,

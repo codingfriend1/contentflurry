@@ -1,6 +1,6 @@
-import { pageType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { kindNameProblem } from "../../access/role.ts";
+import { pageType } from "../../content/built-in-types.ts";
 import { type Called, wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { Backups } from "../backups/backups.ts";

@@ -1,4 +1,4 @@
-import { builtInTypes, f, type } from "@contentflurry/schema";
+import { f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import {
   about,
@@ -13,6 +13,7 @@ import {
   within,
 } from "../src/access/role.ts";
 import { fixedRoles, startingRoles } from "../src/access/starting-roles.ts";
+import { builtInTypes } from "../src/content/built-in-types.ts";
 
 const order = type.collection({
   fields: {

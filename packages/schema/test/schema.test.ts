@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { builtInTypes, f, fieldToZod, routeParams, toTypeDef, typeToZod } from "../src/index.ts";
+import { f, fieldToZod, routeParams, toTypeDef, type, typeToZod } from "../src/index.ts";
 
 describe("schema DSL", () => {
   it("reads route parameters", () => {
@@ -13,8 +13,16 @@ describe("schema DSL", () => {
     expect(url.safeParse("javascript:alert(1)").success).toBe(false);
   });
 
-  it("builds strict validators for built-in types", () => {
-    const post = typeToZod(builtInTypes.posts as NonNullable<typeof builtInTypes.posts>);
+  it("builds strict validators for a kind", () => {
+    const post = typeToZod(
+      type.collection({
+        route: "/blog/:slug",
+        fields: {
+          title: f.text({ required: true }),
+          slug: f.slug({ from: "title", required: true }),
+        },
+      }),
+    );
     expect(post.safeParse({ title: "Hi", slug: "hi" }).success).toBe(true);
     expect(post.safeParse({ title: "Hi", slug: "Not A Slug" }).success).toBe(false);
     expect(post.safeParse({ title: "Hi", slug: "hi", extra: 1 }).success).toBe(false);

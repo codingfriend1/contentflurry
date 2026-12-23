@@ -1,4 +1,4 @@
-import { builtInTypes, type TypeDef, typeToZod } from "@contentflurry/schema";
+import { type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
 import {
@@ -8,6 +8,7 @@ import {
   matches,
   sensitiveProblem,
 } from "../../access/role.ts";
+import { builtInTypes } from "../../content/built-in-types.ts";
 import { isPluginKind, wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";

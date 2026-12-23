@@ -383,9 +383,11 @@ describe("backups off the server", () => {
     expect(s.store.files.size).toBe(older.length);
 
     expect((await s.post("/admin/backups/key/own", { key })).to).toBe("/admin/backups");
+    // Sending starts a moment after the answer, so "not sending" alone can be seen too early.
+    const newerFiles = () => [...s.store.files.keys()].filter((k) => !older.includes(k));
+    await expect.poll(() => newerFiles().length, { timeout: 5000 }).toBeGreaterThan(0);
     await s.settled();
-    const newer = [...s.store.files.keys()].filter((k) => !older.includes(k));
-    expect(newer.length).toBeGreaterThan(0);
+    const newer = newerFiles();
     for (const path of [...older, ...newer]) {
       const file = s.store.files.get(path) as Buffer;
       const opened = ageDecrypt(
