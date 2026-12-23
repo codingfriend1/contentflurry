@@ -4,8 +4,8 @@ import { Limit } from "@contentflurry/limits";
 import type { PluginHost, Visitor, Voter } from "@contentflurry/plugins";
 import type { Context, Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-import { sendProblem } from "./errors.ts";
-import { visitorOf } from "./visitors.ts";
+import { sendProblem } from "../middleware/errors.ts";
+import { visitorOf } from "../middleware/visitors.ts";
 
 /**
  * Forms that plugins put on the site post here, at `/_p/<plugin>/<action>`. Only from the site itself,

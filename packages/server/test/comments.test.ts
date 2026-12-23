@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { createLoginLink, ownerPrincipal as owner } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Letter } from "../src/background/mail.ts";
 import { createSite } from "../src/index.ts";
-import type { Letter } from "../src/mail.ts";
 
 const origin = "http://localhost";
 let site: Awaited<ReturnType<typeof createSite>>;

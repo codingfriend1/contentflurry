@@ -9,7 +9,7 @@ import {
   type SubscriberMail,
 } from "@contentflurry/core";
 import { type Letter, type SendMail, smtpSender } from "@contentflurry/mail";
-import { stopMailLink } from "./stop-mail-pages.ts";
+import { stopMailLink } from "../members/stop-mail-pages.ts";
 import { minutes, seconds, type Timers } from "./timers.ts";
 
 /** The most emails to subscribers in one go, every ten seconds, so a provider doesn't see a flood. */

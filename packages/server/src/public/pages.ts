@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import type { Broker, Doc, Principal } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html as page } from "hono/html";
-import { type Answering, publicHeaders } from "./answers.ts";
-import { cdnSeconds } from "./cdn.ts";
-import { plainPage } from "./plain-page.ts";
+import { cdnSeconds } from "../background/cdn.ts";
+import { plainPage } from "../members/plain-page.ts";
+import { type Answering, publicHeaders } from "../middleware/answers.ts";
 
 /** How long a network in front of the site may keep a page for everyone (D-203). */
 const sharedSeconds = 60;

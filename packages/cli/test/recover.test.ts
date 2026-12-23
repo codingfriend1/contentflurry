@@ -38,7 +38,7 @@ describe("contentflurry recover", () => {
     const key = await broker.offsite.newKey(owner);
     await broker.offsite.confirmKey(owner, key, "old.example");
     const backup = broker.backups.create(owner);
-    const { startOffsite } = await import("../../server/src/offsite.ts");
+    const { startOffsite } = await import("../../server/src/background/offsite.ts");
     await startOffsite({ broker, secret: site.secret, log, s3: storage.options }).send();
     expect(broker.offsite.get(owner)?.sentName).toBe(backup.name);
 

@@ -1,6 +1,6 @@
 import type { Broker, Logger } from "@contentflurry/core";
 import type { PluginHost } from "@contentflurry/plugins";
-import { seconds, type Timers } from "./timers.ts";
+import { seconds, type Timers } from "../background/timers.ts";
 
 /** A sandbox runs on the site's own thread, so visitors get a turn between two jobs. */
 const restMs = 50;

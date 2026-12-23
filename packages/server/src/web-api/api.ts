@@ -22,9 +22,9 @@ import { Limit } from "@contentflurry/limits";
 import type { Query } from "@contentflurry/schema/content";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { sendProblem } from "./errors.ts";
+import { sendProblem } from "../middleware/errors.ts";
+import { visitorOf } from "../middleware/visitors.ts";
 import { apiTypes, describeApi } from "./openapi.ts";
-import { visitorOf } from "./visitors.ts";
 
 /** How many requests a key can make in a minute, and how many wrong keys one address can try. */
 export const apiLimits = { perKey: 300, wrongKeys: 20, bodyBytes: 2 * 1024 * 1024 };

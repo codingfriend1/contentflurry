@@ -9,7 +9,7 @@ import {
 import { Limit } from "@contentflurry/limits";
 import type { Renderer } from "@contentflurry/render";
 import type { Context, Hono } from "hono";
-import { visitorOf } from "./visitors.ts";
+import { visitorOf } from "../middleware/visitors.ts";
 
 /**
  * Counting how often pages are read (D-176), only while the owner wants it. What a browser says about

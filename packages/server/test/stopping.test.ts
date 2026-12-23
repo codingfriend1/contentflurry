@@ -1,8 +1,8 @@
 import type { Broker } from "@contentflurry/core";
 import { createLogger } from "@contentflurry/core";
 import { expect, it } from "vitest";
-import { startMail } from "../src/mail.ts";
-import { startTimers } from "../src/timers.ts";
+import { startMail } from "../src/background/mail.ts";
+import { startTimers } from "../src/background/timers.ts";
 
 it("records an email that was going out when the site stopped, and leaves the rest for later", async () => {
   const log = createLogger({ sink: () => {} });

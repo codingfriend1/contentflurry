@@ -3,7 +3,7 @@ import { checkToken, type Principal } from "@contentflurry/core";
 import type { PluginHost } from "@contentflurry/plugins";
 import type { Hono } from "hono";
 import { etag } from "hono/etag";
-import type { Answering } from "./answers.ts";
+import type { Answering } from "../middleware/answers.ts";
 
 const mediaPrincipal: Principal = {
   id: "system:media",

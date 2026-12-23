@@ -1,7 +1,7 @@
 import { checkToken, problemFor } from "@contentflurry/core";
 import type { Hono } from "hono";
-import { type Answering, publicHeaders } from "./answers.ts";
-import { sendProblem } from "./errors.ts";
+import { type Answering, publicHeaders } from "../middleware/answers.ts";
+import { sendProblem } from "../middleware/errors.ts";
 
 const previewCss = `.cf-preview-bar{position:sticky;top:0;z-index:2147483647;display:flex;gap:.75rem;justify-content:center;align-items:center;flex-wrap:wrap;padding:.5rem 1rem;background:#2f6f5e;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center}.cf-preview-bar a{color:#fff;font-weight:600;text-decoration:underline}`;
 const escapeAttr = (text: string) =>

@@ -2,7 +2,7 @@ import { ownerPrincipal } from "@contentflurry/admin";
 import { siteTheme } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import type { SiteOptions } from "../src/index.ts";
-import { memberCss } from "../src/member-styles.ts";
+import { memberCss } from "../src/members/member-styles.ts";
 import { openWithNpm } from "./npm-registry.ts";
 
 const pkg = "@ada/contentflurry-theme-harbor";

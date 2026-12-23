@@ -1,7 +1,7 @@
 import { logoIcon } from "@contentflurry/core";
 import { feedUrl, llmsTxt, rssFeed, sitemap } from "@contentflurry/render";
 import type { Hono } from "hono";
-import type { Answering } from "./answers.ts";
+import type { Answering } from "../middleware/answers.ts";
 
 /** What programs read: feeds, the sitemap, `robots.txt`, `llms.txt` and the site's icon. */
 export function siteFeeds(app: Hono, { renderer, answers }: Answering): void {

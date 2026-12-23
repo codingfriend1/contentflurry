@@ -7,7 +7,7 @@ import {
   type SubscriberSettings,
 } from "@contentflurry/core";
 import type { NewsItem, Renderer } from "@contentflurry/render";
-import { escapeHtml, type Letter } from "./mail.ts";
+import { escapeHtml, type Letter } from "../background/mail.ts";
 import { confirmLetter, stopLink } from "./subscribe-pages.ts";
 
 /** Where each person's own link to stop goes in. A theme sees this, and never whose email it is. */

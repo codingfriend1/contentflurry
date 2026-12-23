@@ -2,8 +2,8 @@ import { type Broker, type Logger, problemFor } from "@contentflurry/core";
 import { answerMcp, mcpVersions, siteTools } from "@contentflurry/mcp";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { sendProblem } from "../middleware/errors.ts";
 import { apiLimits, type KeyEnv, type KeyGate } from "./api.ts";
-import { sendProblem } from "./errors.ts";
 
 /**
  * The address AI agents connect to, at /mcp. It takes the same keys as the web API, so an agent can

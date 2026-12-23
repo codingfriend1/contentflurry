@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Letter } from "../src/background/mail.ts";
 import { createSite, type Site } from "../src/index.ts";
-import type { Letter } from "../src/mail.ts";
 
 // Sends buyers to pay on the service's own page, and emails them a receipt when it says they paid.
 const shop = `import { definePlugin } from "@contentflurry/plugin-sdk";

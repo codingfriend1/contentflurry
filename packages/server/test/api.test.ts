@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLogger, type NewApiKey, type Principal, readEnv } from "@contentflurry/core";
 import { beforeEach, describe, expect, it } from "vitest";
-import { apiLimits, siteApi } from "../src/api.ts";
 import { createSite, type Site } from "../src/index.ts";
+import { apiLimits, siteApi } from "../src/web-api/api.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
