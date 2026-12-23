@@ -1,4 +1,4 @@
-import type { ContentType, FieldDef } from "@contentflurry/schema";
+import { type ContentType, type FieldDef, linksTo } from "@contentflurry/schema";
 import { z } from "zod";
 import { type Conditions, type If, matches, testProblem } from "../access/role.ts";
 import { textOf } from "../content/search.ts";
@@ -223,7 +223,9 @@ function find(types: Types, type: string, path: string): Found | null {
   const start = own(type, first);
   if (!start || second === undefined) return start;
   const { field } = start;
-  if (more.length || field.kind !== "reference" || field.many) return null;
+  // Rules look through a link to one type only.
+  if (more.length || field.kind !== "reference" || field.many || typeof field.to !== "string")
+    return null;
   const end = own(field.to, second);
   return (
     end && { ...end, label: `${start.label}'s ${end.label}`, via: { field: first, type: field.to } }
@@ -240,11 +242,12 @@ export function ruleFields(
     Object.entries(types[t]?.fields ?? {}).filter(([, f]) => ruleOps(f).length);
   return [
     ...usable(type).map(([path, field]) => ({ path, field })),
-    ...usable(type).flatMap(([via, f]) =>
-      f.kind === "reference" && !f.many && allowed.includes(f.to)
-        ? usable(f.to).map(([name, field]) => ({ path: `${via}.${name}`, field, to: f.to }))
-        : [],
-    ),
+    ...usable(type).flatMap(([via, f]) => {
+      const to = f.kind === "reference" && !f.many && typeof f.to === "string" ? f.to : "";
+      return to && allowed.includes(to)
+        ? usable(to).map(([name, field]) => ({ path: `${via}.${name}`, field, to }))
+        : [];
+    }),
   ];
 }
 
@@ -472,7 +475,11 @@ function say(c: Need, type: string, { types, nameOf }: Words, as: "is" | "must")
     if (typeof v === "boolean") return v ? "yes" : "no";
     if (typeof v === "number") return String(v);
     if (field?.kind === "reference")
-      return nameOf(field.to, String(v)) ?? "something that isn't live";
+      return (
+        linksTo(field)
+          .map((to) => nameOf(to, String(v)))
+          .find(Boolean) ?? "something that isn't live"
+      );
     if (field?.kind === "datetime") return `${String(v).slice(0, 16).replace("T", " ")} UTC`;
     // A value can come from a plugin, so it's kept too short to pass for a message of ours.
     const words = field?.kind === "choice" ? (field.choices[String(v)] ?? v) : v;

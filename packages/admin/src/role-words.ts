@@ -15,7 +15,7 @@ import {
   type Whose,
   within,
 } from "@contentflurry/core";
-import type { ContentType, FieldDef } from "@contentflurry/schema";
+import { type ContentType, type FieldDef, linksTo } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { localTime } from "./dates.ts";
 import type { Html } from "./html.ts";
@@ -224,7 +224,7 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
     const [via, inner] = linkOf(w.field) ?? [];
     const to = via ? broker.types[type]?.fields[via] : undefined;
     if (via && inner && to?.kind === "reference")
-      return `its ${fieldName(type, via).toLowerCase()}'s ${describeCondition(to.to, { ...w, field: inner })}`;
+      return `its ${fieldName(type, via).toLowerCase()}'s ${describeCondition(linksTo(to)[0] ?? "", { ...w, field: inner })}`;
     const field = defOf(type)?.fields[w.field];
     const start = `${fieldName(type, w.field)} ${opWord(w.op, field)}`;
     if (!("value" in w)) return start;

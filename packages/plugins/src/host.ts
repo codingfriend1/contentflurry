@@ -233,8 +233,19 @@ export class PluginHost {
     const { broker } = this;
     const kinds: Kinds = {
       every: broker.roles.types().filter((t) => !broker.isCollected(t)),
+      // A plugin's permissions follow a link to one type; one to several leads nowhere.
       fields: (type) =>
-        Object.hasOwn(broker.types, type) ? broker.types[type]?.fields : undefined,
+        Object.hasOwn(broker.types, type)
+          ? Object.fromEntries(
+              Object.entries(broker.types[type]?.fields ?? {}).map(([name, f]) => [
+                name,
+                {
+                  kind: f.kind,
+                  ...(f.kind === "reference" && typeof f.to === "string" ? { to: f.to } : {}),
+                },
+              ]),
+            )
+          : undefined,
       titleOf: (type) => broker.types[type]?.titleField ?? "title",
       idsOf: (type, slug) => broker.idsAt(type, slug),
       isSensitive: (table, name) =>

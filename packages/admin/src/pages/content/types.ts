@@ -124,7 +124,10 @@ typePages.get("/", (c) => {
   const own = broker.kinds.find(me);
   const made = own.find((type) => type === c.req.query("made"));
   const linked = all.find((f) => `${f.type}/${f.name}` === c.req.query("linked"));
-  const list = linked?.field.kind === "reference" ? linked.field.to : "";
+  const list =
+    linked?.field.kind === "reference" && typeof linked.field.to === "string"
+      ? linked.field.to
+      : "";
   const card = (type: string) => {
     const shown = all.filter((f) => f.type === type && !f.removed);
     const removed = all.filter((f) => f.type === type && f.removed);

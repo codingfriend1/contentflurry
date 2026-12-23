@@ -1,4 +1,4 @@
-import type { ContentType } from "@contentflurry/schema";
+import { type ContentType, linksTo } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { Data, DocRow } from "../broker/types.ts";
@@ -76,7 +76,8 @@ export function linkedInCode({ db, known }: KindHost, type: string): boolean {
     ([from, def]) =>
       from !== type &&
       Object.entries(def.fields).some(
-        ([name, f]) => f.kind === "reference" && f.to === type && !added.has(`${from}/${name}`),
+        ([name, f]) =>
+          f.kind === "reference" && linksTo(f).includes(type) && !added.has(`${from}/${name}`),
       ),
   );
 }

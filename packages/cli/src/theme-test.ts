@@ -19,7 +19,7 @@ import {
 } from "@contentflurry/core";
 import { isThemeSource, maxFontBytes, type RenderResult } from "@contentflurry/render";
 import type { ContentType, FieldDef } from "@contentflurry/schema";
-import { isCollection } from "@contentflurry/schema";
+import { isCollection, linksTo } from "@contentflurry/schema";
 import { createSite, type Site, themeDir } from "@contentflurry/server";
 import { t } from "./messages.ts";
 import { pageProblems } from "./page-checks.ts";
@@ -110,7 +110,7 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
       case "media":
         return field.many ? [image.id] : image.id;
       case "reference": {
-        const id = add(field.to)?.full;
+        const id = add(linksTo(field)[0] ?? "")?.full;
         return id && (field.many ? [id] : id);
       }
       // Only the plugin that has one knows what's in it, so it's as empty as it can be.

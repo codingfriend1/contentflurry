@@ -13,7 +13,7 @@ import {
   zoneOffset,
 } from "@contentflurry/core";
 import { textWidgetName } from "@contentflurry/plugins";
-import { type FieldDef, moneyText } from "@contentflurry/schema";
+import { type FieldDef, linksTo, moneyText } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { shortDate, siteZone, when } from "./dates.ts";
 import { type Html, typeWords } from "./html.ts";
@@ -177,7 +177,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
    */
   function postOrderInput(doc: { id: string; type: string } | null, value: unknown): Html {
     const field = Object.entries(broker.types.posts?.fields ?? {}).find(
-      ([, f]) => f.kind === "reference" && f.to === doc?.type,
+      ([, f]) => f.kind === "reference" && linksTo(f).includes(doc?.type ?? ""),
     )?.[0];
     const filed = doc && field ? itemsOf("posts", field, doc.id) : [];
     return orderRows("posts", value, filed, "Order of its posts", false);
@@ -417,27 +417,26 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
         // The chosen ones come first, in their saved order, so the list keeps that order.
         const rank = (id: string) => (chosen.has(id) ? picked.indexOf(id) : picked.length);
         const offered = broker.choices(me(), field.to);
+        // Where to add one when there's nothing to pick: the first type it links to.
+        const first = linksTo(field)[0] ?? "";
         // Something picked by someone who can see more stays picked when this form is saved.
         const known = new Set(offered.map((o) => o.id));
         const hiddenPicks = picked
           .filter((x): x is string => typeof x === "string" && !known.has(x))
-          .map((x) => ({ id: x, name: `A ${singular(field.to)} you can't see` }));
+          .map((x) => ({ id: x, name: `A ${singular(first)} you can't see` }));
         const options = [...hiddenPicks, ...offered]
           .map((o, i) => ({ o, i }))
           .sort((a, b) => rank(a.o.id) - rank(b.o.id) || a.i - b.i)
           .map(({ o }) => o);
         // An empty list is a dead end, so say where its choices come from instead.
         if (!options.length) {
-          const one = singular(field.to);
-          const what = [
-            plural(field.to).toLowerCase(),
-            `${/^[aeiou]/.test(one) ? "an" : "a"} ${one}`,
-          ];
+          const one = singular(first);
+          const what = [plural(first).toLowerCase(), `${/^[aeiou]/.test(one) ? "an" : "a"} ${one}`];
           return html`<div class="field"><span class="label">${field.label ?? label(name)}${field.required ? " *" : ""}</span>${
             field.many ? "" : html`<input type="hidden" name="${name}" value="" />`
           }<small class="muted">No ${what[0]} to pick from yet. ${
-            broker.mayCreate(me(), field.to)
-              ? html`<a href="/admin/new/${field.to}">Add ${what[1]}</a>, then choose it here.`
+            broker.mayCreate(me(), first)
+              ? html`<a href="/admin/new/${first}">Add ${what[1]}</a>, then choose it here.`
               : "Someone who manages the site can add one."
           }</small></div>`;
         }

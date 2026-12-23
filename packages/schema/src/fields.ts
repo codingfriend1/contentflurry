@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { FieldDef } from "./f.ts";
+import { type FieldDef, linksTo } from "./f.ts";
 
 const id = z.uuid();
 // ProseMirror JSON: a tree of nodes. Which nodes there are is for the editor and Markdown to know.
@@ -99,7 +99,9 @@ export function plainFieldSchema(field: FieldDef): Record<string, unknown> {
     media: field.kind === "media" && field.many ? "Ids of images." : "The id of an image.",
     reference:
       field.kind === "reference"
-        ? `${field.many ? "Ids" : "The id"} of content of the type \`${field.to}\`.`
+        ? `${field.many ? "Ids" : "The id"} of content of the type ${linksTo(field)
+            .map((t) => `\`${t}\``)
+            .join(" or ")}.`
         : "",
   };
   const description = [note, about[field.kind]].filter(Boolean).join(" ");

@@ -2,6 +2,7 @@ import {
   type FieldDef,
   fieldToZod,
   isCollection,
+  linksTo,
   routeParams,
   startingData,
 } from "@contentflurry/schema";
@@ -223,7 +224,10 @@ export class Moving {
   }
 
   private goesIn(field: FieldDef, there: FieldDef, from: string, to: string): boolean {
-    const now = (type: string) => (type === from ? to : type);
+    const now = (types: string | readonly string[]) =>
+      linksTo({ to: types })
+        .map((type) => (type === from ? to : type))
+        .join();
     if (field.kind === "reference")
       return there.kind === "reference" && now(field.to) === now(there.to);
     if (field.kind === there.kind) return true;

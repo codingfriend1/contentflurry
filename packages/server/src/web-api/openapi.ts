@@ -187,7 +187,9 @@ export function describeApi(
     };
     const required = fields.filter(([, f]) => f.required).map(([name]) => `\`${name}\``);
     const links = fields.flatMap(([name, f]) =>
-      f.kind === "reference" && types.includes(f.to) ? [{ name, to: f.to }] : [],
+      f.kind === "reference" && typeof f.to === "string" && types.includes(f.to)
+        ? [{ name, to: f.to }]
+        : [],
     );
     const withLinks = links.length
       ? [

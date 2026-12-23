@@ -29,7 +29,7 @@ fields: {
 | `f.datetime()` | A date and time |
 | `f.url()` | A web address, checked |
 | `f.media()` | An image or file from the library. Your code gets its id |
-| `f.reference("categories")` | Another item |
+| `f.reference("categories")` | Another item. `f.reference(["posts", "pages"])` links to one of several types |
 
 `choice`, `media` and `reference` hold a list when you add `many: true`.
 

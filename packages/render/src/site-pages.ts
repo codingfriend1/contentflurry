@@ -114,7 +114,8 @@ export class SitePages {
   /** The first thing an item is filed under that has a page, such as its first category, for a trail. */
   filedUnder(doc: Doc, tags: Set<string>): { title: string; url: string }[] {
     for (const [name, field] of Object.entries(this.broker.types[doc.type]?.fields ?? {})) {
-      if (field.kind !== "reference" || !field.to || !this.postsBy(field.to)) continue;
+      if (field.kind !== "reference" || typeof field.to !== "string" || !this.postsBy(field.to))
+        continue;
       const value = doc.data[name];
       const id = Array.isArray(value) ? value[0] : value;
       if (typeof id !== "string") continue;

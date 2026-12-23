@@ -1,5 +1,5 @@
 import { type Comparison, fieldTest } from "@contentflurry/query";
-import type { ContentType } from "@contentflurry/schema";
+import { type ContentType, linksTo } from "@contentflurry/schema";
 import type { Query } from "@contentflurry/schema/content";
 import type { Principal } from "../../access/principal.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
@@ -405,7 +405,14 @@ export abstract class Reading extends People {
             links(listed, test === "$ne" ? "NOT " : "");
           }
         else if (typeof value === "object" && value) {
-          const linked = this.matching(p, field.to, {
+          const [only, ...more] = linksTo(field);
+          if (more.length)
+            throw new ContentFlurryError("CF-QRY006", {
+              type,
+              verb: "find",
+              reason: `\`${name}\` links to more than one type, so ask for its ids with $in instead of what they hold`,
+            });
+          const linked = this.matching(p, only ?? "", {
             query: value,
             ...(options.drafts ? { drafts: true } : {}),
             ...(options.locale ? { locale: options.locale } : {}),
@@ -450,10 +457,10 @@ export abstract class Reading extends People {
     const through = Object.entries(query ?? {}).flatMap(([name, value]) => {
       const field = this.types[type]?.fields[name];
       return field?.kind === "reference" && typeof value === "object" && value && !isTest(value)
-        ? this.typesIn(field.to, value)
+        ? linksTo(field).flatMap((to) => this.typesIn(to, value))
         : [];
     });
-    return [...new Set([type, ...through, ...(by?.kind === "reference" ? [by.to] : [])])];
+    return [...new Set([type, ...through, ...(by?.kind === "reference" ? linksTo(by) : [])])];
   }
 
   /** Everyone who made something of this type, drafts included, by name. */
@@ -487,10 +494,14 @@ export abstract class Reading extends People {
    */
   choices(
     p: Principal,
-    type: string,
+    types: string | readonly string[],
     ids?: readonly string[],
     limit = 1000,
   ): { id: string; name: string }[] {
+    // A link field can name several types, such as posts and pages: one list from all of them.
+    if (typeof types !== "string")
+      return types.flatMap((type) => this.choices(p, type, ids, limit)).slice(0, limit);
+    const type = types;
     const def = this.typeDef(type);
     const scope = this.draftScope(p, type) ?? { sql: "1 = 0", params: [] };
     const liveScope = this.liveScope(p, type) ?? { sql: "1 = 0", params: [] };

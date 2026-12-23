@@ -5,6 +5,7 @@ export {
   f,
   type Holds,
   type HoldsAll,
+  linksTo,
   settings,
   type TaxRecordDays,
 } from "./f.ts";

@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-249**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-250**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -102,6 +102,7 @@ Add a decision to the subject it belongs to, with the next number: **D-249**. Wh
 - **D-246. Words from outside are a field marked `explicit`.** Anyone reads them once the item is live, like any other field. Before that, and to change them, a role has to name the field, because `all` doesn't include it. The Owner, a Manager and the site itself have it. An AI helper or a plugin needs it named even when it's live, so a stranger's words never reach one unless the owner chose that. It isn't searched, so nobody finds an item by words they can't read, and it can't be what names an item, which always shows. `sensitive` is what hides a field from visitors.
 - **D-247. What only the site knows is a field marked `bySite`.** Such as who sent something, or whether an order is paid. No form asks for it, and the broker refuses a request that sets it, the Owner's too, saying the site sets it. Only the site's own code sets it, or the plugin the type is from. Everyone who can read the item still sees it.
 - **D-248. An AI helper does what its roles open, within what its person can do.** That includes trashing, sharing and switching the theme, which it never did before 0.32.0. Which plugins run and what they're allowed, who has access and roles, the site's settings, backups and the activity log stay for people, whatever its roles say, and so does anything that asks for a passkey. The same holds for keys for outside tools. So nothing changed by itself, the upgrade gave each AI helper that held a role opening those things its own copy without them. The starting role is called "AI helper", and Claude is on the staff list.
+- **D-249. A link field can name several types.** `f.reference(["posts", "pages"])` holds an item of any of them, so a comment can be on a post or a page and still be ordinary content. `with` finds each from its own type, and a permission such as `about.open` needs every one of the types to have the field. A query through it (`{ about: { slug: … } }`), proofreading rules, plugin permissions and fields made in the admin follow a link to one type only, and ask for ids instead.
 
 ## Signing in
 

@@ -65,7 +65,7 @@ export interface Field {
   /** What a `choice` can be. */
   choices?: Readonly<Record<string, unknown>>;
   /** Which table a `reference` links to, and whether to several records. */
-  to?: string;
+  to?: string | readonly string[];
   many?: boolean;
   /** For a person's field: they can change it themselves, so no permission may depend on it. */
   self?: boolean;
@@ -381,14 +381,19 @@ export function problem(
         return `${link[0]} isn't a field of ${table} that links to something`;
       if (via?.many)
         return `${link?.[0]} links to several, so there's no one ${link?.[1]} to look at`;
-      const target = via?.to && Object.hasOwn(types, via.to) ? types[via.to] : undefined;
-      const field = link ? fieldOf(target, link[1]) : fieldOf(def, name);
-      if (!field)
-        return link
-          ? `${via?.to} has no field called ${link[1]}`
-          : `${table} has no field called ${name}`;
-      const why = testProblem(wanted, field);
-      if (why) return `the condition on ${name} ${why}`;
+      // A link to one of several types: each has to have the field, since the item can be any of them.
+      const targets = link ? (typeof via?.to === "string" ? [via.to] : (via?.to ?? [])) : [table];
+      for (const to of targets) {
+        const field = link
+          ? fieldOf(Object.hasOwn(types, to) ? types[to] : undefined, link[1])
+          : fieldOf(def, name);
+        if (!field)
+          return link
+            ? `${to} has no field called ${link[1]}`
+            : `${table} has no field called ${name}`;
+        const why = testProblem(wanted, field);
+        if (why) return `the condition on ${name} ${why}`;
+      }
     }
   }
   return null;
