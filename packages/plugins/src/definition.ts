@@ -28,6 +28,7 @@ import {
   currencyProblem,
   erasableProblem,
   explicitProblem,
+  rateLimitProblem,
 } from "@contentflurry/schema";
 import { z } from "zod";
 import { type SentEvent, siteEvent } from "./permissions.ts";
@@ -245,6 +246,13 @@ export const manifestSchema = z.strictObject({
             .optional(),
           /** What's live is for anyone to read and for themes to show, without pages, such as videos from another site. */
           public: z.boolean().optional(),
+          /** How many one person can add in a while, such as reviews: `{ most: 5, minutes: 10 }`. */
+          rateLimit: z
+            .unknown()
+            .refine((l) => !rateLimitProblem(l), {
+              error: (issue) => rateLimitProblem(issue.input) ?? "write it as { most, minutes }",
+            })
+            .optional(),
         })
         .superRefine((t, ctx) => {
           const outside = explicitProblem(t as ContentType);

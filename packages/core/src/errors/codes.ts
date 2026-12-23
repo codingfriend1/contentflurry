@@ -279,6 +279,11 @@ export const errorCodes = {
     message: "This content type can't be changed: {reason}.",
     fix: "Change that and try again. Nothing on your site changed.",
   },
+  "CF-DOC017": {
+    status: 429,
+    message: "You can add at most {most} {things} in {minutes} minutes.",
+    fix: "Wait {wait}, then try again. What you wrote isn't saved, so keep a copy.",
+  },
   "CF-DOC016": {
     status: 404,
     message: "There is no content type called `{type}`. Did you mean `{near}`?",

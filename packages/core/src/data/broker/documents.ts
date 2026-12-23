@@ -2,6 +2,7 @@ import { type ContentType, startingData } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { slugify } from "../../content/slugify.ts";
+import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { purgeDocuments } from "../erase.ts";
 import { isGroupName } from "../groups.ts";
@@ -58,6 +59,7 @@ export abstract class Documents extends RuleLayer {
     const can = this.makes(type);
     if (!this.may(p, can, type))
       this.allow(p, { can, table: type, to: `create ${this.one(type)} drafts` });
+    this.checkRate(p, type);
     const given = this.validate(type, emptySlugOut({ ...startingData(def), ...data }), "draft");
     this.checkCreate(p, type, given);
     this.checkHtml(p, {}, given);
@@ -103,6 +105,30 @@ export abstract class Documents extends RuleLayer {
       }
     });
     return this.view(p, this.load(id, "head"));
+  }
+
+  /**
+   * A type with `rateLimit` takes only so many from one person in a while. What they removed still
+   * counts, and whoever manages the site isn't counted.
+   */
+  private checkRate(p: Principal, type: string): void {
+    const limit = this.typeDef(type).rateLimit;
+    if (!limit || this.may(p, "write", "settings")) return;
+    const since = new Date(Date.parse(this.now()) - limit.minutes * 60_000).toISOString();
+    const recent = this.db.documents
+      .find({ type, createdBy: originOf(p).createdBy, createdAt: { $gt: since } })
+      .all()
+      .map((d) => d.createdAt)
+      .sort();
+    if (recent.length < limit.most) return;
+    const first = recent[recent.length - limit.most] ?? this.now();
+    throw new ContentFlurryError("CF-DOC017", {
+      most: limit.most,
+      things:
+        limit.most === 1 ? this.one(type) : wordsFor(type, this.types[type]).many.toLowerCase(),
+      minutes: limit.minutes,
+      wait: minutes(Date.parse(first) + limit.minutes * 60_000 - Date.parse(this.now())),
+    });
   }
 
   /** Without a slug, it gets one from its title that nothing else has. */
@@ -717,3 +743,9 @@ export abstract class Documents extends RuleLayer {
     return before - this.db.versions.count();
   }
 }
+
+/** A wait as words, at least a minute: "1 minute", "3 minutes". */
+const minutes = (ms: number): string => {
+  const n = Math.max(1, Math.ceil(ms / 60_000));
+  return n === 1 ? "1 minute" : `${n} minutes`;
+};
