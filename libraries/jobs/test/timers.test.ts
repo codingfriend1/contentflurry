@@ -1,13 +1,12 @@
-import { createLogger } from "@contentflurry/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { startTimers, type Timers } from "../src/timers.ts";
+import { startTimers, type Timers } from "../src/index.ts";
 
 let logged: string[];
 let timers: Timers;
 beforeEach(() => {
   vi.useFakeTimers();
   logged = [];
-  timers = startTimers(createLogger({ sink: (line) => logged.push(String(line)) }));
+  timers = startTimers({ failed: (name, err) => logged.push(`${name} failed: ${String(err)}`) });
 });
 afterEach(() => {
   timers.stop();

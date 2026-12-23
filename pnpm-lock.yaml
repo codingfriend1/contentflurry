@@ -244,6 +244,8 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  libraries/jobs: {}
+
   libraries/limits: {}
 
   libraries/log: {}
@@ -495,6 +497,9 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/jobs':
+        specifier: workspace:*
+        version: link:../../libraries/jobs
       '@contentflurry/limits':
         specifier: workspace:*
         version: link:../../libraries/limits
