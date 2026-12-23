@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Hono } from "hono";
-import { passkeyJs } from "../passkeys.ts";
+import { passkeyJs } from "../passkey-js.ts";
 import { adminCss } from "../styles.ts";
 
 // Built by scripts/build-editor.ts and committed, so the admin needs no build step to run.

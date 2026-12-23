@@ -242,6 +242,9 @@ importers:
       '@contentflurry/query':
         specifier: workspace:*
         version: link:../query
+      '@simplewebauthn/server':
+        specifier: 14.2.1
+        version: 14.2.1
 
   libraries/authorization:
     dependencies:
@@ -326,6 +329,9 @@ importers:
 
   packages/admin:
     dependencies:
+      '@contentflurry/authentication':
+        specifier: workspace:*
+        version: link:../../libraries/authentication
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
@@ -341,9 +347,6 @@ importers:
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
-      '@simplewebauthn/server':
-        specifier: 14.2.1
-        version: 14.2.1
       hono:
         specifier: 5.0.3
         version: 5.0.3

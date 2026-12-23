@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@contentflurry/limits": "workspace:*",
-    "@contentflurry/query": "workspace:*"
+    "@contentflurry/query": "workspace:*",
+    "@simplewebauthn/server": "14.2.1"
   }
 }
