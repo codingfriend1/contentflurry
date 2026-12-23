@@ -1,3 +1,4 @@
+import { shortIp } from "@contentflurry/middleware";
 import { type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
@@ -12,7 +13,6 @@ import { builtInTypes } from "../../content/built-in-types.ts";
 import { isPluginKind, wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
-import { shortIp } from "../../security/short-ip.ts";
 import { ActivitySeal } from "../activity-seal.ts";
 import type { Database } from "../database.ts";
 import { sameData, uuidv7 } from "./helpers.ts";

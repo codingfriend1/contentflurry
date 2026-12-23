@@ -55,6 +55,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [Limits](../libraries/limits/README.md) | How often each name may do something, such as ten tries a minute |
 | [Log](../libraries/log/README.md) | Log lines with secrets hidden, and a list of recent errors |
 | [Mail](../libraries/mail/README.md) | One set of words as text and HTML, sent encrypted, never to this computer |
+| [Middleware](../libraries/middleware/README.md) | What happens to every request: the visitor's address, the log, compression, https only |
 | [Outbound](../libraries/outbound/README.md) | Requests to an address someone typed, never to this computer or its network |
 | [Query](../libraries/query/README.md) | Describing tables and asking them questions, in the words permissions use |
 | [Storage](../libraries/storage/README.md) | Put, get, list and remove in S3 and storage like it, never on this computer |

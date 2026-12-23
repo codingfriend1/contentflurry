@@ -2,11 +2,11 @@ import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { Hono } from "hono";
 import { etag } from "hono/etag";
 import { expect, it } from "vitest";
-import { compressAnswers } from "../src/compress.ts";
+import { compressAnswers } from "../src/index.ts";
 
 const page = "<p>A page that says the same thing many times.</p>".repeat(100);
 const app = new Hono();
-compressAnswers(app);
+app.use(compressAnswers());
 app.use("/style.css", etag());
 app.get("/", (c) => c.html(page, 200, { Vary: "Cookie" }));
 app.get("/style.css", (c) => c.body(page, 200, { "Content-Type": "text/css" }));

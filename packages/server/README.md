@@ -20,11 +20,11 @@ The address, secret and data folder come from the environment, listed in [`env.t
 
 ## A request
 
-[`answerRequests`](src/requests.ts) lists who answers, in order. Each step answers, or hands it on:
+[`answerRequests`](src/requests.ts) lists who answers, in order. Each step answers, or hands it on. The first three, and the https and private-page headers, are from the [middleware library](../../libraries/middleware/README.md):
 
 1. **The visitor's address** is worked out, passing over only the proxies the owner named.
 2. **The log** gets one line, with the address shortened and no query.
-3. **Compression** of what goes back, in [`compress.ts`](src/compress.ts), for a browser that takes it and nobody signed in (D-195).
+3. **Compression** of what goes back, for a browser that takes it and nobody signed in (D-195).
 4. **Size limits** apply: 64 KB, or 110 MB for someone signed in to the admin.
 5. **Previews**, at `/_preview` ([`previews.ts`](src/previews.ts)), for whoever has a signed link.
 6. **The admin**, from [its own package](../admin/README.md).

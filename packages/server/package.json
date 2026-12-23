@@ -14,6 +14,7 @@
     "@contentflurry/limits": "workspace:*",
     "@contentflurry/mail": "workspace:*",
     "@contentflurry/mcp": "workspace:*",
+    "@contentflurry/middleware": "workspace:*",
     "@contentflurry/outbound": "workspace:*",
     "@contentflurry/plugin-contact": "workspace:*",
     "@contentflurry/plugin-insights": "workspace:*",

@@ -6,6 +6,7 @@ export {
   sessionDays,
 } from "@contentflurry/authentication";
 export { canResize, imageWidths, makeSizes, sizedName } from "@contentflurry/images";
+export { shortIp, visitorAddress } from "@contentflurry/middleware";
 export { isPublicAddress } from "@contentflurry/outbound";
 export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
 export {
@@ -351,7 +352,6 @@ export {
   scriptHash,
 } from "./net/page-policy.ts";
 export { isRobot, readReport, visitDevice, visitFrom } from "./net/visit.ts";
-export { visitorAddress } from "./net/visitor-address.ts";
 export {
   type ContentCheck,
   checkContent,
@@ -382,7 +382,6 @@ export {
 } from "./proofreading/rules.ts";
 export { holdsTest, onlyValues } from "./query/compare.ts";
 export { AgeError, ageDecrypt, ageEncrypt, recipientOf } from "./security/age.ts";
-export { shortIp } from "./security/short-ip.ts";
 export {
   checkToken,
   ensureSecret,

@@ -1,5 +1,5 @@
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
-import type { Hono } from "hono";
+import type { MiddlewareHandler } from "hono";
 
 /** Smaller than this, compressing saves less than it costs. */
 const least = 1024;
@@ -11,8 +11,8 @@ const text =
  * site often do. Only answers to someone who sent nothing that says who they are: compressing a secret
  * beside words a visitor chose can give the secret away, a little at a time (the BREACH attack).
  */
-export function compressAnswers(app: Hono): void {
-  app.use(async (c, next) => {
+export function compressAnswers(): MiddlewareHandler {
+  return async (c, next) => {
     await next();
     const wants = c.req.header("accept-encoding") ?? "";
     const way = /\bbr\b/.test(wants) ? "br" : /\bgzip\b/.test(wants) ? "gzip" : null;
@@ -50,5 +50,5 @@ export function compressAnswers(app: Hono): void {
     // Hono would put back the old answer's headers over these.
     c.res = undefined as unknown as Response;
     c.res = new Response(packed, { status: res.status, headers });
-  });
+  };
 }
