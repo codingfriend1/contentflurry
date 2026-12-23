@@ -5,7 +5,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./compare": "./src/compare.ts"
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@contentflurry/query": "workspace:*"
   }
 }

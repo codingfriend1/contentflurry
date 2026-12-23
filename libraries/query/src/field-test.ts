@@ -1,3 +1,4 @@
+import type { Plain } from "./compare.ts";
 /*
  * One comparison on one field, as SQL. It reads a query the way a permission's `if` reads a record:
  * a field that's missing, empty or an empty list has no value, a yes-or-no field that's missing is
@@ -5,7 +6,6 @@
  * exactly the records a permission with the same words would open.
  */
 
-export type Plain = string | number | boolean;
 /** The ways to compare, in MongoDB's words, and `is` for a plain value. */
 export type Comparison = "is" | "$in" | "$ne" | "$gt" | "$gte" | "$lt" | "$lte" | "$exists";
 /** A field, as far as comparing it needs to know. */

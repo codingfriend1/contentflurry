@@ -1,4 +1,4 @@
-import type { Plain, Test } from "./compare.ts";
+import type { Plain, Test } from "@contentflurry/query/compare";
 
 /**
  * Who can do what. Everything is closed until a permission in a role opens it, and a role is a list

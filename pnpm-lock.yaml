@@ -234,7 +234,11 @@ importers:
         specifier: 2.1.13
         version: 2.1.13(hono@4.13.27)
 
-  libraries/authorization: {}
+  libraries/authorization:
+    dependencies:
+      '@contentflurry/query':
+        specifier: workspace:*
+        version: link:../query
 
   libraries/cache: {}
 

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { increment } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
 import { typeName } from "../content/type-names.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { increment } from "../query/query.ts";
 import type { Database } from "./database.ts";
 import { oneLine } from "./mail.ts";
 import type { BrokerHost } from "./members.ts";

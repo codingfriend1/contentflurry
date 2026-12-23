@@ -20,21 +20,37 @@ Every part of a permission is always written out, so nobody has to know what lea
 | `can` | `see`, `create`, `write`, `delete`, `share`, and `publish` |
 | `tables` | Tables by name, or `all` |
 | `fields` | Field names, or `all` |
-| `whose` | `own`, `shared`, `any`, or the maker's teams: `{ department: "news" }` |
+| `whose` | Whose records: `own` (made by them), `shared` (also shared with them), `any`, or made by someone in these teams: `{ department: "news" }` |
 | `if` | `true`, or conditions on the record: `{ size: { $gt: 5 }, published: false }` |
 
 ## Checking a permission before it's saved
 
-`problem(permission, world)` says why a permission can't be saved, or null. The world is what the app has:
+Before a role is saved, `problem` checks each of its permissions. It gives back what's wrong, as words that finish "it can't be saved, because", or null when the permission is fine:
 
 ```ts
-problem(permission, {
+const world = {
   types: { posts: { fields: { title: { kind: "text" } } } },
-  teams: {},
-  had: [], // what the one saving it holds, since nobody can give more than they have
-  areas: { images: ["see", "create"] }, // what isn't a table, and what a role can open on each
-  reserved: ["people", "settings"], // what no saved role can hold
-});
+  teams: [{ kind: "department", name: "news" }],
+};
+
+problem({ can: ["write"], tables: ["posts"], fields: ["title"], whose: "own", if: true }, world);
+// null
+
+problem({ can: ["write"], tables: ["recipes"], fields: ["all"], whose: "own", if: true }, world);
+// "there's no table called recipes"
+
+problem({ can: ["see"], tables: ["posts"], fields: ["all"], whose: { department: "sport" }, if: true }, world);
+// "there's no department called sport"
 ```
+
+The second argument, `world`, is what the app has, so a permission can't name something that isn't there:
+
+| `world.` | |
+| --- | --- |
+| `types` | Each table, and its fields |
+| `teams` | The teams there are, for `whose` |
+| `areas` | Optional. What a role can open that isn't a table, such as images, and the words each takes: `{ images: ["see", "create"] }` |
+| `reserved` | Optional. What no saved role can hold, such as `["people", "settings"]`, so no role can give itself more |
+| `had` | Optional. Tables the role already names that are gone for now, such as a turned-off plugin's, so it can still be saved and works again when they're back |
 
 `opening` lists the permissions that open one record, `fieldsIn` the fields they open, and `within` whether one permission gives no more than another. Lists, single records and fields all ask the same question, so they can't disagree.

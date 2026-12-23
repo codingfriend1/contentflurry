@@ -1,4 +1,4 @@
-import { schemaOf } from "../query/bind.ts";
+import { schemaOf } from "@contentflurry/query";
 import type { Bare } from "./database.ts";
 import { approvalsAsRoles } from "./plugin-approvals.ts";
 import { freeItemWords, pluralNames } from "./plural-names.ts";
