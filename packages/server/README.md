@@ -63,7 +63,7 @@ createSite(dir, env, log, {
 5. **Previews**, at `/_preview` ([`previews.ts`](src/public/previews.ts)), for whoever has a signed link.
 6. **The admin**, from [its own package](../admin/README.md).
 7. **Members** signing in, their account and comments.
-8. **The web API** at `/api/v1`, and **AI agents** at `/mcp`. Both take the same keys. `/api/v1/openapi.json` also opens for someone signed in to the admin.
+8. **The web API** at `/api/v1`, and **AI agents** at `/mcp`. Both take the same keys. `/mcp` also takes the tokens of apps someone let in with OAuth ([`web-api/oauth.ts`](src/web-api/oauth.ts), D-252), which work as Claude for that person. `/api/v1/openapi.json` also opens for someone signed in to the admin.
 9. **Forms of plugins**, at `/_p/<plugin>/<route>`, ten a minute for each visitor.
 10. **Files** ([`site-files.ts`](src/public/site-files.ts)): the theme's styles, fonts and scripts, and images. An image nothing live uses answers 404.
 11. **Feeds**, the sitemap, `robots.txt` and `llms.txt` ([`feeds.ts`](src/public/feeds.ts)).

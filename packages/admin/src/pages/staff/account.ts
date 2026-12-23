@@ -98,6 +98,7 @@ accountPages.get("/account", (c) => {
       </section>
       ${emailSignInCard(c)}
       ${publicNameCard(c)}
+      ${connectedApps(c)}
       <section class="card">
         <h2>Your data</h2>
         <p class="muted">Everything this site holds about you: your account, passkey names, sign-ins, activity, and what you've written and uploaded.</p>
@@ -116,6 +117,29 @@ accountPages.get("/account", (c) => {
         <p>${button(c, `/admin/staff/${encodeURIComponent(me.id)}/signout`, "Sign out everywhere")}</p>
       </section>`,
   });
+});
+
+/** AI apps someone let work for them (D-252), or everyone's for who looks after people. */
+const connectedApps = (c: Context<AdminEnv>) => {
+  const { broker, me, button } = c.var;
+  const apps = broker.connections.find(me);
+  if (!apps.length) return "";
+  return html`<section class="card">
+    <h2>AI apps</h2>
+    <p class="muted">Apps that work on this site as Claude, for whoever let them in. Ending one stops it at once.</p>
+    <ul class="list">${apps.map(
+      (one) => html`<li>
+        <div><strong>${one.name}</strong> <span class="muted">${one.host}</span>
+        <div class="muted">${one.person.id === me.id ? "For you" : `For ${one.person.name}`}, connected ${when(one.createdAt)}${one.usedAt ? `, last used ${when(one.usedAt)}` : ", not used yet"}</div></div>
+        ${button(c, `/admin/account/apps/${encodeURIComponent(one.id)}/end`, "End", "danger")}</li>`,
+    )}</ul>
+  </section>`;
+};
+
+accountPages.post("/account/apps/:id/end", (c) => {
+  const { broker, me } = c.var;
+  broker.connections.end(me, c.req.param("id"));
+  return c.redirect("/admin/account");
 });
 
 accountPages.post("/passkey/confirm/options", (c) => c.var.passkeys.askToConfirm(c));

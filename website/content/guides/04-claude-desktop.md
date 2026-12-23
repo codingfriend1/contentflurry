@@ -19,12 +19,13 @@ Ask for what you want:
 
 ## Connect a site that's online
 
-1. In your admin, open **Staff → Outside tools** and choose **Make a key**. With the **Writer** role, Claude writes drafts and you publish them. Copy the key, since you see it once.
-2. Open [Claude's connectors](https://claude.ai/customize/connectors), press **+** and choose **Add custom connector**.
-3. Type a name, and your site's address with `/mcp` after it, such as `https://annas-garden.com/mcp`. Choose **Continue**.
-4. Choose **API key**, paste the key, and have it sent as `Authorization: Bearer`. Choose **Add**.
+1. Open [Claude's connectors](https://claude.ai/customize/connectors), press **+** and choose **Add custom connector**.
+2. Type a name, and your site's address with `/mcp` after it, such as `https://annas-garden.com/mcp`. Choose **Add**.
+3. Choose **Connect**. Your site opens: sign in if it asks, then choose **Allow** and confirm with your passkey.
 
-To stop, end the key under **Outside tools**.
+Claude then works for you, with the roles under **Staff → Claude**, and never does more than you can. Each person on your team connects their own Claude. To stop, choose **End** under **Your account → AI apps**.
+
+**With a key instead:** make one under **Staff → Outside tools**, and in step 3 choose **API key**, paste it, and have it sent as `Authorization: Bearer`. To stop, end the key.
 
 ## Install the extension
 
@@ -46,7 +47,7 @@ It's made to work only in the folder you choose, read a picture you ask Claude t
 
 ## What Claude can do
 
-With a connector, the key's role decides. With the extension, it's this until you change it:
+With a connector, Claude's roles or the key's roles decide. With the extension, it's this until you change it:
 
 | Claude can | Claude can't |
 |---|---|

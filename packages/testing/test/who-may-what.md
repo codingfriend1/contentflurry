@@ -14,6 +14,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin | yes | yes | yes | yes | yes | yes | yes | sign in |
 | GET /admin/access | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/account | yes | yes | yes | yes | yes | yes | yes | sign in |
+| POST /admin/account/apps/:id/end | not there | not there | not there | not there | not there | not there | not there | sign in |
 | POST /admin/account/data | yes | yes | yes | yes | yes | yes | yes | sign in |
 | POST /admin/account/email | asks | asks | asks | asks | asks | asks | asks | sign in |
 | POST /admin/account/email/check | asks | asks | asks | asks | asks | asks | asks | sign in |
@@ -74,6 +75,8 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/comments/settings | yes | yes | sent on | sent on | sent on | sent on | sent on | sign in |
 | POST /admin/comments/settings | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/compare | yes | yes | no | no | no | no | no | sign in |
+| GET /admin/connect | asks | asks | asks | asks | asks | asks | asks | sign in |
+| POST /admin/connect | asks | asks | asks | asks | asks | asks | asks | sign in |
 | GET /admin/content/:type | yes | yes | yes | yes | no | no | yes | sign in |
 | GET /admin/content/:type/order | yes | yes | not there | not there | not there | not there | not there | sign in |
 | POST /admin/content/:type/order | asks | asks | not there | not there | not there | not there | not there | sign in |

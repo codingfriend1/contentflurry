@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import {
+  accessPrefix,
   type Broker,
   buildPath,
   ContentFlurryError,
@@ -36,42 +37,59 @@ export type KeyGate = MiddlewareHandler<Env>;
 
 /**
  * Lets a request in with a working key, for the web API and for AI agents. They share the counts, so
- * nobody gets more tries by using both.
+ * nobody gets more tries by using both. `agents` also takes the tokens of AI apps someone connected
+ * with OAuth (D-252), which work only for AI agents, and tells an app without one where to connect.
  */
-export function keyGate(broker: Broker, publicUrl: string | undefined): KeyGate {
+export function keyGate(
+  broker: Broker,
+  publicUrl: string | undefined,
+  oauth?: { agentId: string; resourceMetadata: (c: Context) => string },
+): KeyGate & { agents: KeyGate } {
   const used = new Limit({ most: apiLimits.perKey });
   const wrong = new Limit({ most: apiLimits.wrongKeys });
   // For all addresses together, so a made-up address on each try can't fill the activity log.
   const noted = new Limit({ most: apiLimits.wrongKeys * 3 });
-  return async (c, next) => {
-    c.header("Cache-Control", "no-store");
-    if (!isSecure(c, publicUrl)) throw new ContentFlurryError("CF-API004", {});
-    const ip = visitorOf(c);
-    if (wrong.full(ip)) return tooMany(c);
-    const token = /^Bearer ([\w-]+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
-    const key = token ? broker.keys.who(token) : null;
-    if (!key) {
-      if (token) {
-        wrong.add(ip);
-        if (!noted.full("all")) {
-          noted.add("all");
-          broker.recordSecurity({
-            action: "request.key",
-            summary: "Refused a key that's unknown or has ended",
-            ...(ip === "local" ? {} : { ip }),
-          });
+  const gate =
+    (forAgents: boolean): KeyGate =>
+    async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      if (!isSecure(c, publicUrl)) throw new ContentFlurryError("CF-API004", {});
+      const ip = visitorOf(c);
+      if (wrong.full(ip)) return tooMany(c);
+      const token = /^Bearer ([\w-]+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
+      const connected = forAgents && oauth && token?.startsWith(accessPrefix);
+      const key = !token
+        ? null
+        : connected
+          ? broker.connections.who(token, oauth.agentId)
+          : broker.keys.who(token);
+      if (!key) {
+        if (token) {
+          wrong.add(ip);
+          if (!noted.full("all")) {
+            noted.add("all");
+            broker.recordSecurity({
+              action: "request.key",
+              summary: "Refused a key that's unknown or has ended",
+              ...(ip === "local" ? {} : { ip }),
+            });
+          }
         }
+        const answer = sendProblem(c, toProblem(new ContentFlurryError("CF-API003", {})));
+        const where = forAgents && oauth ? ` resource_metadata="${oauth.resourceMetadata(c)}"` : "";
+        answer.headers.set(
+          "WWW-Authenticate",
+          `Bearer${token ? ' error="invalid_token",' : ""}${where}`.replace(/,$/, ""),
+        );
+        return answer;
       }
-      const answer = sendProblem(c, toProblem(new ContentFlurryError("CF-API003", {})));
-      answer.headers.set("WWW-Authenticate", `Bearer${token ? ' error="invalid_token"' : ""}`);
-      return answer;
-    }
-    if (used.full(key.id)) return tooMany(c);
-    used.add(key.id);
-    c.set("key", key);
-    c.set("actor" as never, key.id as never);
-    await next();
-  };
+      if (used.full(key.id)) return tooMany(c);
+      used.add(key.id);
+      c.set("key", key);
+      c.set("actor" as never, key.id as never);
+      await next();
+    };
+  return Object.assign(gate(false), { agents: gate(true) });
 }
 
 /**
@@ -503,7 +521,7 @@ function tooMany(c: Context): Response {
 }
 
 /** Whether the key travelled safely: over https, or without leaving this computer. */
-function isSecure(c: Context, publicUrl: string | undefined): boolean {
+export function isSecure(c: Context, publicUrl: string | undefined): boolean {
   const url = new URL(c.req.url);
   const forwarded = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim();
   if (forwarded) return forwarded === "https";

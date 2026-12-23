@@ -67,7 +67,7 @@ Run **MCP: Open User Configuration** from the command palette and add this ([its
 
 [Add your site as a connector](/guides/claude-desktop#connect-a-site-that-s-online).
 
-> An agent that can only connect by signing in, with no place for a key, doesn't work yet.
+An agent that connects by signing in, rather than with a key, works too: it opens your site, and you choose **Allow**. It then works as Claude, for you, and you end it under **Your account → AI apps**.
 
 ## 3. Try it
 

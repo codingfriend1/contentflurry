@@ -266,6 +266,12 @@ export { prefixProblem } from "./data/prefix.ts";
 export { mostRemembered, mostRememberedDays } from "./data/remembered.ts";
 export { latestVersion } from "./data/schema.ts";
 export {
+  accessPrefix,
+  type Connection,
+  type ConnectionClient,
+  redirectProblem,
+} from "./data/staff/connections.ts";
+export {
   checkStorage,
   explainTrouble,
   regionOf,

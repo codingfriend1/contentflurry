@@ -34,6 +34,7 @@ import { accountEmail } from "./pages/staff/account-email.ts";
 import { apiPage } from "./pages/staff/api.ts";
 import { approvals } from "./pages/staff/approvals.ts";
 import { claude } from "./pages/staff/claude.ts";
+import { connect } from "./pages/staff/connect.ts";
 import { keys } from "./pages/staff/keys.ts";
 import { peoplePages } from "./pages/staff/people.ts";
 import { rolePages } from "./pages/staff/roles.ts";
@@ -68,6 +69,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   pages.route("/admin/backups", backups);
   pages.route("/admin/claude", claude);
   pages.route("/admin/approvals", approvals);
+  pages.route("/admin/connect", connect);
   pages.route("/admin/fixes", fixes);
   pages.route("/admin/keys", keys);
   pages.route("/admin/export", exportPage);

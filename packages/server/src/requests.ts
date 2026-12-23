@@ -44,6 +44,7 @@ import { readingCounts } from "./public/reading.ts";
 import { siteFiles } from "./public/site-files.ts";
 import { apiProblem, keyGate, runAs, siteApi } from "./web-api/api.ts";
 import { agentAddress } from "./web-api/mcp.ts";
+import { oauthAddresses } from "./web-api/oauth.ts";
 import { describeApi } from "./web-api/openapi.ts";
 
 const designPrincipal: Principal = {
@@ -189,14 +190,19 @@ export function answerRequests(site: OpenSite): Hono {
       letter: letterTo,
       flush: () => void mail.flush(),
     });
-  const gate = keyGate(broker, publicUrl);
+  const gate = keyGate(broker, publicUrl, {
+    agentId: desktopAgentId,
+    resourceMetadata: (c) => `${answers.origin(c)}/.well-known/oauth-protected-resource/mcp`,
+  });
   app.route("/api/v1", siteApi({ broker, gate, publicUrl, team: (c) => who.team(c) }));
+  if (site.agents)
+    app.route("/", oauthAddresses({ broker, publicUrl, origin: (c) => answers.origin(c) }));
   if (site.agents)
     app.route(
       "/mcp",
       agentAddress({
         broker,
-        gate,
+        gate: gate.agents,
         secret,
         siteUrl: (c) => answers.origin(c),
         version: site.version,
