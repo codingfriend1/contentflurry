@@ -1,11 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import {
-  Counter,
-  type NewPasskey,
-  type PasskeyInfo,
-  type PasskeyToCheck,
-} from "@contentflurry/core";
+import type { NewPasskey, PasskeyInfo, PasskeyToCheck } from "@contentflurry/core";
+import { Limit } from "@contentflurry/limits";
 import type {
   AuthenticationResponseJSON,
   AuthenticatorTransport,
@@ -56,7 +52,7 @@ interface PasskeyOwner {
 
 export class Passkeys {
   private readonly pending = new Map<string, Pending>();
-  private readonly failures = new Counter(10, 10 * 60_000);
+  private readonly failures = new Limit({ most: 10, minutes: 10 });
 
   private readonly store: PasskeyStore;
   private readonly now: () => number;

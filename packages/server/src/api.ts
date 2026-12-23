@@ -3,7 +3,6 @@ import {
   type Broker,
   buildPath,
   ContentFlurryError,
-  Counter,
   type Doc,
   existing,
   fromPlainFields,
@@ -19,6 +18,7 @@ import {
   toPlainFields,
   toProblem,
 } from "@contentflurry/core";
+import { Limit } from "@contentflurry/limits";
 import type { Query } from "@contentflurry/schema/content";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -38,10 +38,10 @@ export type KeyGate = MiddlewareHandler<Env>;
  * nobody gets more tries by using both.
  */
 export function keyGate(broker: Broker, publicUrl: string | undefined): KeyGate {
-  const used = new Counter(apiLimits.perKey);
-  const wrong = new Counter(apiLimits.wrongKeys);
+  const used = new Limit({ most: apiLimits.perKey });
+  const wrong = new Limit({ most: apiLimits.wrongKeys });
   // For all addresses together, so a made-up address on each try can't fill the activity log.
-  const noted = new Counter(apiLimits.wrongKeys * 3);
+  const noted = new Limit({ most: apiLimits.wrongKeys * 3 });
   return async (c, next) => {
     c.header("Cache-Control", "no-store");
     if (!isSecure(c, publicUrl)) throw new ContentFlurryError("CF-API004", {});

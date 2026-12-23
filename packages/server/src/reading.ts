@@ -1,12 +1,12 @@
 import {
   type Broker,
-  Counter,
   isRobot,
   type LeftOut,
   readReport,
   visitDevice,
   visitFrom,
 } from "@contentflurry/core";
+import { Limit } from "@contentflurry/limits";
 import type { Renderer } from "@contentflurry/render";
 import type { Context, Hono } from "hono";
 import { visitorOf } from "./visitors.ts";
@@ -27,10 +27,9 @@ export function readingCounts(
   },
 ): void {
   const { broker, renderer } = options;
-  const hour = 60 * 60 * 1000;
   // By address, in memory only. Many people can share one, such as at a school or on a phone network.
-  const reports = new Counter(300, hour);
-  const openings = new Counter(10, hour);
+  const reports = new Limit({ most: 300, minutes: 60 });
+  const openings = new Limit({ most: 10, minutes: 60 });
 
   app.post("/_read", async (c) => {
     const done = c.body(null, 204);

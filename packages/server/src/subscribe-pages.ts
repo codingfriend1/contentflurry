@@ -1,6 +1,5 @@
 import {
   type Broker,
-  Counter,
   checkToken,
   isContentFlurryError,
   problemFor,
@@ -9,6 +8,7 @@ import {
   unconfirmedDays,
   verify,
 } from "@contentflurry/core";
+import { Limit } from "@contentflurry/limits";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { sendProblem } from "./errors.ts";
@@ -79,8 +79,8 @@ export function subscribePages(
   const { secret } = options;
   const { subscribers } = options.broker;
   // Each sign-up sends an email to whoever was typed in, so there's a limit for each visitor and for all.
-  const asked = new Counter(5, 3_600_000);
-  const askedByAll = new Counter(200, 3_600_000);
+  const asked = new Limit({ most: 5, minutes: 60 });
+  const askedByAll = new Limit({ most: 200, minutes: 60 });
 
   const page = (c: Context, title: string, body: Html, status?: number) =>
     plainPage(c, {
