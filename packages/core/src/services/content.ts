@@ -555,9 +555,15 @@ export class ContentService {
         continue;
       }
       const field = this.broker.types[type]?.fields[name];
-      // As with `related`: what can't link to categories has none.
+      // The other way around: what links to each item, such as a category's posts, as `related` finds it.
       if (!field && Object.hasOwn(this.broker.types, name)) {
-        for (const item of items) item[name] = [];
+        const { limit, sort } = isRecord(how) ? how : {};
+        const ask = {
+          ...shape,
+          ...(limit === undefined ? {} : { limit }),
+          ...(sort ? { sort } : {}),
+        };
+        for (const item of items) item[name] = this.related(type, String(item.id), name, ask, item);
         continue;
       }
       if (field?.kind !== "reference")

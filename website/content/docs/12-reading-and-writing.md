@@ -35,7 +35,7 @@ const posts = await content.posts.find({
 | `sort` | `1` is A to Z and oldest first, `-1` is the other way around |
 | `limit`, `skip` | How many, and how many to pass over. 50 unless you say, and at most 500 |
 | `fields` | Only these, which is much quicker for a long list. `{ body: false }` is all but that one |
-| `with` | Puts linked items in place of their ids, so `post.categories[0].name` works |
+| `with` | Puts linked items in place of their ids, so `post.categories[0].name` works. It brings what links back too: `categories.find({ with: { posts: { limit: 3 } } })` gives each category its newest posts |
 
 Both `query` and `sort` take [indexed fields](/docs/fields#options-they-share). To follow a link in a query, say what the other item has: `{ categories: { slug: "dinner" } }`.
 
