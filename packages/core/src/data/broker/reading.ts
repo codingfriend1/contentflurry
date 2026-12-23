@@ -326,8 +326,6 @@ export abstract class Reading extends People {
 
   /** Whether `sort: { [field]: 1 }` on `type` follows the order the site gives all of it. */
   private ordersBySite(type: string, field: string | undefined): boolean {
-    // Themes made before 0.29.0 ask for the order of all posts by its old name (D-240).
-    if (field === "postOrder") return type === "posts";
     return field === siteOrder && !this.typeDef(type).fields[siteOrder];
   }
 

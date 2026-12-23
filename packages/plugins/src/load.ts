@@ -69,10 +69,6 @@ function sdkModules(): Record<string, string> {
   return sdk;
 }
 
-/** For a plugin from before 0.24.0, which described its content another way than the settings file. */
-const oldTypes =
-  "`types` is called `content` now, as in contentflurry.config.ts. Keep each name, and write it as { url, titleField, public, fields } instead of type.collection({ route, title, shown, fields }), without importing `type`";
-
 const noHost = () => {
   throw new Error("Plugins can't call the site while they are being loaded.");
 };
@@ -146,10 +142,8 @@ export async function loadPluginFiles(
       }),
     );
   } catch (err) {
-    const reason = explain(err, sources);
-    fail(dir, reason.includes('nothing called "type" to import') ? oldTypes : reason);
+    fail(dir, explain(err, sources));
   }
-  if (typeof raw === "object" && raw !== null && "types" in raw) fail(dir, oldTypes);
   const parsed = manifestSchema.safeParse(raw);
   if (!parsed.success) {
     const [issue] = parsed.error.issues;

@@ -69,7 +69,7 @@ pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a Wo
 
 ## Versions and releases
 
-- **What worked before keeps working** (D-240). 0.26.0 was the last version allowed to break plugins, themes, the web API, Claude's tools or the command without a warning. Adding is always fine.
+- **No old ways are kept** (D-240). A change to plugins, themes, the web API, Claude's tools or the command updates the code of the sites in use in the same go, and the release notes say what to write now. The database keeps only the upgrades the sites in use still need.
 - **The version is in three places**: `packages/cli/package.json`, `packages/create-contentflurry/package.json` and `packages/desktop/extension/manifest.json`. The first also has the release notes, newest first, in `releases`. They show in the admin, so write them for the person who owns the site.
 - **A database change is one entry in `upgrades`** in `schema.ts` for everything between two releases. Never change one that's been released.
 - **Before a release**: `pnpm build:npm`, `node scripts/check-npm.ts` and `node scripts/check-update.ts`.
@@ -104,7 +104,7 @@ Never commit names, email addresses, keys, paths of someone's computer, or the c
 
 - Adding a runtime dependency (include: what it replaces, size, maintenance, license).
 - Changing anything in the invariants list, what `packages/core/src/access` opens or keeps closed, or the security model.
-- Changing a public API (plugin SDK, theme SDK, REST, MCP, CLI) in a breaking way. The old way has to keep working for at least one version. The same change adds the warning and the release note that D-240 describes.
+- Changing a public API (plugin SDK, theme SDK, REST, MCP, CLI) in a breaking way. The same change says what to write now in the release notes (D-240).
 - Changing the license or the name.
 - Deleting data in a database upgrade (`upgrades` in `schema.ts`) or changing backup/restore behavior.
 
