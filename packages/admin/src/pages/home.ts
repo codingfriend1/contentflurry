@@ -53,7 +53,7 @@ const health = (c: Context<AdminEnv>) => {
 const misfits = (c: Context<AdminEnv>) => {
   const { broker, manages, me } = c.var;
   if (!manages()) return "";
-  const list = broker.misfits(me);
+  const list = broker.fitting.misfits(me);
   if (!list.length) return "";
   const items = (n: number) => (n === 1 ? "1 item has" : `${n} items have`);
   return html`<section class="card"><h2>Saved content without a place</h2>

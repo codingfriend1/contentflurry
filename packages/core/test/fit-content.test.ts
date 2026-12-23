@@ -45,7 +45,7 @@ describe("when a content type changes", () => {
     const { id } = save(before, { place: "Barn" });
     before.trash(owner, id);
     const after = open(event({ venue: f.text({ renamedFrom: "place" }) }));
-    expect(after.fitContent()).toBe(1);
+    expect(after.fitting.apply()).toBe(1);
     after.untrash(owner, id);
     expect(after.get(owner, id, { drafts: true }).data.venue).toBe("Barn");
   });
@@ -55,19 +55,19 @@ describe("when a content type changes", () => {
     const before = open(event({ place: f.text({ indexed: true }), note: f.text() }));
     const { id, versionId } = save(before, { place: "Barn" });
     before.updateDraft(owner, id, { place: "Hall" }, { baseVersionId: versionId });
-    expect(before.fitContent()).toBe(0);
+    expect(before.fitting.apply()).toBe(0);
     expect(before.backups.find(owner)).toEqual([]);
 
     const after = open(
       event({ venue: f.text({ indexed: true, renamedFrom: "place" }), note: f.text() }),
     );
-    expect(after.fitContent()).toBe(1);
+    expect(after.fitting.apply()).toBe(1);
     expect(after.get(owner, id, { drafts: true })?.data.venue).toBe("Hall");
     expect(after.find(owner, "event", { query: { venue: "Barn" } })).toHaveLength(1);
     expect(after.backups.find(owner).map((b) => b.reason)).toEqual(["before-change"]);
-    expect(after.misfits(owner)).toEqual([]);
+    expect(after.fitting.misfits(owner)).toEqual([]);
     // Once is enough.
-    expect(after.fitContent()).toBe(0);
+    expect(after.fitting.apply()).toBe(0);
     expect(open(event({ venue: f.text({ indexed: true }) })).get(owner, id)?.data.venue).toBe(
       "Barn",
     );
@@ -78,9 +78,11 @@ describe("when a content type changes", () => {
     const both = open(event({ place: f.text(), venue: f.text() }));
     const { id } = save(both, { place: "Old", venue: "New" });
     const after = open(event({ venue: f.text({ renamedFrom: "place" }) }));
-    expect(after.fitContent()).toBe(0);
+    expect(after.fitting.apply()).toBe(0);
     expect(after.get(owner, id)?.data).toMatchObject({ place: "Old", venue: "New" });
-    expect(after.misfits(owner)).toMatchObject([{ field: "place", problem: "no field", items: 1 }]);
+    expect(after.fitting.misfits(owner)).toMatchObject([
+      { field: "place", problem: "no field", items: 1 },
+    ]);
   });
 
   it("reshapes values that lose nothing by it", () => {
@@ -109,14 +111,14 @@ describe("when a content type changes", () => {
         size: f.text(),
       }),
     );
-    after.fitContent();
+    after.fitting.apply();
     expect(after.get(owner, id)?.data).toMatchObject({
       topic: [category.id],
       area: category.id,
       about: { type: "doc", content: [{ type: "paragraph" }, { type: "paragraph" }] },
       size: "4",
     });
-    expect(after.misfits(owner)).toEqual([]);
+    expect(after.fitting.misfits(owner)).toEqual([]);
   });
 
   it("keeps what has no place any more, says so, and still lets people edit and publish", () => {
@@ -124,8 +126,8 @@ describe("when a content type changes", () => {
     const before = open(event({ place: f.text(), size: f.text(), kind: f.text() }));
     const { id, versionId } = save(before, { place: "Barn", size: "big" });
     const after = open(event({ size: f.number(), kind: f.text() }));
-    expect(after.fitContent()).toBe(0);
-    expect(after.misfits(owner)).toEqual([
+    expect(after.fitting.apply()).toBe(0);
+    expect(after.fitting.misfits(owner)).toEqual([
       { type: "event", field: "place", problem: "no field", items: 1, example: id },
       { type: "event", field: "size", problem: "doesn't fit", items: 1, example: id },
     ]);
@@ -142,7 +144,7 @@ describe("when a content type changes", () => {
     ).toThrow(/Unrecognized/);
     // It's back once the field is.
     expect(open(event({ place: f.text() })).get(owner, id)?.data.place).toBe("Barn");
-    expect(open({}).misfits(owner)).toEqual([
+    expect(open({}).fitting.misfits(owner)).toEqual([
       { type: "event", field: null, problem: "no type", items: 1, example: id },
     ]);
   });
@@ -181,7 +183,7 @@ describe("when a content type changes", () => {
         hidden: f.text({ renamedFrom: "secret" }),
       }),
     );
-    after.fitContent();
+    after.fitting.apply();
     const seen = after.get(after.principal(principal as Principal), id, { drafts: true })?.data;
     expect(seen?.cost).toBe(5);
     expect(JSON.stringify(seen)).not.toContain("shh");
@@ -194,7 +196,7 @@ describe("when a content type changes", () => {
     const { id } = save(before, { place: "Barn" });
     const { name } = before.backups.create(owner);
     const after = open(event({ venue: f.text({ renamedFrom: "place" }) }));
-    after.fitContent();
+    after.fitting.apply();
     await after.backups.restore(owner, name);
     expect(after.get(owner, id)?.data.venue).toBe("Barn");
   });

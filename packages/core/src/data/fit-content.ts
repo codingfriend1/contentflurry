@@ -1,7 +1,9 @@
 import { type FieldDef, fieldToZod, type TypeDef } from "@contentflurry/schema";
+import type { Principal } from "../access/principal.ts";
 import type { Permission } from "../access/role.ts";
 import type { Rule } from "../proofreading/rules.ts";
 import type { Database } from "./database.ts";
+import type { BrokerHost } from "./members.ts";
 
 /**
  * When someone changes a content type in the site's settings file, what's already saved still has
@@ -263,4 +265,100 @@ export function misfits(
     }
   }
   return [...found.values()];
+}
+
+/** Brings saved content along when a content type changes. */
+const fitJob: Principal = {
+  id: "system:types",
+  kind: "system",
+  name: "Content types",
+  permissions: [
+    { can: ["see", "write"], tables: ["backups"], fields: ["all"], whose: "any", if: true },
+  ],
+};
+
+/** What fitting content needs from the broker. */
+export interface FittingHost extends BrokerHost {
+  /** The types whose content is the site's own: from its settings file, or made here. */
+  settled(): Record<string, TypeDef>;
+  /** Every type the site has now, plugins' included. */
+  known(): ReadonlySet<string>;
+  /** Whether the owner removed this field themselves. */
+  removedByOwner(type: string, field: string): boolean;
+  /** Back the site up first, when backups are on. */
+  backUp(p: Principal): void;
+  insertRefs(documentId: string, versionId: string, data: Data): void;
+  emitTags(tags: string[]): void;
+}
+
+/** Saved content brought in line with changed content types (D-135). */
+export class Fitting {
+  private readonly host: FittingHost;
+
+  constructor(host: FittingHost) {
+    this.host = host;
+  }
+
+  /**
+   * Bring what's saved in line with the types in the site's settings file, and those made here, which
+   * a plugin may describe now: a field that says `renamedFrom` gets what was under its old name, and a
+   * value that only needs another shape gets it. It backs up the site first. Returns how many items
+   * changed. Called at start and after a restore, and does nothing when the types are the same as last
+   * time.
+   */
+  apply(): number {
+    const { db } = this.host;
+    const own = this.host.settled();
+    const shape = JSON.stringify(
+      Object.entries(own).map(([t, def]) => [
+        t,
+        Object.entries(def.fields).map(([n, f]) => [
+          n,
+          f.kind,
+          "many" in f && f.many,
+          f.renamedFrom,
+        ]),
+      ]),
+    );
+    const seen = db.fittedTypes.get();
+    if (seen?.shape === shape) return 0;
+    const changes = Object.entries(own).flatMap(([t, def]) => outdated(db, t, def));
+    if (changes.length) this.host.backUp(fitJob);
+    const items = new Set(changes.map((c) => c.documentId)).size;
+    this.host.tx(() => {
+      for (const { id, documentId, data } of changes) {
+        db.versions.find({ id }).set({ data });
+        db.refs.find({ fromVersionId: id }).remove();
+        this.host.insertRefs(documentId, id, data);
+      }
+      for (const [t, def] of Object.entries(own)) {
+        const names = new Map(renames(def));
+        if (names.size) renameInRules(db, t, names);
+      }
+      db.fittedTypes.save({ shape });
+      if (items)
+        this.host.audit(
+          fitJob,
+          "types.fit",
+          "types",
+          `Moved what ${items} ${items === 1 ? "item" : "items"} had to the content types' new fields`,
+        );
+    });
+    if (items) this.host.emitTags(["*"]);
+    return items;
+  }
+
+  /** What's saved and has no place in the site's types any more, for whoever manages the site. */
+  misfits(p: Principal): Misfit[] {
+    this.host.allow(p, {
+      can: "see",
+      table: "settings",
+      to: "see what doesn't fit the site's content types",
+      person: true,
+    });
+    // What was in a field they removed themselves is no surprise.
+    return misfits(this.host.db, this.host.settled(), this.host.known()).filter(
+      ({ type, field }) => !field || !this.host.removedByOwner(type, field),
+    );
+  }
 }
