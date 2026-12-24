@@ -1,4 +1,4 @@
-import { type FieldDef, settings, type TaxRecordDays } from "./f.ts";
+import { type FieldDef, type SettingName, settings } from "./f.ts";
 import type { ContentType } from "./types.ts";
 
 /** A field that's erased when the person it's about asks, and how long it's kept (D-211, D-213). */
@@ -7,7 +7,7 @@ export interface ErasableField {
   /** The most: it's erased this many days after the item last changed. */
   autoEraseAfterDays: number;
   /** The least, even when they ask: days after the item last changed, or as long as tax law says. */
-  requiredPreservationDays: number | TaxRecordDays;
+  requiredPreservationDays: number | SettingName;
 }
 
 type Fields = Readonly<Record<string, FieldDef>>;

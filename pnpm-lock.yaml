@@ -536,6 +536,9 @@ importers:
 
   packages/plugins:
     dependencies:
+      '@contentflurry/collections':
+        specifier: workspace:*
+        version: link:../../libraries/collections
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
@@ -584,6 +587,9 @@ importers:
 
   packages/schema:
     dependencies:
+      '@contentflurry/collections':
+        specifier: workspace:*
+        version: link:../../libraries/collections
       zod:
         specifier: 4.6.7
         version: 4.6.7

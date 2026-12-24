@@ -143,7 +143,8 @@ const mayGo = (
 ) =>
   requiredPreservationDays === settings.taxRecordPreservationDays
     ? keptUntil(item.createdAt, taxYears) <= now
-    : requiredPreservationDays === 0 || item.updatedAt < daysBefore(now, requiredPreservationDays);
+    : requiredPreservationDays === 0 ||
+      item.updatedAt < daysBefore(now, Number(requiredPreservationDays));
 
 /**
  * Items with something to erase: its days are over, or the person asked, and it no longer has to be
