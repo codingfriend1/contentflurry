@@ -379,7 +379,7 @@ action("/schedule/:id", "scheduled", (id, c) => {
 action("/unschedule/:id", "unscheduled", (id, c) => c.var.broker.schedule.cancel(c.var.me, id));
 action("/discard/:id", "discarded", (id, c) => c.var.broker.discardDraft(c.var.me, id));
 action("/restore/:id/:version", "restored", (id, c) =>
-  c.var.broker.restoreVersion(c.var.me, id, c.req.param("version") as string),
+  c.var.broker.revert(c.var.me, id, c.req.param("version") as string),
 );
 
 function editor(

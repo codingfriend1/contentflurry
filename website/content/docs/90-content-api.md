@@ -23,6 +23,8 @@ const posts = await content.posts.find({ sort: { publishedAt: -1 }, limit: 10 })
 | `content.posts.upsert({ query }, data, { locale })` | The item with those fields changed, or [a new draft](/docs/reading-and-writing#change-it-or-make-it) when there's none |
 | `content.posts.publish(which)` | The item, now live |
 | `content.posts.remove(which)` | The item, now in the trash for 30 days |
+| `content.posts.versions(which)` | Every saved version, newest first: `id`, `createdAt`, `published`, `current` |
+| `content.posts.revert(which, version)` | The item, with that version as its draft |
 | `content.posts.related(id, "categories", options)` | What a field links to, or what links to it |
 
 ## Everything that matches

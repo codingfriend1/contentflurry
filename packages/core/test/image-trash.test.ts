@@ -222,7 +222,7 @@ describe("the trash, for images", () => {
     broker.images.trash(owner, a.id);
     broker.images.trash(owner, b.id);
     const [first] = broker.history(owner, doc.id).filter((v) => v.id === doc.versionId);
-    broker.restoreVersion(owner, doc.id, first?.id ?? "");
+    broker.revert(owner, doc.id, first?.id ?? "");
     later(trashDays + 1);
     expect(broker.pruneTrash()).toBe(1);
     expect(existsSync(join(dir, "media", a.id))).toBe(false);

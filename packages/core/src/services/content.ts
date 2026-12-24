@@ -149,12 +149,15 @@ export class ContentService {
       case "publish":
       case "unpublish":
       case "versions":
+      case "revert":
       case "remove": {
-        const admins = verb === "unpublish" || verb === "versions";
-        if (admins && !this.options.admin) return wrong("only the admin can do that");
+        if (verb === "unpublish" && !this.options.admin) return wrong("only the admin can do that");
+        if (verb === "revert" && (typeof ask.version !== "string" || !ask.version))
+          return wrong("say which version to go back to, by its id");
         const id = this.which(type, ask.which);
         if (!id) throw new ContentFlurryError("CF-DOC001", { what: type, id: "that matches" });
         if (verb === "versions") return this.broker.history(this.p, id);
+        if (verb === "revert") return this.one(this.broker.revert(this.p, id, String(ask.version)));
         return this.one(this.change(verb, id, verb === "update" ? data() : null, options));
       }
       default:

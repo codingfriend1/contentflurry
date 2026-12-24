@@ -568,8 +568,8 @@ export abstract class Documents extends Search {
     return this.view(p, this.load(id, "published"));
   }
 
-  /** One-click rollback: any earlier version becomes the new draft. Publish to make it live. */
-  restoreVersion(p: Principal, id: string, versionId: string): Doc {
+  /** Go back to an earlier version: it becomes the new draft. Publish to make it live. */
+  revert(p: Principal, id: string, versionId: string): Doc {
     const row = this.row(id);
     this.allow(p, {
       can: "write",

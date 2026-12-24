@@ -122,8 +122,8 @@ describe("content", () => {
     await posts.update(id, { title: "Broth" }, { version });
     await posts.publish(id);
     await expect(posts.unpublish(id)).rejects.toThrow(/only the admin/);
-    await expect(posts.versions(id)).rejects.toThrow(/only the admin/);
-    expect(broker.history(owner, id).map((v) => v.message)).toEqual([
+    // Its history is open to it, with the words it can't choose.
+    expect((await posts.versions(id)).map((v) => v.message)).toEqual([
       "Changed by the shop plugin",
       "Changed by the shop plugin",
       "Created by the shop plugin",

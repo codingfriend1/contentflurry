@@ -150,6 +150,18 @@ type Which<K extends Kind> = string | { query: Query & Named<K, Query[string]> }
 /** What one that may not be there yet has, such as `{ query: { slug: "soup" } }`. Only plain values. */
 type Has<K extends Kind> = { query: Record<string, Plain> & Named<K, Plain> };
 
+/** One saved version of an item, newest first. What's live and what's being worked on can be two of them. */
+export interface Version {
+  id: string;
+  createdBy: string;
+  createdAt: string;
+  message: string | null;
+  /** It's what visitors see. */
+  published: boolean;
+  /** It's what's being worked on. */
+  current: boolean;
+}
+
 /** One kind of content. A verb on it acts on one item, by its id or the first that matches a query. */
 export interface ContentOf<K extends Kind = AnyKind> {
   get<const W extends With = Record<never, never>>(
@@ -173,6 +185,13 @@ export interface ContentOf<K extends Kind = AnyKind> {
   publish(which: Which<K>): Promise<Item<K>>;
   /** Move it to the trash, where the owner can bring it back for 30 days. */
   remove(which: Which<K>): Promise<Item<K>>;
+  /** Every version of it that was saved, newest first. */
+  versions(which: Which<K>): Promise<Version[]>;
+  /**
+   * Go back to an earlier version: it becomes the draft, and what's live stays as it is until you
+   * publish. Nothing is lost, since going back is saved as a version too.
+   */
+  revert(which: Which<K>, version: string): Promise<Item<K>>;
   /** What's linked to one: the items in one of its fields, or those that link to it, such as a category's `posts`. */
   related(id: string, to: string, options?: FindOptions): Promise<Item[]>;
 }
@@ -315,6 +334,8 @@ export function contentFor(call: ContentCall): Content {
     upsert: async (which, data, options) => item(call(type, "upsert", { which, data, options })),
     publish: async (which) => item(call(type, "publish", { which })),
     remove: async (which) => item(call(type, "remove", { which })),
+    versions: async (which) => call(type, "versions", { which }) as Version[],
+    revert: async (which, version) => item(call(type, "revert", { which, version })),
     related: async (id, to, options) => item(call(type, "related", { id, to, options })),
   });
   // `then` would make `await content` hang, and nothing is called by a symbol.
