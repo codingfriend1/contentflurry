@@ -7,7 +7,6 @@ import {
   about,
   all,
   asksToConfirm,
-  type Cap,
   covers,
   type DataPermission,
   decide,
@@ -47,6 +46,7 @@ import { pluginKind } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { BrokerHost } from "../members.ts";
+import { AbilityUses } from "../staff/ability-uses.ts";
 import { stopped, stoppedPerson } from "../staff/checks.ts";
 import { RoleAssignments } from "../staff/role-assignments.ts";
 import { type RoleHost, Roles } from "../staff/roles.ts";
@@ -112,6 +112,9 @@ export abstract class Access extends Store {
       asRole: (role) => this.asRole(role),
     };
   }
+
+  /** How often each ability was used, for the caps on it. */
+  private readonly abilityUses = new AbilityUses(this.db);
 
   /** The actions someone who runs the site chose to ask for a passkey before. */
   readonly sensitiveActions = new SensitiveActions({
@@ -988,7 +991,7 @@ export abstract class Access extends Store {
       { ...use, at: now },
       {
         timeZone: this.zone(),
-        used: (name, cap) => this.used(p, name, cap, now),
+        used: (name, cap) => this.abilityUses.used(p, name, cap, now),
         table: (name) => this.types[name] as Table | undefined,
       },
       siteAbilities,
@@ -1000,37 +1003,8 @@ export abstract class Access extends Store {
       );
     if (decided.confirm === "passkey" || def.passkey) this.confirmed(p, def.says);
     if (!decided.counted) return { tell: decided.tell };
-    this.db.abilityUses.add({
-      id: crypto.randomUUID(),
-      ability,
-      principalId: p.id,
-      at: now.toISOString(),
-      count: use.count ?? 1,
-      amount: use.amount ? Math.round(use.amount.amount * 100) : null,
-      currency: use.amount?.currency ?? null,
-    });
-    // A month is the longest a cap counts.
-    this.db.abilityUses
-      .find({ at: { $lt: new Date(now.getTime() - 31 * 86_400_000).toISOString() } })
-      .remove();
+    this.abilityUses.record(p, ability, use, now);
     return { tell: decided.tell };
-  }
-
-  private used(p: Principal, ability: string, cap: Cap, now: Date): number {
-    const hours = { hour: 1, day: 24, month: 24 * 30, each: 0 }[cap.per];
-    const since = new Date(now.getTime() - hours * 3_600_000).toISOString();
-    const uses = this.db.abilityUses
-      .find({
-        ability,
-        at: { $gte: since },
-        ...(cap.each === "person" ? { principalId: p.id } : {}),
-      })
-      .all();
-    return cap.count !== undefined
-      ? uses.reduce((sum, u) => sum + u.count, 0)
-      : uses
-          .filter((u) => u.currency === cap.currency)
-          .reduce((sum, u) => sum + (u.amount ?? 0) / 100, 0);
   }
 
   protected abstract zone(): string;
