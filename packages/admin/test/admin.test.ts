@@ -477,57 +477,46 @@ describe("admin", () => {
       live("posts", { title: slug, slug, categories: [bread], publishedAt: date });
     const knead = article("knead-it", "2026-01-01T00:00:00.000Z");
     const mix = article("mix-it", "2026-01-02T00:00:00.000Z");
-    const order = () => broker.get(ownerPrincipal, bread, { drafts: true }).data.postOrder;
-    const save = (fields: Record<string, string | string[]>) =>
-      post("/admin/save/categories", {
-        _id: bread,
-        _version: broker.get(ownerPrincipal, bread, { drafts: true }).versionId,
-        name: "Bread making",
-        slug: "bread-making",
-        post_order: "1",
-        ...fields,
-      });
+    const order = () => broker.order(ownerPrincipal, "posts", { categories: bread });
+    const page = `/admin/content/posts/order?under=${encodeURIComponent(`categories:${bread}`)}`;
+    const save = (fields: Record<string, string | string[]>) => post(page, fields);
 
-    const before = (await get(`/admin/edit/${bread}`)).text;
+    const before = (await get(page)).text;
+    expect(before).toContain("Order of the posts in Bread making");
     expect(before.indexOf("knead-it")).toBeLessThan(before.indexOf("mix-it"));
     expect((await get(`/admin/content/posts?in_categories=${bread}`)).text).toContain(
-      `/admin/edit/${bread}#order`,
+      `/admin/content/posts/order?under=categories%3A${bread}`,
     );
 
     await save({ order_on: "1", order_id: [knead, mix], order_place: ["2", "1"] });
     expect(order()).toEqual([mix, knead]);
-    const after = (await get(`/admin/edit/${bread}`)).text;
+    const after = (await get(page)).text;
     expect(after.indexOf("mix-it")).toBeLessThan(after.indexOf("knead-it"));
 
     // One in the trash keeps its place, for when it comes back.
     broker.trash(ownerPrincipal, mix);
-    expect((await get(`/admin/edit/${bread}`)).text).toContain(`value="${mix}"`);
+    await save({ order_on: "1", order_id: [knead], order_place: ["1"] });
+    broker.untrash(ownerPrincipal, mix);
+    expect(order()).toEqual([mix, knead]);
 
-    await save({ order_id: [knead], order_place: ["1"] });
-    expect(order()).toBeUndefined();
+    await save({ order_id: [knead, mix], order_place: ["1", "2"] });
+    expect(order()).toEqual([]);
   });
 
-  it("puts all posts in one order, kept with the settings, which leave it alone", async () => {
+  it("puts all posts in one order, apart from the settings", async () => {
     const live = (type: string, data: Record<string, unknown>) =>
       broker.publish(ownerPrincipal, broker.createDraft(ownerPrincipal, type, data).id).id;
-    const site =
-      broker.find(ownerPrincipal, "branding", { limit: 1 })[0]?.id ??
-      live("branding", { title: "Bakery" });
     const article = (slug: string, date: string) =>
       live("posts", { title: slug, slug, publishedAt: date });
     const older = article("older-one", "2026-01-01T00:00:00.000Z");
     const newer = article("newer-one", "2026-01-02T00:00:00.000Z");
-    const order = () =>
-      (broker.get(ownerPrincipal, site).data.orders as { posts?: unknown })?.posts;
-    const version = () => broker.get(ownerPrincipal, site, { drafts: true }).versionId;
+    const order = () => broker.order(ownerPrincipal, "posts");
 
     expect((await get("/admin/content/posts")).text).toContain("/admin/content/posts/order");
     const before = (await get("/admin/content/posts/order")).text;
     // Not placed yet: newest first, as a list shows them.
     expect(before.indexOf("newer-one")).toBeLessThan(before.indexOf("older-one"));
     await post("/admin/content/posts/order", {
-      _version: version(),
-      post_order: "1",
       order_on: "1",
       order_id: [newer, older],
       order_place: ["2", "1"],
@@ -538,33 +527,16 @@ describe("admin", () => {
     expect(broker.find(ownerPrincipal, "posts", { sort: { order: 1 } }).map((d) => d.id)).toEqual(
       expect.arrayContaining([older, newer]),
     );
-
-    // The settings don't show it, and saving them keeps it.
-    expect((await get(`/admin/edit/${site}`)).text).not.toContain("Order of all posts");
-    await post("/admin/save/branding", {
-      _id: site,
-      _version: version(),
-      title: "Bakery",
-      _then: "publish",
-    });
-    expect(order()).toEqual([older, newer]);
   });
 
   it("puts all pages in order too, keeping each type's order apart", async () => {
     const live = (type: string, data: Record<string, unknown>) =>
       broker.publish(ownerPrincipal, broker.createDraft(ownerPrincipal, type, data).id).id;
-    const site =
-      broker.find(ownerPrincipal, "branding", { limit: 1 })[0]?.id ??
-      live("branding", { title: "Bakery" });
     const first = live("pages", { title: "First page", slug: "first-page" });
     const second = live("pages", { title: "Second page", slug: "second-page" });
     const tag = live("tags", { name: "Rye", slug: "rye" });
-    const orders = () => broker.get(ownerPrincipal, site).data.orders;
-    const version = () => broker.get(ownerPrincipal, site, { drafts: true }).versionId;
     const arrange = (type: string, ids: string[]) =>
       post(`/admin/content/${type}/order`, {
-        _version: version(),
-        post_order: "1",
         order_on: "1",
         order_id: ids,
         order_place: ids.map((_, i) => String(ids.length - i)),
@@ -576,25 +548,13 @@ describe("admin", () => {
     expect(before.indexOf("First page")).toBeLessThan(before.indexOf("Second page"));
     await arrange("pages", [first, second]);
     await arrange("tags", [tag]);
-    expect(orders()).toEqual({ pages: [second, first], tags: [tag] });
+    expect(broker.order(ownerPrincipal, "pages")).toEqual([second, first]);
+    expect(broker.order(ownerPrincipal, "tags")).toEqual([tag]);
     expect(broker.find(ownerPrincipal, "pages", { sort: { order: 1 } })[0]?.id).toBe(second);
-    // The settings don't show it, and saving them keeps it.
-    expect((await get(`/admin/edit/${site}`)).text).not.toContain("Order of all pages");
-    await post("/admin/save/branding", {
-      _id: site,
-      _version: version(),
-      title: "Bakery",
-      _then: "publish",
-    });
-    expect(orders()).toEqual({ pages: [second, first], tags: [tag] });
     // Going by date again forgets only that type's order.
-    await post("/admin/content/tags/order", {
-      _version: version(),
-      post_order: "1",
-      order_id: [tag],
-      order_place: ["1"],
-    });
-    expect(orders()).toEqual({ pages: [second, first] });
+    await post("/admin/content/tags/order", { order_id: [tag], order_place: ["1"] });
+    expect(broker.order(ownerPrincipal, "tags")).toEqual([]);
+    expect(broker.order(ownerPrincipal, "pages")).toEqual([second, first]);
     expect((await get("/admin/content/menus/order")).status).toBe(404);
   });
 

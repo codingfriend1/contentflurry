@@ -39,8 +39,6 @@ const publishedAt = () =>
     help: "The date readers see. Leave it empty to use the moment it goes live.",
   });
 const dates = { group: "Dates" };
-/** The ids of the posts filed under something, in the order its owner put them. Empty goes by date. */
-const postOrder = (label = "Order of its posts") => f.json({ label });
 
 /** A kind of content made in the admin, such as a book at `/books/:slug`. The site adds its own fields. */
 export const pageType = (prefix: string): ContentType =>
@@ -101,7 +99,6 @@ export const builtInTypes: Record<string, ContentType> = {
       name: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
       description: f.text({ multiline: true }),
-      postOrder: postOrder(),
     },
   }),
   tags: type.collection({
@@ -113,7 +110,6 @@ export const builtInTypes: Record<string, ContentType> = {
       name: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
       description: f.text({ multiline: true }),
-      postOrder: postOrder(),
     },
   }),
   menus: type.collection({
@@ -179,9 +175,6 @@ export const builtInTypes: Record<string, ContentType> = {
         label: "Ask search engines not to list this site",
         help: "For a site that isn't ready yet. Anyone with the address can still open it.",
       }),
-      // The order of all of each type, by type: { posts: [ids] }. Put in order on each type's page,
-      // not with the settings.
-      orders: f.json({ label: "Order of each kind of content" }),
     },
   }),
 };

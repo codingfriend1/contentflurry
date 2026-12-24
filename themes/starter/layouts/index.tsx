@@ -106,15 +106,16 @@ export function List({ doc, options, media }: LayoutProps) {
 }
 
 /** The posts in a category or with a tag. */
-export function Archive({ doc, content, options, media }: LayoutProps) {
+export async function Archive({ doc, content, options, media }: LayoutProps) {
   if (!doc) return NotFound();
   const field = doc.type === "tags" ? "tags" : "categories";
+  const own = (await content.posts.order({ [field]: doc.id })).length > 0;
   const find: Find = (how) =>
     content.posts.find({
       ...how,
       query: { [field]: doc.id },
       // In the order the owner put them, or else the newest first.
-      sort: doc.postOrder ? { [field]: 1 } : { publishedAt: -1 },
+      sort: own ? { [field]: 1 } : { publishedAt: -1 },
     });
   return (
     <section>

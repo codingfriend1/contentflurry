@@ -596,6 +596,16 @@ class Look {
         // Any field can be different in the version it goes back to.
         this.change(table, "write", undefined, used);
         break;
+      case "order":
+        this.read(table, everything());
+        break;
+      case "reorder": {
+        // All of a type is put in order where it's live. What's filed under one item is a change to it.
+        const within = [...(partsOf(node.arguments[1])?.keys() ?? [])][0];
+        if (within) this.changes.push({ table: `${table}.${within}`, can: "write" });
+        else this.changes.push({ table, can: "write", fields: ["published"] });
+        break;
+      }
     }
     // With a query in place of an id, it looks for it among the drafts too.
     if (node.arguments[0]?.type === "ObjectExpression")
@@ -767,10 +777,6 @@ class Look {
           fields: [...inner.keys()].filter((k) => !onEveryItem.has(k)),
         });
     }
-    // Items by the order someone gave them in what they're filed under.
-    for (const name of partsOf(options.get("sort"))?.keys() ?? [])
-      if (query?.has(name) && query.get(name)?.type !== "ObjectExpression" && name === "categories")
-        this.read(`${table}.${name}`, { ...everything(), fields: ["postOrder"] });
   }
 }
 

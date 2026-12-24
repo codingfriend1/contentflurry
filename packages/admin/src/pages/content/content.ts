@@ -13,7 +13,7 @@ import { localTime, shortDate, when } from "../../dates.ts";
 import type { AdminEnv } from "../../env.ts";
 import { loadMore } from "../../frame.ts";
 import { type Html, icon, statusLabel, typeWords } from "../../html.ts";
-import { readFields, readPostOrder } from "../../read-form.ts";
+import { readFields, readOrder } from "../../read-form.ts";
 import { formData, json, shownOf } from "../../session.ts";
 
 type State = NonNullable<AdminFindOptions["state"]>;
@@ -184,66 +184,57 @@ contentPages.post("/views/remove/:type", (c) => {
   return c.redirect(`/admin/content/${c.req.param("type")}?${view}`, 303);
 });
 
-// One order for all of a type, kept with the site's settings in `orders`, so it's saved, published
-// and undone with them (D-197). Themes ask for it with `sort: { order: 1 }`.
-const arrangingAll = async (c: Context<AdminEnv>, type: string): Promise<AdminItem | null> => {
-  const { broker, content, contentTypes, me } = c.var;
-  if (!contentTypes().some(([t]) => t === type) || !broker.types.branding?.fields.orders)
-    return null;
+// All of a type, or with `?under=categories:<id>` what's filed under one item, put in order by hand.
+// Themes list it with `sort: { order: 1 }`, or `sort: { categories: 1 }` for one category's posts.
+const ordering = (c: Context<AdminEnv>, type: string) => {
+  const { broker, me, contentTypes } = c.var;
+  if (!contentTypes().some(([t]) => t === type)) return null;
+  const [field, id] = (c.req.query("under") ?? "").split(":");
+  if (!field || !id) return broker.may(me, "publish", type) ? { under: undefined } : null;
+  const link = broker.types[type]?.fields[field];
+  if (link?.kind !== "reference") return null;
   try {
-    const site = await content.branding.get({ query: {}, drafts: true });
-    return site &&
-      covers(broker.fieldAccess(me, { id: site.id }).edit, "orders") &&
-      broker.may(me, "publish", { id: site.id })
-      ? site
-      : null;
+    return broker.may(me, "write", { id }) ? { under: [field, id] as [string, string] } : null;
   } catch (err) {
-    if (isContentFlurryError(err)) return null; // Someone who can't change the settings.
+    if (isContentFlurryError(err)) return null; // One that isn't there.
     throw err;
   }
 };
-const ordersOf = (site: AdminItem) =>
-  site.orders && typeof site.orders === "object" && !Array.isArray(site.orders)
-    ? (site.orders as Record<string, unknown>)
-    : {};
 
 contentPages.get("/content/:type/order", async (c) => {
-  const { broker, page, hidden, typeOrderInput } = c.var;
+  const { broker, content, page, hidden, orderInput } = c.var;
   const type = c.req.param("type");
-  const site = await arrangingAll(c, type);
-  if (!site) return c.notFound();
+  const asked = ordering(c, type);
+  if (!asked) return c.notFound();
+  const { under } = asked;
   const many = typeWords(broker).plural(type).toLowerCase();
+  const order = await content.of(type).order(under && { [under[0]]: under[1] });
+  const name =
+    under &&
+    broker.choices(c.var.me, broker.get(c.var.me, under[1], { drafts: true }).type, [under[1]])[0]
+      ?.name;
+  const action = `/admin/content/${type}/order${under ? `?under=${encodeURIComponent(under.join(":"))}` : ""}`;
   return page(c, {
-    title: `Order of all ${many}`,
+    title: under ? `Order of the ${many} in ${name ?? "it"}` : `Order of all ${many}`,
     back: [typeWords(broker).plural(type), `/admin/content/${type}`],
     lede: `Put your ${many} in the order your site lists them. It's live when you save.`,
-    body: html`<form method="post" action="/admin/content/${type}/order" class="card">
-      ${hidden(c)}<input type="hidden" name="_version" value="${site.saved.version}" />
-      ${typeOrderInput(type, ordersOf(site)[type])}
+    body: html`<form method="post" action="${action}" class="card">
+      ${hidden(c)}
+      ${orderInput(type, order, under)}
       <div class="actions"><button class="primary">Save</button></div>
     </form>`,
   });
 });
 
 contentPages.post("/content/:type/order", async (c) => {
-  const { broker, content } = c.var;
+  const { content } = c.var;
   const type = c.req.param("type");
-  const site = await arrangingAll(c, type);
-  if (!site) return c.notFound();
-  const body = formData(c);
-  const order = readPostOrder(body);
-  // Every other type keeps its order. One that's gone keeps it too, should it come back.
-  const { [type]: _, ...others } = ordersOf(site);
-  await content.branding.update(
-    site.id,
-    { orders: order ? { ...others, [type]: order } : Object.keys(others).length ? others : null },
-    {
-      version: String(body._version),
-      message: `Put the ${typeWords(broker).plural(type).toLowerCase()} in order`,
-    },
-  );
-  await content.branding.publish(site.id);
-  return c.redirect(`/admin/content/${type}/order?done=updated`, 303);
+  const asked = ordering(c, type);
+  if (!asked) return c.notFound();
+  const { under } = asked;
+  await content.of(type).reorder(readOrder(formData(c)), under && { [under[0]]: under[1] });
+  const back = under ? `under=${encodeURIComponent(under.join(":"))}&` : "";
+  return c.redirect(`/admin/content/${type}/order?${back}done=updated`, 303);
 });
 
 contentPages.get("/content/:type", async (c) => {
@@ -412,13 +403,10 @@ contentPages.get("/content/:type", async (c) => {
   const total = counts[status] ?? 0;
   // Looking at one category or tag, its posts can be put in order.
   const arrange = type === "posts" ? filters.find((f) => f.value && f.value !== "none") : undefined;
-  const mayArrange =
-    arrange &&
-    typeof arrange.to === "string" &&
-    broker.types[arrange.to]?.fields.postOrder &&
-    covers(broker.fieldAccess(me, { id: arrange.value }).edit, "postOrder");
+  const mayArrange = arrange && broker.may(me, "write", { id: arrange.value });
+
   const mayArrangeAll =
-    !filters.some((f) => f.value) && !q && !author && (await arrangingAll(c, type));
+    !filters.some((f) => f.value) && !q && !author && Boolean(ordering(c, type));
   const narrowedBy = Object.keys(narrowed).length;
   const filtered = Boolean(q || status || author || Object.keys(linked).length || narrowedBy);
   // One can be changed right here in the list.
@@ -501,7 +489,7 @@ contentPages.get("/content/:type", async (c) => {
           ${filtered || sort !== "updated" || dir ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
         </form>
         <div data-results>
-        ${mayArrange ? html`<p><a class="button small" href="/admin/edit/${arrange.value}#order">Put these in order</a></p>` : ""}
+        ${mayArrange ? html`<p><a class="button small" href="/admin/content/${type}/order?under=${encodeURIComponent(`${arrange.field}:${arrange.value}`)}">Put these in order</a></p>` : ""}
         ${mayArrangeAll ? html`<p><a class="button small" href="/admin/content/${type}/order">Put all ${typeWords(broker).plural(type).toLowerCase()} in order</a></p>` : ""}
         ${views(c, type, link({ shown: step }).split("?")[1] ?? "")}
         <nav class="chips" aria-label="Show">

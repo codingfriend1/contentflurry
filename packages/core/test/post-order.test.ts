@@ -21,12 +21,8 @@ function site() {
     broker
       .find(owner, "posts", { query: { categories: book.id }, sort: { categories: way } })
       .map((d) => d.slug);
-  const arrange = (postOrder: unknown) => {
-    const { versionId } = broker.get(owner, book.id);
-    broker.updateDraft(owner, book.id, { postOrder }, { baseVersionId: versionId });
-    broker.publish(owner, book.id);
-  };
-  return { broker, post, list, arrange };
+  const arrange = (ids: string[]) => broker.reorder(owner, "posts", ids, { categories: book.id });
+  return { broker, book, post, list, arrange };
 }
 
 it("lists a category's posts in the order someone gave them, and the reverse", () => {
@@ -47,14 +43,30 @@ it("puts what has no place yet at the end, oldest first", () => {
   expect(list(-1)).toEqual(["eat", "cool", "bake", "mix"]);
 });
 
-it("goes by date when what was saved isn't an order", () => {
-  const { post, list, arrange } = site();
-  post("second", 2);
-  post("first", 1);
-  for (const odd of ["x", { a: 1 }, [1, null]]) {
-    arrange(odd);
-    expect(list(1)).toEqual(["first", "second"]);
-  }
+it("goes by date again without an order, and says what it can't put in order", () => {
+  const { broker, book, post, list, arrange } = site();
+  const second = post("second", 2);
+  const first = post("first", 1);
+  arrange([second, first]);
+  expect(list(1)).toEqual(["second", "first"]);
+  expect(broker.order(owner, "posts", { categories: book.id })).toEqual([second, first]);
+  arrange([]);
+  expect(list(1)).toEqual(["first", "second"]);
+  const refused = expect.objectContaining({ code: "CF-DOC018" });
+  for (const odd of [[first, first], [book.id], ["x"]]) expect(() => arrange(odd)).toThrow(refused);
+  expect(() => broker.reorder(owner, "posts", [], { title: book.id })).toThrow(refused);
+});
+
+it("lets only who may change the category put its posts in order", () => {
+  const { broker, book, post } = site();
+  const reader: Principal = { id: "user:r", kind: "user", name: "Reader", roles: ["contributor"] };
+  const id = post("one", 1);
+  expect(() => broker.reorder(reader, "posts", [id], { categories: book.id })).toThrow(
+    expect.objectContaining({ code: "CF-AUTH001" }),
+  );
+  expect(() => broker.reorder(reader, "posts", [id])).toThrow(
+    expect.objectContaining({ code: "CF-AUTH001" }),
+  );
 });
 
 it("needs to know which one's order to follow", () => {
@@ -64,12 +76,9 @@ it("needs to know which one's order to follow", () => {
   );
 });
 
-it("says that a list in such an order also changes with the category", () => {
+it("says that a list in such an order changes with its posts", () => {
   const { broker } = site();
-  expect(broker.typesIn("posts", { categories: "x" }, { categories: 1 })).toEqual([
-    "posts",
-    "categories",
-  ]);
+  expect(broker.typesIn("posts", { categories: "x" }, { categories: 1 })).toEqual(["posts"]);
   expect(broker.typesIn("posts", {}, { publishedAt: 1 })).toEqual(["posts"]);
 });
 
@@ -82,12 +91,8 @@ describe("the order of all posts", () => {
     );
     const list = (way: 1 | -1 = 1) =>
       broker.find(owner, "posts", { sort: { order: way } }).map((d) => d.slug);
-    const arrange = (posts: unknown) => {
-      const { versionId } = broker.get(owner, settings.id);
-      broker.updateDraft(owner, settings.id, { orders: { posts } }, { baseVersionId: versionId });
-      broker.publish(owner, settings.id);
-    };
-    return { broker, post, list, arrange };
+    const arrange = (posts: string[]) => broker.reorder(owner, "posts", posts);
+    return { broker, post, list, arrange, settings };
   }
 
   it("lists posts in the order the site gives them, with new ones first, newest first", () => {
@@ -111,9 +116,9 @@ describe("the order of all posts", () => {
     ]);
   });
 
-  it("says that such a list also changes with the site's settings", () => {
+  it("says that such a list changes with its posts", () => {
     const { broker } = blog();
-    expect(broker.typesIn("posts", {}, { order: 1 })).toEqual(["posts", "branding"]);
+    expect(broker.typesIn("posts", {}, { order: 1 })).toEqual(["posts"]);
   });
 });
 
@@ -136,12 +141,10 @@ describe("the order the site gives any type", () => {
       broker.publish(owner, broker.createDraft(owner, "pages", { title: slug, slug }).id).id;
     const list = (way: 1 | -1 = 1) =>
       broker.find(owner, "pages", { sort: { order: way } }).map((d) => d.slug);
-    const arrange = (orders: unknown) => {
-      const { versionId } = broker.get(owner, settings.id);
-      broker.updateDraft(owner, settings.id, { orders }, { baseVersionId: versionId });
-      broker.publish(owner, settings.id);
+    const arrange = (orders: Record<string, string[]>) => {
+      for (const [type, ids] of Object.entries(orders)) broker.reorder(owner, type, ids);
     };
-    return { broker, page, list, arrange };
+    return { broker, page, list, arrange, settings };
   }
 
   it("lists pages in the order the site gives them, with new ones at the end", () => {
@@ -157,14 +160,13 @@ describe("the order the site gives any type", () => {
   it("keeps each type's order apart, and goes by when they were made without one", () => {
     const { broker, page, list, arrange } = pages();
     const [about, menu] = [page("about"), page("menu")];
-    for (const odd of [{ tags: [menu, about] }, "x", { pages: "x" }, { pages: [1, null] }]) {
-      arrange(odd);
-      expect(list()).toEqual(["about", "menu"]);
-    }
     const tag = broker.publish(
       owner,
       broker.createDraft(owner, "tags", { name: "Rye", slug: "rye" }).id,
     );
+    arrange({ tags: [tag.id] });
+    expect(list()).toEqual(["about", "menu"]);
+    arrange({ pages: [menu, about] });
     expect(broker.find(owner, "tags", { sort: { order: 1 } }).map((d) => d.id)).toEqual([tag.id]);
   });
 
@@ -208,8 +210,8 @@ describe("the order the site gives any type", () => {
     expect(broker.typesIn("steps", {}, { order: 1 })).toEqual(["steps"]);
   });
 
-  it("says that such a list also changes with the site's settings", () => {
+  it("says that such a list changes with its pages", () => {
     const { broker } = pages();
-    expect(broker.typesIn("pages", {}, { order: 1 })).toEqual(["pages", "branding"]);
+    expect(broker.typesIn("pages", {}, { order: 1 })).toEqual(["pages"]);
   });
 });

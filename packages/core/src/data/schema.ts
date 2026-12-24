@@ -141,6 +141,27 @@ CREATE INDEX IF NOT EXISTS ability_uses_by_ability_at ON ability_uses (ability, 
         id,
       );
     }
+    // The orders people put lists in by hand are a table of their own (`reorder`), taken from the
+    // site's settings and from each category or tag as they're live. The old fields stay in their versions.
+    db.exec(`CREATE TABLE IF NOT EXISTS orders (list TEXT NOT NULL, item TEXT NOT NULL, place INTEGER NOT NULL,
+      PRIMARY KEY (list, item))`);
+    const add = db.prepare("INSERT OR IGNORE INTO orders (list, item, place) VALUES (?, ?, ?)");
+    const live = db
+      .prepare(
+        `SELECT d.id, d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id
+          WHERE d.deleted_at IS NULL AND d.type IN ('branding', 'categories', 'tags')`,
+      )
+      .all() as { id: string; type: string; data: string }[];
+    const ids = (list: unknown) =>
+      Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+    for (const { id, type, data } of live) {
+      const { orders, postOrder } = JSON.parse(data) as { orders?: unknown; postOrder?: unknown };
+      if (type === "branding" && orders && typeof orders === "object")
+        for (const [kind, list] of Object.entries(orders))
+          for (const [place, item] of ids(list).entries()) add.run(kind, item, place);
+      for (const [place, item] of ids(postOrder).entries())
+        add.run(`posts ${type} ${id}`, item, place);
+    }
   },
 ];
 

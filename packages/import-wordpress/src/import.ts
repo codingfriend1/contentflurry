@@ -580,7 +580,7 @@ export async function importWordPress(
   const tabIcon = mediaById.get(Number(old.icon));
   if (logo && missing("logo")) siteData.logo = logo;
   if (tabIcon && missing("icon")) siteData.icon = tabIcon;
-  let siteDoc = site
+  const siteDoc = site
     ? Object.keys(siteData).length
       ? broker.updateDraft(p, site.id, siteData, {
           baseVersionId: site.versionId,
@@ -693,22 +693,13 @@ export async function importWordPress(
   arrangePosts();
   /** The order someone gave all posts there by hand, such as with a plugin, unless there's one here. */
   function arrangePosts() {
-    if (!posts.some((item) => item.menu_order)) return;
-    const now = broker.find(p, "branding", { drafts: true, limit: 1 })[0];
-    const orders = now?.data.orders;
-    const kept = orders && typeof orders === "object" && !Array.isArray(orders) ? orders : {};
-    if (!now || (kept as Record<string, unknown>).posts) return;
+    if (!posts.some((item) => item.menu_order) || broker.order(p, "posts").length) return;
     // As WordPress lists them: by that number, and the newest first where it's the same.
     const when = (item: WpItem) => item.date_gmt ?? item.date ?? "";
     const ids = [...posts]
       .sort((a, b) => (a.menu_order ?? 0) - (b.menu_order ?? 0) || when(b).localeCompare(when(a)))
       .flatMap((item) => done.get(`post:${item.id}`) ?? []);
-    siteDoc = broker.updateDraft(
-      p,
-      now.id,
-      { orders: { ...kept, posts: ids } },
-      { baseVersionId: now.versionId, message: "Imported from WordPress" },
-    );
+    broker.reorder(p, "posts", ids);
   }
   /** What was in the old custom fields. On a second import it only fills what's empty. */
   function fillFields() {

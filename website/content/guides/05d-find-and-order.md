@@ -22,9 +22,10 @@ For just one, choose **Quick edit** beside its title. If the item is live, visit
 
 Posts in a category go by date. For the parts of a course or a book, choose your own order:
 
-1. Open the category or tag under **Content**.
-2. Under **Order of its posts**, drag each post to its place. With a keyboard, use the arrow keys on its handle.
-3. Choose **Save and publish**.
+1. Under **Content → Posts**, show only that category or tag.
+2. Choose **Put these in order**.
+3. Drag each post to its place. With a keyboard, use the arrow keys on its handle.
+4. Choose **Save**. It's live at once.
 
 A post you add later goes at the end. To go by date again, turn off **Use my own order**.
 

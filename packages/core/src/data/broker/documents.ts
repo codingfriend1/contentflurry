@@ -1,4 +1,4 @@
-import { type ContentType, startingData } from "@contentflurry/schema";
+import { type ContentType, linksTo, startingData } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { htmlBlocksIn } from "../../content/html-blocks.ts";
@@ -15,6 +15,7 @@ import { Rules } from "../rules/rules.ts";
 import { Scheduling } from "../scheduling.ts";
 import { announce } from "../subscribers.ts";
 import { dateField, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
+import { listOf } from "./reading.ts";
 import { Search } from "./search.ts";
 import type { Audience, Data, Doc, DocRow } from "./types.ts";
 
@@ -29,6 +30,9 @@ function slugOf(def: ContentType, data: Data): string | null {
 const emptySlugOut = ({ slug, ...rest }: Data): Data => (slug ? { ...rest, slug } : rest);
 
 /** Writing content: drafts, versions, publishing now or later, who can open it, and the trash. */
+/** The most items one list can be put in order with. */
+const mostInOrder = 10_000;
+
 export abstract class Documents extends Search {
   /** What has to be right first (D-155). */
   readonly rules = new Rules({
@@ -488,6 +492,115 @@ export abstract class Documents extends Search {
     });
     if (live) this.emit(row.type, id);
     return this.view(p, this.load(id, "head"));
+  }
+
+  /**
+   * The order someone put a list in by hand: all of a type, or with `within`, what's filed under one item,
+   * such as a book's chapters as `{ categories: bookId }`. Only ids of what `p` may see.
+   */
+  order(p: Principal, type: string, within?: Record<string, string>): string[] {
+    const list = this.listFor(p, type, within, "read");
+    const ids = this.db.orders
+      .find({ list })
+      .oldest("place")
+      .only("item")
+      .all()
+      .map((o: { item: string }) => o.item);
+    // Only what they may see: what's live, or drafts too for someone who works on them.
+    const drafts = this.may(p, "see", type);
+    const seen = new Set<string>();
+    for (let n = 0; n < ids.length; n += 500) {
+      const part = ids.slice(n, n + 500);
+      const found = this.find(p, type, {
+        query: { id: { $in: part } },
+        drafts,
+        fields: [],
+        limit: 500,
+      });
+      for (const doc of found) seen.add(doc.id);
+    }
+    return ids.filter((id) => seen.has(id));
+  }
+
+  /**
+   * Put a list in this order: all of a type, as themes ask with `sort: { order: 1 }`, or with `within`,
+   * what's filed under one item. It's live at once. What isn't in `ids` comes after, as if it had no place.
+   */
+  reorder(
+    p: Principal,
+    type: string,
+    ids: readonly string[],
+    within?: Record<string, string>,
+  ): void {
+    const list = this.listFor(p, type, within, "write");
+    const wrong = (reason: string) => new ContentFlurryError("CF-DOC018", { reason });
+    if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string"))
+      throw wrong("give a list of ids");
+    if (new Set(ids).size !== ids.length) throw wrong("an id is in the list twice");
+    if (ids.length > mostInOrder) throw wrong(`a list can have at most ${mostInOrder}`);
+    const known = new Set(
+      this.db.documents
+        .find({ id: { $in: [...ids] }, type })
+        .only("id")
+        .all()
+        .map((d) => d.id),
+    );
+    const other = ids.find((id) => !known.has(id));
+    if (other) throw wrong(`${other} isn't one of the ${this.plural(type)}`);
+    // What was placed that they can't see, or that's in the trash, keeps its place, unless they go by date.
+    const before = this.db.orders.find({ list }).oldest("place").only("item").all();
+    const seen = new Set(ids.length ? this.order(p, type, within) : []);
+    const placed = [...ids];
+    if (ids.length)
+      for (const [at, { item }] of before.entries())
+        if (!seen.has(item) && !placed.includes(item))
+          placed.splice(Math.min(at, placed.length), 0, item);
+    this.change(() => {
+      this.db.orders.find({ list }).remove();
+      for (const [place, item] of placed.entries()) this.db.orders.add({ list, item, place });
+      this.audit(
+        p,
+        "content.order",
+        within ? (Object.values(within)[0] ?? type) : type,
+        `Put the ${this.plural(type)} in order`,
+      );
+    });
+    this.emitTags([`type:${type}`, ...(within ? [`doc:${Object.values(within)[0]}`] : [])]);
+  }
+
+  /** The list `within` names, once `p` may read it or change it. */
+  private listFor(
+    p: Principal,
+    type: string,
+    within: Record<string, string> | undefined,
+    op: "read" | "write",
+  ): string {
+    const def = this.typeDef(type);
+    if (!within) {
+      if (op === "write")
+        this.allow(p, { can: "publish", table: type, to: `put all ${this.plural(type)} in order` });
+      return listOf(type);
+    }
+    const entries = Object.entries(within);
+    const [field, under] = entries[0] ?? [];
+    const link = field ? def.fields[field] : undefined;
+    if (entries.length !== 1 || !field || typeof under !== "string" || link?.kind !== "reference")
+      throw new ContentFlurryError("CF-DOC018", {
+        reason: `say what they're filed under as one field that links, such as { categories: id }`,
+      });
+    const row = this.row(under);
+    if (!linksTo(link).includes(row.type))
+      throw new ContentFlurryError("CF-DOC018", {
+        reason: `${field} doesn't link to a ${this.one(row.type)}`,
+      });
+    if (op === "write")
+      this.allow(p, {
+        can: "write",
+        table: row.type,
+        to: `put the ${this.plural(type)} of this ${this.one(row.type)} in order`,
+        record: row,
+      });
+    return listOf(type, field, under);
   }
 
   /**

@@ -104,7 +104,7 @@ export class PageReads {
     switch (name) {
       case "content": {
         const { verb, ask } = args as { verb?: unknown; ask?: unknown };
-        if (!["get", "find", "related", "count", "authors"].includes(String(verb)))
+        if (!["get", "find", "related", "count", "authors", "order"].includes(String(verb)))
           throw new SandboxError("error", "A theme can only read content.");
         return this.content.call(
           String(a.type),

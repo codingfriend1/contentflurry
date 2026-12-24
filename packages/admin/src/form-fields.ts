@@ -172,26 +172,25 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
   }
 
   /**
-   * The posts filed under a category or tag, to put in order by hand. Rows with numbers, so it
-   * works without scripts; `client/menu.ts` adds the dragging.
+   * All of a type to put in order by hand, or with `under`, what's filed under one item in that field.
+   * Rows with numbers, so it works without scripts; `client/menu.ts` adds the dragging.
    */
-  function postOrderInput(doc: { id: string; type: string } | null, value: unknown): Html {
-    const field = Object.entries(broker.types.posts?.fields ?? {}).find(
-      ([, f]) => f.kind === "reference" && linksTo(f).includes(doc?.type ?? ""),
-    )?.[0];
-    const filed = doc && field ? itemsOf("posts", field, doc.id) : [];
-    return orderRows("posts", value, filed, "Order of its posts", false);
-  }
-
-  /** All of a type to put in order by hand, kept in the site's `orders` (D-197). */
-  const typeOrderInput = (type: string, value: unknown): Html =>
-    orderRows(
-      type,
-      value,
-      itemsOf(type),
-      `Order of all ${plural(type).toLowerCase()}`,
-      type === "posts",
-    );
+  const orderInput = (type: string, order: readonly string[], under?: [string, string]): Html =>
+    under
+      ? orderRows(
+          type,
+          order,
+          itemsOf(type, ...under),
+          `Order of its ${plural(type).toLowerCase()}`,
+          false,
+        )
+      : orderRows(
+          type,
+          order,
+          itemsOf(type),
+          `Order of all ${plural(type).toLowerCase()}`,
+          type === "posts",
+        );
 
   /**
    * Rows to put items in order. What has no place yet goes where a list shows it: first and newest
@@ -199,25 +198,16 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
    */
   function orderRows(
     type: string,
-    value: unknown,
+    order: readonly string[],
     filed: Doc[],
     legend: string,
     newFirst: boolean,
   ): Html {
-    const order = Array.isArray(value) ? value.filter((x) => typeof x === "string") : [];
     const date = (d: Doc) => String(d.data.publishedAt ?? d.createdAt);
     const place = (d: Doc) =>
       order.includes(d.id) ? order.indexOf(d.id) : newFirst ? -1 : order.length;
     const byDate = (a: Doc, b: Doc) => (date(a) < date(b) ? -1 : 1) * (newFirst ? -1 : 1);
     const rows = filed.sort((a, b) => place(a) - place(b) || byDate(a, b));
-    // One this person can't see keeps its place. One that was taken out of here loses it.
-    const seen = new Set([
-      ...rows.map((d) => d.id),
-      ...broker.choices(me(), type, order).map((o) => o.id),
-    ]);
-    const kept = order.filter((id) => !seen.has(id));
-    const before = (id: string) =>
-      rows.filter((d) => (order.includes(d.id) ? place(d) < order.indexOf(id) : newFirst)).length;
     const one = singular(type);
     const many = plural(type).toLowerCase();
     const title = broker.types[type]?.titleField ?? "title";
@@ -228,8 +218,6 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
         : `Your theme can list them in this order. Any ${one} you add later goes at the end.`;
     return html`<fieldset class="field menu post-order" id="order">
       <legend>${legend}</legend>
-      <input type="hidden" name="post_order" value="1" />
-      ${kept.map((id) => html`<input type="hidden" name="order_id" value="${id}" /><input type="hidden" name="order_place" value="${before(id) + 0.5}" />`)}
       ${
         rows.length
           ? html`<label class="toggle"><input type="checkbox" name="order_on" value="1" ${order.length ? "checked" : ""} /> Use my own order</label>
@@ -485,8 +473,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     fieldShown,
     settingsPicker,
     menuInput,
-    postOrderInput,
-    typeOrderInput,
+    orderInput,
     fieldInput,
     mediaInput,
   };
