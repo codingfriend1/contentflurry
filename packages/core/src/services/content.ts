@@ -1,4 +1,4 @@
-import { linksTo } from "@contentflurry/schema";
+import { type Relation, relatedTo, relation } from "@contentflurry/collections";
 import { type AdminContent, adminContentFor, type Saved } from "@contentflurry/schema/admin";
 import { type Content, contentFor, type Query, type With } from "@contentflurry/schema/content";
 import type { Principal } from "../access/principal.ts";
@@ -493,39 +493,65 @@ export class ContentService {
 
   private related(type: string, id: string, to: string, options: Ask, changed: unknown): Data[] {
     const drafts = this.seesDrafts(type, asRead(changed));
-    if (to === "comments") {
-      const open = this.read(type, id, drafts);
-      return open ? this.comments.of(id, options) : [];
-    }
-    const def = this.broker.types[type];
-    const field = def?.fields[to];
-    if (field?.kind === "reference") {
-      this.options.onRead?.(`doc:${id}`);
-      const doc = this.read(type, id, drafts);
-      const ids = [doc?.data[to] ?? []].flat().map(String);
-      return this.inOrder(linksTo(field), ids, options);
-    }
-    // The other way around: what links here, such as a category's posts.
-    const links = Object.entries(this.broker.types[to]?.fields ?? {}).filter(
-      ([, f]) => f.kind === "reference" && linksTo(f).includes(type),
-    );
-    const name = links[0]?.[0];
-    // A layout can be for several types, so one that can't link to categories just has none.
-    if (!name && Object.hasOwn(this.broker.types, to)) return [];
-    if (!name || links.length > 1)
+    const doc = this.read(type, id, drafts);
+    if (to === "comments") return doc ? this.comments.of(id, options) : [];
+    this.options.onRead?.(`doc:${id}`);
+    const item = { ...doc?.data, id };
+    return this.relatedTo(type, [item], to, options).get(id) ?? [];
+  }
+
+  /**
+   * For each item, the items of `to` it relates to, as the collections library reads it from the
+   * types' fields: the ones a link field holds, or the ones whose link field holds it. One request
+   * for all of them (`relatedTo`).
+   */
+  private relatedTo(type: string, items: readonly Data[], to: string, options: Ask) {
+    const types = this.broker.types;
+    let how: Relation;
+    try {
+      how = relation(types, type, to);
+    } catch (error) {
       throw new ContentFlurryError("CF-QRY006", {
         type,
         verb: "related",
-        reason: name
-          ? `${to} link to ${type} in more than one field. Use content.${to}.find with a query`
-          : `\`${to}\` isn't a field that links to other content, or a type that links to ${type}`,
+        reason: error instanceof Error ? error.message : String(error),
       });
-    const query = isRecord(options.query) ? options.query : {};
-    return this.find(to, { ...options, query: { ...query, [name]: id } });
+    }
+    // A link to an item that isn't there yet still draws the page again when it comes.
+    if (how.by === "field")
+      for (const item of items)
+        for (const id of [item[how.field] ?? []].flat()) this.options.onRead?.(`doc:${id}`);
+    const most = this.p.kind === "user" ? 1000 : 500;
+    const { limit, ...rest } = options;
+    const asked = isRecord(rest.query) ? rest.query : {};
+    // Each item that links back needs its link to be put in place, whatever fields were asked for.
+    const fields = isRecord(rest.fields) ? rest.fields : undefined;
+    const added = how.by === "linked" && fields && !fields[how.field] ? how.field : undefined;
+    const found = relatedTo<Data>(
+      types,
+      (collection, query) =>
+        this.find(collection, {
+          ...rest,
+          ...(added && fields ? { fields: { ...fields, [added]: true } } : {}),
+          limit: most,
+          query,
+        }),
+      type,
+      items,
+      to,
+      {
+        query: asked,
+        most,
+        findOrder: rest.sort !== undefined,
+        ...(how.by === "linked" ? { each: typeof limit === "number" ? limit : 50 } : {}),
+        ...(how.by === "field" && typeof limit === "number" ? { each: limit } : {}),
+      },
+    );
+    if (added) for (const list of found.values()) for (const one of list) delete one[added];
+    return found;
   }
 
-  /** These items, in this order, without those that aren't there for whoever asks. */
-  /** Linked items in the order they're linked, from whichever of the types each one is. */
+  /** Items of one type by id, in the order of `ids`, without those that aren't there for whoever asks. */
   private inOrder(types: readonly string[], ids: readonly string[], options: Ask): Data[] {
     if (!ids.length) return [];
     for (const id of ids) this.options.onRead?.(`doc:${id}`);
@@ -617,28 +643,19 @@ export class ContentService {
         for (const item of items) item.insights = found.get(String(item.id));
         continue;
       }
+      const { limit, sort } = isRecord(how) ? how : {};
+      const ask = {
+        ...shape,
+        ...(limit === undefined ? {} : { limit }),
+        ...(sort ? { sort } : {}),
+      };
       const field = this.broker.types[type]?.fields[name];
-      // The other way around: what links to each item, such as a category's posts, as `related` finds it.
-      if (!field && Object.hasOwn(this.broker.types, name)) {
-        const { limit, sort } = isRecord(how) ? how : {};
-        const ask = {
-          ...shape,
-          ...(limit === undefined ? {} : { limit }),
-          ...(sort ? { sort } : {}),
-        };
-        for (const item of items) item[name] = this.related(type, String(item.id), name, ask, item);
-        continue;
-      }
-      if (field?.kind !== "reference")
+      if (!field && !Object.hasOwn(this.broker.types, name))
         throw wrong(`\`with.${name}\` isn't a field that links to other content`);
-      const ids = [...new Set(items.flatMap((i) => [i[name] ?? []].flat().map(String)))];
-      const found = new Map<string, Data>();
-      for (let n = 0; n < ids.length; n += 500)
-        for (const one of this.inOrder(linksTo(field), ids.slice(n, n + 500), shape))
-          found.set(String(one.id), one);
+      const found = this.relatedTo(type, items, name, ask);
       for (const item of items) {
-        const linked = [item[name] ?? []].flat().flatMap((id) => found.get(String(id)) ?? []);
-        item[name] = field.many ? linked : (linked[0] ?? null);
+        const linked = found.get(String(item.id)) ?? [];
+        item[name] = field?.kind === "reference" && !field.many ? (linked[0] ?? null) : linked;
       }
     }
   }

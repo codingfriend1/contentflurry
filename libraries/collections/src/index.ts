@@ -15,4 +15,13 @@ export {
   asking,
   type Checks,
 } from "./query/asking.ts";
+export {
+  type Definitions,
+  type FindRelated,
+  type Related,
+  type RelatedOptions,
+  type Relation,
+  relatedTo,
+  relation,
+} from "./query/related.ts";
 export { columnOf, columnsOf, type Described, type FieldLike } from "./schema/columns.ts";

@@ -19,7 +19,7 @@ asAnn.update({ id }, { text: "Hi" }); // refused unless she may change `text` in
 | `validation/` | Whether values are what their fields say, with a sentence about each that isn't | `@contentflurry/collections/validation` |
 | `formats/` | Values shown to people: amounts, days, choices | `@contentflurry/collections/formats` |
 | `drafts/` | Drafts, versions, publishing and the trash | the library |
-| `query/` | Asking a collection as someone: each request checked before it reaches the table | the library |
+| `query/` | Asking a collection as someone: each request checked before it reaches the table; and how collections relate | the library |
 
 The library never opens a database. The app passes in how to read and save rows, and checks who may do what before any of them runs.
 
@@ -70,6 +70,17 @@ A day is written in the `style` given, with the time zone's offsets passed in (`
 - **`whose`** names the field that says whose a record is, so a permission can open "their own".
 - **`check(row, before)`** throws when a record isn't one the collection keeps, such as a role whose permission names a table that isn't there. It runs on what a create, update or `set` would save, after the change is allowed, with the record as it was (`null` for a new one).
 - **Which records a list or a change reaches** comes from `checks.opens`: conditions any of which opens a record, such as `[{ shared: true }, { owner: "ann" }]`, so a limit counts only those. A change reaches exactly the records it checked, never others that fit the query.
+
+## Related records
+
+Collections relate through their link fields alone: a recipe's `cuisines: f.reference("cuisines", { many: true })` holds cuisines, and the other way around, a cuisine has the recipes whose `cuisines` hold it. Nothing else needs saying.
+
+```ts
+const found = relatedTo(definitions, find, "cuisines", cuisines, "recipes", { each: 5 });
+found.get(thai.id); // up to five recipes that link to it
+```
+
+`relatedTo` brings what each of a list of records relates to with one request to `find` for all of them, never one for each: the records a link field holds, in the order it holds them, or the records that link back, in the order `find` gives them. `find` is the app's own, so each record it gives is checked as any other. When the records that link back may be more than one request gives (`most`), each record is asked on its own instead. `relation` says how one collection reaches another, and says in a sentence what to ask instead when it can't tell, such as when two fields link back.
 
 ## Drafts and versions
 
