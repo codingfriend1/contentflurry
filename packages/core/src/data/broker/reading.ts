@@ -30,13 +30,6 @@ type Find = FindIn<Record<string, unknown>>;
 /** What finds nothing, for a question that can't find anything but still has to be asked. */
 const nothing = { id: { $in: [] } };
 
-/** Where an item is in a list someone put in order, for a query with `d`, given the list's name. */
-const placeSql = "(SELECT place FROM orders WHERE list = ? AND item = d.id)";
-
-/** The name of a list someone puts in order: all of a type, or what's filed under one item in a field of it. */
-export const listOf = (type: string, field?: string, under?: string): string =>
-  field && under ? `${type} ${field} ${under}` : type;
-
 const states: Record<State, string> = {
   draft: "d.published_version_id IS NULL AND d.id NOT IN (SELECT document_id FROM schedules)",
   scheduled: "d.id IN (SELECT document_id FROM schedules)",
@@ -255,14 +248,13 @@ export abstract class Reading extends People {
       // first among posts, so a new post leads until someone places it, and last and oldest first
       // in everything else, so a new page joins the end.
       const posts = type === "posts";
-      params.push(type);
       const back = way === "ASC" ? "DESC" : "ASC";
       const date = def.fields[dateField]
         ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
         : "d.created_at";
       order = posts
-        ? `COALESCE(${placeSql}, -1) ${way}, ${date} ${back}, d.id ${back}`
-        : `COALESCE(${placeSql}, 1e9) ${way}, ${date} ${way}, d.id ${way}`;
+        ? `COALESCE(d.place, -1) ${way}, ${date} ${back}, d.id ${back}`
+        : `COALESCE(d.place, 1e9) ${way}, ${date} ${way}, d.id ${way}`;
     } else if (field && options.after === undefined && this.sees(p, type, field, !options.drafts)) {
       // Not fields, so a list of drafts can go by them too. A plugin names the title of its own types,
       // so only letters, digits and _ of that get into the query.
@@ -280,14 +272,7 @@ export abstract class Reading extends People {
         (name === dateField
           ? `COALESCE(${this.indexedColumn(def, type, name)}, d.created_at)`
           : this.indexedColumn(def, type, name));
-      if (def.fields[field]?.kind === "reference") {
-        // As arranged in what they're filed under. What isn't in that order yet comes after it, oldest first.
-        const under = options.query?.[field];
-        if (typeof under !== "string") throw new ContentFlurryError("CF-QRY004", { field, type });
-        params.push(listOf(type, field, under));
-        const date = def.fields[dateField] ? column(dateField) : "d.created_at";
-        order = `COALESCE(${placeSql}, 1e9) ${way}, ${date} ${way}, d.id ${way}`;
-      } else order = `${column(field)} ${way}, d.id ${way}`;
+      order = `${column(field)} ${way}, d.id ${way}`;
     }
     if (options.after !== undefined) {
       // Ids are in the order they were made, to the millisecond, and never change, so nothing is skipped or repeated

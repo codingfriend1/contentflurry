@@ -171,26 +171,15 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     </fieldset>`;
   }
 
-  /**
-   * All of a type to put in order by hand, or with `under`, what's filed under one item in that field.
-   * Rows with numbers, so it works without scripts; `client/menu.ts` adds the dragging.
-   */
-  const orderInput = (type: string, order: readonly string[], under?: [string, string]): Html =>
-    under
-      ? orderRows(
-          type,
-          order,
-          itemsOf(type, ...under),
-          `Order of its ${plural(type).toLowerCase()}`,
-          false,
-        )
-      : orderRows(
-          type,
-          order,
-          itemsOf(type),
-          `Order of all ${plural(type).toLowerCase()}`,
-          type === "posts",
-        );
+  /** All of a type to put in order by hand: rows with numbers, so it works without scripts; `client/menu.ts` adds the dragging. */
+  const orderInput = (type: string, order: readonly string[]): Html =>
+    orderRows(
+      type,
+      order,
+      itemsOf(type),
+      `Order of all ${plural(type).toLowerCase()}`,
+      type === "posts",
+    );
 
   /**
    * Rows to put items in order. What has no place yet goes where a list shows it: first and newest
@@ -238,11 +227,10 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     </fieldset>`;
   }
 
-  /** Items of a type, or those filed under something, with drafts for who can see them. */
-  const itemsOf = (type: string, field?: string, id?: string): Doc[] => {
+  /** Items of a type, with drafts for who can see them. */
+  const itemsOf = (type: string): Doc[] => {
     try {
-      const query = field && id ? { [field]: id } : {};
-      return broker.find(me(), type, { query, drafts: true, limit: 1000 });
+      return broker.find(me(), type, { drafts: true, limit: 1000 });
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
       return []; // Someone who can't see them here has none to put in order.

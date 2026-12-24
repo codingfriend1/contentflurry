@@ -90,7 +90,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"109 8894cf4a88c4"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"109 989feb1c1cdc"`);
 });
 
 it("removes the table comments were in before they were items, and keeps the items", () => {
@@ -201,7 +201,7 @@ it("lets every role that could delete things delete them forever", () => {
   now.close();
 });
 
-it("keeps the orders people gave all posts and a category's posts in a table of their own", () => {
+it("keeps one order for each kind as each item's place, with a category's own order folded in", () => {
   const path = file();
   const old = openDatabase(path);
   const at = "2026-01-01T00:00:00.000Z";
@@ -212,19 +212,22 @@ it("keeps the orders people gave all posts and a category's posts in a table of 
       VALUES ('v-${id}', '${id}', '${JSON.stringify(data)}', 'system', '${at}');
     UPDATE documents SET published_version_id = 'v-${id}' WHERE id = '${id}';`;
   old.exec(`
-    DROP TABLE orders;
-    ${doc("site", "branding", { title: "Bakery", orders: { posts: ["p2", "p1"], pages: ["a"] } })}
-    ${doc("bread", "categories", { name: "Bread", postOrder: ["p1", "p2", 3] })}
+    ALTER TABLE documents DROP COLUMN place;
+    ${["p1", "p2", "p3", "p4"].map((id) => doc(id, "posts", { title: id })).join("")}
+    ${doc("a", "pages", { title: "About" })}
+    ${doc("site", "branding", { title: "Bakery", orders: { posts: ["p1", "p2", "p3"], pages: ["a"] } })}
+    ${doc("bread", "categories", { name: "Bread", postOrder: ["p3", "p1", "p4", 3] })}
     PRAGMA user_version = ${latestVersion - 1};
   `);
   old.close();
   const now = openDatabase(path);
-  expect(now.prepare("SELECT list, item, place FROM orders ORDER BY list, place").all()).toEqual([
-    { list: "pages", item: "a", place: 0 },
-    { list: "posts", item: "p2", place: 0 },
-    { list: "posts", item: "p1", place: 1 },
-    { list: "posts categories bread", item: "p1", place: 0 },
-    { list: "posts categories bread", item: "p2", place: 1 },
-  ]);
+  const placed = (type: string) =>
+    now
+      .prepare("SELECT id FROM documents WHERE type = ? AND place IS NOT NULL ORDER BY place")
+      .all(type)
+      .map((r) => (r as { id: string }).id);
+  // The category's posts take the places they had, in its order, and the one it adds goes last.
+  expect(placed("posts")).toEqual(["p3", "p2", "p1", "p4"]);
+  expect(placed("pages")).toEqual(["a"]);
   now.close();
 });

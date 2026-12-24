@@ -1425,17 +1425,18 @@ describe("on a phone", () => {
   });
 });
 
-describe("a series", () => {
-  it("is put in order by dragging, and with the keyboard", async () => {
+describe("the order of all posts", () => {
+  it("is put by dragging, and with the keyboard, and a category follows it", async () => {
     const live = (type: string, data: Record<string, unknown>) =>
       s.site.broker.publish(s.owner, s.site.broker.createDraft(s.owner, type, data).id).id;
     const bread = live("categories", { name: "Bread", slug: "bread" });
+    // The newest posts, so they lead the list until they're given a place.
     for (const [i, title] of ["Knead", "Bake", "Mix"].entries())
       live("posts", {
         title,
         slug: title.toLowerCase(),
         categories: [bread],
-        publishedAt: `2026-01-0${i + 1}T00:00:00.000Z`,
+        publishedAt: `2030-01-0${i + 1}T00:00:00.000Z`,
       });
     const onSite = async () =>
       [...(await visit("/category/bread")).text.matchAll(/href="\/blog\/(knead|bake|mix)"/g)]
@@ -1444,17 +1445,18 @@ describe("a series", () => {
     expect(await onSite()).toEqual(["mix", "bake", "knead"]);
 
     const page = await (await s.signedIn()).newPage();
-    await page.goto(`/admin/content/posts?in_categories=${bread}`);
-    await page.getByRole("link", { name: "Put these in order" }).click();
+    await page.goto("/admin/content/posts");
+    await page.getByRole("link", { name: "Put all posts in order" }).click();
     const own = page.getByLabel("Use my own order");
     expect(await own.isChecked()).toBe(false);
     const titles = page.locator(".post-order [data-label]");
-    expect(await titles.allTextContents()).toEqual(["Knead", "Bake", "Mix"]);
+    const first = async () => (await titles.allTextContents()).slice(0, 3);
+    expect(await first()).toEqual(["Mix", "Bake", "Knead"]);
 
-    const handle = page.getByRole("button", { name: /^Move Mix/ });
+    const handle = page.getByRole("button", { name: /^Move Knead/ });
     await handle.scrollIntoViewIfNeeded();
     const from = await handle.boundingBox();
-    const to = await page.getByRole("button", { name: /^Move Knead/ }).boundingBox();
+    const to = await page.getByRole("button", { name: /^Move Mix/ }).boundingBox();
     if (!from || !to) throw new Error("The handles aren't there.");
     await page.mouse.move(from.x + 10, from.y + 10);
     await page.mouse.down();
@@ -1462,17 +1464,18 @@ describe("a series", () => {
     await page.mouse.move(from.x + 10, to.y - 5);
     await shot(page, "post-order-dragging");
     await page.mouse.up();
-    await expect.poll(() => titles.allTextContents()).toEqual(["Mix", "Knead", "Bake"]);
+    await expect.poll(first).toEqual(["Knead", "Mix", "Bake"]);
     await expect.poll(() => own.isChecked()).toBe(true);
     await page.getByRole("button", { name: /^Move Bake/ }).press("ArrowUp");
-    await expect.poll(() => titles.allTextContents()).toEqual(["Mix", "Bake", "Knead"]);
+    await expect.poll(first).toEqual(["Knead", "Bake", "Mix"]);
     await shot(page, "post-order");
     await page.getByRole("button", { name: "Save" }).click();
     await page.waitForURL(/done=updated/);
-    expect(await titles.allTextContents()).toEqual(["Mix", "Bake", "Knead"]);
-    await page.getByRole("button", { name: /^Move Knead/ }).press("ArrowUp");
+    expect(await first()).toEqual(["Knead", "Bake", "Mix"]);
+    await expect.poll(onSite).toEqual(["knead", "bake", "mix"]);
+    await page.getByRole("button", { name: /^Move Mix/ }).press("ArrowUp");
     await page.getByRole("button", { name: "Save" }).click();
-    await expect.poll(onSite).toEqual(["mix", "knead", "bake"]);
+    await expect.poll(onSite).toEqual(["knead", "mix", "bake"]);
 
     await page.getByLabel("Use my own order").uncheck();
     await page.getByRole("button", { name: "Save" }).click();

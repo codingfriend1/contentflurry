@@ -469,35 +469,23 @@ describe("admin", () => {
     ]);
   });
 
-  it("puts a category's posts in order, and goes back to dates", async () => {
+  it("keeps the place of a post in the trash, and goes back to dates", async () => {
     const live = (type: string, data: Record<string, unknown>) =>
       broker.publish(ownerPrincipal, broker.createDraft(ownerPrincipal, type, data).id).id;
-    const bread = live("categories", { name: "Bread making", slug: "bread-making" });
     const article = (slug: string, date: string) =>
-      live("posts", { title: slug, slug, categories: [bread], publishedAt: date });
+      live("posts", { title: slug, slug, publishedAt: date });
     const knead = article("knead-it", "2026-01-01T00:00:00.000Z");
     const mix = article("mix-it", "2026-01-02T00:00:00.000Z");
-    const order = () => broker.order(ownerPrincipal, "posts", { categories: bread });
-    const page = `/admin/content/posts/order?under=${encodeURIComponent(`categories:${bread}`)}`;
-    const save = (fields: Record<string, string | string[]>) => post(page, fields);
+    const order = () => broker.order(ownerPrincipal, "posts");
+    const save = (fields: Record<string, string | string[]>) =>
+      post("/admin/content/posts/order", fields);
 
-    const before = (await get(page)).text;
-    expect(before).toContain("Order of the posts in Bread making");
-    expect(before.indexOf("knead-it")).toBeLessThan(before.indexOf("mix-it"));
-    expect((await get(`/admin/content/posts?in_categories=${bread}`)).text).toContain(
-      `/admin/content/posts/order?under=categories%3A${bread}`,
-    );
-
-    await save({ order_on: "1", order_id: [knead, mix], order_place: ["2", "1"] });
-    expect(order()).toEqual([mix, knead]);
-    const after = (await get(page)).text;
-    expect(after.indexOf("mix-it")).toBeLessThan(after.indexOf("knead-it"));
-
-    // One in the trash keeps its place, for when it comes back.
+    await save({ order_on: "1", order_id: [knead, mix], order_place: ["1", "2"] });
+    expect(order()).toEqual([knead, mix]);
     broker.trash(ownerPrincipal, mix);
     await save({ order_on: "1", order_id: [knead], order_place: ["1"] });
     broker.untrash(ownerPrincipal, mix);
-    expect(order()).toEqual([mix, knead]);
+    expect(order()).toEqual([knead, mix]);
 
     await save({ order_id: [knead, mix], order_place: ["1", "2"] });
     expect(order()).toEqual([]);

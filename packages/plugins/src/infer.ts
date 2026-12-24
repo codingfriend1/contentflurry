@@ -599,13 +599,10 @@ class Look {
       case "order":
         this.read(table, everything());
         break;
-      case "reorder": {
-        // All of a type is put in order where it's live. What's filed under one item is a change to it.
-        const within = [...(partsOf(node.arguments[1])?.keys() ?? [])][0];
-        if (within) this.changes.push({ table: `${table}.${within}`, can: "write" });
-        else this.changes.push({ table, can: "write", fields: ["published"] });
+      case "reorder":
+        // The order of all of a type, kept as each one's `order` field.
+        this.changes.push({ table, can: "write", fields: ["order"] });
         break;
-      }
     }
     // With a query in place of an id, it looks for it among the drafts too.
     if (node.arguments[0]?.type === "ObjectExpression")

@@ -25,8 +25,8 @@ const posts = await content.posts.find({ sort: { publishedAt: -1 }, limit: 10 })
 | `content.posts.remove(which)` | The item, now in the trash for 30 days |
 | `content.posts.versions(which)` | Every saved version, newest first: `id`, `createdAt`, `published`, `current` |
 | `content.posts.revert(which, version)` | The item, with that version as its draft |
-| `content.posts.order(within)` | The ids [in the order the owner put them](/docs/lists#the-owner-s-own-order): all of them, or `{ categories: id }` |
-| `content.posts.reorder(ids, within)` | Nothing: that order is live at once |
+| `content.posts.order()` | The ids [in the order the owner put them](/docs/lists#the-owner-s-own-order) |
+| `content.posts.reorder(ids)` | Nothing: that order is live at once |
 | `content.posts.related(id, "categories", options)` | What a field links to, or what links to it |
 
 ## Everything that matches
@@ -73,8 +73,7 @@ A field or option that doesn't exist is an error, so a slip such as `{ titel: "S
 |---|---|
 | `{ publishedAt: -1 }` | The newest |
 | `{ "insights.reads": -1 }` | The most read. `views`, `likes` and events such as `insights.hearts` work too |
-| `{ order: 1 }` | The owner's own order for all of a type |
-| `{ categories: 1 }` | The owner's order for the category in `query` |
+| `{ order: 1 }` | The owner's own order for all of a type, a category's posts too |
 
 ## On an item
 
