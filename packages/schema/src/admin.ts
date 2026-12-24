@@ -156,6 +156,8 @@ export interface AdminContentOf
   ): Promise<AdminItem>;
   /** Off the site. It's kept as a draft. */
   unpublish(which: Which): Promise<Item>;
+  /** Drop the changes that aren't live, so it says what's live again. */
+  discard(which: Which): Promise<Item>;
 }
 
 type BuiltIn = "posts" | "pages" | "categories" | "tags" | "menus" | "branding" | "design";
@@ -171,6 +173,7 @@ export function adminContentFor(call: ContentCall): AdminContent {
     update: async (which, data, options) => item(call(type, "update", { which, data, options })),
     publish: async (which, options) => item(call(type, "publish", { which, options })),
     unpublish: async (which) => item(call(type, "unpublish", { which })),
+    discard: async (which) => item(call(type, "discard", { which })),
   });
   return new Proxy({} as AdminContent, {
     get(_, type) {

@@ -96,11 +96,15 @@ editorPages.get("/new/:type", (c) => {
 
 // Two versions side by side: rich text with words added and removed marked, other fields as
 // before and after. Defaults to the version before the current one against the current one.
-editorPages.get("/versions/:id", (c) => {
-  const { broker, me, page, who, button } = c.var;
-  const doc = broker.get(me, c.req.param("id"), { drafts: true });
-  const def = broker.types[doc.type] as ContentType;
-  const history = broker.history(me, doc.id);
+editorPages.get("/versions/:id", async (c) => {
+  const { broker, content, me, page, who, button } = c.var;
+  const id = c.req.param("id");
+  const type = broker.typeOf(id);
+  const item = content.of(type);
+  const now = await item.get(id, { drafts: true });
+  if (!now) return c.notFound();
+  const def = broker.types[type] as ContentType;
+  const history = await item.versions(id);
   const current = history.find((v) => v.current) ?? history[0];
   const to = history.find((v) => v.id === c.req.query("to")) ?? current;
   const from =
@@ -108,8 +112,8 @@ editorPages.get("/versions/:id", (c) => {
     history[history.findIndex((v) => v.id === to?.id) + 1] ??
     to;
   if (!to || !from) return c.notFound();
-  const before = broker.versionContent(me, doc.id, from.id);
-  const after = broker.versionContent(me, doc.id, to.id);
+  const before: Data = await item.version(id, from.id);
+  const after: Data = await item.version(id, to.id);
   const name = (v: (typeof history)[number]) =>
     `${when(v.createdAt)}, ${who(v.createdBy)}${v.published ? " (live)" : ""}${v.current ? " (current)" : ""}`;
   const show = (value: unknown): string =>
@@ -156,17 +160,17 @@ editorPages.get("/versions/:id", (c) => {
       (v) => html`<option value="${v.id}" ${v.id === chosen ? "selected" : ""}>${name(v)}</option>`,
     )}</select>`;
   return page(c, {
-    title: `Compare versions · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
+    title: `Compare versions · ${String(now.title ?? now.name ?? type)}`,
     heading: "Compare versions",
-    back: ["Back to editing", `/admin/edit/${doc.id}`],
+    back: ["Back to editing", `/admin/edit/${id}`],
     body: html`<form method="get" class="card compare-pick">
           <label for="v-from">Older</label>${pick("from", from.id)}
           <label for="v-to">Newer</label>${pick("to", to.id)}
           <button>Compare</button>
         </form>
         <p class="muted diff-key"><ins>Added</ins> <del>Removed</del></p>
-        ${changes.length ? changes : html`<p class="card">These two versions are the same${broker.fieldAccess(me, { id: doc.id }).read === "all" ? "" : " in the fields you can see"}.</p>`}
-        ${to.current ? "" : html`<p>${button(c, `/admin/restore/${doc.id}/${to.id}`, "Restore the newer one as a draft")}</p>`}`,
+        ${changes.length ? changes : html`<p class="card">These two versions are the same${broker.fieldAccess(me, { id }).read === "all" ? "" : " in the fields you can see"}.</p>`}
+        ${to.current ? "" : html`<p>${button(c, `/admin/restore/${id}/${to.id}`, "Restore the newer one as a draft")}</p>`}`,
   });
 });
 
@@ -374,9 +378,11 @@ action("/schedule/:id", "scheduled", (id, c) => {
   );
 });
 action("/unschedule/:id", "unscheduled", (id, c) => c.var.broker.schedule.cancel(c.var.me, id));
-action("/discard/:id", "discarded", (id, c) => c.var.broker.discardDraft(c.var.me, id));
+action("/discard/:id", "discarded", (id, c) =>
+  c.var.content.of(c.var.broker.typeOf(id)).discard(id),
+);
 action("/restore/:id/:version", "restored", (id, c) =>
-  c.var.broker.revert(c.var.me, id, c.req.param("version") as string),
+  c.var.content.of(c.var.broker.typeOf(id)).revert(id, c.req.param("version") as string),
 );
 
 function editor(

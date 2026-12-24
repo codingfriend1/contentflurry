@@ -157,15 +157,22 @@ export class ContentService {
       case "update":
       case "publish":
       case "unpublish":
+      case "discard":
       case "versions":
+      case "version":
       case "revert":
       case "remove": {
-        if (verb === "unpublish" && !this.options.admin) return wrong("only the admin can do that");
-        if (verb === "revert" && (typeof ask.version !== "string" || !ask.version))
+        if ((verb === "unpublish" || verb === "discard") && !this.options.admin)
+          return wrong("only the admin can do that");
+        if (
+          (verb === "revert" || verb === "version") &&
+          (typeof ask.version !== "string" || !ask.version)
+        )
           return wrong("say which version to go back to, by its id");
         const id = this.which(type, ask.which);
         if (!id) throw new ContentFlurryError("CF-DOC001", { what: type, id: "that matches" });
         if (verb === "versions") return this.broker.history(this.p, id);
+        if (verb === "version") return this.broker.versionContent(this.p, id, String(ask.version));
         if (verb === "revert") return this.one(this.broker.revert(this.p, id, String(ask.version)));
         return this.one(
           this.change(verb, id, verb === "update" ? data() : null, options, { asked: true }),
@@ -274,6 +281,7 @@ export class ContentService {
       return this.broker.publish(this.p, id, { heed: admin === true && options.heed === true });
     }
     if (verb === "unpublish") return this.broker.unpublish(this.p, id);
+    if (verb === "discard") return this.broker.discardDraft(this.p, id);
     if (verb === "remove") {
       const drafts = this.broker.seesDraftsOf(this.p, this.broker.typeOf(id));
       const doc = this.broker.get(this.p, id, { drafts });
