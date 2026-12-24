@@ -68,6 +68,24 @@ it("makes a column for each field, and an id", () => {
   expect(Object.keys(columnsOf(notes))).toEqual(["id", "owner", "text"]);
 });
 
+it("keeps several of anything as a list, and text a page is written in as what it holds", () => {
+  const kinds = columnsOf({
+    fields: {
+      tags: { kind: "reference", many: true },
+      picture: { kind: "media" },
+      body: { kind: "richText" },
+    },
+  });
+  expect(Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, c.kind]))).toEqual({
+    id: "TEXT",
+    tags: "TEXT",
+    picture: "TEXT",
+    body: "TEXT",
+  });
+  expect(kinds.tags?.save(["a", "b"] as never)).toBe('["a","b"]');
+  expect(() => columnsOf({ fields: { place: { kind: "map" } } })).toThrow(/can't be a map field/);
+});
+
 it("finds only what the asker's permissions open, with only the fields they open", () => {
   expect(notesOf().find()).toEqual([{ id: "1", text: "Mine" }]);
 });

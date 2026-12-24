@@ -30,22 +30,22 @@ const kinds: Record<string, () => AnyColumn> = {
   url: text,
   datetime: text,
   reference: text,
+  media: text,
   number,
+  richText: json,
   boolean,
   json,
 };
 
 /** The column a field is kept in: never empty when it has a default or is required. */
 export function columnOf(name: string, field: FieldLike): Columns[string] {
-  // One of a few words, which the database also refuses any other of. Several are a list.
-  const make =
-    field.kind === "choice"
-      ? field.many
-        ? json
-        : () => oneOf(...Object.keys(field.choices ?? {})) as AnyColumn
+  // Several of anything are a list. One of a few words is one the database also refuses any other of.
+  const make = field.many
+    ? json
+    : field.kind === "choice"
+      ? () => oneOf(...Object.keys(field.choices ?? {})) as AnyColumn
       : kinds[field.kind];
-  if (!make || (field.kind !== "choice" && field.many))
-    throw new Error(`A record's ${name} can't be a ${field.kind} field yet.`);
+  if (!make) throw new Error(`A record's ${name} can't be a ${field.kind} field yet.`);
   let column = make();
   if (field.unique) column = column.unique() as AnyColumn;
   if (field.default !== undefined) return column.default(field.default);
