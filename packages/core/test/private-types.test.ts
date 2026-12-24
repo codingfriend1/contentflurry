@@ -54,7 +54,7 @@ describe("a plugin's types with pages", () => {
   it("never open what was stored in private", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     broker.pluginKinds.set({ note });
-    broker.publish(owner, add(broker).id);
+    add(broker);
     expect(broker.pluginKinds.set({ note: paged })).toEqual(["note"]);
     expect(broker.isCollected("note")).toBe(true);
     expect(broker.types.note?.route).toBeUndefined();
@@ -65,10 +65,13 @@ describe("a plugin's types with pages", () => {
   it("leave nothing reachable when the plugin makes them private", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     broker.pluginKinds.set({ note: paged });
-    broker.publish(owner, add(broker).id);
+    const { id } = broker.publish(owner, add(broker).id);
     broker.pluginKinds.set({ note });
     expect(broker.resolvePath(owner, "/notes/one").kind).toBe("none");
     expect(broker.isCollected("note")).toBe(true);
+    // Kept in the kind's own table now, as it says, without its versions.
+    expect(broker.get(owner, id, { drafts: true }).data.title).toBe("One");
+    expect(() => broker.history(owner, id)).toThrow(/never published/);
     // And it can't go back and forth: what's there now may be private.
     expect(broker.pluginKinds.set({ note: paged })).toEqual(["note"]);
   });
@@ -135,7 +138,7 @@ describe("a plugin's types shown without pages", () => {
     const hearts: Principal = { id: "plugin:hearts", kind: "plugin", name: "hearts" };
     const add = (type: string) => {
       const { id } = broker.createDraft(owner, type, { title: type, slug: "one" });
-      broker.publish(owner, id);
+      if (type === "note") broker.publish(owner, id);
       const said = { documentId: id, choice: "", value: 1, details: {} };
       broker.insights.record(hearts, "hearts", said);
       return id;
@@ -151,9 +154,10 @@ describe("a plugin's types shown without pages", () => {
   it("never open what was stored in private", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     broker.pluginKinds.set({ note });
-    broker.publish(owner, broker.createDraft(owner, "note", { title: "One", slug: "one" }).id);
+    broker.createDraft(owner, "note", { title: "One", slug: "one" });
     expect(broker.pluginKinds.set({ note: shown })).toEqual(["note"]);
     expect(broker.isCollected("note")).toBe(true);
-    expect(() => broker.find(visitor, "note")).toThrow();
+    expect(broker.find(visitor, "note")).toEqual([]);
+    expect(() => broker.find(visitor, "note", { drafts: true })).toThrow();
   });
 });

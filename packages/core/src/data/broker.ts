@@ -246,7 +246,12 @@ export class Broker extends Subjects {
   }
 
   private aboutHost(): AboutHost {
-    return { ...this.context(), types: this.types, changed: (tags) => this.emitTags(tags) };
+    return {
+      ...this.context(),
+      types: this.types,
+      plain: this.plain,
+      changed: (tags) => this.emitTags(tags),
+    };
   }
 
   private memberHost(): MemberHost {
@@ -259,7 +264,7 @@ export class Broker extends Subjects {
       groups: () => this.groups,
       insights: () => this.insights,
       users: () => this.users,
-      keptAbout: (email) => keptAbout(this.db, this.types, email),
+      keptAbout: (email) => keptAbout(this.db, this.plain, this.types, email),
       forgetAbout: (email) => void anonymizeAbout(this.aboutHost(), email),
       changed: () => this.emitTags(["members"]),
     };

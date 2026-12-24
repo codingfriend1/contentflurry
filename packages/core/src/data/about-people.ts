@@ -23,6 +23,14 @@ export interface KeptAbout {
 
 type Types = Readonly<Record<string, ContentType>>;
 
+/** The items of a kind that's never published, which it keeps in a table of its own (D-255). */
+export interface PlainItems {
+  has(type: string): boolean;
+  every(type: string): ({ id: string; data: Record<string, unknown> } & Ages)[];
+  /** Empty these fields of an item. */
+  scrub(type: string, id: string, fields: readonly string[]): void;
+}
+
 /** The types whose items are each about one person, as their plugin describes them. */
 const aboutSomeone = (types: Types) =>
   Object.entries(types).flatMap(([type, def]) => {
@@ -59,36 +67,57 @@ export function keptFields(db: Database, type: string, def: ContentType): Erasab
 }
 
 /** The items about whoever has this address, newest version of each. */
-export function keptAbout(db: Database, types: Types, email: string): KeptAbout[] {
+export function keptAbout(
+  db: Database,
+  plain: PlainItems,
+  types: Types,
+  email: string,
+): KeptAbout[] {
   const address = email.trim().toLowerCase();
   return aboutSomeone(types).flatMap(([type, { emailField: field }]) =>
-    (
-      db.ask(
-        `SELECT d.id, d.created_at AS createdAt, d.updated_at AS updatedAt, v.data FROM documents d
+    plain.has(type)
+      ? plain
+          .every(type)
+          .filter(
+            (item) =>
+              String(item.data[field] ?? "")
+                .trim()
+                .toLowerCase() === address,
+          )
+          .map((item) => ({ type, ...item }))
+      : (
+          db.ask(
+            `SELECT d.id, d.created_at AS createdAt, d.updated_at AS updatedAt, v.data FROM documents d
          JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
          WHERE d.type = ? AND EXISTS (SELECT 1 FROM versions o WHERE o.document_id = d.id
            AND lower(trim(json_extract(o.data, ?))) = ?)
          ORDER BY d.created_at`,
-        type,
-        `$.${field}`,
-        address,
-      ) as { id: string; createdAt: string; updatedAt: string; data: string }[]
-    ).map((row) => ({
-      type,
-      id: row.id,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
-      data: JSON.parse(row.data) as Record<string, unknown>,
-    })),
+            type,
+            `$.${field}`,
+            address,
+          ) as { id: string; createdAt: string; updatedAt: string; data: string }[]
+        ).map((row) => ({
+          type,
+          id: row.id,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          data: JSON.parse(row.data) as Record<string, unknown>,
+        })),
   );
 }
 
 /**
- * Take fields out of every version of an item, so no earlier version still has them. Copies of it
- * waiting to go to webhooks or plugins go too.
+ * Take fields out of an item, and out of every version of it, so no earlier version still has them.
+ * Copies of it waiting to go to webhooks or plugins go too.
  */
-export function scrubFields(db: Database, id: string, fields: readonly string[]): void {
+export function scrubFields(
+  db: Database,
+  plain: PlainItems,
+  { id, type }: { id: string; type: string },
+  fields: readonly string[],
+): void {
   if (!fields.length) return;
+  if (plain.has(type)) plain.scrub(type, id, fields);
   const paths = fields.map((f) => `'$.${f.replaceAll("'", "''")}'`).join(", ");
   db.prepare(`UPDATE versions SET data = json_remove(data, ${paths}) WHERE document_id = ?`).run(
     id,
@@ -101,7 +130,7 @@ export function scrubFields(db: Database, id: string, fields: readonly string[])
 }
 
 /** When an item is from and last changed, which is what its fields' days count from. */
-type Ages = { createdAt: string; updatedAt: string };
+export type Ages = { createdAt: string; updatedAt: string };
 const daysBefore = (now: string, days: number) =>
   new Date(Date.parse(now) - days * 86_400_000).toISOString();
 
@@ -122,27 +151,44 @@ const mayGo = (
  */
 export function dueToGo(
   db: Database,
+  plain: PlainItems,
   types: Types,
   now: string,
   taxYears: number,
 ): { id: string; type: string; fields: string[] }[] {
   const due = new Map<string, { id: string; type: string; fields: string[] }>();
   for (const [type] of aboutSomeone(types))
-    for (const field of keptFields(db, type, types[type] as ContentType))
-      for (const item of db.ask<{ id: string } & Ages>(
-        `SELECT d.id, d.created_at AS createdAt, d.updated_at AS updatedAt
+    for (const field of keptFields(db, type, types[type] as ContentType)) {
+      const cutoff = daysBefore(now, field.autoEraseAfterDays);
+      const asked = new Set(
+        db.eraseRequests
+          .every()
+          .all()
+          .map((r) => r.documentId),
+      );
+      const found = plain.has(type)
+        ? plain
+            .every(type)
+            .filter(
+              (item) =>
+                item.data[field.name] != null && (item.updatedAt < cutoff || asked.has(item.id)),
+            )
+        : db.ask<{ id: string } & Ages>(
+            `SELECT d.id, d.created_at AS createdAt, d.updated_at AS updatedAt
          FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
          WHERE d.type = ? AND json_extract(v.data, ?) IS NOT NULL
          AND (d.updated_at < ? OR d.id IN (SELECT document_id FROM erase_requests))`,
-        type,
-        `$.${field.name}`,
-        daysBefore(now, field.autoEraseAfterDays),
-      )) {
+            type,
+            `$.${field.name}`,
+            cutoff,
+          );
+      for (const item of found) {
         if (!mayGo(field, item, now, taxYears)) continue;
-        const found = due.get(item.id) ?? { id: item.id, type, fields: [] };
-        found.fields.push(field.name);
-        due.set(item.id, found);
+        const going = due.get(item.id) ?? { id: item.id, type, fields: [] };
+        going.fields.push(field.name);
+        due.set(item.id, going);
       }
+    }
   return [...due.values()];
 }
 
@@ -152,6 +198,7 @@ export function dueToGo(
  */
 export function eraseAsked(
   db: Database,
+  plain: PlainItems,
   def: ContentType,
   item: { id: string; type: string } & Ages,
   now: string,
@@ -161,7 +208,8 @@ export function eraseAsked(
   const going = fields.filter((f) => mayGo(f, item, now, taxYears));
   scrubFields(
     db,
-    item.id,
+    plain,
+    item,
     going.map((f) => f.name),
   );
   if (going.length < fields.length) db.eraseRequests.put({ documentId: item.id, at: now });

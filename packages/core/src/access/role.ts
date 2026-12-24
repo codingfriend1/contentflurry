@@ -60,13 +60,15 @@ export function kindNameProblem(name: string): string | null {
 }
 
 /**
- * Why a field can't be called this, or null: permissions use these words for something else, or every
- * item has it already, such as `post.url`.
+ * Why a field can't be called this, or null: it has to be a name code and the database can use,
+ * permissions use these words for something else, or every item has it already, such as `post.url`.
  */
 export const fieldNameProblem = (name: string): string | null =>
-  name === all || name === published || itemWords.includes(name)
-    ? `“${name}” means something else ${itemWords.includes(name) ? "on every item" : "in a role"}, so use another name, such as “${name}_value”`
-    : null;
+  !/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(name)
+    ? `a field's name is letters, digits and _, starting with a letter, such as “opening_hours”, not “${name.slice(0, 40)}”`
+    : name === all || name === published || itemWords.includes(name)
+      ? `“${name}” means something else ${itemWords.includes(name) ? "on every item" : "in a role"}, so use another name, such as “${name}_value”`
+      : null;
 
 /**
  * Why a field can't be kept apart from the others as sensitive, or null. A title and an address are how

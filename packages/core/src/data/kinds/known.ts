@@ -38,6 +38,8 @@ export interface KindHost extends BrokerHost {
   addressed(type: string, def: ContentType): ContentType;
   chosenPrefixes(): Map<string, string>;
   forgetPrefixes(): void;
+  /** Whether anything of a kind is kept, as content or in the table of a kind that's never published. */
+  holdsAny(type: string): boolean;
 }
 
 /** An item, with all its versions. */

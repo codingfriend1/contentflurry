@@ -14,10 +14,12 @@ import {
   eraseAsked,
   keptAbout,
   keptFields,
+  type PlainItems,
   type RecordPlace,
   recordPlaces,
   scrubFields,
 } from "./about-people.ts";
+import type { Data } from "./broker/types.ts";
 import type { BrokerHost } from "./members.ts";
 
 /** Who removes what's been kept long enough, in the activity log. */
@@ -30,6 +32,10 @@ const keeping: Principal = {
 
 export interface AboutHost extends BrokerHost {
   types: Record<string, ContentType>;
+  plain: PlainItems & {
+    kept(type: string, id: string): { data: Data } | null;
+    typeOf(id: string): string | null;
+  };
   changed(tags: string[]): void;
 }
 
@@ -175,11 +181,12 @@ export class Records {
   /** Erase what was kept long enough, and what someone asked to erase that no longer has to be kept. */
   prune(): number {
     const { db, types } = this.host;
-    const due = dueToGo(db, types, this.host.now(), recordRules(db).years);
+    const { plain } = this.host;
+    const due = dueToGo(db, plain, types, this.host.now(), recordRules(db).years);
     if (due.length)
       this.host.erase(() => {
         for (const { id, type, fields } of due) {
-          scrubFields(db, id, fields);
+          scrubFields(db, plain, { id, type }, fields);
           this.host.audit(
             keeping,
             "content.expire",
@@ -189,6 +196,15 @@ export class Records {
         }
       });
     for (const { documentId: id } of db.eraseRequests.every().all()) {
+      const plainType = plain.typeOf(id);
+      if (plainType) {
+        const data = plain.kept(plainType, id)?.data;
+        const def = types[plainType];
+        const left =
+          data && def && erasableFields(def)?.fields.some(({ name }) => data[name] != null);
+        if (!left) db.eraseRequests.find({ documentId: id }).remove();
+        continue;
+      }
       const row = db.documents.find({ id }).first();
       const version = row?.draftVersionId ?? row?.publishedVersionId;
       const data = version ? db.versions.find({ id: version }).first()?.data : undefined;
@@ -205,13 +221,13 @@ export class Records {
 
 /** Take what's about whoever has this address out of every item about them. Doesn't check who asks. */
 export function anonymizeAbout(host: AboutHost, email: string, only?: readonly string[]): number {
-  const items = keptAbout(host.db, host.types, email).filter(
+  const items = keptAbout(host.db, host.plain, host.types, email).filter(
     ({ type }) => !only || only.includes(type),
   );
   const { years } = recordRules(host.db);
   for (const item of items) {
     const def = host.types[item.type];
-    if (def) eraseAsked(host.db, def, item, host.now(), years);
+    if (def) eraseAsked(host.db, host.plain, def, item, host.now(), years);
     host.changed([`doc:${item.id}`, `type:${item.type}`]);
   }
   return items.length;

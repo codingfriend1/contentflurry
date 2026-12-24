@@ -303,6 +303,11 @@ export const errorCodes = {
     message: "These can't be put in order: {reason}.",
     fix: "Give the ids of the items in the order you want, such as `content.posts.reorder([first.id, second.id])`.",
   },
+  "CF-DOC019": {
+    status: 409,
+    message: "{things} are never published, so they have no {what}.",
+    fix: "Change the item itself, or remove it. Removing one is for good.",
+  },
   "CF-DOC016": {
     status: 404,
     message: "There is no content type called `{type}`. Did you mean `{near}`?",

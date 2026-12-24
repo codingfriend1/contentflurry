@@ -65,7 +65,8 @@ export abstract class Subjects extends Documents {
       .find({ deletedAt: { $lt: trashCutoff(this.now()) }, type: { $ne: "comments" } })
       .all();
     if (rows.length) this.purgeRows(trashJob, rows);
-    return rows.length + this.images.pruneTrash();
+    const plain = this.plain.prune(trashCutoff(this.now()));
+    return rows.length + plain + this.images.pruneTrash();
   }
 
   // Staff, with what they made here.
@@ -233,6 +234,7 @@ export abstract class Subjects extends Documents {
       usualPrefixes: this.usualPrefixes,
       validators: this.validators,
     },
+    holdsAny: (type) => this.db.documents.find({ type }).any() || this.plain.holdsAny(type),
     typeDef: (type) => this.typeDef(type),
     one: (type) => this.one(type),
     titleOf: (type) => this.titleOf(type),
@@ -252,6 +254,7 @@ export abstract class Subjects extends Documents {
     sensitiveIn: (type) => this.sensitiveIn(type),
     liveChanged: () => {
       this.changes++;
+      this.plain.settle();
     },
   });
 

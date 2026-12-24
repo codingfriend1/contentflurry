@@ -65,6 +65,7 @@ What ContentFlurry does since **0.34.0**, and what comes next.
 - Email, feeds, sitemap, search, `llms.txt`, Cloudflare in front, and export as plain files
 - Pages kept in memory until what they show changes, sent compressed, and sent while other pages are still being drawn
 - A list of everything kept about people, with copies and erasing
+- What a plugin collects, such as a form's messages, in a table of its own for each kind, with a trash and no versions (D-255)
 - One API for themes, plugins and the admin: `content.posts.find(…)`, people and groups, and one object in each layout and function
 
 ## Next

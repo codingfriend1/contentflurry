@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import { pruneBackups, recoverSite } from "../src/data/backups/files.ts";
 import { Broker, ContentFlurryError, openDatabase, type Principal } from "../src/index.ts";
@@ -210,6 +211,24 @@ describe("the space backups take", () => {
     }
     expect(broker.find(owner, "posts", { drafts: true })).toHaveLength(2);
     expect(readdirSync(join(dir, "backups"))).toEqual([name]);
+  });
+
+  it("brings back the items of a kind that's never published, from their own table", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-backup-"));
+    const broker = new Broker({
+      db: openDatabase(join(dir, "site.db")),
+      mediaDir: join(dir, "media"),
+      backupDir: join(dir, "backups"),
+      types: { message: type.collection({ fields: { text: f.text() } }) },
+    });
+    const kept = broker.createDraft(owner, "message", { text: "Kept" });
+    const backup = broker.backups.create(owner);
+    broker.updateDraft(owner, kept.id, { text: "Changed" }, { baseVersionId: "" });
+    broker.createDraft(owner, "message", { text: "Later" });
+    await broker.backups.restore(owner, backup.name);
+    expect(broker.find(owner, "message", { drafts: true }).map((d) => d.data.text)).toEqual([
+      "Kept",
+    ]);
   });
 
   it("does two restores asked for at once after each other", async () => {

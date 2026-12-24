@@ -18,11 +18,11 @@ it("makes the whole table when there's none yet", () => {
 
 it("adds only what it doesn't have yet, which can be empty in the rows already there", () => {
   expect(fitSql("notes", notes, ["id", "email"]).split("\n").filter(Boolean)).toEqual([
-    "ALTER TABLE notes ADD COLUMN votes INTEGER DEFAULT 0;",
-    "ALTER TABLE notes ADD COLUMN code TEXT;",
-    "CREATE UNIQUE INDEX notes_unique_code ON notes (code);",
-    "ALTER TABLE notes ADD COLUMN kind TEXT;",
-    "CREATE INDEX IF NOT EXISTS notes_by_kind ON notes (kind);",
+    'ALTER TABLE notes ADD COLUMN "votes" INTEGER DEFAULT 0;',
+    'ALTER TABLE notes ADD COLUMN "code" TEXT;',
+    'CREATE UNIQUE INDEX notes_unique_code ON notes ("code");',
+    'ALTER TABLE notes ADD COLUMN "kind" TEXT;',
+    'CREATE INDEX IF NOT EXISTS notes_by_kind ON notes ("kind");',
   ]);
 });
 

@@ -221,6 +221,7 @@ export function restoreBackup(
         db.exec("DROP TABLE temp.kept_comments");
         db.exec("DROP TABLE temp.kept_said");
       }
+      restorePlainKinds(db);
       // Who can open what stays as it is now, so a restore can't bring back access someone lost.
       db.exec("DELETE FROM main.shares WHERE document_id NOT IN (SELECT id FROM main.documents)");
       // For the same reason, a page that only members or the team can open now isn't opened to more people
@@ -239,6 +240,35 @@ export function restoreBackup(
   }
   if (dirs.mediaDir && existsSync(join(dir, "media")))
     copyTree(join(dir, "media"), dirs.mediaDir, false);
+}
+
+/**
+ * The tables of kinds that are never published, such as a contact form's messages, come back as the
+ * backup has them, like the rest of the content (D-255). A table is made again only from a statement
+ * that makes that table or one of its indexes, and nothing else, whatever the backup's file says.
+ */
+function restorePlainKinds(db: Database): void {
+  const named = (where: "main" | "backup", type: "table" | "index") =>
+    db.ask<{ name: string; tbl: string; sql: string | null }>(
+      `SELECT name, tbl_name AS tbl, sql FROM ${where}.sqlite_master WHERE type = ? AND tbl_name GLOB 'kind_*'`,
+      type,
+    );
+  const fits = (name: string) => /^kind_[a-z][a-z0-9_]*$/.test(name);
+  for (const { name } of named("main", "table")) if (fits(name)) db.exec(`DROP TABLE main.${name}`);
+  for (const { name, sql } of named("backup", "table")) {
+    if (!fits(name) || !sql?.startsWith(`CREATE TABLE ${name} (`)) continue;
+    // Prepared, so only the statement that makes the table runs.
+    db.prepare(sql).run();
+    db.exec(`INSERT INTO main.${name} SELECT * FROM backup.${name}`);
+  }
+  for (const { name, tbl, sql } of named("backup", "index"))
+    if (
+      fits(tbl) &&
+      [`CREATE INDEX ${name} ON ${tbl} (`, `CREATE INDEX IF NOT EXISTS ${name} ON ${tbl} (`].some(
+        (start) => sql?.startsWith(start),
+      )
+    )
+      db.prepare(sql as string).run();
 }
 
 /**

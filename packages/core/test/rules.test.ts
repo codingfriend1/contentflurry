@@ -313,6 +313,7 @@ describe("richer rules", () => {
   });
   const tags = builtInTypes.tags as ContentType;
   const person = type.collection({
+    drafts: true,
     titleField: "name",
     fields: { name: f.text({ required: true }), bio: f.text() },
   });

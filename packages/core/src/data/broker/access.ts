@@ -46,6 +46,7 @@ import {
 } from "../../collections/asking.ts";
 import { itemFields, KindViews, type Stage } from "../../collections/kinds.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
+import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { pluginKind } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
@@ -549,6 +550,43 @@ export abstract class Access extends Store {
     return opens;
   }
 
+  /**
+   * How the items of a kind that's never published are asked, in the table each is kept in (D-255): by
+   * the same permissions as all content. None of them is live, so reading one is seeing it.
+   */
+  protected plainChecks(type: string): Checks<Principal> {
+    const item = (row: Readonly<Record<string, unknown>> = {}): Origin & { type: string } => ({
+      type,
+      id: String(row.id ?? ""),
+      createdBy: String(row.createdBy ?? ""),
+      agentId: typeof row.agentId === "string" ? row.agentId : null,
+    });
+    const seeing = (op: Operation): Operation => (op === "read" ? "see" : op);
+    return {
+      holds: (q, op, _on, record) =>
+        record
+          ? this.holds(q, seeing(op), type, item(record.data), { data: record.data as Data })
+          : this.holds(q, seeing(op), type),
+      fields: (q, op, _on, record) =>
+        op === "see"
+          ? this.readable(q, item(record.data), false, record.data as Data)
+          : this.fieldsOf(q, item(record.data), record.data as Data).edit,
+      confirm: () => {},
+      refused: (q, op) => this.denied(q, seeing(op), type, `${seeing(op)} ${this.one(type)}`),
+      opens: (q) => this.plainOpens(q, type),
+    };
+  }
+
+  /**
+   * Which items of a kind that's never published `p` may see, as conditions on the table it's kept in.
+   * None of them is live, so a condition that needs it to be opens none.
+   */
+  protected plainOpens(p: Principal, type: string): readonly Record<string, unknown>[] | "all" {
+    const opens = this.kindOpens(p, "see", type, "drafts");
+    if (opens === "all") return opens;
+    return opens.flatMap(({ published, ...rest }) => (published === true ? [] : [rest]));
+  }
+
   private kindOpensAlone(
     p: Principal,
     op: "read" | "see",
@@ -722,16 +760,28 @@ export abstract class Access extends Store {
     };
   }
 
-  /** Whether `p` can do this to a document. Without one, to everything of its kind. */
-  protected holds(p: Principal, op: Operation, on: string, doc?: Origin): boolean {
-    return this.everyone(p).every((q) => this.holdsAlone(q, op, on, doc));
+  /** Whether `p` can do this to a document, as it is or with the fields in `as`. Without one, to everything of its kind. */
+  protected holds(
+    p: Principal,
+    op: Operation,
+    on: string,
+    doc?: Origin,
+    as: Partial<Facts> = {},
+  ): boolean {
+    return this.everyone(p).every((q) => this.holdsAlone(q, op, on, doc, as));
   }
 
-  private holdsAlone(p: Principal, op: Operation, on: string, doc?: Origin): boolean {
+  private holdsAlone(
+    p: Principal,
+    op: Operation,
+    on: string,
+    doc?: Origin,
+    as: Partial<Facts> = {},
+  ): boolean {
     if (this.never(p, op, on)) return false;
     // What's live on the site is there for anyone, except that a plugin asks before it reads it.
     if (op === "read" && p.kind !== "plugin" && this.isPublic(on)) return true;
-    return may(this.who(p), op, on, doc && this.facts(doc, {}, op === "read", on), this.types[on]);
+    return may(this.who(p), op, on, doc && this.facts(doc, as, op === "read", on), this.types[on]);
   }
 
   /** What's closed to someone whatever their roles say. */
@@ -767,6 +817,13 @@ export abstract class Access extends Store {
     return (
       this.holds(p, op, row.type, row) && (op !== "publish" || this.othersWaiting(p, row) === null)
     );
+  }
+
+  /** HTML blocks already in an item may stay or go; adding or changing one takes a permission. */
+  protected checkHtml(p: Principal, before: Data, after: Data): void {
+    const had = new Set(htmlBlocksIn(before));
+    if (htmlBlocksIn(after).some((html) => !had.has(html)))
+      this.allow(p, "add or change an HTML block");
   }
 
   /** Whether `p` could make a new item of this kind, before anything is written in it. */
@@ -834,7 +891,12 @@ export abstract class Access extends Store {
   }
 
   /** The fields of an item that `p` can read in its latest draft, or in what's live. */
-  protected readable(p: Principal, item: Origin & { type: string }, live: boolean): Fields {
+  protected readable(
+    p: Principal,
+    item: Origin & { type: string },
+    live: boolean,
+    data?: Data,
+  ): Fields {
     // Someone whose roles say nothing about its kind only gets what's public, which hides nothing.
     const hides = this.everyone(p).some((q) =>
       about(this.who(q), "read", item.type).some((s) => fieldsIn([s], "see") !== "all"),
@@ -844,7 +906,7 @@ export abstract class Access extends Store {
     const shown =
       live && !this.everyone(p).some((q) => this.isCode(q)) ? this.explicitIn(item.type) : [];
     if (hides) {
-      const read = this.fieldsOf(p, item, undefined, looking).read;
+      const read = this.fieldsOf(p, item, data, looking).read;
       return read === "all" ? read : [...new Set([...read, ...shown])];
     }
     // What's public doesn't include what's sensitive, or words from outside that aren't live.
@@ -853,7 +915,7 @@ export abstract class Access extends Store {
       .filter((name) => !shown.includes(name))
       .filter((name) =>
         this.everyone(p).some((q) => {
-          const permissions = this.permissionsFor(q, looking, item);
+          const permissions = this.permissionsFor(q, looking, item, data ? { data } : {});
           return !covers(this.openTo(q, item.type, permissions, "see"), name);
         }),
       );
@@ -884,7 +946,7 @@ export abstract class Access extends Store {
    */
   protected checkEdit(
     p: Principal,
-    row: DocRow,
+    row: Origin & { type: string },
     before: Data,
     after: Data,
     sent: readonly string[] = [],
@@ -892,7 +954,7 @@ export abstract class Access extends Store {
     const refuse = (reason: string) =>
       this.refuse(p, row.type, `save this ${this.one(row.type)}`, reason);
     const label = (field: string) => `“${this.types[row.type]?.fields[field]?.label ?? field}”`;
-    const now = this.fieldsOf(p, row);
+    const now = this.fieldsOf(p, row, before);
     const then = this.fieldsOf(p, row, after);
     // Refused even when nothing changed, or sending guesses would reveal what a hidden field holds.
     if (sent.some((field) => !covers(now.read, field) && !covers(now.edit, field)))
@@ -1159,7 +1221,7 @@ export abstract class Access extends Store {
    * The error for a request `p` may not make, after it's written in the activity log. Every refusal
    * comes through here, from a method or from asking a collection, so each says the same why.
    */
-  private denied(p: Principal, verb: Operation, on: string, action: string, doc?: Origin): Error {
+  protected denied(p: Principal, verb: Operation, on: string, action: string, doc?: Origin): Error {
     this.recordSecurity({
       action: "request.denied",
       principalId: p.id,

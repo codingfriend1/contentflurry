@@ -7,17 +7,20 @@ const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles:
 const reader: Principal = { id: "user:r", kind: "user", name: "Reader" };
 
 describe("lists", () => {
-  it("keeps what a plugin names its title out of the database query", () => {
+  it("refuses a field whose name could be part of a database query", () => {
     const named = "x') THEN 1 ELSE (SELECT token FROM sessions";
-    const broker = new Broker({
-      db: openDatabase(":memory:"),
-      types: {
-        odd: type.collection({ titleField: named, fields: { [named]: f.text(), slug: f.slug() } }),
-      },
-    });
-    broker.principal(owner);
-    broker.createDraft(owner, "odd", { [named]: "One", slug: "one" });
-    expect(broker.find(owner, "odd", { drafts: true, sort: { [named]: 1 } })).toHaveLength(1);
+    expect(
+      () =>
+        new Broker({
+          db: openDatabase(":memory:"),
+          types: {
+            odd: type.collection({
+              titleField: named,
+              fields: { [named]: f.text(), slug: f.slug() },
+            }),
+          },
+        }),
+    ).toThrow(/letters, digits and _/);
   });
 
   it("filters by author, which is whoever made it", () => {

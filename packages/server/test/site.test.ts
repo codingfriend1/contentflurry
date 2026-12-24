@@ -15,7 +15,7 @@ describe("site server", () => {
     const start = (fields: string) => {
       // A folder of its own each time, because Node keeps the first version of a file it imports.
       const site = mkdtempSync(join(tmpdir(), "cf-fit-site-"));
-      const content = `{ events: { titleField: "title", fields: { title: { kind: "text" }, ${fields} } } }`;
+      const content = `{ events: { drafts: true, titleField: "title", fields: { title: { kind: "text" }, ${fields} } } }`;
       writeFileSync(
         join(site, "contentflurry.config.ts"),
         `export default { theme: "@contentflurry/theme-starter", content: ${content} };\n`,
