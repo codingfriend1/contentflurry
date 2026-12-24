@@ -5,6 +5,8 @@ export {
   f,
   type Holds,
   type HoldsAll,
+  type Kept,
+  type KeptOf,
   linksTo,
   settings,
   type TaxRecordDays,

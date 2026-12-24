@@ -109,10 +109,23 @@ export type FieldDef =
   | ({ kind: "json"; default?: unknown } & Common);
 
 declare const holds: unique symbol;
+declare const kept: unique symbol;
+/** Whether a field always has a value: from its `default`, or because it's `required`. */
+export type Kept = "default" | "required" | "optional";
+type KeptBy<O> = O extends { default: unknown }
+  ? "default"
+  : O extends { required: true }
+    ? "required"
+    : "optional";
 /** A field that remembers what it holds, so code that reads it is checked. */
-export type Field<T> = FieldDef & { readonly [holds]?: T };
+export type Field<T, K extends Kept = Kept> = FieldDef & {
+  readonly [holds]?: T;
+  readonly [kept]?: K;
+};
 /** What a field holds: `Holds<typeof count>` is `number`. */
 export type Holds<F> = F extends { readonly [holds]?: infer T } ? Exclude<T, undefined> : unknown;
+/** Whether it always has a value. */
+export type KeptOf<F> = F extends { readonly [kept]?: infer K } ? Exclude<K, undefined> : Kept;
 
 type Options<K extends FieldDef["kind"], Given extends string = never> = Omit<
   Extract<FieldDef, { kind: K }>,
@@ -160,7 +173,10 @@ export type HoldsAll<F> = { [K in keyof F]: Holds<F[K]> };
 
 export const f = {
   /** Plain text: one line, or more with `multiline`. */
-  text: (o: Options<"text"> = {}): Field<string> => ({ kind: "text", ...o }),
+  text: <const O extends Options<"text">>(o?: O): Field<string, KeptBy<O>> => ({
+    kind: "text",
+    ...o,
+  }),
   email: (o: Options<"text", "format"> = {}): Field<string> => ({
     kind: "text",
     format: "email",
@@ -170,10 +186,21 @@ export const f = {
   /** Formatted text, written in the visual editor. */
   richText: (o: Options<"richText"> = {}): Field<object> => ({ kind: "richText", ...o }),
   /** The last part of the address. A type with a `route` needs one that's `unique` and `required`. */
-  slug: (o: Options<"slug"> = {}): Field<string> => ({ kind: "slug", indexed: true, ...o }),
-  number: (o: Options<"number"> = {}): Field<number> => ({ kind: "number", ...o }),
+  slug: <const O extends Options<"slug">>(o?: O): Field<string, KeptBy<O>> => ({
+    kind: "slug",
+    indexed: true,
+    ...o,
+  }),
+  number: <const O extends Options<"number">>(o?: O): Field<number, KeptBy<O>> => ({
+    kind: "number",
+    ...o,
+  }),
   /** A whole number. */
-  int: (o: Options<"number"> = {}): Field<number> => ({ kind: "number", int: true, ...o }),
+  int: <const O extends Options<"number">>(o?: O): Field<number, KeptBy<O>> => ({
+    kind: "number",
+    int: true,
+    ...o,
+  }),
   /**
    * An amount of money, such as a price: `f.money({ currency: "USD" })`. It's saved in the currency's
    * smallest unit, so $12.50 is 1250, and the admin shows and takes it as 12.50.
@@ -183,23 +210,32 @@ export const f = {
     int: true,
     ...o,
   }),
-  boolean: (o: Options<"boolean"> = {}): Field<boolean> => ({ kind: "boolean", ...o }),
-  datetime: (o: Options<"datetime"> = {}): Field<string> => ({ kind: "datetime", ...o }),
+  boolean: <const O extends Options<"boolean">>(o?: O): Field<boolean, KeptBy<O>> => ({
+    kind: "boolean",
+    ...o,
+  }),
+  datetime: <const O extends Options<"datetime">>(o?: O): Field<string, KeptBy<O>> => ({
+    kind: "datetime",
+    ...o,
+  }),
   /** One of a few, or with `many` any number of them: `f.choice({ left: "Left", right: "Right" })`. */
   choice,
-  url: (o: Options<"url"> = {}): Field<string> => ({ kind: "url", ...o }),
+  url: <const O extends Options<"url">>(o?: O): Field<string, KeptBy<O>> => ({ kind: "url", ...o }),
   /** An image of the site. */
   media: <const O extends Options<"media">>(o?: O): Field<One<O>> => ({ kind: "media", ...o }),
   /** Another item, by its type, or one of several types: `f.reference(["posts", "pages"])`. */
   reference: <const O extends Options<"reference", "to">>(
     to: string | readonly string[],
     o?: O,
-  ): Field<One<O>> => ({
+  ): Field<One<O>, KeptBy<O>> => ({
     kind: "reference",
     to,
     ...o,
   }),
-  json: (o: Options<"json"> = {}): Field<unknown> => ({ kind: "json", ...o }),
+  /** Any value. With a `default`, it holds what the default is: `f.json({ default: [] as string[] })`. */
+  json: <const O extends Options<"json">>(
+    o?: O,
+  ): Field<O extends { default: infer D } ? D : unknown, KeptBy<O>> => ({ kind: "json", ...o }),
 };
 
 /** The types a link field can point to: one, or several. */

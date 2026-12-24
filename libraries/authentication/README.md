@@ -4,8 +4,8 @@ Who is this? Sign-ins, passkeys, and codes and links by email, for one list of p
 
 ```ts
 const signIns = new SignIns({
-  sessions: db.memberSessions,
-  passkeys: db.memberPasskeys,
+  sessions: recordsOf(db.memberSessions),
+  passkeys: recordsOf(db.memberPasskeys),
   now,
   confirmMinutes: 10,
   hash: (token) => createHash("sha256").update(token).digest("hex"),
@@ -16,7 +16,7 @@ signIns.find(token); // { personId, fresh, name }, or null
 signIns.end(token);
 ```
 
-Each list has its own two tables, so a session or passkey from one never works in the other. `sessionTable()`, `passkeyTable()` and `codeTable()` describe them for the [query library](../query/README.md).
+Each list has its own tables, so a session or passkey from one never works in the other. It reads and writes them as `Records` from the [query library](../query/README.md) (`find`, `get`, `create`, `update`, `remove`), with the rows `SessionRow`, `PasskeyRow` and `CodeRow`. It checks nothing itself: whoever hands them in decides who may ask, such as `recordsOf(db.memberSessions)`.
 
 ## What it doesn't do
 

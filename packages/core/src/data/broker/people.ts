@@ -64,7 +64,6 @@ export abstract class People extends Notices {
       roles: this.roles,
       roleAssignments: this.roleAssignments,
       signIns: this.signIns,
-      asPerson: (p) => this.asPerson(p),
       principal: (who) => this.principal(who),
       clock: () => this.clock(),
       record: (event) => this.recordSecurity(event),

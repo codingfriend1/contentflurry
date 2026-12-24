@@ -239,16 +239,21 @@ export class Staff {
     const quietDays = Math.min(90, this.host.keepActivityDays);
     const since = new Date(Date.parse(this.host.now()) - quietDays * 86_400_000).toISOString();
     const last = this.host.db.auditLog.find({ action: "access.review" }).newest("at").first();
+    const { content } = this.host.asPerson(p);
     return {
       people: people.map((person) => {
         const principalId = person.id;
         const at = [
-          this.host.db.sessions.find({ personId: principalId }).newest("lastSeenAt").first()
-            ?.lastSeenAt,
-          this.host.db.passkeys
-            .find({ personId: principalId, lastUsedAt: { $exists: true } })
-            .newest("lastUsedAt")
-            .first()?.lastUsedAt,
+          content.sessions.find({
+            query: { personId: principalId },
+            sort: { lastSeenAt: -1 },
+            limit: 1,
+          })[0]?.lastSeenAt,
+          content.passkeys.find({
+            query: { personId: principalId, lastUsedAt: { $exists: true } },
+            sort: { lastUsedAt: -1 },
+            limit: 1,
+          })[0]?.lastUsedAt,
           this.host.db.auditLog.find({ principalId }).newest("at").first()?.at,
         ].reduce<string | null>(
           (last, time) => (time && (!last || time > last) ? time : last),

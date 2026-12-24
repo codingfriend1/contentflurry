@@ -1,20 +1,16 @@
-import type { PasskeyRow } from "@contentflurry/authentication";
 import type { Asked, Find, Records } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
 import type { Facts, Operation, Permission } from "../access/role.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { Collection } from "./collection.ts";
-import { passkeys } from "./passkeys.ts";
+import type { Collection, RecordOf } from "./collection.ts";
+import * as signIns from "./sign-ins.ts";
 
 /** Every collection, by the name code asks it by: `site.asPerson(p).content.passkeys`. */
-export const collections = { passkeys } as const;
+export const collections = { ...signIns } as const;
 export type CollectionName = keyof typeof collections;
-
-/** What a record of each collection holds. */
-interface RowOf {
-  passkeys: PasskeyRow;
-}
-export type Content = { readonly [K in CollectionName]: Records<RowOf[K]> };
+export type Content = {
+  readonly [K in CollectionName]: Records<RecordOf<(typeof collections)[K]>>;
+};
 
 const theirs = Object.entries(collections)
   .filter(([, c]) => (c as Collection).whose)
@@ -58,9 +54,28 @@ export const lockedAsking: Readonly<Record<string, { ops: readonly Operation[]; 
  */
 export const siteRoles = {
   "sign-in": {
-    why: "Signing in checks a passkey and keeps its counter, so a copied one stops working.",
+    why: "Signing in checks a passkey or a code from an email, then keeps where someone is signed in.",
     permissions: [
       { can: ["see", "write"], tables: ["passkeys"], fields: ["all"], whose: "any", if: true },
+      {
+        can: ["see", "create", "write", "delete"],
+        tables: ["sessions", "signInCodes"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
+    ],
+  },
+  members: {
+    why: "Members sign in on the public site, with their own passkeys and codes, kept apart from the team's.",
+    permissions: [
+      {
+        can: ["see", "create", "write", "delete"],
+        tables: ["memberPasskeys", "memberSessions", "memberCodes"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
     ],
   },
 } as const satisfies Record<string, { why: string; permissions: readonly Permission[] }>;
@@ -167,6 +182,17 @@ function checked(
       matching("delete", query);
       return rows.remove(query);
     },
+  };
+}
+
+/** Records asked for again on each request, so each one is checked as it's made. */
+export function askedEachTime<R>(make: () => Records<R>): Records<R> {
+  return {
+    find: (asked) => make().find(asked),
+    get: (query) => make().get(query),
+    create: (row) => make().create(row),
+    update: (query, change) => make().update(query, change),
+    remove: (query) => make().remove(query),
   };
 }
 

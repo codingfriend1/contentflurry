@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Query, Records } from "@contentflurry/query";
-import type { sessionTable } from "./tables.ts";
+import type { Records } from "@contentflurry/query";
 
 /** How long a sign-in lasts. */
 export const sessionDays = 30;
@@ -27,6 +26,18 @@ export interface PasskeyInfo {
   name: string;
   createdAt: string;
   lastUsedAt: string | null;
+}
+
+/** A sign-in, as it's kept. `id` is a hash of the token in their cookie. */
+export interface SessionRow {
+  id: string;
+  personId: string;
+  device: string;
+  createdAt: string;
+  lastSeenAt: string;
+  /** When they last proved who they are, which sensitive changes need. */
+  verifiedAt: string | null;
+  expiresAt: string;
 }
 
 /** A passkey, as it's kept. */
@@ -62,7 +73,8 @@ export interface PasskeyToCheck {
 
 interface Options {
   /** Where this list is kept. */
-  sessions: Query<ReturnType<typeof sessionTable>["columns"]>;
+  /** Whoever hands these out decides who may ask for them. */
+  sessions: Records<SessionRow>;
   /** Whoever hands these out decides who may ask for them. */
   passkeys: Records<PasskeyRow>;
   now: () => string;
@@ -100,7 +112,7 @@ export class SignIns {
   start(personId: string, device: string, { fresh = true } = {}): string {
     const token = randomBytes(32).toString("base64url");
     const now = this.#now();
-    this.#sessions.add({
+    this.#sessions.create({
       id: this.#hash(token),
       personId,
       device: device.slice(0, 200),
@@ -115,8 +127,7 @@ export class SignIns {
   /** Whose token this is, or null when it's unknown or has ended. */
   find(token: string): SignIn | null {
     const row =
-      token &&
-      this.#sessions.find({ id: this.#hash(token), expiresAt: { $gt: this.#now() } }).first();
+      token && this.#sessions.get({ id: this.#hash(token), expiresAt: { $gt: this.#now() } });
     return row
       ? {
           personId: row.personId,
@@ -129,9 +140,9 @@ export class SignIns {
   /** Note that they're here. Every few minutes at most, so reading doesn't write on every request. */
   seen(token: string): void {
     const id = this.#hash(token);
-    const row = this.#sessions.find({ id }).first();
+    const row = this.#sessions.get({ id });
     if (row && this.#since(row.lastSeenAt) > 5 * 60_000)
-      this.#sessions.find({ id }).set({ lastSeenAt: this.#now() });
+      this.#sessions.update({ id }, { lastSeenAt: this.#now() });
   }
 
   /**
@@ -140,29 +151,28 @@ export class SignIns {
    */
   confirm(token: string): string {
     const next = randomBytes(32).toString("base64url");
-    this.#sessions
-      .find({ id: this.#hash(token) })
-      .set({ id: this.#hash(next), verifiedAt: this.#now() });
+    this.#sessions.update(
+      { id: this.#hash(token) },
+      { id: this.#hash(next), verifiedAt: this.#now() },
+    );
     return next;
   }
 
   end(token: string): void {
-    this.#sessions.find({ id: this.#hash(token) }).remove();
+    this.#sessions.remove({ id: this.#hash(token) });
   }
 
   /** Sign someone out on every device, or on every other one. */
   endAll(personId: string, except?: string): void {
-    this.#sessions
-      .find({ personId, ...(except ? { id: { $ne: this.#hash(except) } } : {}) })
-      .remove();
+    this.#sessions.remove({ personId, ...(except ? { id: { $ne: this.#hash(except) } } : {}) });
   }
 
   /** Where they're signed in, the last used first. `token` marks the one that's asking. */
   devices(personId: string, token = ""): Device[] {
-    const rows = this.#sessions
-      .find({ personId, expiresAt: { $gt: this.#now() } })
-      .newest("lastSeenAt")
-      .all();
+    const rows = this.#sessions.find({
+      query: { personId, expiresAt: { $gt: this.#now() } },
+      sort: { lastSeenAt: -1 },
+    });
     return rows.map(({ id, device, createdAt, lastSeenAt }) => ({
       device,
       createdAt,
@@ -173,7 +183,7 @@ export class SignIns {
 
   /** Forget the ones that have ended. Returns how many. */
   prune(): number {
-    return this.#sessions.find({ expiresAt: { $lte: this.#now() } }).remove();
+    return this.#sessions.remove({ expiresAt: { $lte: this.#now() } });
   }
 
   // ---------- passkeys ----------

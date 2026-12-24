@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { Device, EmailCodes, PasskeyToCheck, SignIns } from "@contentflurry/authentication";
-import { recordsOf } from "@contentflurry/query";
 import type { Action } from "../access/action.ts";
 import type { Principal } from "../access/principal.ts";
 import type { Operation } from "../access/role.ts";
 import { emailCodesFor, signInsFor } from "../accounts/accounts.ts";
+import { askedEachTime, type Content, type SiteRole } from "../collections/asking.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { KeptAbout } from "./about-people.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
@@ -162,6 +162,10 @@ export interface BrokerHost {
   tx<T>(fn: () => T): T;
   /** `logged` is what the server log says when the summary names a person (see `Store.audit`). */
   audit(p: Principal, action: string, target: string, summary: string, logged?: string): void;
+  /** The site's collections, asked as this person, checked by their roles (D-253). */
+  asPerson(p: Principal): { content: Content };
+  /** The site's collections, asked as one of its own jobs. */
+  asRole(role: SiteRole): { content: Content };
 }
 
 /** What members need from the broker besides. */
@@ -236,13 +240,13 @@ export class Members {
   constructor(host: MemberHost) {
     this.host = host;
     this.signIns = signInsFor({
-      sessions: host.db.memberSessions,
-      passkeys: recordsOf(host.db.memberPasskeys),
+      sessions: askedEachTime(() => host.asRole("members").content.memberSessions),
+      passkeys: askedEachTime(() => host.asRole("members").content.memberPasskeys),
       now: host.now,
       confirmMinutes: memberConfirmMinutes,
     });
     this.codes = emailCodesFor({
-      codes: host.db.memberCodes,
+      codes: askedEachTime(() => host.asRole("members").content.memberCodes),
       now: host.now,
       guessed: (ip) =>
         host.record({
@@ -305,8 +309,9 @@ export class Members {
     this.host.allow(p, { can: "write", table: "settings", to: "turn members off" });
     this.host.change(() => {
       this.db.memberSettings.remove();
-      this.db.memberSessions.every().remove();
-      this.db.memberCodes.every().remove();
+      const { memberSessions, memberCodes } = this.host.asRole("members").content;
+      memberSessions.remove({});
+      memberCodes.remove({});
       this.host.audit(p, "member.settings", "members", "Turned members off");
     });
     this.host.changed();
@@ -927,11 +932,11 @@ export class Members {
         createdAt,
         lastUsedAt,
       })),
-      signIns: this.db.memberSessions
-        .find({ personId: member.id })
-        .oldest("createdAt")
-        .only("device", "createdAt", "lastSeenAt", "expiresAt")
-        .all(),
+      signIns: this.host.asRole("members").content.memberSessions.find({
+        query: { personId: member.id },
+        sort: { createdAt: 1 },
+        fields: { device: true, createdAt: true, lastSeenAt: true, expiresAt: true },
+      }),
       helpRequest: member.help
         ? { askedAt: member.help.askedAt, readyAt: member.help.readyAt }
         : null,
@@ -952,7 +957,9 @@ export class Members {
   /** Remove everything about a member. The activity log only ever had a random id for them. */
   private forget(id: string): void {
     const { email } = this.byId(id);
-    this.db.memberCodes.find({ email }, { personId: id }).remove();
+    const { memberCodes } = this.host.asRole("members").content;
+    memberCodes.remove({ email });
+    memberCodes.remove({ personId: id });
     this.db.memberMail.find({ email }).remove();
     this.db.pluginMail.find({ email }).remove();
     this.signIns.removePasskeys(id);

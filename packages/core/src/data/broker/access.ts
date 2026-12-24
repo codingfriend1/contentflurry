@@ -1,4 +1,4 @@
-import { type Records, recordsOf } from "@contentflurry/query";
+import { recordsOf } from "@contentflurry/query";
 import { type ContentType, isCollection, linksTo, startingData } from "@contentflurry/schema";
 import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
@@ -23,6 +23,7 @@ import {
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { signInsFor } from "../../accounts/accounts.ts";
 import {
+  askedEachTime,
   type Content,
   contentAs,
   lockedAsking,
@@ -50,17 +51,6 @@ import {
   type Origin,
 } from "./types.ts";
 
-/** Records that are made only when they're asked, so each request is checked as it's made. */
-function lazily<R>(make: () => Records<R>): Records<R> {
-  return {
-    find: (asked) => make().find(asked),
-    get: (query) => make().get(query),
-    create: (row) => make().create(row),
-    update: (query, change) => make().update(query, change),
-    remove: (query) => make().remove(query),
-  };
-}
-
 /** Says which fields decide what a role covers, so someone knows what to fill in. */
 function conditionFields(permissions: readonly Permission[], def: ContentType | undefined): string {
   const names = [
@@ -77,9 +67,9 @@ const inBoth = (a: Fields, b: Fields): Fields =>
 export abstract class Access extends Store {
   /** How the people who run the site sign in. */
   protected readonly signIns = signInsFor({
-    sessions: this.db.sessions,
-    // Asked again each time, as the sign-in job: it can read passkeys and keep their counters, nothing else.
-    passkeys: lazily(() => this.asRole("sign-in").content.passkeys),
+    // Asked again each time, as the sign-in job, which opens only these.
+    sessions: askedEachTime(() => this.asRole("sign-in").content.sessions),
+    passkeys: askedEachTime(() => this.asRole("sign-in").content.passkeys),
     now: () => this.now(),
     confirmMinutes,
   });
@@ -102,6 +92,8 @@ export abstract class Access extends Store {
       change: (run) => this.change(run),
       tx: (fn) => this.tx(fn),
       audit: (...line) => this.audit(...line),
+      asPerson: (p) => this.asPerson(p),
+      asRole: (role) => this.asRole(role),
     };
   }
 
