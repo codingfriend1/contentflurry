@@ -26,8 +26,12 @@ export interface Checks<A> {
   confirm(asker: A, op: Operation, on: string, record: Facts, changed: readonly string[]): void;
   /** The error for a request `asker` may not make. */
   refused(asker: A, op: Operation, on: string): Error;
-  /** The id that `whose` holds for the asker's own records. */
-  idOf(asker: A): string;
+  /**
+   * Which records `asker` may ask about, as conditions any of which opens one: `[{ shared: true },
+   * { owner: "ann" }]`, `all` for every record, or none. Each record found is checked again, so a
+   * broader answer is safe, only slower.
+   */
+  opens(asker: A, op: Operation, on: string, whose: string | undefined): readonly Row[] | "all";
 }
 
 /**
@@ -74,15 +78,21 @@ export function asking<A>(
     }
     if (op !== "read") checks.confirm(asker, op, name, facts(row), changed);
   };
-  // Which records they may ask about at all, as a condition the database checks, so a limit counts
+  // Which records they may ask about at all, as conditions the database checks, so a limit counts
   // only those. Each one found is checked again.
-  const scope = (op: Operation, query: Find<Row> = {}) => {
-    if (checks.holds(asker, op, name)) return query;
-    const id = checks.idOf(asker);
-    const theirs = whose && checks.holds(asker, op, name, facts({ [whose]: id }));
-    // Asking for someone else's is refused, not answered with nothing.
-    if (!theirs || (whose in query && query[whose] !== id)) throw checks.refused(asker, op, name);
-    return { ...query, [whose]: id };
+  const scope = (op: Operation, asked: Find<Row> | readonly Find<Row>[] = {}): Find<Row>[] => {
+    // Any of several is asked one by one: each is narrowed to what's open the same way.
+    if (Array.isArray(asked)) return asked.flatMap((one) => scope(op, one));
+    const query = asked as Find<Row>;
+    const opens = checks.opens(asker, op, name, whose);
+    if (opens === "all") return [query];
+    // A condition that asks for something else than the query can't open what it finds.
+    const fitting = opens.filter((open) =>
+      Object.entries(open).every(([key, value]) => !(key in query) || query[key] === value),
+    );
+    // Asking for what none of them opens is refused, not answered with nothing.
+    if (!fitting.length) throw checks.refused(asker, op, name);
+    return fitting.map((open) => ({ ...query, ...open }) as Find<Row>);
   };
   // Only the fields they may see come back, and always the id.
   const visible = (row: Row) => {
@@ -116,10 +126,13 @@ export function asking<A>(
     };
   }
   const rows = saved as Records<Row>;
-  const matching = (op: Operation, query: Find<Row>) => {
-    const found = rows.find({ query: scope(op, query) });
+  // The records a change reaches, each checked, and the condition that finds exactly those, so the
+  // change can't reach one that wasn't checked.
+  const matching = (op: Operation, query: Find<Row> | readonly Find<Row>[]) => {
+    const scoped = scope(op, query);
+    const found = rows.find({ query: scoped });
     for (const row of found) check(op, row);
-    return found;
+    return { found, scoped };
   };
   return {
     find(asked: Asked<Row> = {}) {
@@ -143,13 +156,12 @@ export function asking<A>(
     },
     update(query, change) {
       // Checked as it is and as it would be, so nobody can hand a record to someone else.
-      for (const row of matching("write", query))
-        check("write", { ...row, ...change }, Object.keys(change));
-      return rows.update(query, change);
+      const { found, scoped } = matching("write", query);
+      for (const row of found) check("write", { ...row, ...change }, Object.keys(change));
+      return rows.update(scoped, change);
     },
     remove(query) {
-      matching("delete", query);
-      return rows.remove(query);
+      return rows.remove(matching("delete", query).scoped);
     },
   };
 }

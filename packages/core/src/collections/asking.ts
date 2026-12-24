@@ -167,6 +167,13 @@ export interface AskingHost {
   confirm(p: Principal, action: string): void;
   /** The error for a request `p` may not make, written in the activity log first, like any refusal. */
   denied(p: Principal, op: Operation, on: string, action: string): Error;
+  /** Which records `p` may ask about, as conditions any of which opens one (`Checks.opens`). */
+  opens(
+    p: Principal,
+    op: Operation,
+    on: string,
+    whose: string | undefined,
+  ): readonly Record<string, unknown>[] | "all";
   /** The table a collection is kept in. */
   rows(name: CollectionName): Records<Record<string, unknown>>;
   /** What a collection there's only one of keeps. */
@@ -193,7 +200,7 @@ export function contentAs(host: AskingHost, p: Principal): Content {
       if (host.asks(q, op, on, record, changed)) host.confirm(q, `${verbs[op]} ${label(on)}`);
     },
     refused: (q, op, on) => host.denied(q, op, on, `${verbs[op]} ${label(on)}`),
-    idOf: (q) => q.id,
+    opens: host.opens,
   };
   return Object.fromEntries(
     Object.entries(collections as Record<string, Collection>).map(([name, described]) => [

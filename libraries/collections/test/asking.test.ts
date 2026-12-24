@@ -28,15 +28,17 @@ const checks: Checks<Asker> = {
   fields: (_a, _op, _on, _record: Facts): Fields => ["text"],
   confirm: () => {},
   refused: (a, op: Operation, on) => new Error(`${a.id} may not ${op} ${on}`),
-  idOf: (a) => a.id,
+  opens: (a, _op, _on, whose) => (whose ? [{ [whose]: a.id }] : []),
 };
 
 /** Records kept in a list, which is all a test needs. */
 function listOf(rows: Note[]): Records<Note> {
   const fits =
-    (query: Note = {}) =>
-    (row: Note) =>
-      Object.entries(query).every(([key, value]) => row[key] === value);
+    (query: Note | readonly Note[] = {}) =>
+    (row: Note): boolean =>
+      Array.isArray(query)
+        ? query.some((one) => fits(one)(row))
+        : Object.entries(query).every(([key, value]) => row[key] === value);
   return {
     find: ({ query } = {}) => rows.filter(fits(query)),
     get: (query) => rows.find(fits(query)) ?? null,
@@ -74,4 +76,12 @@ it("refuses someone else's records, and a change to a field that isn't open", ()
   asAnn.update({ id: "1" }, { text: "Changed" });
   expect(asAnn.get({ id: "1" })).toEqual({ id: "1", text: "Changed" });
   expect(() => asAnn.update({ id: "1" }, { owner: "bo" })).toThrow("may not write notes");
+});
+
+it("changes and removes only the records it checked, whatever the query", () => {
+  const asAnn = notesOf();
+  // Bo's note fits the query, but isn't hers, so nothing reaches it.
+  expect(asAnn.update({ id: "2" }, { text: "Changed" })).toBe(0);
+  expect(asAnn.update({}, { text: "Both?" })).toBe(1);
+  expect(asAnn.find()).toEqual([{ id: "1", text: "Both?" }]);
 });
