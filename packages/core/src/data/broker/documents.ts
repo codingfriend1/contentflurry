@@ -680,7 +680,7 @@ export abstract class Documents extends Search {
     this.change(() => {
       this.db.routes.find({ documentId: id }).remove();
       this.db.schedules.find({ documentId: id }).remove();
-      this.db.documents.find({ id }).set({ deletedAt: this.now() });
+      this.drafts(row.type).trash(id);
       this.audit(p, "content.trash", id, `Moved ${this.one(row.type)} to the trash`);
       this.notifyContent("content.trashed", row, path);
     });
@@ -707,28 +707,20 @@ export abstract class Documents extends Search {
     const { type, locale } = row;
     const slug = row.slug && freeSlug(this.db, { type, locale, route: def.route, id }, row.slug);
     const moved = slug !== row.slug;
-    const now = this.now();
     this.change(() => {
-      const versionId = moved ? uuidv7() : head;
-      this.db.documents.find({ id }).set({
-        deletedAt: null,
-        slug,
-        draftVersionId: versionId,
-        publishedVersionId: null,
-        status: "draft",
-        updatedAt: now,
-      });
+      // A new address is a change of what it says, so it's a version of its own.
+      const changed = moved
+        ? {
+            data: { ...this.versionData(head), slug },
+            by: p.id,
+            message: "Brought back with a new address",
+          }
+        : undefined;
+      // Its free address first, so it doesn't meet the one that took its old address.
+      this.db.documents.find({ id }).set({ slug });
+      const versionId = this.drafts(type).untrash(id, changed);
       if (moved)
-        this.insertVersion(
-          versionId,
-          id,
-          { ...this.versionData(head), slug },
-          p,
-          now,
-          "Brought back with a new address",
-          head,
-          { editedAt: this.versionEditedAt(head) },
-        );
+        this.db.versions.find({ id: versionId }).set({ editedAt: this.versionEditedAt(head) });
       this.audit(p, "content.untrash", id, `Took ${this.one(row.type)} out of the trash`);
     });
     return { type: row.type, slug, moved };
@@ -799,7 +791,7 @@ export abstract class Documents extends Search {
           ? to.draft
             ? "published_with_changes"
             : "published"
-          : was?.publishedVersionId
+          : was?.publishedVersionId && !was.deletedAt
             ? "archived"
             : "draft";
         db.documents.find({ id }).set({
@@ -835,6 +827,7 @@ export abstract class Documents extends Search {
         this.insertRefs(record, v.id, v.data);
         this.pruneVersions(record);
       },
+      trash: (id, at) => db.documents.find({ id }).set({ deletedAt: at }),
       rewrite: (id, data) => {
         const record = db.versions.find({ id }).first()?.documentId ?? "";
         db.versions.find({ id }).set({ data });
@@ -851,30 +844,6 @@ export abstract class Documents extends Search {
 
   private mayDate(p: Principal): void {
     this.allow(p, "say when something was last changed");
-  }
-
-  private insertVersion(
-    versionId: string,
-    documentId: string,
-    data: Data,
-    p: Principal,
-    now: string,
-    message: string | null,
-    parent: string | null,
-    { editedAt = null }: { editedAt?: string | null } = {},
-  ): void {
-    this.db.versions.add({
-      id: versionId,
-      documentId,
-      data,
-      createdBy: p.id,
-      createdAt: now,
-      message,
-      parentVersionId: parent,
-      editedAt,
-    });
-    this.insertRefs(documentId, versionId, data);
-    this.pruneVersions(documentId);
   }
 
   protected insertRefs(documentId: string, versionId: string, data: Data): void {

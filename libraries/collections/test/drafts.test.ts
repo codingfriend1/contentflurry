@@ -7,6 +7,7 @@ function setUp() {
   let clock = Date.parse("2027-01-01T10:00:00Z");
   let n = 0;
   const pointers = new Map<string, Pointers>();
+  const trashed = new Map<string, string | null>();
   const versions = new Map<string, Version<Data> & { parent: string | null; record: string }>();
   const store: DraftStore<Data> = {
     pointers: (id) => pointers.get(id) ?? null,
@@ -18,6 +19,7 @@ function setUp() {
         .filter((v) => v.record === record)
         .reverse()
         .map(({ id, by, at, message }) => ({ id, by, at, message })),
+    trash: (id, at) => void trashed.set(id, at),
     rewrite: (id, data) => {
       const v = versions.get(id);
       if (v) versions.set(id, { ...v, data });
@@ -31,7 +33,7 @@ function setUp() {
   const wait = (minutes: number) => {
     clock += minutes * 60_000;
   };
-  return { drafts, pointers, versions, wait };
+  return { drafts, pointers, versions, trashed, wait };
 }
 
 it("keeps what's live apart from the draft, and every save as a version", () => {
@@ -109,4 +111,22 @@ it("lists a record's versions, newest first, with which is live and which it's a
     ["v2", "bob", false, true],
     ["v1", "ann", true, false],
   ]);
+});
+
+it("brings a record back from the trash as a draft, with a new version when it changed", () => {
+  const { drafts, pointers, versions, trashed } = setUp();
+  const first = drafts.start("a", { title: "One" }, "ann");
+  drafts.publish("a");
+  drafts.trash("a");
+  expect(trashed.get("a")).toBeTruthy();
+  const back = drafts.untrash("a", {
+    data: { title: "One", slug: "one-2" },
+    by: "bob",
+    message: "Moved",
+  });
+  expect(trashed.get("a")).toBeNull();
+  expect(pointers.get("a")).toEqual({ live: null, draft: back });
+  expect(versions.get(back)).toMatchObject({ parent: first, by: "bob" });
+  drafts.trash("a");
+  expect(drafts.untrash("a")).toBe(back);
 });

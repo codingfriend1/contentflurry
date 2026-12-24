@@ -33,6 +33,8 @@ export interface DraftStore<D> {
   /** A record's versions, newest first, without what they say. */
   versions(record: string): Omit<Version<D>, "data">[];
   add(record: string, version: Version<D> & { parent: string | null }): void;
+  /** Put a record in the trash, with when, or take it out (`null`). */
+  trash(record: string, at: string | null): void;
   /** Change what a version says, when an autosave adds to the one before. */
   rewrite(id: string, data: D): void;
 }
@@ -155,6 +157,29 @@ export class Drafts<D> {
     const to = this.pointers(record);
     if (!to.draft || !to.live) throw new Error("There's no draft beside what's live to discard.");
     this.store.point(record, { live: to.live, draft: null });
+  }
+
+  /** Move it to the trash. Its versions stay, so it can come back. */
+  trash(record: string): void {
+    this.pointers(record);
+    this.store.trash(record, this.options.now());
+  }
+
+  /**
+   * Bring it back from the trash, as a draft even if it was live: going live again is a step of its
+   * own. With `changed`, it comes back saying that, as a new version. Says the version it's at.
+   */
+  untrash(record: string, changed?: { data: D; by: string; message: string | null }): string {
+    const to = this.pointers(record);
+    let at = head(to);
+    if (changed) {
+      const id = this.options.newId();
+      this.store.add(record, { id, ...changed, at: this.options.now(), parent: at });
+      at = id;
+    }
+    this.store.point(record, { live: null, draft: at });
+    this.store.trash(record, null);
+    return at as string;
   }
 
   private says(version: string, data: D): boolean {
