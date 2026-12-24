@@ -1,7 +1,10 @@
+import type { Content as KindContent } from "@contentflurry/schema/content";
 import type { Principal } from "../access/principal.ts";
 import { all } from "../access/role.ts";
 import { seenByVisitors, startingRoles, visitorsRole } from "../access/starting-roles.ts";
+import type { Content } from "../collections/asking.ts";
 import { textOf } from "../content/search.ts";
+import { ContentService } from "../services/content.ts";
 import { keptAbout } from "./about-people.ts";
 import { Activity, Errors } from "./activity.ts";
 import { Addresses } from "./addresses.ts";
@@ -36,6 +39,26 @@ import { Views } from "./views.ts";
  * that stand on their own and get only what they need from here (D-229).
  */
 export class Broker extends Subjects {
+  /**
+   * Everything the site keeps, asked as `p`: its collections, such as `content.redirects`, and every
+   * kind of content, such as `content.posts`, the same calls a plugin or theme makes. Each request is
+   * checked by `p`'s roles, whoever makes it (D-253).
+   *
+   *     await site.asPerson(p).content.posts.create({ title: "Hello" });
+   *     site.asPerson(p).content.redirects.find({});
+   */
+  override asPerson(p: Principal): { content: Content & KindContent } {
+    const collections = super.asPerson(p).content;
+    const kinds = new ContentService(this, p).client();
+    const content = new Proxy(collections, {
+      get: (own, name) =>
+        typeof name === "string" && !Object.hasOwn(own, name)
+          ? (kinds as Record<string, unknown>)[name]
+          : Reflect.get(own, name),
+    });
+    return { content: content as Content & KindContent };
+  }
+
   constructor(options: BrokerOptions) {
     super(options);
     this.kinds.apply();
