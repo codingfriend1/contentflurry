@@ -10,10 +10,13 @@ import {
   keyIdPrefix,
   typeName as label,
   linkOf,
+  lockedAsking,
+  lockedPermissions,
   type Permission,
   permissionProblem,
   published,
   type SavedRole,
+  siteRoles,
   within,
 } from "@contentflurry/core";
 import { isCollection } from "@contentflurry/schema";
@@ -75,7 +78,7 @@ const agentLink = (a: { id: string; name: string }) =>
     : html`<a href="/admin/claude">Claude</a>`;
 
 rolePages.get("/", (c) => {
-  const { broker, me, page, typeName, roleHelpOf } = c.var;
+  const { broker, me, page, typeName, roleHelpOf, permissionWords } = c.var;
   const edit = c.req.query("edit");
   if (edit) return rolePage(c, savedRole(c, edit));
   if (c.req.query("new") !== undefined) return newRole(c);
@@ -94,6 +97,10 @@ rolePages.get("/", (c) => {
   const about = (r: SavedRole) =>
     html`<span class="grow"><strong>${r.name}</strong><span class="muted">${roleHelpOf(r)}</span></span>
       <span class="muted nowrap">${held(r)}</span>`;
+  const fixed = [
+    ...lockedPermissions.map((l) => ({ why: l.why, words: permissionWords(l.permission) })),
+    ...Object.values(lockedAsking).map((l) => ({ why: l.why, words: "" })),
+  ];
   return page(c, {
     title: "Roles",
     lede: "A role says what someone can do. Everything is closed until a role opens it, and someone with several roles has what each of them opens.",
@@ -118,6 +125,18 @@ rolePages.get("/", (c) => {
                 )}</ul></section>`
             : ""
         }
+        <section class="card"><h2>The same for everyone</h2>
+          <p class="muted">The site sets these, and nobody can change them, the owner included.</p>
+          <ul class="list">${fixed.map(
+            (f) =>
+              html`<li><div class="grow"><strong>${f.why}</strong>${f.words ? html`<span class="muted">${f.words}</span>` : ""}</div></li>`,
+          )}</ul></section>
+        <section class="card"><h2>The site's own jobs</h2>
+          <p class="muted">What the site does by itself goes through roles too. Each job can do only this.</p>
+          <ul class="list">${Object.values(siteRoles).map(
+            (r) =>
+              html`<li><div class="grow"><strong>${r.why}</strong><span class="muted">${r.permissions.map(permissionWords).join(" ")}</span></div></li>`,
+          )}</ul></section>
         <section class="card"><ul class="rows"><li><a href="/admin/roles/confirm">
             <span class="grow"><strong>Actions that ask for a passkey</strong><span class="muted">Giving someone access always asks. ${chosen ? `You also chose ${countOf(chosen, "action")}.` : "You can add others, such as publishing pages."}</span></span></a></li>
               </ul>

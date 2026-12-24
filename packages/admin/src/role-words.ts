@@ -288,7 +288,13 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
         ...(most.length ? most.map(([, words]) => words) : [`${andList([...can])} ${table}`]),
       );
     }
-    const text = andList(said);
+    const confirm =
+      p.confirm === true
+        ? ", once they've confirmed it's them with a passkey"
+        : p.confirm
+          ? `. Changing ${andList(p.confirm.map((n) => fieldName(p.tables[0] ?? "", n)))} asks for a passkey`
+          : "";
+    const text = andList(said) + confirm;
     return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
   };
   const describeRole = (permissions: readonly Permission[]) =>

@@ -78,6 +78,10 @@ Under **Details**, pick people in **Shared with**. It lists those whose role ope
 
 A new kind, such as books, starts closed for everyone but the owner and managers. **Staff → Roles** lists it under **Closed for now**. Choose **Choose who**, then **The same people as** posts, or go role by role.
 
+## What's the same for everyone
+
+**Staff → Roles** also lists what the site sets for everyone, which nobody can change, the owner included. Everyone can look after their own passkeys, for example, and adding or removing a passkey always asks for one. Below it are the site's own jobs, such as signing someone in, and the little each one is allowed to do.
+
 ## Check what someone can do
 
 Open **Staff → Check access**, pick a person, Claude or a role, then an item. You get a yes or no for each action, with the reason. Checking changes nothing.

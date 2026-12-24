@@ -1623,6 +1623,14 @@ describe("roles page", () => {
     expect((await get("/admin/staff/invite")).text).toContain(`value="${id}"`);
   });
 
+  it("shows what the site fixes for everyone, and what its own jobs can do", async () => {
+    const roles = (await get("/admin/roles")).text;
+    expect(roles).toContain("The same for everyone");
+    expect(roles).toContain("Adding or removing a passkey always asks for one");
+    expect(roles).toContain("The site's own jobs");
+    expect(roles).toContain("Signing in checks a passkey");
+  });
+
   it("starts from another role, and never from or with what only the owner opens", async () => {
     await post("/admin/roles/save", { name: "Second writer", from: "writer" });
     expect(named("Second writer")?.permissions).toEqual(named("Writer")?.permissions);
