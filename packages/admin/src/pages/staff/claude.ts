@@ -1,4 +1,4 @@
-import type { Permission } from "@contentflurry/core";
+import { isData, type Permission } from "@contentflurry/core";
 import { Hono } from "hono";
 import { html } from "hono/html";
 import type { AdminEnv } from "../../env.ts";
@@ -17,7 +17,8 @@ const asks: Permission = {
   if: true,
   needsApproval: true,
 };
-const asksFor = (permissions: readonly Permission[]) => permissions.some((p) => p.needsApproval);
+const asksFor = (permissions: readonly Permission[]) =>
+  permissions.some((p) => isData(p) && p.needsApproval);
 
 claude.get("/", (c) => {
   const { broker, options, page, hidden, savedRoles, roleHelpOf } = c.var;

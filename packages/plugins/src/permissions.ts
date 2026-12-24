@@ -5,7 +5,7 @@ import {
   isPluginKind,
   isRecord,
   kindNameProblem,
-  type Permission,
+  type DataPermission as Permission,
   type PluginSchedule,
   pathSteps,
   pluginEvents,

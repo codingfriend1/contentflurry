@@ -1,4 +1,5 @@
 import type { Plain, Test } from "@contentflurry/query/compare";
+import { type Abilities, type AbilityPermission, abilityProblem, isAbility } from "./abilities.ts";
 
 /**
  * Who can do what. Everything is closed until a permission in a role opens it, and a role is a list
@@ -18,7 +19,10 @@ import type { Plain, Test } from "@contentflurry/query/compare";
  * Permissions only add to each other, so their order never matters. They're plain data: what's
  * written here is what the database keeps and what the admin's form edits.
  */
-export type Permission = {
+export type Permission = DataPermission | AbilityPermission;
+
+/** A permission about data: which records, which fields, and what may be done to them. */
+export type DataPermission = {
   /** Kinds of content by their id, such as `posts`, or parts of the site (`areas`). */
   tables: readonly string[];
   whose: Whose;
@@ -209,9 +213,9 @@ export function matches(
 }
 
 /** Whether it only opens what's live, and never changes that are still waiting. */
-const onlyLive = (p: Permission) => p.if !== true && p.if.published === true;
+const onlyLive = (p: DataPermission) => p.if !== true && p.if.published === true;
 
-function says(p: Permission, op: Operation): boolean {
+function says(p: DataPermission, op: Operation): boolean {
   const can = (word: Can) => (p.can as readonly Can[]).includes(word);
   switch (op) {
     case "write":
@@ -227,15 +231,19 @@ function says(p: Permission, op: Operation): boolean {
       return can(op);
   }
 }
-const reaches = (p: Permission, table: string) =>
+const reaches = (p: DataPermission, table: string) =>
   p.tables.includes(table) || p.tables.includes(all);
 
 /** The permissions that could open something in this table, whichever record it turns out to be. */
 /** The permissions that open this. One that needs approval never does by itself. */
-export const about = (who: Who, op: Operation, table: string): Permission[] =>
+export const about = (who: Who, op: Operation, table: string): DataPermission[] =>
   who.permissions.filter(
-    (p) => !p.needsApproval && says(p, op) && reaches(p, table) && fitsAsker(p, who),
+    (p): p is DataPermission =>
+      isData(p) && !p.needsApproval && says(p, op) && reaches(p, table) && fitsAsker(p, who),
   );
+
+/** Whether a permission is about data, not an ability. */
+export const isData = (p: Permission): p is DataPermission => !isAbility(p);
 
 function made(whose: Whose, who: Who, record: Facts): boolean {
   if (whose === "any") return true;
@@ -272,7 +280,7 @@ export const opening = (
   table: string,
   record: Facts,
   def: Table | undefined,
-): Permission[] =>
+): DataPermission[] =>
   about(who, op, table).filter((p) => made(p.whose, who, record) && fits(p.if, op, record, def));
 
 /**
@@ -324,6 +332,7 @@ export function fieldsIn(
   { every = [], named = [] }: { every?: readonly string[]; named?: readonly string[] } = {},
 ): Fields {
   const names = permissions
+    .filter(isData)
     .filter((p) => (p.can as readonly Can[]).some((can) => can === "write" || can === op))
     .flatMap((p) => p.fields ?? []);
   if (names.includes(all) && !named.length) return "all";
@@ -347,13 +356,20 @@ export interface World {
   people?: Table;
   /** What a permission with `needsApproval` can be about, reserved or not. */
   approvable?: readonly string[];
+  /** What can be done that isn't data, and what each can be limited by. */
+  abilities?: Abilities;
 }
 
 /** Why a permission can't be saved, in words that finish "it can't be saved, because", or null. */
 export function problem(
-  p: Permission,
-  { types, teams, had, areas = {}, reserved = [], people, approvable = [] }: World,
+  given: Permission,
+  { types, teams, had, areas = {}, reserved = [], people, approvable = [], abilities = {} }: World,
 ): string | null {
+  if (isAbility(given)) {
+    const asker = askerProblem(given.asker, people);
+    return asker ?? abilityProblem(given, abilities, types);
+  }
+  const p = given;
   const extra = Object.keys(p).find((key) => !parts.includes(key));
   if (extra) return `a permission has no part called ${extra}`;
   if (p.needsApproval !== undefined) return approvalProblem(p, approvable);
@@ -419,34 +435,46 @@ export function problem(
       (name) => name !== all && name !== published && !fieldOf(def, name),
     );
     if (missing) return `${table} has no field called ${missing}`;
-    for (const [name, wanted] of Object.entries(rest)) {
-      const link = linkOf(name);
-      if (!link && name.includes(".")) return `a condition can only follow one link, not ${name}`;
-      const via = link && fieldOf(def, link[0]);
-      if (link && (via?.kind !== "reference" || !via.to))
-        return `${link[0]} isn't a field of ${table} that links to something`;
-      if (via?.many)
-        return `${link?.[0]} links to several, so there's no one ${link?.[1]} to look at`;
-      // A link to one of several types: each has to have the field, since the item can be any of them.
-      const targets = link ? (typeof via?.to === "string" ? [via.to] : (via?.to ?? [])) : [table];
-      for (const to of targets) {
-        const field = link
-          ? fieldOf(Object.hasOwn(types, to) ? types[to] : undefined, link[1])
-          : fieldOf(def, name);
-        if (!field)
-          return link
-            ? `${to} has no field called ${link[1]}`
-            : `${table} has no field called ${name}`;
-        const why = testProblem(wanted, field);
-        if (why) return `the condition on ${name} ${why}`;
-      }
+    const why = conditionsProblem(rest, table, types);
+    if (why) return why;
+  }
+  return null;
+}
+
+/** Why conditions on a table's records can't be used, in words that finish “it can't be saved, because”, or null. */
+export function conditionsProblem(
+  conditions: Conditions,
+  table: string,
+  types: World["types"],
+): string | null {
+  const def = Object.hasOwn(types, table) ? types[table] : undefined;
+  for (const [name, wanted] of Object.entries(conditions)) {
+    const link = linkOf(name);
+    if (!link && name.includes(".")) return `a condition can only follow one link, not ${name}`;
+    const via = link && fieldOf(def, link[0]);
+    if (link && (via?.kind !== "reference" || !via.to))
+      return `${link[0]} isn't a field of ${table} that links to something`;
+    if (via?.many)
+      return `${link?.[0]} links to several, so there's no one ${link?.[1]} to look at`;
+    // A link to one of several types: each has to have the field, since the item can be any of them.
+    const targets = link ? (typeof via?.to === "string" ? [via.to] : (via?.to ?? [])) : [table];
+    for (const to of targets) {
+      const field = link
+        ? fieldOf(Object.hasOwn(types, to) ? types[to] : undefined, link[1])
+        : fieldOf(def, name);
+      if (!field)
+        return link
+          ? `${to} has no field called ${link[1]}`
+          : `${table} has no field called ${name}`;
+      const why = testProblem(wanted, field);
+      if (why) return `the condition on ${name} ${why}`;
     }
   }
   return null;
 }
 
 /** A permission to ask for approval is about whole tables, one change at a time. */
-function approvalProblem(p: Permission, approvable: readonly string[]): string | null {
+function approvalProblem(p: DataPermission, approvable: readonly string[]): string | null {
   if (p.needsApproval !== true) return "needsApproval is true, or left out";
   const wrong = p.tables.find((table) => !approvable.includes(table));
   if (wrong || !p.tables.length)
@@ -495,7 +523,7 @@ export function withTeam(
   { kind, name }: { kind: string; name: string },
   now: string | null,
 ): Permission | null {
-  if (typeof p.whose === "string" || !Object.hasOwn(p.whose, kind)) return p;
+  if (!isData(p) || typeof p.whose === "string" || !Object.hasOwn(p.whose, kind)) return p;
   const wanted = p.whose[kind] ?? "";
   const names = typeof wanted === "string" ? [wanted] : wanted.$in;
   if (!names.includes(name)) return p;
@@ -516,6 +544,7 @@ const narrows = (one: If, other: If): boolean =>
 
 /** Whether `other` already opens everything that `p` does. */
 export function within(p: Permission, other: Permission): boolean {
+  if (!isData(p) || !isData(other)) return JSON.stringify(p) === JSON.stringify(other);
   const can = other.can as readonly Can[];
   const fields = other.fields ?? [];
   const reach = ["own", "shared", "any"];

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   Broker,
   endedKeyDays,
+  isData,
   openDatabase,
   type Permission,
   type Principal,
@@ -215,6 +216,7 @@ describe("a key for an outside tool", () => {
       broker.keys
         .preview(owner, { roles: ["editor"], publish })
         .permissions.map((s) => s.permission)
+        .filter(isData)
         .filter((p) => p.tables.includes("posts"))
         .map((p) => [p.can, p.fields]);
     const draft = [[["see", "create", "write"], ["all"]]];

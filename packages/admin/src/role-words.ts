@@ -1,5 +1,6 @@
 import {
   type AccessSummary,
+  type Permission as AnyPermission,
   all,
   areas,
   type Can,
@@ -7,9 +8,10 @@ import {
   conditionOps,
   conditionsOf,
   ifOf,
+  isData,
   typeName as label,
   linkOf,
-  type Permission,
+  type DataPermission as Permission,
   published,
   type RuleCondition,
   type Whose,
@@ -77,8 +79,8 @@ export const areaBoxes: readonly (readonly [id: string, words: string, Permissio
   ["suggest-plugins", "suggest plugins", { can: ["see", "create"], tables: ["plugins"], ...whole }],
 ];
 /** The boxes that one permission, or all of a role, ticks. */
-export const boxesIn = (permissions: readonly Permission[]) =>
-  areaBoxes.filter(([, , box]) => permissions.some((p) => within(box, p)));
+export const boxesIn = (permissions: readonly AnyPermission[]) =>
+  areaBoxes.filter(([, , box]) => permissions.some((p) => isData(p) && within(box, p)));
 const isArea = (table: string) => Object.hasOwn(areas, table);
 
 const opWords: Record<RuleCondition["op"], string> = {
@@ -251,7 +253,8 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
     return `${start} ${w.op === "between" ? words.join(" and ") : orList(words)}`;
   };
   /** One permission in words: "Write and publish posts and pages they made." */
-  const permissionWords = (p: Permission): string => {
+  const permissionWords = (p: AnyPermission): string => {
+    if (!isData(p)) return `Can ${andList([...p.abilities])}.`;
     if (p.needsApproval)
       return "Ask the person it works for to approve one change to the site's settings at a time.";
     const can = new Set<string>(p.can);
@@ -297,9 +300,9 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
     const text = andList(said) + confirm;
     return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
   };
-  const describeRole = (permissions: readonly Permission[]) =>
+  const describeRole = (permissions: readonly AnyPermission[]) =>
     permissions.map(permissionWords).join(" ") || "Nothing yet.";
-  const roleHelpOf = (r: { description: string; permissions: readonly Permission[] }) =>
+  const roleHelpOf = (r: { description: string; permissions: readonly AnyPermission[] }) =>
     r.description || describeRole(r.permissions);
 
   // Every permission of every role someone has, each once, and which role it's from when there are several.

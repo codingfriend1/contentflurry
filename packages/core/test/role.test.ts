@@ -2,6 +2,7 @@ import { f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import {
   about,
+  type DataPermission,
   type Facts,
   fieldsIn,
   matches,
@@ -127,13 +128,13 @@ describe("a role", () => {
   });
 
   it("knows what someone in a team made", () => {
-    const helper = (whose: Permission["whose"]) =>
+    const helper = (whose: DataPermission["whose"]) =>
       who({ can: ["delete"], tables: ["posts"], whose, if: true });
     const by = (...teams: [string, string][]) => ({
       by: ["you"],
       teams: teams.map(([kind, name]) => ({ kind, name })),
     });
-    const can = (whose: Permission["whose"], record: Facts) =>
+    const can = (whose: DataPermission["whose"], record: Facts) =>
       may(helper(whose), "delete", "posts", record);
     expect(can({ team: "News" }, by(["team", "News"]))).toBe(true);
     expect(can({ team: "News" }, by(["region", "News"]))).toBe(false);
