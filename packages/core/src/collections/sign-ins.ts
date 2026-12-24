@@ -40,7 +40,7 @@ const passkeysOf = (people: string, about: Purpose, restore: Restore) =>
       personId: f.reference(people, { required: true }),
       publicKey: f.text({ required: true }),
       counter: f.int({ default: 0 }),
-      transports: f.json({ default: [] as string[] }),
+      transports: f.json<string[]>({ default: [] }),
       name: f.text({ required: true }),
       createdAt: f.datetime({ required: true }),
       lastUsedAt: f.datetime(),
@@ -107,7 +107,7 @@ export const oauthClients = collection({
   restore: "never",
   fields: {
     name: f.text({ required: true }),
-    redirectUris: f.json({ required: true }),
+    redirectUris: f.json<string[]>({ required: true }),
     createdAt: f.datetime({ required: true }),
     /** When someone first let it in. One nobody did goes after a day. */
     usedAt: f.datetime(),

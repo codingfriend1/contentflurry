@@ -1,7 +1,7 @@
 import { forADay } from "@contentflurry/query";
 import type { FieldDef } from "@contentflurry/schema";
-import type { Permission } from "../access/role.ts";
 import { tableOf } from "../collections/collection.ts";
+import * as people from "../collections/people.ts";
 import * as signIns from "../collections/sign-ins.ts";
 import { visitDevices, visitSources } from "../net/visit.ts";
 import { type Rule, ruleLevels } from "../proofreading/rules.ts";
@@ -34,28 +34,7 @@ import { keepDeliveryDays } from "./webhooks.ts";
 
 // People, agents and plugins -------------------------------------------------------------------------
 
-/** Everyone who can do something here, except members. */
-const principals = table({
-  about: "accounts",
-  restore: "keep",
-  columns: {
-    id: text().key(),
-    kind: oneOf("user", "agent", "plugin", "system").about("nothing"),
-    name: text(),
-    /** The name shown on the site, when they chose one (D-138). */
-    publicName: text().optional(),
-    /** Only for someone who chose to sign in by email (D-153). */
-    email: text().unique().optional(),
-    createdAt: time(),
-    pausedAt: time().optional(),
-    endsAt: time().optional(),
-    removedAt: time().optional(),
-    /** For Claude: whether it may open the admin signed in as the owner it works for. */
-    opensAdmin: boolean().default(false),
-    /** What the site's people fields say about them, such as `{ plan: "paid" }`. */
-    fields: json<Record<string, unknown>>().default({}),
-  },
-});
+const principals = tableOf(people.principals);
 
 const sessions = tableOf(signIns.sessions);
 
@@ -63,95 +42,23 @@ const passkeys = tableOf(signIns.passkeys);
 
 const signInCodes = tableOf(signIns.signInCodes);
 
-const invites = table({
-  about: "invites",
-  restore: "never",
-  columns: {
-    id: text().key(),
-    principalId: text().optional(),
-    name: text(),
-    roles: json<string[]>().default([]),
-    teamIds: json<string[]>().default([]),
-    createdBy: text(),
-    createdAt: time(),
-    expiresAt: time(),
-    usedAt: time().optional(),
-    /** When the access it gives ends, which is not when the invite does. */
-    accessEndsAt: time().optional(),
-  },
-});
+const invites = tableOf(people.invites);
 
 const apiKeys = tableOf(signIns.apiKeys);
 
-/** People who were erased, by id only, so restoring an older backup erases them again. */
-const erasures = table({
-  about: "erasures",
-  restore: "keep",
-  columns: {
-    principalId: text().key(),
-    placeholder: text(),
-    at: time(),
-    documents: json<string[]>().default([]),
-    media: json<string[]>().default([]),
-  },
-});
+const erasures = tableOf(people.erasures);
 
 // Who may do what ------------------------------------------------------------------------------------
 
-/** Every role except Owner and Manager, as a list of permissions (see ../access/role.ts). */
-const roles = table({
-  about: "nothing",
-  restore: "keep",
-  columns: {
-    id: text().key(),
-    name: text(),
-    description: text().default(""),
-    permissions: json<Permission[]>(),
-    createdAt: time(),
-    updatedAt: time(),
-  },
-});
+const roles = tableOf(people.roles);
 
-const teams = table({
-  about: "nothing",
-  restore: "keep",
-  columns: {
-    id: text().key(),
-    /** What it stands for, such as `team` or `region`: a permission can be about what its members made. */
-    kind: text().default("team"),
-    name: text(),
-    description: text().default(""),
-    createdAt: time(),
-    updatedAt: time(),
-  },
-});
+const teams = tableOf(people.teams);
 
-const teamMembers = table({
-  about: "accounts",
-  restore: "keep",
-  index: ["principalId"],
-  columns: { teamId: text().key(), principalId: text().key(), addedAt: time() },
-});
+const teamMembers = tableOf(people.teamMembers);
 
-/** A holder is a person, an agent or a team, so there's one list of who has which role. */
-const roleHolders = table({
-  about: "accounts",
-  restore: "keep",
-  columns: { holder: text().key(), role: text().key() },
-});
+const roleHolders = tableOf(people.roleHolders);
 
-/** Who an item is shared with. What they may do with it comes from their roles. */
-const shares = table({
-  about: "shares",
-  restore: "keep",
-  index: ["principalId"],
-  columns: {
-    documentId: text().key(),
-    principalId: text().key(),
-    createdBy: text(),
-    createdAt: time(),
-  },
-});
+const shares = tableOf(people.shares);
 
 /** Sign-in links that work once and were opened, by a hash, until they run out. */
 const oauthClients = tableOf(signIns.oauthClients);

@@ -5,6 +5,7 @@ import {
   boolean,
   json,
   number,
+  oneOf,
   type Restore,
   siteTable,
   type Table,
@@ -30,6 +31,13 @@ export interface Collection {
   notAboutPeople?: readonly string[];
   /** Fields to find records by quickly. */
   index?: readonly string[];
+  /**
+   * The fields a record is found by, together, such as a team and a person in it. Without it, each
+   * record has an `id`.
+   */
+  key?: readonly string[];
+  /** Fields that name a record of another table, which takes this one with it when it goes. */
+  partOf?: Readonly<Record<string, string>>;
 }
 
 export const collection = <C extends Collection>(described: C): C => described;
@@ -43,14 +51,19 @@ function columnOf(name: string, field: FieldDef): Columns[string] {
     slug: text,
     url: text,
     datetime: text,
-    choice: text,
     reference: text,
     number: number,
     boolean: boolean,
     json: json,
   };
-  const make = kinds[field.kind];
-  if (!make || ("many" in field && field.many))
+  // One of a few words, which the database also refuses any other of. Several are a list.
+  const make =
+    field.kind === "choice"
+      ? field.many
+        ? json
+        : () => oneOf(...Object.keys(field.choices)) as AnyColumn
+      : kinds[field.kind];
+  if (!make || (field.kind !== "choice" && "many" in field && field.many))
     throw new Error(`A record's ${name} can't be a ${field.kind} field yet.`);
   let column = make();
   if (field.unique) column = column.unique() as AnyColumn;
@@ -66,19 +79,25 @@ type ColumnFor<F> =
     : KeptOf<F> extends "required"
       ? Column<Holds<F>, true>
       : Column<Holds<F> | null, false>;
-export type ColumnsOf<C extends Collection> = { id: Column<string, true> } & {
+export type ColumnsOf<C extends Collection> = (C extends { key: readonly string[] }
+  ? unknown
+  : { id: Column<string, true> }) & {
   -readonly [K in keyof C["fields"]]: ColumnFor<C["fields"][K]>;
 };
 /** What a record of the collection holds. */
 export type RecordOf<C extends Collection> = Row<ColumnsOf<C>>;
 
-/** The table a collection is kept in: an `id`, then a column for each field. */
+/** The table a collection is kept in: an `id` unless it has a `key`, then a column for each field. */
 export function tableOf<C extends Collection>(described: C): Table<ColumnsOf<C>> {
+  const { key, partOf = {}, notAboutPeople = [] } = described;
   const columns = Object.fromEntries([
-    ["id", text().key()],
+    ...(key ? [] : [["id", text().key()]]),
     ...Object.entries(described.fields).map(([name, field]) => {
-      const column = columnOf(name, field);
-      return [name, described.notAboutPeople?.includes(name) ? column.about("nothing") : column];
+      let column = columnOf(name, field);
+      if (key?.includes(name)) column = column.key();
+      const owner = partOf[name];
+      if (owner) column = column.partOf(owner);
+      return [name, notAboutPeople.includes(name) ? column.about("nothing") : column];
     }),
   ]) as unknown as ColumnsOf<C>;
   return siteTable(

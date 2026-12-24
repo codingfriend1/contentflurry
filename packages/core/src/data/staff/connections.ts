@@ -193,7 +193,7 @@ export class Connections {
   /** The app that registered with this id, or null. */
   client(id: string): ConnectionClient | null {
     const row = this.signIn().oauthClients.get({ id });
-    return row ? { id: row.id, name: row.name, redirectUris: row.redirectUris as string[] } : null;
+    return row ? { id: row.id, name: row.name, redirectUris: row.redirectUris } : null;
   }
 
   /**

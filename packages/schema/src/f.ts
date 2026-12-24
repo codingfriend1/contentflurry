@@ -140,17 +140,12 @@ interface Described {
 }
 type Choices<C extends string> = Readonly<Record<C, string | Described>> | readonly C[];
 
-function choice<const C extends string>(
+type ChoiceOptions<C extends string> = Options<"choice", "choices" | "many" | "default"> &
+  ({ many: true; default?: readonly NoInfer<C>[] } | { many?: false; default?: NoInfer<C> });
+function choice<const C extends string, const O extends ChoiceOptions<C> = { many?: false }>(
   choices: Choices<C>,
-  o: Options<"choice", "choices" | "many" | "default"> & {
-    many: true;
-    default?: readonly NoInfer<C>[];
-  },
-): Field<C[]>;
-function choice<const C extends string>(
-  choices: Choices<C>,
-  o?: Options<"choice", "choices" | "many" | "default"> & { many?: false; default?: NoInfer<C> },
-): Field<C>;
+  o?: O,
+): Field<O extends { many: true } ? C[] : C, KeptBy<O>>;
 function choice(
   choices: Choices<string>,
   o: Options<"choice", "choices"> = {},
@@ -166,6 +161,15 @@ function choice(
     ...(about.length ? { about: Object.fromEntries(about) } : {}),
     ...o,
   };
+}
+
+function json<T = unknown>(o: Options<"json", "default"> & { default: T }): Field<T, "default">;
+function json<T = unknown>(
+  o: Options<"json", "default"> & { required: true },
+): Field<T, "required">;
+function json<T = unknown>(o?: Options<"json", "default">): Field<T, "optional">;
+function json(o: Options<"json"> = {}): Field<unknown> {
+  return { kind: "json", ...o };
 }
 
 /** What a whole description holds: `HoldsAll<typeof webhook>`. */
@@ -232,10 +236,8 @@ export const f = {
     to,
     ...o,
   }),
-  /** Any value. With a `default`, it holds what the default is: `f.json({ default: [] as string[] })`. */
-  json: <const O extends Options<"json">>(
-    o?: O,
-  ): Field<O extends { default: infer D } ? D : unknown, KeptBy<O>> => ({ kind: "json", ...o }),
+  /** Any value: `f.json<string[]>({ default: [] })`. */
+  json,
 };
 
 /** The types a link field can point to: one, or several. */
