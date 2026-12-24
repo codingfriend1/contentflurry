@@ -49,6 +49,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [Authentication](../libraries/authentication/README.md) | Who is this? Sign-ins, passkeys, and codes by email, for each list of people |
 | [Authorization](../libraries/authorization/README.md) | Roles, and what they open: yes, no, or only these records and fields |
 | [Cache](../libraries/cache/README.md) | Keeps what was slow to make until something it was made from changes |
+| [Collections](../libraries/collections/README.md) | What an app keeps, described with fields and asked as someone, each request checked |
 | [Errors](../libraries/errors/README.md) | Codes, plain messages, fixes, and the answer to send |
 | [Images](../libraries/images/README.md) | Smaller copies of an upload, and photos without where they were taken |
 | [Jobs](../libraries/jobs/README.md) | What an app does by itself now and then, all ending together when it closes |
