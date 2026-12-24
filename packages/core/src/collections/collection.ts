@@ -1,17 +1,8 @@
-import type { Column, Columns, Row, Settings } from "@contentflurry/query";
+import { columnsOf } from "@contentflurry/collections";
+import type { Column, Row, Settings } from "@contentflurry/query";
 import type { FieldDef, Holds, KeptOf } from "@contentflurry/schema";
 import type { Purpose } from "../data/personal-data.ts";
-import {
-  boolean,
-  json,
-  number,
-  oneOf,
-  type Restore,
-  settings,
-  siteTable,
-  type Table,
-  text,
-} from "../query/table.ts";
+import { type Restore, settings, siteTable, type Table } from "../query/table.ts";
 
 /**
  * Something the site keeps, described with the same fields as content (D-253). Without `drafts` or
@@ -88,36 +79,6 @@ function restoreFieldsOf(described: Collection): Record<string, Restore> | undef
   );
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: a column holds whatever its field does
-type AnyColumn = Columns[string] & { default(value: any): Columns[string] };
-
-function columnOf(name: string, field: FieldDef): Columns[string] {
-  const kinds: Record<string, () => AnyColumn> = {
-    text: text,
-    slug: text,
-    url: text,
-    datetime: text,
-    reference: text,
-    number: number,
-    boolean: boolean,
-    json: json,
-  };
-  // One of a few words, which the database also refuses any other of. Several are a list.
-  const make =
-    field.kind === "choice"
-      ? field.many
-        ? json
-        : () => oneOf(...Object.keys(field.choices)) as AnyColumn
-      : kinds[field.kind];
-  if (!make || (field.kind !== "choice" && "many" in field && field.many))
-    throw new Error(`A record's ${name} can't be a ${field.kind} field yet.`);
-  let column = make();
-  if (field.unique) column = column.unique() as AnyColumn;
-  const given = "default" in field ? field.default : undefined;
-  if (given !== undefined) return column.default(given);
-  return field.required ? column : column.optional();
-}
-
 /** The column a field is kept in: never empty when it has a default or is required. */
 type ColumnFor<F> =
   KeptOf<F> extends "default"
@@ -143,24 +104,19 @@ export type TableOf<C extends Collection> = C extends { single: true }
 
 /** The table a collection is kept in: an `id` unless it has a `key`, then a column for each field. */
 export function tableOf<C extends Collection>(described: C): TableOf<C> {
-  const { key, partOf = {}, fieldsAbout = {}, about } = described;
+  const { fieldsAbout = {}, about } = described;
   const restore = restoring(described.restore);
   const restoreFields = restoreFieldsOf(described);
-  const fields = Object.entries(described.fields).map(([name, field]) => {
-    let column = columnOf(name, field);
-    if (key?.includes(name)) column = column.key();
-    const owner = partOf[name];
-    if (owner) column = column.partOf(owner);
+  const columns = columnsOf(described, (name, column) => {
     const purpose = fieldsAbout[name];
-    return [name, purpose ? column.about(purpose) : column];
+    return purpose ? column.about(purpose) : column;
   });
   if (described.single)
     return settings({
-      columns: Object.fromEntries(fields),
+      columns,
       about,
       restore,
       ...(restoreFields ? { restoreFields } : {}),
     }) as never;
-  const columns = Object.fromEntries([...(key ? [] : [["id", text().key()]]), ...fields]);
   return siteTable({ columns, index: described.index ?? [] }, { about, restore }) as never;
 }

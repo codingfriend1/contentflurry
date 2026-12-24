@@ -34,6 +34,8 @@ broker.asRole("sign-in").content.passkeys.update({ id }, { counter });
 
 How the site is set up is one record, [`settings`](settings.ts): mail, the CDN, backups off the server, members, comments, emails to subscribers and business records, each a part that's empty until it's turned on. Ask a part with `part(db, "mail").get()`. What visitors see about the site is the content type `branding`.
 
+How a collection becomes a table, and how each request is checked, is the [collections library](../../../../libraries/collections/README.md). What's here is ContentFlurry's own: the collections, what each keeps about people and how a backup treats it, the locked permissions, and the site's own jobs.
+
 Sign-ins, passkeys, codes by email, keys for outside tools and AI apps, for the team and for members, are in [`sign-ins.ts`](sign-ins.ts).
 
 People, invites, roles, teams and shares are described in [`people.ts`](people.ts), and their tables are made from them; teams, roles and invites are asked through roles, and the others move there one at a time.

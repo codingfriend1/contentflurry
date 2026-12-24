@@ -1,0 +1,24 @@
+# Collections
+
+Describe what an app keeps with fields, then ask it as someone: each request is checked before it reaches the table. Which records come back, which of their fields, and which fields a change may touch.
+
+```ts
+const notes = { whose: "owner", fields: { owner: { kind: "text", required: true }, text: { kind: "text" } } };
+const db = bind(connection, { notes: table({ columns: columnsOf(notes) }) });
+
+const asAnn = asking(checks, ann, "notes", notes, recordsOf(db.notes));
+asAnn.find(); // only the notes Ann's permissions open, with only the fields they open
+asAnn.update({ id }, { text: "Hi" }); // refused unless she may change `text` in that note
+```
+
+## What it does
+
+- **`columnsOf(described)`** makes a table's columns from its fields: a field that's required or has a default is never empty, a `choice` is one of its words, `key` and `partOf` work like the query library's. Each record has an `id` unless there's a `key` or only one record (`single: true`). The second argument adds to a column, such as what it keeps about people.
+- **`asking(checks, asker, name, described, rows)`** gives the same `find`, `get`, `create`, `update` and `remove` the query library's records have, or `get` and `set` for one record. A change is checked as the record is and as it would be, so nobody can hand a record to someone else. Asking for someone else's records, when only their own are open, is refused rather than answered with nothing.
+- **`whose`** names the field that says whose a record is, so a permission can open "their own".
+
+## What the app passes in
+
+`checks` is the app's: whether someone may do something (`holds`, usually the authorization library's `may`), the fields they may see or change, whether a change needs them to confirm it's them, the error for a refusal, and their id. The library has no roles, people or errors of its own.
+
+The code is in [`asking.ts`](src/asking.ts) and [`columns.ts`](src/columns.ts).

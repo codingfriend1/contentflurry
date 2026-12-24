@@ -1,0 +1,77 @@
+import { type Facts, type Fields, may, type Operation } from "@contentflurry/authorization";
+import type { Records } from "@contentflurry/query";
+import { expect, it } from "vitest";
+import { asking, type Checks, columnsOf } from "../src/index.ts";
+
+const notes = {
+  whose: "owner",
+  fields: { owner: { kind: "text", required: true }, text: { kind: "text" } },
+};
+type Note = Record<string, unknown>;
+
+// Ann may see and change the text of her own notes, and nobody else's.
+const ann = {
+  id: "ann",
+  permissions: [
+    {
+      can: ["see", "write"],
+      tables: ["notes"],
+      fields: ["text"],
+      whose: "own",
+      if: true,
+    },
+  ] as const,
+};
+type Asker = typeof ann;
+const checks: Checks<Asker> = {
+  holds: (a, op, on, record) => may(a, op, on, record),
+  fields: (_a, _op, _on, _record: Facts): Fields => ["text"],
+  confirm: () => {},
+  refused: (a, op: Operation, on) => new Error(`${a.id} may not ${op} ${on}`),
+  idOf: (a) => a.id,
+};
+
+/** Records kept in a list, which is all a test needs. */
+function listOf(rows: Note[]): Records<Note> {
+  const fits =
+    (query: Note = {}) =>
+    (row: Note) =>
+      Object.entries(query).every(([key, value]) => row[key] === value);
+  return {
+    find: ({ query } = {}) => rows.filter(fits(query)),
+    get: (query) => rows.find(fits(query)) ?? null,
+    create: (row) => void rows.push(row),
+    update: (query, change) =>
+      rows.filter(fits(query)).map((row) => Object.assign(row, change)).length,
+    remove: (query) => {
+      const kept = rows.filter((row) => !fits(query)(row));
+      const gone = rows.length - kept.length;
+      rows.splice(0, rows.length, ...kept);
+      return gone;
+    },
+  };
+}
+
+function notesOf() {
+  const rows = listOf([
+    { id: "1", owner: "ann", text: "Mine" },
+    { id: "2", owner: "bo", text: "His" },
+  ]);
+  return asking(checks, ann, "notes", notes, rows);
+}
+
+it("makes a column for each field, and an id", () => {
+  expect(Object.keys(columnsOf(notes))).toEqual(["id", "owner", "text"]);
+});
+
+it("finds only what the asker's permissions open, with only the fields they open", () => {
+  expect(notesOf().find()).toEqual([{ id: "1", text: "Mine" }]);
+});
+
+it("refuses someone else's records, and a change to a field that isn't open", () => {
+  const asAnn = notesOf();
+  expect(() => asAnn.find({ query: { owner: "bo" } })).toThrow("may not read notes");
+  asAnn.update({ id: "1" }, { text: "Changed" });
+  expect(asAnn.get({ id: "1" })).toEqual({ id: "1", text: "Changed" });
+  expect(() => asAnn.update({ id: "1" }, { owner: "bo" })).toThrow("may not write notes");
+});

@@ -10,6 +10,7 @@
   "dependencies": {
     "@contentflurry/authentication": "workspace:*",
     "@contentflurry/authorization": "workspace:*",
+    "@contentflurry/collections": "workspace:*",
     "@contentflurry/errors": "workspace:*",
     "@contentflurry/images": "workspace:*",
     "@contentflurry/limits": "workspace:*",
