@@ -40,8 +40,8 @@ export class Teams {
 
   /** The site's teams, with their roles and who's in them. */
   find(p: Principal): Team[] {
-    this.host.allow(p, { can: "see", table: "people", to: "see the site's teams" });
-    const rows = this.db.teams.oldest("name").all();
+    this.host.allow(p, { can: "see", table: "teams", to: "see the site's teams" });
+    const rows = this.host.asPerson(p).content.teams.find({ sort: { name: 1 } });
     return rows.map((g) => ({
       ...g,
       roles: this.host.roleAssignments.by(g.id),
@@ -69,7 +69,7 @@ export class Teams {
       const name = words.name.trim();
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(named))
         throw refused(name, "its name in code has to be lowercase letters, digits and dashes");
-      if (this.db.teams.find({ id: `team:${named}` }).any())
+      if (this.host.asPerson(p).content.teams.get({ id: `team:${named}` }))
         throw refused(name, `another team is already called ${named} in code`);
     }
     const id = `team:${named ?? uuidv7()}`;
@@ -99,13 +99,14 @@ export class Teams {
       this.host.roleAssignments.set(id, []);
       this.db.teamMembers.find({ teamId: id }).remove();
       this.host.changed(["names"]);
-      this.db.teams.find({ id }).remove();
+      this.host.asPerson(p).content.teams.remove({ id });
       this.host.audit(p, "team.delete", id, `Deleted the team ${team.name}`);
     });
   }
 
+  /** Asked before anything else, so someone who can't change teams learns nothing about them. */
   private mayChange(p: Principal, to: string): void {
-    this.host.allow(p, { can: "write", table: "people", to, confirm: true });
+    this.host.allow(p, { can: "write", table: "teams", to });
   }
 
   private known(p: Principal, id: string): Team {
@@ -153,8 +154,9 @@ export class Teams {
       const at = host.now();
       const description = words.description.trim().slice(0, 200);
       const said = { kind, name, description, updatedAt: at };
-      if (before) this.db.teams.find({ id }).set(said);
-      else this.db.teams.add({ id, ...said, createdAt: at });
+      const { teams } = host.asPerson(p).content;
+      if (before) teams.update({ id }, said);
+      else teams.create({ id, ...said, createdAt: at });
       host.roleAssignments.set(id, roles);
       if (before && name !== before.name)
         for (const role of naming) rewriteRole(host, p, role, (s) => withTeam(s, before, name));

@@ -35,6 +35,23 @@ const pageRole = () =>
     ],
   }).id;
 
+describe("teams", () => {
+  it("asks for a passkey to make, change or delete one, and only a manager can", () => {
+    const unconfirmed = { ...owner, confirmed: false };
+    expect(() => team("Sales", ["editor"], [], unconfirmed)).toThrow(/confirm it's you/);
+    const id = team("Sales", ["editor"]);
+    expect(() => broker.teams.update(unconfirmed, id, { name: "Sellers" })).toThrow(
+      /confirm it's you/,
+    );
+    expect(() => broker.teams.remove(unconfirmed, id)).toThrow(/confirm it's you/);
+    const editor = now(person("Eve", ["editor"]));
+    expect(() => broker.teams.find(editor)).toThrow(refused);
+    expect(() => broker.teams.remove(editor, id)).toThrow(refused);
+    broker.teams.remove(owner, id);
+    expect(broker.teams.find(owner)).toEqual([]);
+  });
+});
+
 describe("several roles", () => {
   it("adds up what each role allows, and says which one allows it", () => {
     const role = pageRole();
