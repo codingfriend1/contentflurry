@@ -28,6 +28,9 @@ import type {
 
 /** What each state means for a query with `d`. */
 
+/** The ways the broker says someone may not (`denied`). */
+const refusals = new Set(["CF-AUTH001", "CF-AUTH009", "CF-AUTH011", "CF-API002"]);
+
 const states: Record<State, Record<string, unknown>> = {
   draft: { published: false, scheduled: false },
   scheduled: { scheduled: true },
@@ -416,16 +419,9 @@ export abstract class Reading extends People {
   /** Everyone who made something of this type, drafts included, by name. */
   authors(p: Principal, type: string): { id: string; name: string }[] {
     this.typeDef(type);
-    const scope = this.requireDrafts(p, type);
-    const rows = this.db.ask<{ id: string }>(
-      `SELECT DISTINCT d.created_by AS id FROM documents d
-         JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
-         WHERE d.type = ? AND d.deleted_at IS NULL AND ${scope.sql}`,
-      type,
-      ...scope.params,
-    );
-    return rows
-      .map(({ id }) => ({ id, name: this.authorName(p, id) }))
+    const made = this.asKind(p, type, "drafts").find({ fields: { createdBy: true } });
+    return [...new Set(made.map((item) => String(item.createdBy)))]
+      .map((id) => ({ id, name: this.authorName(p, id) }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -453,33 +449,38 @@ export abstract class Reading extends People {
       return types.flatMap((type) => this.choices(p, type, ids, limit)).slice(0, limit);
     const type = types;
     const def = this.typeDef(type);
-    const scope = this.draftScope(p, type) ?? { sql: "1 = 0", params: [] };
-    const liveScope = this.liveScope(p, type) ?? { sql: "1 = 0", params: [] };
-    const seen = this.seenSql(p, type);
-    const live = `CASE WHEN ${seen.sql} AND ${liveScope.sql} THEN d.published_version_id END`;
-    const version = `CASE WHEN ${scope.sql} THEN COALESCE(d.draft_version_id, d.published_version_id) ELSE ${live} END`;
-    const rows = this.db.ask<{
-      id: string;
-      data: string;
-    }>(
-      `SELECT d.id, v.data FROM documents d JOIN versions v ON v.id = ${version}
-         WHERE d.type = ? AND d.deleted_at IS NULL AND ${ids ? "d.id IN (SELECT value FROM json_each(?))" : "d.locale = ?"}
-         ORDER BY d.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 1000)}`,
-      ...scope.params,
-      ...seen.params,
-      ...liveScope.params,
-      type,
-      ids ? JSON.stringify(ids) : this.defaultLocale,
+    const query = ids ? { id: { $in: [...ids] } } : { locale: this.defaultLocale };
+    const asked = {
+      query,
+      sort: { createdAt: -1 as const },
+      limit: Math.min(Math.max(limit, 1), 1000),
+    };
+    // Drafts they may see by their latest title, and otherwise what's live.
+    const drafts = this.unlessRefused(() => this.asKind(p, type, "drafts").find(asked));
+    const seen = new Set(drafts.map((item) => item.id));
+    const live = this.unlessRefused(() => this.asKind(p, type, "live").find(asked)).filter(
+      (item) => !seen.has(item.id),
     );
-    return rows.map((r) => {
-      const data = JSON.parse(r.data) as Data;
-      return {
-        id: r.id,
-        name: String(
-          data[def.titleField ?? "title"] ?? this.withoutSensitive(type, data).name ?? r.id,
-        ),
-      };
-    });
+    return [...drafts, ...live]
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, asked.limit)
+      .map((item) => {
+        const data = this.withoutSensitive(type, item as Data);
+        return {
+          id: String(item.id),
+          name: String(item[def.titleField ?? "title"] ?? data.name ?? item.id),
+        };
+      });
+  }
+
+  /** What `ask` finds, or nothing when `p` may open none of it. */
+  private unlessRefused<T>(ask: () => T[]): T[] {
+    try {
+      return ask();
+    } catch (error) {
+      if (isContentFlurryError(error) && refusals.has(error.code)) return [];
+      throw error;
+    }
   }
 
   // ---------- sharing ----------
@@ -614,17 +615,26 @@ export abstract class Reading extends People {
         .filter((t) => this.holds(them, "write", t, own) && !this.holds(them, "publish", t, own))
         .map((t) => `${id} ${t}`);
     });
-    const from = `FROM documents d JOIN versions v ON v.id = d.draft_version_id
-      WHERE d.deleted_at IS NULL AND d.type IN (SELECT value FROM json_each(?))
-        AND d.id NOT IN (SELECT document_id FROM schedules)
-        AND (v.created_by LIKE 'agent:%' OR v.created_by LIKE 'plugin:%' OR
-          v.created_by || ' ' || d.type IN (SELECT value FROM json_each(?)))`;
-    const args = [JSON.stringify(types), JSON.stringify(cannot)];
-    const total = this.db.ask<{ n: number }>(`SELECT count(*) AS n ${from}`, ...args)[0]?.n ?? 0;
-    const rows = this.db.ask<{ id: string; createdBy: string }>(
-      `SELECT d.id, v.created_by ${from} ORDER BY v.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 100)}`,
-      ...args,
-    );
+    // Not already scheduled, and saved by Claude, a plugin, or someone who can't publish it.
+    const waiting = types.flatMap((type) => {
+      const them = cannot.filter((one) => one.endsWith(` ${type}`)).map((one) => one.split(" ")[0]);
+      const query = [
+        { savedBy: { $startsWith: "agent:" } },
+        { savedBy: { $startsWith: "plugin:" } },
+        { savedBy: { $in: them } },
+      ].map((by) => ({ ...by, hasDraft: true, scheduled: false }));
+      return this.unlessRefused(() =>
+        this.asKind(p, type, "drafts").find({
+          query,
+          fields: { id: true, savedBy: true, savedAt: true },
+        }),
+      );
+    });
+    waiting.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+    const total = waiting.length;
+    const rows = waiting
+      .slice(0, Math.min(Math.max(limit, 1), 100))
+      .map((item) => ({ id: String(item.id), createdBy: String(item.savedBy) }));
     return {
       docs: rows.map((r) => ({
         doc: this.view(p, this.load(r.id, "head")),
