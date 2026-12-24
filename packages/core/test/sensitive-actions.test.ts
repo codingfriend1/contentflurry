@@ -38,7 +38,7 @@ describe("actions that ask for a passkey", () => {
   it("asks only before the chosen ones, however they're reached", async () => {
     const [a, b, post] = [draft("pages", "a"), draft("pages", "b"), draft("posts", "c")];
     broker.publish(stale, a.id);
-    broker.setSensitiveActions(owner, ["publish pages", "publish themes"]);
+    broker.sensitiveActions.set(owner, ["publish pages", "publish themes"]);
     expect(() => broker.publish(stale, b.id)).toThrow(asks);
     expect(() => broker.unpublish(stale, a.id)).toThrow(asks);
     expect(() => broker.schedule.publishAt(stale, b.id, new Date(time + 60_000))).toThrow(asks);
@@ -47,13 +47,13 @@ describe("actions that ask for a passkey", () => {
     broker.publish(stale, post.id);
     broker.updateDraft(stale, b.id, { title: "B" }, { baseVersionId: b.versionId });
     broker.publish(owner, b.id);
-    broker.setSensitiveActions(owner, []);
+    broker.sensitiveActions.set(owner, []);
     broker.unpublish(stale, a.id);
   });
 
   it("leaves them to people, whatever Claude was granted", () => {
     const page = draft("pages", "a");
-    broker.setSensitiveActions(owner, ["publish pages"]);
+    broker.sensitiveActions.set(owner, ["publish pages"]);
     expect(() => broker.publish(claude, page.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH009" }),
     );
@@ -62,7 +62,7 @@ describe("actions that ask for a passkey", () => {
   });
 
   it("doesn't let an unconfirmed edit ride along with a schedule, and a confirmed schedule still runs", () => {
-    broker.setSensitiveActions(owner, ["publish pages"]);
+    broker.sensitiveActions.set(owner, ["publish pages"]);
     const [a, b] = [draft("pages", "a"), draft("pages", "b")];
     for (const d of [a, b]) broker.schedule.publishAt(owner, d.id, new Date(time + 60_000));
     broker.updateDraft(stale, a.id, { title: "Changed" }, { baseVersionId: a.versionId });
@@ -72,19 +72,19 @@ describe("actions that ask for a passkey", () => {
   });
 
   it("can only be changed by someone confirmed who manages roles, and never turns off the fixed ones", () => {
-    expect(() => broker.setSensitiveActions(stale, [])).toThrow(asks);
+    expect(() => broker.sensitiveActions.set(stale, [])).toThrow(asks);
     const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };
-    expect(() => broker.setSensitiveActions(editor, [])).toThrow();
-    expect(() => broker.setSensitiveActions(owner, ["manage people"])).toThrow();
-    expect(broker.sensitiveActions(owner).map((a) => a.on)).not.toContain("people");
+    expect(() => broker.sensitiveActions.set(editor, [])).toThrow();
+    expect(() => broker.sensitiveActions.set(owner, ["manage people"])).toThrow();
+    expect(broker.sensitiveActions.list(owner).map((a) => a.on)).not.toContain("people");
     expect(() => broker.invites.create(stale, { name: "S", roles: ["manager"] })).toThrow(asks);
   });
 
   it("keeps today's choices through a restore", async () => {
     const before = broker.backups.create(owner);
-    broker.setSensitiveActions(owner, ["delete pages"]);
+    broker.sensitiveActions.set(owner, ["delete pages"]);
     await broker.backups.restore(owner, before.name);
-    expect(broker.sensitiveActions(owner).filter((a) => a.asks)).toEqual([
+    expect(broker.sensitiveActions.list(owner).filter((a) => a.asks)).toEqual([
       { verb: "delete", on: "pages", asks: true },
     ]);
   });

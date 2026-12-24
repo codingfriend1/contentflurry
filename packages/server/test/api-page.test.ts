@@ -122,7 +122,7 @@ describe("the API page in the admin", () => {
 
   it("leaves asking for a passkey to the admin", async () => {
     const { broker } = site;
-    broker.setSensitiveActions(owner, ["publish posts"]);
+    broker.sensitiveActions.set(owner, ["publish posts"]);
     const post = broker.createDraft(owner, "posts", { title: "Soup", slug: "soup" });
     const request = new Request(`http://localhost/content/posts/${post.id}/publish`, {
       method: "POST",

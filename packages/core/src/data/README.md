@@ -104,6 +104,7 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`sessions`](staff/sessions.ts), [`passkeys`](staff/passkeys.ts), [`emailSignIn`](staff/email-sign-in.ts) | How staff sign in |
 | [`agents`](staff/agents.ts), [`keys`](staff/keys.ts) | What Claude may do, and keys for outside tools |
 | [`savedViews`](staff/saved-views.ts) | Views of a list that staff keep |
+| [`sensitiveActions`](staff/sensitive-actions.ts) | The actions the owner chose to ask for a passkey before |
 | [`members`](members.ts), [`groups`](groups.ts), [`subscribers`](subscribers.ts), [`users`](users.ts) | The site's audience: people who can sign in, who they are together, who gets new posts by email, and the kinds of person plugins add |
 | [`comments`](comments.ts), [`views`](views.ts), [`insights`](insights.ts) | What visitors write, press and read, and totals about an item. Comments are items of the type `comments`, kept by [`comment-store`](comment-store.ts) (D-251) |
 | [`images`](images/images.ts) | The image library: describing, sorting, replacing and deleting them |
