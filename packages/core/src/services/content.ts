@@ -1,4 +1,5 @@
-import { type Relation, relatedTo, relation } from "@contentflurry/collections";
+import { type Definitions, type Relation, relatedTo, relation } from "@contentflurry/collections";
+import { f } from "@contentflurry/collections/schema";
 import { type AdminContent, adminContentFor, type Saved } from "@contentflurry/schema/admin";
 import { type Content, contentFor, type Query, type With } from "@contentflurry/schema/content";
 import type { Principal } from "../access/principal.ts";
@@ -494,10 +495,12 @@ export class ContentService {
   private related(type: string, id: string, to: string, options: Ask, changed: unknown): Data[] {
     const drafts = this.seesDrafts(type, asRead(changed));
     const doc = this.read(type, id, drafts);
-    if (to === "comments") return doc ? this.comments.of(id, options) : [];
+    // What's said about an item is only for those who can open it.
+    if (to === "comments" && !doc) return [];
     this.options.onRead?.(`doc:${id}`);
     const item = { ...doc?.data, id };
-    return this.relatedTo(type, [item], to, options).get(id) ?? [];
+    const found = this.relatedTo(type, [item], to, options).get(id) ?? [];
+    return to === "insights" ? found.map((one) => one.numbers as Data) : found;
   }
 
   /**
@@ -506,7 +509,7 @@ export class ContentService {
    * for all of them (`relatedTo`).
    */
   private relatedTo(type: string, items: readonly Data[], to: string, options: Ask) {
-    const types = this.broker.types;
+    const types = this.collections();
     let how: Relation;
     try {
       how = relation(types, type, to);
@@ -529,22 +532,33 @@ export class ContentService {
     const added = how.by === "linked" && fields && !fields[how.field] ? how.field : undefined;
     const found = relatedTo<Data>(
       types,
-      (collection, query) =>
-        this.find(collection, {
+      (collection, query) => {
+        const ask = {
           ...rest,
           ...(added && fields ? { fields: { ...fields, [added]: true } } : {}),
-          limit: most,
-          query,
-        }),
+        };
+        if (collection === "comments") return this.comments.related(query, ask, mostComments);
+        if (collection === "insights") {
+          const { item } = query as { item: { $in: string[] } };
+          const found = this.insights().of(item.$in);
+          // Kept apart from the numbers, so they come along as they are.
+          return item.$in.map((id) => ({ id, item: id, numbers: found.get(id) }));
+        }
+        return this.find(collection, { ...ask, limit: most, query });
+      },
       type,
       items,
       to,
       {
         query: asked,
-        most,
+        most: to === "comments" ? mostComments : most,
         findOrder: rest.sort !== undefined,
-        ...(how.by === "linked" ? { each: typeof limit === "number" ? limit : 50 } : {}),
-        ...(how.by === "field" && typeof limit === "number" ? { each: limit } : {}),
+        ...(typeof limit === "number"
+          ? { each: limit }
+          : // A page's comments come along whole, as many as there are.
+            how.by === "linked" && to !== "comments"
+            ? { each: 50 }
+            : {}),
       },
     );
     if (added) for (const list of found.values()) for (const one of list) delete one[added];
@@ -624,6 +638,20 @@ export class ContentService {
     return items;
   }
 
+  /**
+   * Every collection content relates to: the kinds of content, and the comments on them and what's
+   * counted about them, each linking to the item it's about.
+   */
+  private collections(): Definitions {
+    const types = this.broker.types;
+    const any = f.reference(Object.keys(types));
+    return {
+      ...types,
+      comments: { fields: { doc: any, replyTo: f.reference("comments") } },
+      insights: { fields: { item: any } },
+    };
+  }
+
   /** Put linked items where their ids are, all of one field in one go. */
   private bring(type: string, items: Data[], along: unknown): void {
     const wrong = (reason: string) =>
@@ -632,17 +660,6 @@ export class ContentService {
     for (const [name, how] of Object.entries(along as With)) {
       if (!how) continue;
       const shape = isRecord(how) ? { fields: how.fields, with: how.with } : {};
-      if (name === "comments") {
-        const ids = items.map((i) => String(i.id));
-        const under = this.comments.under(ids, shape, mostComments);
-        for (const item of items) item.comments = under.get(String(item.id)) ?? [];
-        continue;
-      }
-      if (name === "insights") {
-        const found = this.insights().of(items.map((i) => String(i.id)));
-        for (const item of items) item.insights = found.get(String(item.id));
-        continue;
-      }
       const { limit, sort } = isRecord(how) ? how : {};
       const ask = {
         ...shape,
@@ -650,12 +667,15 @@ export class ContentService {
         ...(sort ? { sort } : {}),
       };
       const field = this.broker.types[type]?.fields[name];
-      if (!field && !Object.hasOwn(this.broker.types, name))
+      if (!field && !Object.hasOwn(this.collections(), name))
         throw wrong(`\`with.${name}\` isn't a field that links to other content`);
       const found = this.relatedTo(type, items, name, ask);
+      // What's counted about an item is one set of numbers.
+      const one = (field?.kind === "reference" && !field.many) || name === "insights";
       for (const item of items) {
         const linked = found.get(String(item.id)) ?? [];
-        item[name] = field?.kind === "reference" && !field.many ? (linked[0] ?? null) : linked;
+        item[name] =
+          name === "insights" ? (linked[0]?.numbers ?? null) : one ? (linked[0] ?? null) : linked;
       }
     }
   }
