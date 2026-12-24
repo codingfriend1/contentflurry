@@ -17,7 +17,7 @@ asAnn.update({ id }, { text: "Hi" }); // refused unless she may change `text` in
 | --- | --- | --- |
 | `schema/` | The fields a collection is described with, and the table columns made from them | `@contentflurry/collections/schema`, and `columnsOf` from the library |
 | `validation/` | Whether values are what their fields say, with a sentence about each that isn't | `@contentflurry/collections/validation` |
-| `formats/` | Values shown to people, such as amounts of money | `@contentflurry/collections/formats` |
+| `formats/` | Values shown to people: amounts, days, choices | `@contentflurry/collections/formats` |
 | `drafts/` | Drafts, versions, publishing and the trash | the library |
 | `query/` | Asking a collection as someone: each request checked before it reaches the table | the library |
 
@@ -49,7 +49,19 @@ check({ total: f.money({ currency: "USD", min: 100 }) }, { total: 50 });
 // { values: {}, problems: [{ field: "total", problem: "“total” has to be 1.00 or more." }] }
 ```
 
-`{ partial: true }` checks only the fields given, such as for a draft. `fieldToZod(field)` gives the same check as a Zod schema, and `plainFieldSchema(field)` gives it as JSON Schema for an API. Amounts of money are whole numbers of the currency's smallest unit; `@contentflurry/collections/formats` reads and writes them for people.
+`{ partial: true }` checks only the fields given, such as for a draft. `fieldToZod(field)` gives the same check as a Zod schema, and `plainFieldSchema(field)` gives it as JSON Schema for an API. Amounts of money are whole numbers of the currency's smallest unit.
+
+## Showing values
+
+`format(field, value, dates)` from `@contentflurry/collections/formats` writes what a field holds for people to read:
+
+```ts
+format(f.money({ currency: "USD" }), 1250); // "$12.50"
+format(f.choice({ open: "Open", paid: "Paid" }), "paid"); // "Paid"
+format(f.datetime(), "2026-03-05T03:00:00Z", { changes: [[0, -360]] }); // "March 4, 2026"
+```
+
+A day is written in the `style` given, with the time zone's offsets passed in (`[from, minutes]`), so it works in a sandbox without `Intl`. `formatMoney`, `moneyText` and `moneyFromText` read and write amounts; `formatDate` writes a day. This file imports only types, so code in a sandbox can load it.
 
 ## What it does
 
