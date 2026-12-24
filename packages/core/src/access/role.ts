@@ -41,6 +41,7 @@ export const reserved = [
   "apiKeys",
   "oauthClients",
   "connections",
+  "teams",
   "settings",
   "site",
   "readers",
