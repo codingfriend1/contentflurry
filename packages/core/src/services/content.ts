@@ -1,5 +1,5 @@
 import { linksTo } from "@contentflurry/schema";
-import type { Saved } from "@contentflurry/schema/admin";
+import { type AdminContent, adminContentFor, type Saved } from "@contentflurry/schema/admin";
 import { type Content, contentFor, type Query, type With } from "@contentflurry/schema/content";
 import type { Principal } from "../access/principal.ts";
 import { factsOf, textFacts } from "../content/about.ts";
@@ -368,16 +368,18 @@ export class ContentService {
   /** What only the admin's lists narrow by: words in a title, who made it, and where it stands. */
   private narrowed(
     type: string,
-    { search, author, state }: Ask,
-  ): Pick<FindOptions, "search" | "author" | "state"> {
-    if (search === undefined && author === undefined && state === undefined) return {};
+    { search, author, state, after }: Ask,
+  ): Pick<FindOptions, "search" | "author" | "state" | "after"> {
+    if (search === undefined && author === undefined && state === undefined && after === undefined)
+      return {};
     if (!this.options.admin)
       throw new ContentFlurryError("CF-QRY006", {
         type,
         verb: "find",
-        reason: "`search`, `author` and `state` only work in the admin",
+        reason: "`search`, `author`, `state` and `after` only work in the admin",
       });
     return {
+      ...(typeof after === "string" ? { after } : {}),
       ...(typeof search === "string" ? { search } : {}),
       ...(typeof author === "string" ? { author } : {}),
       ...(isState(state) ? { state } : {}),
@@ -539,6 +541,7 @@ export class ContentService {
     const later = this.broker.schedule.among(docs.map(({ id }) => id));
     docs.forEach((doc, i) => {
       const saved: Saved = {
+        locale: doc.locale,
         createdBy: doc.createdBy,
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
@@ -631,4 +634,19 @@ export class ContentService {
       }
     }
   }
+}
+
+/**
+ * Content for the site's own code, such as the admin, the web API and Claude's tools: as `who`, with
+ * what a plugin can't do besides (`admin`). `who` can be asked at each call, as the admin's is.
+ * Only code that's part of the site calls this.
+ */
+export function siteContent(broker: Broker, who: Principal | (() => Principal)): AdminContent {
+  return adminContentFor((type, verb, ask) =>
+    new ContentService(broker, typeof who === "function" ? who() : who, { admin: true }).call(
+      type,
+      verb,
+      ask,
+    ),
+  );
 }
