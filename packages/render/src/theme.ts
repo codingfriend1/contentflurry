@@ -137,8 +137,8 @@ export function compileTheme(
     "insights.js",
   ]);
   modules["@contentflurry/collections/formats"] = shared("@contentflurry/collections", [
-    "formats/money.ts",
-    "formats/money.js",
+    "formats/formats.ts",
+    "formats/formats.js",
   ]);
   const says = (what: RegExp) =>
     Object.entries(sources).some(([file, text]) => /\.[jt]sx?$/.test(file) && what.test(text));

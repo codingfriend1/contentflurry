@@ -3,7 +3,7 @@
  * whoever filled it in.
  */
 import { z } from "zod";
-import { moneyText } from "../formats/money.ts";
+import { moneyText } from "../formats/formats.ts";
 import { type FieldDef, linksTo } from "../schema/define.ts";
 
 const id = z.uuid();

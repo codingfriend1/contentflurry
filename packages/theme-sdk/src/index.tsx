@@ -1,9 +1,10 @@
+/** An amount from a money field for people to read: `formatMoney(1250, "USD")` → `$12.50`. */
+import { type DateStyle, formatDate as formatDay } from "@contentflurry/collections/formats";
 import { codeParts } from "@contentflurry/schema/code";
 import type { Content, Item } from "@contentflurry/schema/content";
 import type { Insights } from "@contentflurry/schema/insights";
 import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/schema/video";
 
-/** An amount from a money field for people to read: `formatMoney(1250, "USD")` → `$12.50`. */
 export { formatMoney } from "@contentflurry/collections/formats";
 export type { Content, ContentOf, FindOptions, Item } from "@contentflurry/schema/content";
 export type { Insights } from "@contentflurry/schema/insights";
@@ -658,48 +659,12 @@ export function plainText(value: unknown, max = Number.POSITIVE_INFINITY): strin
   return text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text;
 }
 
-const months = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
 /**
- * A day, such as "March 4, 2026", in the site's time zone and the style its owner chose. The sandbox
- * has no Intl, so core passes in when the zone's offset changed and the date is built by hand.
+ * A day, such as "March 4, 2026", in the site's time zone and the style its owner chose. Core passes
+ * in when the zone's offset changed.
  */
-export function formatDate(iso: unknown): string {
-  if (typeof iso !== "string") return "";
-  const at = Date.parse(iso);
-  if (Number.isNaN(at)) return "";
-  const site = (globalThis as { __cf_dates?: { style?: string; changes?: [number, number][] } })
-    .__cf_dates;
-  const changes = site?.changes ?? [];
-  const offset = (changes.findLast(([from]) => from <= at) ?? changes[0])?.[1] ?? 0;
-  const d = new Date(at + offset * 60_000);
-  const [day, month, year] = [d.getUTCDate(), months[d.getUTCMonth()] ?? "", d.getUTCFullYear()];
-  switch (site?.style) {
-    case "31 December 2026":
-      return `${day} ${month} ${year}`;
-    case "Dec 31, 2026":
-      return `${month.slice(0, 3)} ${day}, ${year}`;
-    case "31 Dec 2026":
-      return `${day} ${month.slice(0, 3)} ${year}`;
-    case "2026-12-31":
-      return d.toISOString().slice(0, 10);
-    default:
-      return `${month} ${day}, ${year}`;
-  }
-}
+export const formatDate = (iso: unknown): string =>
+  formatDay(iso, (globalThis as { __cf_dates?: DateStyle }).__cf_dates);
 
 /** Only the site's own people get one, so nobody can pass for them by typing a name. */
 const badges = { author: "Author", editor: "Editor", team: "Site team" };
