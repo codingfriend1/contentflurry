@@ -113,7 +113,7 @@ const owner = site.broker.principal(ownerPrincipal);
 const publish = (type: string, data: Record<string, unknown>) =>
   site.broker.publish(owner, site.broker.createDraft(owner, type, data).id);
 
-publish("site", {
+publish("branding", {
   title: "ContentFlurry",
   tagline: "a WordPress alternative built with security in mind, on Node.js",
   timezone: "UTC",

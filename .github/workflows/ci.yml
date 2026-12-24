@@ -30,6 +30,7 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm site:doctor
+      - run: pnpm website:build
       # The demo at demo.contentflurry.com deploys from main, so it has to start and show its sample site.
       - name: Start the demo
         if: runner.os == 'Linux'
