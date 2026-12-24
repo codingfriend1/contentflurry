@@ -280,6 +280,14 @@ describe("permissions (checked in the broker)", () => {
     ]);
   });
 
+  it("refuses asking a collection the same way, and keeps that refusal too", () => {
+    expect(() => broker.asPerson(agent).content.roles.find()).toThrow(
+      expect.objectContaining({ code: "CF-AUTH011" }),
+    );
+    const last = broker.activity.find(owner).entries[0];
+    expect(last).toMatchObject({ action: "request.denied", summary: "Not allowed to see roles" });
+  });
+
   it("an explicit grant lets an agent publish and trash, but never manage people or settings", () => {
     const granted: Principal = {
       ...agent,

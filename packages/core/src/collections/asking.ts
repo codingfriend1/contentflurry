@@ -2,7 +2,6 @@ import { askedEachTime, asking, type Checks } from "@contentflurry/collections";
 import type { Records, Single } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
 import type { Facts, Fields, Operation, Permission } from "../access/role.ts";
-import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { Collection, RecordOf } from "./collection.ts";
 import { invites, roles, teams } from "./people.ts";
 import * as signIns from "./sign-ins.ts";
@@ -126,6 +125,8 @@ export interface AskingHost {
   asks(p: Principal, op: Operation, on: string, record: Facts, changed: readonly string[]): boolean;
   /** Stop unless they've just confirmed it's them. */
   confirm(p: Principal, action: string): void;
+  /** The error for a request `p` may not make, written in the activity log first, like any refusal. */
+  denied(p: Principal, op: Operation, on: string, action: string): Error;
   /** The table a collection is kept in. */
   rows(name: CollectionName): Records<Record<string, unknown>>;
   /** What a collection there's only one of keeps. */
@@ -151,12 +152,7 @@ export function contentAs(host: AskingHost, p: Principal): Content {
     confirm: (q, op, on, record, changed) => {
       if (host.asks(q, op, on, record, changed)) host.confirm(q, `${verbs[op]} ${label(on)}`);
     },
-    refused: (q, op, on) =>
-      new ContentFlurryError("CF-AUTH001", {
-        principal: q.name,
-        action: `${verbs[op]} ${label(on)}`,
-        permission: `${op} ${on}`,
-      }),
+    refused: (q, op, on) => host.denied(q, op, on, `${verbs[op]} ${label(on)}`),
     idOf: (q) => q.id,
   };
   return Object.fromEntries(
