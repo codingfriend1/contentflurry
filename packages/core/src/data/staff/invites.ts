@@ -35,7 +35,8 @@ export class Invites {
       endsAt?: Date | null;
     },
   ): string {
-    this.host.allow(p, { can: "write", table: "people", to: "invite people", confirm: true });
+    // Asked before anything else, so someone who can't invite learns nothing from the errors.
+    this.host.allow(p, { can: "create", table: "invites", to: "invite people" });
     const name = input.name.trim().slice(0, 100);
     const roles = [...new Set(input.roles ?? [])];
     const teams = [...new Set(input.teams ?? [])];
@@ -50,7 +51,7 @@ export class Invites {
     const token = randomBytes(32).toString("base64url");
     const expires = new Date(Date.parse(this.host.now()) + 7 * 86_400_000).toISOString();
     this.host.change(() => {
-      this.host.db.invites.add({
+      this.host.asPerson(p).content.invites.create({
         id: hashToken(token),
         principalId: input.principalId ?? null,
         name: name || "New person",
@@ -123,9 +124,12 @@ export class Invites {
     let id = row.principalId;
     let session = "";
     this.host.change(() => {
-      const used = this.host.db.invites
-        .find({ id: row.id, usedAt: { $exists: false } })
-        .set({ usedAt: this.host.now() });
+      const used = this.host
+        .asRole("sign-in")
+        .content.invites.update(
+          { id: row.id, usedAt: { $exists: false } },
+          { usedAt: this.host.now() },
+        );
       if (used !== 1) throw new ContentFlurryError("CF-AUTH002", {});
       if (!id) {
         id = `user:${uuidv7()}`;
@@ -189,13 +193,11 @@ export class Invites {
 
   private row(token: string) {
     if (!token) return undefined;
-    const row = this.host.db.invites
-      .find({
-        id: hashToken(token),
-        usedAt: { $exists: false },
-        expiresAt: { $gt: this.host.now() },
-      })
-      .first();
+    const row = this.host.asRole("sign-in").content.invites.get({
+      id: hashToken(token),
+      usedAt: { $exists: false },
+      expiresAt: { $gt: this.host.now() },
+    });
     // A link gives what its maker could give, so it ends with their access. Otherwise someone who got
     // into a manager's account could leave links behind that still work after it's closed.
     return row && this.host.managesPeople(row.createdBy) ? row : undefined;

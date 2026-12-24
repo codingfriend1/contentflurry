@@ -9,11 +9,11 @@ import {
 } from "../access/role.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { Collection, RecordOf } from "./collection.ts";
-import { roles, teams } from "./people.ts";
+import { invites, roles, teams } from "./people.ts";
 import * as signIns from "./sign-ins.ts";
 
 /** Every collection, by the name code asks it by: `site.asPerson(p).content.passkeys`. */
-export const collections = { ...signIns, teams, roles } as const;
+export const collections = { ...signIns, teams, roles, invites } as const;
 export type CollectionName = keyof typeof collections;
 export type Content = {
   readonly [K in CollectionName]: Records<RecordOf<(typeof collections)[K]>>;
@@ -75,6 +75,10 @@ export const lockedAsking: Readonly<Record<string, { ops: readonly Operation[]; 
     ops: ["create", "write", "delete"],
     why: "Roles say what people can do, so making, changing or deleting one asks for a passkey.",
   },
+  invites: {
+    ops: ["create"],
+    why: "An invite or a sign-in link lets someone in, so making one asks for a passkey.",
+  },
 };
 
 /**
@@ -83,11 +87,11 @@ export const lockedAsking: Readonly<Record<string, { ops: readonly Operation[]; 
  */
 export const siteRoles = {
   "sign-in": {
-    why: "Signing in checks a passkey or a code from an email, then keeps where someone is signed in.",
+    why: "Signing in checks a passkey, a code from an email or an invite, then keeps where someone is signed in.",
     permissions: [
       {
         can: ["see", "write"],
-        tables: ["passkeys", "apiKeys"],
+        tables: ["passkeys", "apiKeys", "invites"],
         fields: ["all"],
         whose: "any",
         if: true,

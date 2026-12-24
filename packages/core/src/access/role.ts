@@ -43,6 +43,7 @@ export const reserved = [
   "connections",
   "teams",
   "roles",
+  "invites",
   "settings",
   "site",
   "readers",
