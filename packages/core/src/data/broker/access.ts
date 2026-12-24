@@ -17,7 +17,6 @@ import {
   fieldsIn,
   fitsAsker,
   isData,
-  linkOf,
   may,
   type Operation,
   opening,
@@ -56,7 +55,7 @@ import { stopped, stoppedPerson } from "../staff/checks.ts";
 import { RoleAssignments } from "../staff/role-assignments.ts";
 import { type RoleHost, Roles } from "../staff/roles.ts";
 import { SensitiveActions } from "../staff/sensitive-actions.ts";
-import { originOf, type Where } from "./helpers.ts";
+import { originOf } from "./helpers.ts";
 import { Store } from "./store.ts";
 import {
   type Audience,
@@ -320,29 +319,6 @@ export abstract class Access extends Store {
     return this.audiencesOf(p, type, doc).length < audiences.length;
   }
 
-  /** SQL for the items `p` can open, as `opens` says, on a table called `as`. */
-  protected seenSql(p: Principal, type: string, as = "d"): Where {
-    const at = as ? `${as}.` : "";
-    const open = {
-      sql: `${at}audience IN (SELECT value FROM json_each(?))`,
-      params: [JSON.stringify(this.audiencesOf(p, type))],
-    };
-    const group = this.groupSql(p, type, as);
-    return group
-      ? { sql: `${open.sql} AND ${group.sql}`, params: [...open.params, ...group.params] }
-      : open;
-  }
-
-  /** SQL for the items kept for groups `p` is in, on a table called `as`, or null when groups don't limit them. */
-  protected groupSql(p: Principal, type: string, as = "d"): Where | null {
-    if (!p.member || !this.byGroup(p, type)) return null;
-    const at = as ? `${as}.` : "";
-    return {
-      sql: `(${at}for_group IS NULL OR ${at}for_group IN (SELECT value FROM json_each(?)))`,
-      params: [JSON.stringify(p.groups ?? [])],
-    };
-  }
-
   /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */
   sees(p: Principal, type: string, field: string, live = false): boolean {
     if (field === this.titleOf(type) || field === "slug") return true;
@@ -491,7 +467,12 @@ export abstract class Access extends Store {
   asKind(p: Principal, type: string, stage: Stage = "live"): Records<Record<string, unknown>> {
     const def = this.typeDef(type);
     const op = stage === "live" ? "read" : "see";
-    const action = stage === "live" ? `read ${this.one(type)}` : `see ${this.one(type)} drafts`;
+    const action =
+      stage === "live"
+        ? `read ${this.one(type)}`
+        : stage === "drafts"
+          ? `see ${this.one(type)} drafts`
+          : `see ${this.one(type)} in the trash`;
     const item = (row: Readonly<Record<string, unknown>> = {}): DocRow =>
       ({
         ...row,
@@ -503,7 +484,7 @@ export abstract class Access extends Store {
       holds: (q, _op, _on, record) => {
         if (!record) return this.holds(q, op, type);
         const row = item(record.data);
-        return this.holds(q, op, type, row) && (stage === "drafts" || this.opens(q, row));
+        return this.holds(q, op, type, row) && (stage !== "live" || this.opens(q, row));
       },
       // The same fields as every item that leaves the broker (`view`).
       fields: (q, _op, _on, record) => this.readable(q, item(record.data), stage === "live"),
@@ -541,7 +522,7 @@ export abstract class Access extends Store {
       // What's live for members, a team or a group is for those who can open it.
       const audience = { $in: [...this.audiencesOf(p, type)] };
       opens = opens.map((one) => ({ ...one, audience }));
-      if (this.groupSql(p, type))
+      if (p.member && this.byGroup(p, type))
         opens = opens.flatMap((one) => [
           { ...one, forGroup: { $exists: false } },
           { ...one, forGroup: { $in: [...(p.groups ?? [])] } },
@@ -621,7 +602,7 @@ export abstract class Access extends Store {
       const wanted: Record<string, unknown> = {};
       if (live !== undefined) {
         if (stage === "live" && !live) continue;
-        if (stage === "drafts") wanted.published = live;
+        if (stage !== "live") wanted.published = live;
       }
       for (const [name, value] of Object.entries(rest)) {
         const field = def?.fields[name];
@@ -1031,110 +1012,14 @@ export abstract class Access extends Store {
     if (reason) this.refuse(p, row.type, `publish this ${this.one(row.type)}`, reason);
   }
 
-  /**
-   * Which drafts of a type `p` may see, as a condition on `documents d` for a list: all of them, or
-   * the ones its permissions open. `null` when none. A type with a single document (the site's
-   * settings, the design) isn't anyone's own, so it has to be open as a whole.
-   */
-  protected draftScope(p: Principal, type: string) {
-    return this.scopeOf(p, "see", type);
-  }
-
-  /** The same for what's live, for whoever may only see some of that, such as a plugin. */
-  protected liveScope(p: Principal, type: string) {
-    return this.scopeOf(p, "read", type);
-  }
-
-  private scopeOf(p: Principal, op: "see" | "read", type: string): Where | null {
-    const scopes = this.everyone(p).map((q) => this.scopeAlone(q, op, type));
-    return scopes.some((scope) => !scope)
-      ? null
-      : {
-          sql: `(${scopes.map((scope) => scope?.sql).join(" AND ")})`,
-          params: scopes.flatMap((scope) => scope?.params ?? []),
-        };
-  }
-
-  private scopeAlone(p: Principal, op: "see" | "read", type: string): Where | null {
-    if (this.holdsAlone(p, op, type)) return { sql: "1 = 1", params: [] };
-    const permissions = this.permissionsAbout(p, op, type);
-    if (!permissions.length || this.never(p, op, type) || this.types[type]?.single === true)
-      return null;
-    const version =
-      op === "see"
-        ? "COALESCE(d.draft_version_id, d.published_version_id)"
-        : "d.published_version_id";
-    const parts = permissions.map(({ whose, if: conditions }) => {
-      const sql = ["1 = 1"];
-      const params: string[] = [];
-      const add = (test: string, ...values: string[]) => {
-        sql.push(test);
-        params.push(...values);
-      };
-      if (typeof whose === "object")
-        for (const [kind, names] of Object.entries(whose))
-          add(
-            "EXISTS (SELECT 1 FROM team_members m JOIN teams g ON g.id = m.team_id WHERE m.principal_id = d.created_by AND g.kind = ? AND g.name IN (SELECT value FROM json_each(?)))",
-            kind,
-            JSON.stringify(typeof names === "string" ? [names] : names.$in),
-          );
-      if (whose === "own") add("(d.created_by = ? OR d.agent_id = ?)", p.id, p.id);
-      if (whose === "shared")
-        add(
-          "(d.created_by = ? OR d.agent_id = ? OR d.id IN (SELECT document_id FROM shares WHERE principal_id = ?))",
-          p.id,
-          p.id,
-          p.id,
-        );
-      const { published: live, ...rest } = conditions === true ? {} : conditions;
-      if (live !== undefined) add(`d.published_version_id IS ${live ? "NOT NULL" : "NULL"}`);
-      const own = Object.entries(rest).filter(([name]) => !linkOf(name));
-      if (own.length)
-        add(
-          `cf_matches(?, ?, (SELECT data FROM versions WHERE id = ${version}))`,
-          type,
-          JSON.stringify(Object.fromEntries(own)),
-        );
-      // `post.allowComments`: the same question, about the linked item as it's live.
-      for (const [name, wanted] of Object.entries(rest)) {
-        const [via = "", inner = ""] = linkOf(name) ?? [];
-        const to = this.types[type]?.fields[via];
-        if (!via) continue;
-        if (to?.kind !== "reference" || to.many) {
-          add("1 = 0");
-          continue;
-        }
-        // The linked item can be of any type the field names; each has the field, as `problem` checks.
-        const each = linksTo(to).map(
-          () =>
-            `cf_matches(?, ?, (SELECT lv.data FROM documents ld JOIN versions lv ON lv.id = ld.published_version_id
-            WHERE ld.type = ? AND ld.deleted_at IS NULL
-              AND ld.id = (SELECT json_extract(data, '$.' || ?) FROM versions WHERE id = ${version})))`,
-        );
-        add(
-          `(${each.join(" OR ")})`,
-          ...linksTo(to).flatMap((t) => [t, JSON.stringify({ [inner]: wanted }), t, via]),
-        );
-      }
-      return { sql: `(${sql.join(" AND ")})`, params };
+  /** Whether some role of `p`'s opens items of a kind to them, so a list for them can hold some. */
+  protected opensSome(p: Principal, op: "see" | "read", type: string): boolean {
+    return this.everyone(p).every((q) => {
+      const opens = this.kindOpensAlone(q, op, type, op === "see" ? "drafts" : "live");
+      return opens === "all" || opens.length > 0;
     });
-    return {
-      sql: `(${parts.map((part) => part.sql).join(" OR ")})`,
-      params: parts.flatMap((part) => part.params),
-    };
   }
 
-  /** `draftScope`, refusing someone who may see none. */
-  protected requireDrafts(p: Principal, type: string): { sql: string; params: string[] } {
-    const scope = this.draftScope(p, type);
-    if (!scope) this.allow(p, { can: "see", table: type, to: `see ${this.one(type)} drafts` });
-    return scope ?? { sql: "1 = 0", params: [] };
-  }
-
-  /**
-   * Refuse unless `p` may do this (see `Action`). It's checked here, behind every page, route and
-   * tool, so none of them can forget it. A sensitive action may also ask for a passkey.
-   */
   /**
    * The person `p` works for, as if they made this change themselves, when they approved it with their
    * passkey (`withApproval`). Never for deleting.
@@ -1146,6 +1031,10 @@ export abstract class Access extends Store {
     return { ...person, confirmed: true };
   }
 
+  /**
+   * Refuse unless `p` may do this (see `Action`). It's checked here, behind every page, route and
+   * tool, so none of them can forget it. A sensitive action may also ask for a passkey.
+   */
   protected allow(p: Principal, asked: Action | CheckName): void {
     const action: Action = typeof asked === "string" ? { ...siteChecks[asked], to: asked } : asked;
     const person = action.can !== "anyone" && this.approvedFor(p, action.can, action.table);

@@ -10,8 +10,7 @@ import {
   textOf,
   wordsOf,
 } from "../content/search.ts";
-import type { Where } from "./broker/helpers.ts";
-import { type Audience, audiences, type Doc, type DocRow } from "./broker/types.ts";
+import type { Doc, DocRow } from "./broker/types.ts";
 import type { BrokerHost } from "./members.ts";
 
 /** What search needs from the broker: who may read what, and the pages as they're published. */
@@ -24,9 +23,8 @@ interface SearchHost extends BrokerHost {
   row(id: string): DocRow;
   titleOf(type: string): string;
   holds(p: Principal, op: Operation, on: string): boolean;
-  seenSql(p: Principal, type: string, as?: string): Where;
-  groupSql(p: Principal, type: string): Where | null;
-  audiencesOf(p: Principal, type: string): readonly Audience[];
+  /** The live items of these types that `p` may open, as their own collections say. */
+  openIds(p: Principal, types: readonly string[], locale: string): string[];
   readable(p: Principal, item: DocRow, live: boolean): Fields;
   opensAPage(read: Fields, type: string): boolean;
   view(p: Principal, doc: Doc): Doc;
@@ -119,9 +117,8 @@ export class SearchIndex {
    */
   private corrected(
     words: readonly string[],
-    opens: readonly Audience[],
-    /** SQL on `d` for the groups they are in, or null (D-212). */
-    group: Where | null = null,
+    /** The pages they may open, as a JSON list of ids. */
+    open: string,
   ): string[] {
     this.host.db.exec(`
       CREATE VIRTUAL TABLE IF NOT EXISTS temp.typed USING fts5(word, tokenize = 'porter unicode61 remove_diacritics 2');
@@ -139,14 +136,9 @@ export class SearchIndex {
     // A word that's only on pages they can't open counts as unknown, or how a typo is put right would
     // tell them it's there.
     const onOpenPage = `EXISTS (SELECT 1 FROM temp.search_places s JOIN search x ON x.rowid = s.doc
-      JOIN documents d ON d.id = x.doc_id WHERE s.term = w.term AND d.audience IN (SELECT value FROM json_each(?))${group ? ` AND ${group.sql}` : ""})`;
-    const openParams = [JSON.stringify(opens), ...(group?.params ?? [])];
-    const others = audiences.filter((a) => !opens.includes(a));
-    const some =
-      (others.length > 0 && this.host.db.documents.find({ audience: { $in: others } }).any()) ||
-      (group !== null && this.host.db.documents.find({ forGroup: { $exists: true } }).any());
+      WHERE s.term = w.term AND x.doc_id IN (SELECT value FROM json_each(?)))`;
     const known = this.host.db.prepare(
-      `SELECT 1 FROM search_words w WHERE w.term >= ?1 AND w.term < ?1 || char(1114111)${some ? ` AND ${onOpenPage}` : ""} LIMIT 1`,
+      `SELECT 1 FROM search_words w WHERE w.term >= ? AND w.term < ? || char(1114111) AND ${onOpenPage} LIMIT 1`,
     );
     const onOpen = this.host.db.prepare(
       `SELECT 1 FROM search_words w WHERE w.term = ? AND ${onOpenPage}`,
@@ -154,7 +146,7 @@ export class SearchIndex {
     const typos = words.flatMap((word, at) => {
       const typed = stem(word);
       const max = forgiven(word);
-      return max && !known.get(typed, ...(some ? openParams : []))
+      return max && !known.get(typed, typed, open)
         ? [{ at, typed, max, term: word, far: max + 1, doc: 0 }]
         : [];
     });
@@ -169,7 +161,7 @@ export class SearchIndex {
         if (
           far <= t.max &&
           (far < t.far || (far === t.far && doc > t.doc)) &&
-          (!some || onOpen.get(term, ...openParams))
+          onOpen.get(term, open)
         )
           Object.assign(t, { term, far, doc });
       }
@@ -213,27 +205,24 @@ export class SearchIndex {
     );
     if (!types.length) return [];
     const limit = Math.min(Math.max(options.limit ?? 20, 1), 200);
-    // For each type, the pages they can't open.
-    const seen = types.map((t) => this.host.seenSql(p, t, ""));
-    const closed = seen
-      .map(
-        (s) => ` AND NOT (type = ? AND doc_id IN (SELECT id FROM documents WHERE NOT (${s.sql})))`,
-      )
-      .join("");
+    const locale = options.locale ?? this.host.defaultLocale;
+    // Only the pages they may open are searched.
+    const open = JSON.stringify(this.host.openIds(p, types, locale));
     const find = (query: string, words: readonly string[], close: boolean) => {
       const rows = this.host.db.ask<{
         docId: string;
         snippet: string;
       }>(
         `SELECT doc_id, snippet(search, -1, ?, ?, '…', 24) AS snippet FROM search
-         WHERE search MATCH ? AND locale = ? AND type IN (${types.map(() => "?").join(",")})${closed}
+         WHERE search MATCH ? AND locale = ? AND type IN (${types.map(() => "?").join(",")})
+           AND doc_id IN (SELECT value FROM json_each(?))
          ORDER BY bm25(search, 0.0, 0.0, 0.0, 10.0, 1.0, 3.0) LIMIT ${limit}`,
         matchStart,
         matchEnd,
         query,
-        options.locale ?? this.host.defaultLocale,
+        locale,
         ...types,
-        ...types.flatMap((t, i) => [t, ...(seen[i]?.params ?? [])]),
+        open,
       );
       return rows.flatMap((r) => {
         const doc = this.host.load(r.docId, "published");
@@ -250,12 +239,7 @@ export class SearchIndex {
     const typed = wordsOf(input);
     const exact = find(match, typed, false);
     if (exact.length) return exact;
-    const words = this.corrected(
-      typed,
-      // What they see of every type they searched.
-      audiences.filter((a) => types.every((t) => this.host.audiencesOf(p, t).includes(a))),
-      types.map((t) => this.host.groupSql(p, t)).find(Boolean) ?? null,
-    );
+    const words = this.corrected(typed, open);
     const all = find(ftsQuery(words.join(" ")) ?? match, words, true);
     if (all.length || words.length === 1) return all;
     // Little words are on every page, so they only count when there's nothing longer.

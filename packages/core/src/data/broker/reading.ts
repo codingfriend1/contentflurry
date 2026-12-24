@@ -67,30 +67,18 @@ export abstract class Reading extends People {
             deletedAt: item.deletedAt,
             goesAt: new Date(Date.parse(item.deletedAt) + trashDays * 86_400_000).toISOString(),
           }));
-        const scope = this.draftScope(p, type);
-        if (!scope) return [];
-        const rows = this.db.ask<
-          DocRow & {
-            deletedAt: string;
-            data: string;
-          }
-        >(
-          `SELECT d.*, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
-             WHERE d.type = ? AND d.deleted_at IS NOT NULL AND ${scope.sql}`,
-          type,
-          ...scope.params,
-        );
-        return rows
-          .filter((row) => this.holds(p, "delete", type, row))
-          .map((row) => {
-            const data = JSON.parse(row.data) as Data;
+        const title = this.titleOf(type);
+        return this.unlessRefused(() => this.asKind(p, type, "trash").find())
+          .filter((item) => this.holds(p, "delete", type, { ...item, type } as DocRow))
+          .map((item) => {
+            const deletedAt = String(item.deletedAt);
             return {
-              id: row.id,
+              id: String(item.id),
               type,
-              title: textOf(data[this.titleOf(type)] ?? data.name),
-              wasLive: row.publishedVersionId !== null,
-              deletedAt: row.deletedAt,
-              goesAt: new Date(Date.parse(row.deletedAt) + trashDays * 86_400_000).toISOString(),
+              title: textOf(item[title] ?? item.name),
+              wasLive: item.published === true,
+              deletedAt,
+              goesAt: new Date(Date.parse(deletedAt) + trashDays * 86_400_000).toISOString(),
             };
           });
       })
@@ -474,7 +462,7 @@ export abstract class Reading extends People {
   }
 
   /** What `ask` finds, or nothing when `p` may open none of it. */
-  private unlessRefused<T>(ask: () => T[]): T[] {
+  protected unlessRefused<T>(ask: () => T[]): T[] {
     try {
       return ask();
     } catch (error) {
@@ -694,7 +682,7 @@ export abstract class Reading extends People {
 
   /** Whether `p` can see drafts of this kind, so a list for them can hold some. */
   seesDraftsOf(p: Principal, type: string): boolean {
-    return this.draftScope(p, type) !== null;
+    return this.opensSome(p, "see", type);
   }
 
   /** A kind that only people who work here read, such as messages from a form. It's never published. */
