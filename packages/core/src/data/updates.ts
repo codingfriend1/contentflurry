@@ -128,18 +128,7 @@ export class Updates {
 
   /** Refuse to install `version` unless this person may, and it's the one npm last offered. */
   start(p: Principal, version: string, running: string): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "update ContentFlurry",
-      person: true,
-    });
-    this.host.allow(p, {
-      can: "write",
-      table: "backups",
-      to: "update ContentFlurry",
-      confirm: true,
-    });
+    this.host.able(p, "updates.install");
     const latest = this.get(p).latest;
     if (latest?.version !== version || !olderVersion(running, version))
       throw new ContentFlurryError("CF-UPD003", {

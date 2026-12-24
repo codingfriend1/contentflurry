@@ -77,9 +77,19 @@ describe("abilities", () => {
   it("lets each role send only what it's for", () => {
     const code = { to: { self: true }, for: "signInHelp", carries: ["signInCode"] } as const;
     const news = { to: { audience: "subscribers" }, for: "postNews", carries: ["published"] };
-    expect(send(code, helper)).toEqual({ ok: true, confirm: "none", tell: ["subject"] });
+    expect(send(code, helper)).toEqual({
+      ok: true,
+      confirm: "none",
+      tell: ["subject"],
+      counted: true,
+    });
     expect(send(news, helper)).toEqual({ ok: false, why: "it can only reach themselves" });
-    expect(send(news, editor)).toEqual({ ok: true, confirm: "passkey", tell: ["owner"] });
+    expect(send(news, editor)).toEqual({
+      ok: true,
+      confirm: "passkey",
+      tell: ["owner"],
+      counted: true,
+    });
     expect(send(code, editor)).toMatchObject({ ok: false });
     expect(send(code)).toEqual({ ok: false, why: "no role lets them send email" });
     // Roles only add: holding both, each use finds the one that fits.

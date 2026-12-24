@@ -11,6 +11,7 @@ export { isPublicAddress } from "@contentflurry/outbound";
 export { holdsTest, onlyValues } from "@contentflurry/query/compare";
 export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
 export {
+  type AbilityPermission,
   all,
   areas,
   type Can,

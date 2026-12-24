@@ -67,7 +67,7 @@ export class Backups {
    * ones are cleared out, except `inUse`.
    */
   create(p: Principal, reason: BackupReason = "manual", inUse?: string): BackupInfo {
-    this.host.allow(p, { can: "write", table: "backups", to: "back up the site" });
+    this.host.able(p, "backups.make");
     const info = createBackup(this.host.db, this.dirs(), reason, this.host.clock());
     this.host.audit(
       p,
@@ -134,7 +134,7 @@ export class Backups {
 
   /** Where one fetched from storage goes, for someone who may restore it. */
   folder(p: Principal): BackupDirs {
-    this.host.allow(p, { can: "write", table: "backups", to: "restore a backup", confirm: true });
+    this.host.able(p, "backups.restore");
     return this.dirs();
   }
 

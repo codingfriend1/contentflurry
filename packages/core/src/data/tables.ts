@@ -100,6 +100,26 @@ const auditLog = table({
   },
 });
 
+/**
+ * Uses of an ability that a role caps over time (D-254), so its limits can be counted. Kept 31 days,
+ * the longest a cap counts. A restore leaves them, so it never gives back what was used.
+ */
+const abilityUses = table({
+  about: "activity",
+  restore: "keep",
+  index: [["ability", "at"]],
+  columns: {
+    id: text().key().about("nothing"),
+    ability: text().about("nothing"),
+    principalId: text(),
+    at: time(),
+    count: number().about("nothing"),
+    /** In hundredths, such as cents. */
+    amount: number().optional().about("nothing"),
+    currency: text().optional().about("nothing"),
+  },
+});
+
 /** Where the activity log ends, so entries can't go missing there either. */
 const activityEnd = settings({
   about: "nothing",
@@ -853,6 +873,7 @@ export const tables = {
   usedLinks,
   sensitiveActions,
   auditLog,
+  abilityUses,
   activityEnd,
   documents,
   versions,

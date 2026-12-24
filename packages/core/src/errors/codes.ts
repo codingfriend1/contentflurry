@@ -208,6 +208,11 @@ export const errorCodes = {
     message: "The AI app can't connect: {reason}.",
     fix: "Connect it again from the app. If it keeps happening, the app may not support connecting this way yet.",
   },
+  "CF-AUTH017": {
+    status: 403,
+    message: "Not allowed to {action}: {reason}.",
+    fix: "Ask someone who runs the site to change your role, or try again within its limits.",
+  },
   "CF-AUTH002": {
     status: 401,
     message: "This link has expired or was already used.",

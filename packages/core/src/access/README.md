@@ -56,6 +56,16 @@ role("Organizer", [
 
 The parts of the site, such as `images`, `themes` and `comments`, are in `areas` in [`role.ts`](role.ts), with what can be opened on each.
 
+## Abilities
+
+What the site does that isn't data, such as backing up the site or updating ContentFlurry, is an ability (D-254). A role opens one with limits, and every limit the ability takes is written out:
+
+```ts
+{ can: ["do"], abilities: ["backups.make"], limits: { most: [{ count: 1, per: "day", each: "person" }], confirm: "none", tell: [] } }
+```
+
+Each ability is described once in [`abilities.ts`](abilities.ts): what it lets someone do, the limits it takes, and whether it's `reserved` to the Owner and Managers or only for a `person`. The broker checks it with `this.able(p, "backups.make")`, which refuses with `CF-AUTH017` and the reason, and keeps the uses that a cap over time counts in `abilityUses`. How limits work is in the [authorization library](../../../../libraries/authorization/README.md#abilities).
+
 ## What always holds
 
 - **Permissions only add.** There's no "except", so their order never matters.

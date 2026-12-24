@@ -107,10 +107,10 @@ const helper = {
 decide({ id: "ann", permissions: [helper] }, "mail.send",
   { to: { self: true }, for: "signInHelp", at: new Date() },
   { timeZone: "UTC", used: () => 0 }, abilities);
-// { ok: true, confirm: "none", tell: ["subject"] }
+// { ok: true, confirm: "none", tell: ["subject"], counted: true }
 ```
 
-The app describes each ability once: what it lets someone do (`says`, which finishes "may …"), the kinds of limit it takes, and the names its limits can use. `reserved` keeps it to the app's owners. A permission writes out every limit its abilities take, with `"any"` for none on purpose, so `problem` refuses one that leaves a limit out or names a purpose, audience or field that doesn't exist.
+The app describes each ability once: what it lets someone do (`says`, which finishes "may …"), the kinds of limit it takes, and the names its limits can use. `reserved` keeps it to the app's owners, whose roles hold `{ can: ["do"], abilities: ["all"], limits: {} }`: every ability, without limits. A permission writes out every limit its abilities take, with `"any"` for none on purpose, so `problem` refuses one that leaves a limit out or names a purpose, audience or field that doesn't exist.
 
 | Limit | |
 | --- | --- |
