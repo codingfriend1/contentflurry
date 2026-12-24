@@ -7,7 +7,7 @@ export const passkeys = collection({
   one: "Passkey",
   label: "Passkeys",
   whose: "personId",
-  managedBy: "site",
+  managedBy: "internal",
   about: "passkeys",
   restore: "keep",
   index: ["personId"],
@@ -24,7 +24,7 @@ broker.asRole("sign-in").content.passkeys.update({ id }, { counter });
 
 - **`find({ query, sort, limit, fields })`, `get`, `create`, `update` and `remove`** are the same words themes and plugins use for content. Each request is checked with the asker's roles before it reaches the table (`asking.ts`): which records, which fields come back, and which fields a change may touch. Creating a record takes all its fields.
 - **`whose`** names the field that says whose a record is, so a role can open “their own”. It's not a permission.
-- **`managedBy`** says who looks after it: `admin` (the default) gives it a form made from its fields, `plugin` leaves it to a plugin's own pages, and `site` to the site's own code, so the admin never lists it. It says nothing about who may read it: only roles do.
+- **`managedBy`** says who looks after it: `admin` (the default) gives it a form made from its fields, `plugin` leaves it to a plugin's own pages, and `internal` to the site's own code, so the admin never lists it. It says nothing about who may read it: only roles do.
 - **`single: true`** is for something there's only one of, such as settings. It's asked with `get()` and `set()`, checked like the rest: `set` the first time is adding it, after that changing it.
 - **`restore`** says what restoring a backup does with it: `true` brings it back as it was, `false` leaves it as it is now. **`fieldsRestore`** treats single fields of a one-of-a-kind collection the other way, such as `{ approved: true }`. The site's own tables also say `never`, which a new server starts without, or `members` (see the query README).
 - **`fieldsAbout`** names fields that keep something else about people than the collection's `about`, such as `nothing`, for the Privacy page.

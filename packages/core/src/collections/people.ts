@@ -6,7 +6,7 @@ import { collection } from "./collection.ts";
 export const principals = collection({
   one: "Person",
   label: "People",
-  managedBy: "site",
+  managedBy: "internal",
   about: "accounts",
   restore: "keep",
   fieldsAbout: { kind: "nothing" },
@@ -32,7 +32,7 @@ export const principals = collection({
 export const invites = collection({
   one: "Invite",
   label: "Invites",
-  managedBy: "site",
+  managedBy: "internal",
   about: "invites",
   restore: "never",
   fields: {
@@ -53,7 +53,7 @@ export const invites = collection({
 export const erasures = collection({
   one: "Erasure",
   label: "Erasures",
-  managedBy: "site",
+  managedBy: "internal",
   about: "erasures",
   restore: "keep",
   key: ["principalId"],
@@ -70,7 +70,7 @@ export const erasures = collection({
 export const roles = collection({
   one: "Role",
   label: "Roles",
-  managedBy: "site",
+  managedBy: "internal",
   about: "nothing",
   restore: "keep",
   fields: {
@@ -85,7 +85,7 @@ export const roles = collection({
 export const teams = collection({
   one: "Team",
   label: "Teams",
-  managedBy: "site",
+  managedBy: "internal",
   about: "nothing",
   restore: "keep",
   fields: {
@@ -101,7 +101,7 @@ export const teams = collection({
 export const teamMembers = collection({
   one: "Team member",
   label: "Team members",
-  managedBy: "site",
+  managedBy: "internal",
   about: "accounts",
   restore: "keep",
   key: ["teamId", "principalId"],
@@ -117,7 +117,7 @@ export const teamMembers = collection({
 export const roleHolders = collection({
   one: "Role held",
   label: "Roles held",
-  managedBy: "site",
+  managedBy: "internal",
   about: "accounts",
   restore: "keep",
   key: ["holder", "role"],
@@ -131,7 +131,7 @@ export const roleHolders = collection({
 export const shares = collection({
   one: "Share",
   label: "Shares",
-  managedBy: "site",
+  managedBy: "internal",
   about: "shares",
   restore: "keep",
   key: ["documentId", "principalId"],
