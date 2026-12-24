@@ -125,3 +125,27 @@ it("changes and removes only the records it checked, whatever the query", () => 
   expect(asAnn.update({}, { text: "Both?" })).toBe(1);
   expect(asAnn.find()).toEqual([{ id: "1", text: "Both?" }]);
 });
+
+it("saves nothing the collection doesn't keep, checking what a change would make", () => {
+  const rows = listOf([{ id: "1", owner: "ann", text: "Mine" }]);
+  const seen: [Note, Note | null][] = [];
+  const short = {
+    ...notes,
+    check(row: Note, before: Note | null) {
+      seen.push([{ ...row }, before && { ...before }]);
+      if (String(row.text).length > 10) throw new Error("A note is 10 letters at most.");
+    },
+  };
+  const asAnn = asking(checks, ann, "notes", short, rows);
+  expect(() => asAnn.update({ id: "1" }, { text: "Far too long" })).toThrow("10 letters");
+  expect(asAnn.get({ id: "1" })).toEqual({ id: "1", text: "Mine" });
+  asAnn.update({ id: "1" }, { text: "Short" });
+  expect(seen.at(-1)).toEqual([
+    { id: "1", owner: "ann", text: "Short" },
+    { id: "1", owner: "ann", text: "Mine" },
+  ]);
+  // Someone who may not change it is refused first, before anything is checked.
+  const before = seen.length;
+  expect(() => asAnn.update({ id: "1" }, { owner: "bo" })).toThrow("may not write notes");
+  expect(seen).toHaveLength(before);
+});

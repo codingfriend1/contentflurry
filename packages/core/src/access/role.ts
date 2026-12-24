@@ -1,14 +1,8 @@
-import {
-  all,
-  type Operation,
-  type Permission,
-  problem as problemIn,
-  published,
-  type World,
-} from "@contentflurry/authorization";
+import { all, type Operation, type Permission, published } from "@contentflurry/authorization";
 import type { ContentType } from "@contentflurry/schema";
 import { itemWords } from "@contentflurry/schema/content";
 import { siteAbilities } from "./abilities.ts";
+import { problem as problemIn, type World } from "./permission-format.ts";
 
 export * from "@contentflurry/authorization";
 

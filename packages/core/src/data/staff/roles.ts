@@ -309,21 +309,46 @@ export class Roles {
     this.host.allow(p, to);
   }
 
+  /**
+   * Stops a role that isn't written the way roles are kept: each permission names what's there. The
+   * roles collection runs it before anything saves one. A table a role had before, which is gone now,
+   * can stay, so the role can still be saved.
+   */
+  check(row: Record<string, unknown>, before: Record<string, unknown> | null): void {
+    const name = String(row.name ?? "");
+    const permissions = row.permissions;
+    if (!Array.isArray(permissions)) throw refused(name, "its permissions are a list");
+    if (row.id === visitorsRole) {
+      // Visitors only ever see what's published: of everything, or of kinds that can be published.
+      const seen = permissions.flatMap((s: Permission) => (isData(s) ? s.tables : ["?"]));
+      const known = [all, ...this.published()];
+      const fits = JSON.stringify(permissions) === JSON.stringify(seenByVisitors(seen));
+      if (!fits || seen.some((t: string) => !known.includes(t)))
+        throw refused("Visitors", "visitors can only see what's published");
+      return;
+    }
+    const had = Array.isArray(before?.permissions)
+      ? (before.permissions as Permission[]).flatMap(tablesOf)
+      : [];
+    const world = {
+      types: this.host.types(),
+      teams: this.db.teams.only("kind", "name").all(),
+      had,
+      people: { fields: this.host.peopleFields() },
+      abilities: siteAbilities,
+    };
+    const wrong = (permissions as Permission[]).map((s) => problem(s, world)).find(Boolean);
+    if (wrong) throw refused(name, wrong);
+    if (permissions.length > 100) throw refused(name, "it has more than 100 permissions");
+  }
+
   /** Words a role can have, cleaned, or an error that says what's wrong. */
   private checked(p: Principal, words: RoleWords, before?: SavedRole): RoleWords {
     const name = words.name.trim().slice(0, 60);
     const { permissions } = words;
     if (!name) throw refused(name, "it needs a name");
-    const world = {
-      types: this.host.types(),
-      teams: this.db.teams.only("kind", "name").all(),
-      had: before?.permissions.flatMap(tablesOf) ?? [],
-      people: { fields: this.host.peopleFields() },
-      abilities: siteAbilities,
-    };
-    const wrong = permissions.map((s) => problem(s, world)).find(Boolean);
-    if (wrong) throw refused(name, wrong);
-    if (permissions.length > 100) throw refused(name, "it has more than 100 permissions");
+    // Checked here too, before anything else is changed for it, as the collection checks it again.
+    this.check({ name, permissions }, before ? { ...before } : null);
     const clash = this.find(p).some(
       (r) => r.id !== before?.id && r.name.toLowerCase() === name.toLowerCase(),
     );

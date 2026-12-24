@@ -193,6 +193,12 @@ interface AskingHost {
     on: string,
     whose: string | undefined,
   ): readonly Record<string, unknown>[] | "all";
+  /** Throws when a record isn't one the collection keeps (`Askable.check`). */
+  check(
+    name: CollectionName,
+    row: Record<string, unknown>,
+    before: Record<string, unknown> | null,
+  ): void;
   /** The table a collection is kept in. */
   rows(name: CollectionName): Records<Record<string, unknown>>;
   /** What a collection there's only one of keeps. */
@@ -225,12 +231,24 @@ export function contentAs(host: AskingHost, p: Principal): Content {
     Object.entries(collections as Record<string, Collection>).map(([name, described]) => [
       name,
       described.single
-        ? asking(checks, p, name, { single: true }, host.single(name as CollectionName))
+        ? asking(
+            checks,
+            p,
+            name,
+            {
+              single: true,
+              check: (row, before) => host.check(name as CollectionName, row, before),
+            },
+            host.single(name as CollectionName),
+          )
         : asking(
             checks,
             p,
             name,
-            described.whose ? { whose: described.whose } : {},
+            {
+              ...(described.whose ? { whose: described.whose } : {}),
+              check: (row, before) => host.check(name as CollectionName, row, before),
+            },
             host.rows(name as CollectionName),
           ),
     ]),

@@ -56,6 +56,8 @@ role("Organizer", [
 
 The parts of the site, such as `images`, `themes` and `comments`, are in `areas` in [`role.ts`](role.ts), with what can be opened on each.
 
+Before a role is saved, the roles collection checks each permission with `problem` in [`permission-format.ts`](permission-format.ts): every part is there, and the tables, fields, teams, abilities and limits it names exist, so nothing is saved that opens something nobody meant. It runs however the role is saved, through `broker.roles` or straight through `content.roles`. Whether someone may save it is the [authorization library](../../../../libraries/authorization/README.md)'s question.
+
 ## Abilities
 
 What the site does that isn't data, such as backing up the site or updating ContentFlurry, is an ability (D-254). A role opens one with limits, and every limit the ability takes is written out:

@@ -468,6 +468,9 @@ export abstract class Access extends Store {
           },
           denied: (q, op, on, action) => this.denied(q, op, on, action),
           opens: (q, op, on, whose) => this.openFor(q, op, on, whose),
+          check: (name, row, before) => {
+            if (name === "roles") this.roles.check(row, before);
+          },
           rows: (name) => recordsOf(this.db[tableFor(name)] as never),
           single: (name) => singleOf(this.db[tableFor(name)] as never),
         },
