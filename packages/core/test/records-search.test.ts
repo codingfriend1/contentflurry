@@ -45,3 +45,27 @@ it("leaves out the first ones, for the next page", () => {
   expect(page.map((n) => n.name)).toEqual(["Dogs"]);
   expect(rows.find({ sort: { name: 1 }, skip: 2 }).map((n) => n.name)).toEqual(["Sales"]);
 });
+
+it("looks inside a list, and leaves out what's listed", () => {
+  const db = openDatabase(":memory:");
+  const image = (id: string, tags: string[]) =>
+    db.media.add({
+      id,
+      filename: `${id}.png`,
+      mime: "image/png",
+      size: 1,
+      hash: id,
+      tags,
+      open: false,
+      createdBy: "user:ann",
+      createdAt: "2027-01-01T00:00:00.000Z",
+    });
+  image("a", ["winter", "hills"]);
+  image("b", ["summer"]);
+  image("c", []);
+  const ids = (found: { id: string }[]) => found.map((m) => m.id).sort();
+  expect(ids(db.media.find({ tags: { $has: "hills" } }).all())).toEqual(["a"]);
+  expect(ids(db.media.find({ tags: { $has: "hil" } }).all())).toEqual([]);
+  expect(ids(db.media.find({ tags: { $hasContaining: "UMM" } }).all())).toEqual(["b"]);
+  expect(ids(db.media.find({ id: { $nin: ["a", "b"] } }).all())).toEqual(["c"]);
+});

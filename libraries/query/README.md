@@ -78,6 +78,9 @@ A value on its own means "is". For anything else, use MongoDB's words. [Roles](.
 | `{ $contains: "cat" }` | text with "cat" in it, whatever its case. `%` and `_` are only themselves |
 | `{ $startsWith: ["signin", "request."] }` | text that starts with any of these |
 | `{ $notStartsWith: ["signin", "request."] }` | text that starts with none of these, or nothing at all |
+| `{ $nin: ["a", "b"] }` | none of these, also the ones without a value |
+| `{ tags: { $has: "winter" } }` | a list that has this in it |
+| `{ tags: { $hasContaining: "wint" } }` | a list with something in it that has this text in it, whatever its case |
 
 ### Sort, limit and narrow
 
