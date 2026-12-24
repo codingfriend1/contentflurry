@@ -1,7 +1,7 @@
 import { problemFor } from "@contentflurry/core";
 import { Limit } from "@contentflurry/limits";
 import type { PluginHost } from "@contentflurry/plugins";
-import type { Hono } from "hono";
+import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { sendProblem } from "../middleware/errors.ts";
 
@@ -15,7 +15,8 @@ const hookBytes = 512 * 1024;
  *
  * A service sends again when the answer isn't a success, so a plugin that fails answers 500.
  */
-export function pluginHooks(app: Hono, plugins: PluginHost): void {
+export function pluginHooks(plugins: PluginHost): Hono {
+  const app = new Hono();
   const heard = new Limit({ most: 120 });
   app.post(
     "/_hook/:plugin/:hook",
@@ -53,4 +54,5 @@ export function pluginHooks(app: Hono, plugins: PluginHost): void {
       }
     },
   );
+  return app;
 }

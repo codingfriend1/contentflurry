@@ -14,7 +14,7 @@ import {
   signedToken,
   verify,
 } from "@contentflurry/core";
-import type { Context, Hono, Next } from "hono";
+import { type Context, Hono, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 import type { Letter } from "../background/mail.ts";
@@ -57,21 +57,19 @@ export const helpLink = (secret: string, siteUrl: string, id: string) =>
  * except passkeys, which are the browser's own. While members are off, none of these pages exist and
  * the site can have its own at the same address.
  */
-export function memberPages(
-  app: Hono,
-  options: {
-    broker: Broker;
-    secret: string;
-    publicUrl: string | undefined;
-    siteName: () => string;
-    css: () => string;
-    /** Send one email now. Returns why it didn't work, or null. */
-    send: (letter: Letter) => Promise<string | null>;
-    letter: (mail: MemberMail) => Letter;
-    /** Send waiting notices without holding up the page. */
-    flush: () => void;
-  },
-): void {
+export function memberPages(options: {
+  broker: Broker;
+  secret: string;
+  publicUrl: string | undefined;
+  siteName: () => string;
+  css: () => string;
+  /** Send one email now. Returns why it didn't work, or null. */
+  send: (letter: Letter) => Promise<string | null>;
+  letter: (mail: MemberMail) => Letter;
+  /** Send waiting notices without holding up the page. */
+  flush: () => void;
+}): Hono {
+  const app = new Hono();
   const { broker, secret } = options;
   const members = broker.members;
   const publicOrigin = options.publicUrl ? new URL(options.publicUrl).origin : undefined;
@@ -532,23 +530,26 @@ export function memberPages(
     ),
   );
 
-  commentPages(app, {
-    broker,
-    secret,
-    siteName: options.siteName,
-    page,
-    oops,
-    on,
-    form,
-    change,
-    hidden,
-    mine,
-    sessionOf,
-    tokenOf,
-    toSignIn,
-    cookie,
-    flush: options.flush,
-  });
+  app.route(
+    "/",
+    commentPages({
+      broker,
+      secret,
+      siteName: options.siteName,
+      page,
+      oops,
+      on,
+      form,
+      change,
+      hidden,
+      mine,
+      sessionOf,
+      tokenOf,
+      toSignIn,
+      cookie,
+      flush: options.flush,
+    }),
+  );
 
   // ---------- the account page ----------
 
@@ -894,4 +895,5 @@ export function memberPages(
       }
     }),
   );
+  return app;
 }

@@ -1,5 +1,5 @@
 import { checkToken, problemFor } from "@contentflurry/core";
-import type { Hono } from "hono";
+import { Hono } from "hono";
 import { type Answering, publicHeaders } from "../middleware/answers.ts";
 import { sendProblem } from "../middleware/errors.ts";
 
@@ -35,7 +35,8 @@ const withPreviewBar = (html: string, preview: Preview, path?: string) =>
  * Preview mode, at `/_preview/<id>`: a draft shown in place of its published version. Links inside the
  * page keep you in preview, so a draft menu or site setting can be tried on any page of the site.
  */
-export function previewPages(app: Hono, { broker, renderer, secret, answers }: Answering): void {
+export function previewPages({ broker, renderer, secret, answers }: Answering): Hono {
+  const app = new Hono();
   app.get("/_cf/preview.css", (c) =>
     c.body(previewCss, 200, {
       "Content-Type": "text/css; charset=utf-8",
@@ -77,4 +78,5 @@ export function previewPages(app: Hono, { broker, renderer, secret, answers }: A
       },
     );
   });
+  return app;
 }

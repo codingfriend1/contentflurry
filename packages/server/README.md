@@ -69,7 +69,7 @@ createSite(dir, env, log, {
 11. **Feeds**, the sitemap, `robots.txt` and `llms.txt` ([`feeds.ts`](src/public/feeds.ts)).
 12. **Search and pages** ([`pages.ts`](src/public/pages.ts)), from the [renderer](../render/README.md).
 
-Each is a function that takes the app and what it needs, such as `siteFeeds(app, { renderer, answers })`. Two things they share:
+Each is its own Hono app, as in [Hono's docs](https://hono.dev/docs/guides/best-practices): a function takes what it needs and gives back the app, which `answerRequests` mounts in order, such as `app.route("/", siteFeeds({ renderer, answers }))`. Two things they share:
 
 | | |
 | --- | --- |
