@@ -58,6 +58,22 @@ async function host(body: string, extra = "") {
   return { broker, h };
 }
 
+describe("asking as a plugin", () => {
+  it("asks as the plugin does: what the owner approved and its own kinds, nothing else", async () => {
+    const { broker } = await host("return 1;");
+    broker.principal(owner);
+    const post = broker.createDraft(owner, "posts", { title: "Hi", slug: "hi" });
+    broker.publish(owner, post.id);
+    const { content } = broker.asPlugin("probe");
+    const notes = content.plugins.probe?.note;
+    await notes?.create({ text: "Mine" });
+    expect((await notes?.find({}))?.map((n) => n.text)).toEqual(["Mine"]);
+    expect((await content.posts.find({})).map((p) => p.title)).toEqual(["Hi"]);
+    await expect(content.posts.create({ title: "No", slug: "no" })).rejects.toThrow();
+    expect(() => broker.asPlugin("missing")).toThrow(/isn't installed/);
+  });
+});
+
 describe("plugin loading", () => {
   it("reads the manifest and describes permissions plainly", async () => {
     const p = await loadPlugin(pluginDir(manifest("return 1;")));
