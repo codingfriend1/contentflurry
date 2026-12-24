@@ -10,6 +10,8 @@ summary: Change many at once, choose which comes first, and bring back what you 
 
 **In a list** under **Content**, search, or show only one status, author, category or tag. **Save this view** keeps a search above the list, for you or for everyone.
 
+**Filter and sort** beside the search narrows a list by any other field: a yes or no, one of a field's choices, the item it links to, or numbers and dates between two values. Choose the field to sort by, and which way, in the same place.
+
 ## Change several at once
 
 Tick a few items. Then publish them, add a category or tag, or move them to the trash.

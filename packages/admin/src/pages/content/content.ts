@@ -37,10 +37,22 @@ const textOf = (v: unknown) =>
 const listQuery = (query: string, also: string[] = []) => {
   const view = new URLSearchParams(query);
   for (const key of [...view.keys()])
-    if (!["q", "author", "status", "sort", ...also].includes(key) && !/^in_\w+$/.test(key))
+    if (
+      !["q", "author", "status", "sort", "dir", ...also].includes(key) &&
+      !/^(in|is|from|to)_\w+$/.test(key)
+    )
       view.delete(key);
   return view;
 };
+
+/**
+ * What the "Filter and sort" panel offers for a field, worked out from its kind, so nothing about
+ * lists is written in a type (D-253). Text is found with the search, and data such as JSON is left out.
+ */
+type PanelField =
+  | { field: string; label: string; test: "is"; options: readonly { id: string; name: string }[] }
+  | { field: string; label: string; test: "between"; input: "number" | "date" };
+const sortable: readonly string[] = ["text", "slug", "number", "datetime", "boolean", "choice"];
 
 // Bulk actions ask once, naming how many and which, then run each as its own audited change.
 const organizeNote =
@@ -240,7 +252,6 @@ contentPages.get("/content/:type", async (c) => {
   const fieldLabel = (name: string) => broker.types[type]?.fields[name]?.label ?? label(name);
   const q = c.req.query("q") ?? "";
   const status = statuses.find(([v]) => v === c.req.query("status"))?.[0] ?? "";
-  const sort = sorts.find(([v]) => v === c.req.query("sort"))?.[0] ?? "updated";
   // "Load more" shows the next 50 under the ones already shown; it's a plain link, so it works without scripts.
   const step = 50;
   const shown = shownOf(c, step, 1000);
@@ -268,13 +279,99 @@ contentPages.get("/content/:type", async (c) => {
     }
   })();
   const author = authors.find((a) => a.id === c.req.query("author"))?.id ?? "";
+  // Every other field someone can see can narrow the list or order it, in the panel.
+  const seen = Object.entries(broker.types[type]?.fields ?? {}).filter(([field]) =>
+    broker.sees(me, type, field),
+  );
+  const panel: PanelField[] = seen.flatMap(([field, f]): PanelField[] => {
+    const named = { field, label: fieldLabel(field) };
+    if (f.kind === "boolean")
+      return [
+        {
+          ...named,
+          test: "is",
+          options: [
+            { id: "yes", name: "Yes" },
+            { id: "no", name: "No" },
+          ],
+        },
+      ];
+    if (f.kind === "choice" && !f.many)
+      return [
+        {
+          ...named,
+          test: "is",
+          options: Object.entries(f.choices).map(([id, name]) => ({ id, name })),
+        },
+      ];
+    if (f.kind === "reference" && !f.many && typeof f.to === "string") {
+      try {
+        const options = broker.choices(me, f.to).sort((a, b) => a.name.localeCompare(b.name));
+        return options.length ? [{ ...named, test: "is", options }] : [];
+      } catch {
+        return [];
+      }
+    }
+    if (f.kind === "number") return [{ ...named, test: "between", input: "number" }];
+    if (f.kind === "datetime") return [{ ...named, test: "between", input: "date" }];
+    return [];
+  });
+  const asked = Object.fromEntries(
+    panel.flatMap((p) =>
+      p.test === "is"
+        ? [[`is_${p.field}`, c.req.query(`is_${p.field}`) ?? ""]]
+        : [
+            [`from_${p.field}`, c.req.query(`from_${p.field}`) ?? ""],
+            [`to_${p.field}`, c.req.query(`to_${p.field}`) ?? ""],
+          ],
+    ),
+  ) as Record<string, string>;
+  const narrowed = Object.fromEntries(
+    panel.flatMap((p): [string, string | boolean | Record<string, string | number>][] => {
+      if (p.test === "is") {
+        const v = asked[`is_${p.field}`];
+        if (!v || !p.options.some((o) => o.id === v)) return [];
+        return [[p.field, v === "yes" ? true : v === "no" ? false : v]];
+      }
+      // Something that isn't a number or a day is left out, not an error.
+      const read = (v: string | undefined, end = 0): string | number | undefined => {
+        if (!v) return undefined;
+        const n = p.input === "number" ? Number(v) : Date.parse(v);
+        if (!Number.isFinite(n)) return undefined;
+        return p.input === "number" ? n : new Date(n + end).toISOString();
+      };
+      const from = read(asked[`from_${p.field}`]);
+      // A day's "to" takes in all of that day.
+      const to = read(asked[`to_${p.field}`], p.input === "date" ? 86_399_999 : 0);
+      const test: Record<string, string | number> = {
+        ...(from === undefined ? {} : { $gte: from }),
+        ...(to === undefined ? {} : { $lte: to }),
+      };
+      return Object.keys(test).length ? [[p.field, test]] : [];
+    }),
+  );
+  for (const key of Object.keys(asked))
+    if (!narrowed[key.replace(/^(is|from|to)_/, "")]) asked[key] = "";
+  const fieldSorts = seen
+    .filter(
+      ([field, f]) =>
+        sortable.includes(f.kind) &&
+        !("many" in f && f.many) &&
+        field !== broker.types[type]?.titleField,
+    )
+    .map(([field]) => [`f:${field}`, fieldLabel(field)] as const);
+  const sortField = fieldSorts.find(([v]) => v === c.req.query("sort"))?.[0];
+  const sort = sortField ?? sorts.find(([v]) => v === c.req.query("sort"))?.[0] ?? "updated";
+  const dir = c.req.query("dir") === "asc" ? "asc" : c.req.query("dir") === "desc" ? "desc" : "";
   const link = (changes: Record<string, string | number>) => {
     const params = new URLSearchParams({
       q,
       author,
       ...Object.fromEntries(Object.entries(linked).map(([k, v]) => [`in_${k}`, v])),
+      ...asked,
       status,
       sort,
+      dir,
       shown: String(shown),
       ...Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, String(v)])),
     });
@@ -284,9 +381,12 @@ contentPages.get("/content/:type", async (c) => {
     const query = params.toString();
     return `/admin/content/${type}${query ? `?${query}` : ""}`;
   };
-  const query = Object.fromEntries(
-    Object.entries(linked).map(([k, v]) => [k, v === "none" ? { $exists: false } : v]),
-  );
+  const query = {
+    ...Object.fromEntries(
+      Object.entries(linked).map(([k, v]) => [k, v === "none" ? { $exists: false } : v]),
+    ),
+    ...narrowed,
+  };
   const listed = (state: State | "") =>
     ({
       search: q,
@@ -297,10 +397,11 @@ contentPages.get("/content/:type", async (c) => {
     }) satisfies AdminFindOptions;
   const docs = await content.of(type).find({
     ...listed(status),
-    sort:
-      sort === "title"
-        ? { [broker.types[type]?.titleField ?? "title"]: 1 }
-        : { [sort === "created" ? "createdAt" : "updatedAt"]: -1 },
+    sort: sortField
+      ? { [sortField.slice(2)]: dir === "desc" ? -1 : 1 }
+      : sort === "title"
+        ? { [broker.types[type]?.titleField ?? "title"]: dir === "desc" ? -1 : 1 }
+        : { [sort === "created" ? "createdAt" : "updatedAt"]: dir === "asc" ? 1 : -1 },
     limit: shown,
   });
   // Counts for the status chips; each is one quick count query.
@@ -317,7 +418,8 @@ contentPages.get("/content/:type", async (c) => {
     covers(broker.fieldAccess(me, { id: arrange.value }).edit, "postOrder");
   const mayArrangeAll =
     !filters.some((f) => f.value) && !q && !author && (await arrangingAll(c, type));
-  const filtered = Boolean(q || status || author || Object.keys(linked).length);
+  const narrowedBy = Object.keys(narrowed).length;
+  const filtered = Boolean(q || status || author || Object.keys(linked).length || narrowedBy);
   // One can be changed right here in the list.
   const editing = docs.find((d) => d.id === c.req.query("edit") && quickFields(c, d));
   // What each item is filed under, so a bulk change can be seen: a column for each filter.
@@ -374,9 +476,28 @@ contentPages.get("/content/:type", async (c) => {
                 </select></label>`
               : ""
           }
-          <label class="sort"><span class="visually-hidden">Sort</span><select name="sort">${sorts.map(([v, l]) => html`<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`)}</select></label>
+          <label class="sort"><span class="visually-hidden">Sort</span><select name="sort">${sorts.map(([v, l]) => html`<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`)}${
+            fieldSorts.length
+              ? html`<optgroup label="By field">${fieldSorts.map(([v, l]) => html`<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`)}</optgroup>`
+              : ""
+          }</select></label>
+          ${
+            panel.length || fieldSorts.length
+              ? html`<details class="panel-filters" ${narrowedBy || dir ? "open" : ""}>
+                  <summary class="button">${icon("Filter")}Filter and sort${narrowedBy ? html` <b>${narrowedBy}</b>` : ""}</summary>
+                  <div class="panel-grid">
+                    ${panel.map((p) =>
+                      p.test === "is"
+                        ? html`<label>${p.label}<select name="is_${p.field}"><option value="">Any</option>${p.options.map((o) => html`<option value="${o.id}" ${o.id === asked[`is_${p.field}`] ? "selected" : ""}>${o.name}</option>`)}</select></label>`
+                        : html`<fieldset><legend>${p.label}</legend><label>From <input type="${p.input}" name="from_${p.field}" value="${asked[`from_${p.field}`] ?? ""}" /></label><label>To <input type="${p.input}" name="to_${p.field}" value="${asked[`to_${p.field}`] ?? ""}" /></label></fieldset>`,
+                    )}
+                    <label>Order<select name="dir"><option value="">Usual</option><option value="asc" ${dir === "asc" ? "selected" : ""}>A to Z, oldest or smallest first</option><option value="desc" ${dir === "desc" ? "selected" : ""}>Z to A, newest or largest first</option></select></label>
+                  </div>
+                </details>`
+              : ""
+          }
           <button class="apply">Apply</button>
-          ${filtered || sort !== "updated" ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
+          ${filtered || sort !== "updated" || dir ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
         </form>
         <div data-results>
         ${mayArrange ? html`<p><a class="button small" href="/admin/edit/${arrange.value}#order">Put these in order</a></p>` : ""}

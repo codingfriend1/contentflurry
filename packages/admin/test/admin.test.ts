@@ -8,6 +8,7 @@ import {
   type Principal,
   parseThemeOptions,
 } from "@contentflurry/core";
+import { f } from "@contentflurry/schema";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createLoginLink, mountAdmin, ownerPrincipal } from "../src/index.ts";
@@ -687,6 +688,33 @@ describe("admin", () => {
       view: `in_categories=${cat.id}`,
     });
     expect(done.headers.get("location")).toContain(`?in_categories=${cat.id}&done=bulk`);
+  });
+
+  it("filters and sorts by any field in the panel, and leaves out what it can't read", async () => {
+    const pages = broker.fields.create(ownerPrincipal, "posts", f.number({ label: "Pages" }));
+    const kind = broker.fields.create(
+      ownerPrincipal,
+      "posts",
+      f.choice({ short: "Short", long: "Long" }, { label: "Length" }),
+    );
+    const make = (title: string, data: Record<string, unknown>) =>
+      broker.createDraft(ownerPrincipal, "posts", { title, slug: title.toLowerCase(), ...data });
+    make("Tinybook", { [pages]: 40, [kind]: "short" });
+    make("Hugebook", { [pages]: 900, [kind]: "long" });
+    const all = (await get("/admin/content/posts")).text;
+    expect(all).toContain("Filter and sort");
+    expect(all).toContain(`name="from_${pages}"`);
+    expect(all).toContain(`name="is_${kind}"`);
+    const long = (await get(`/admin/content/posts?is_${kind}=long`)).text;
+    expect(long).toContain("Hugebook");
+    expect(long).not.toContain("Tinybook");
+    const small = (await get(`/admin/content/posts?to_${pages}=100`)).text;
+    expect(small).toContain("Tinybook");
+    expect(small).not.toContain("Hugebook");
+    const sorted = (await get(`/admin/content/posts?sort=f:${pages}&dir=desc`)).text;
+    expect(sorted.indexOf("Hugebook")).toBeLessThan(sorted.indexOf("Tinybook"));
+    // What isn't a number or one of the choices is left out, not an error.
+    expect((await get(`/admin/content/posts?from_${pages}=lots&is_${kind}=huge`)).status).toBe(200);
   });
 
   it("changes a title and categories in the list, live at once unless something waits", async () => {
