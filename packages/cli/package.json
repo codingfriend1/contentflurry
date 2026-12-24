@@ -1,7 +1,19 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.33.1",
+  "version": "0.34.0",
   "releases": [
+    {
+      "version": "0.34.0",
+      "changes": [
+        "Roles can do things that aren't content, such as making backups or looking for themes on npm, within limits you choose: how often, at which hours, and whether it asks for a passkey. Open a role under Staff → Roles, then What it can do.",
+        "A Visitors role decides what anyone who opens your site sees. It starts with everything that's published, so nothing changes until you narrow it under Staff → Roles.",
+        "Restoring a backup, installing an update, accepting a changed activity log and using a new theme from npm are for the Owner and Managers only, from their own account, and always ask for a passkey.",
+        "Roles shows what the site fixes for everyone, the jobs it does by itself, and which changes ask for a passkey.",
+        "A content list can be filtered and sorted by any field: press Filter and sort beside its search.",
+        "Your settings are kept together in one place. Restoring a backup keeps each part as it did before.",
+        "For theme and plugin makers: what visitors see about the site is `branding`, so write `branding.title` where you wrote `settings.site.title`, and `tables: [\"branding\"]` where a permission said `site`. A content type says `route: \"/books/:slug\"` instead of `url`, and `drafts: true` instead of `public: true`. A settings file or plugin that still uses the old words is refused, with a message saying what to write. How long tax records are kept is `settings.taxRecordPreservationDays`."
+      ]
+    },
     {
       "version": "0.33.1",
       "changes": [
