@@ -37,9 +37,9 @@ import {
 import { formData } from "../../session.ts";
 
 // Tells one permission from another, so a page left open can't change a different one.
-const markOf = (p: Permission) =>
+export const markOf = (p: AnyPermission) =>
   createHash("sha256").update(JSON.stringify(p)).digest("hex").slice(0, 16);
-const pageOf = (role: string) => `/admin/roles?edit=${encodeURIComponent(role)}`;
+export const pageOf = (role: string) => `/admin/roles?edit=${encodeURIComponent(role)}`;
 const formOf = (role: string, which: Record<string, string> = {}) =>
   `/admin/roles/permission?${new URLSearchParams({ role, ...which })}`;
 
@@ -67,7 +67,7 @@ const without = (p: Permission | undefined, out: readonly string[]): Permission[
   const tables = p?.tables.filter((table) => !out.includes(table)) ?? [];
   return p && tables.length ? [{ ...p, tables }] : [];
 };
-const savedRole = (c: Context<AdminEnv>, id: string) => {
+export const savedRole = (c: Context<AdminEnv>, id: string) => {
   const { savedRoles } = c.var;
   const role = savedRoles().find((r) => r.id === id);
   if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
@@ -177,6 +177,11 @@ function rolePage(c: Context<AdminEnv>, role: SavedRole) {
   const holders = broker.staff.find(me).filter((p) => p.roles.includes(role.id));
   const teams = broker.teams.find(me).filter((g) => g.roles.includes(role.id));
   const ticked = new Set(boxesIn(role.permissions).map(([id]) => id));
+  const abilities = role.permissions.flatMap((p, i) =>
+    isData(p) ? [] : [{ i, words: permissionWords(p), mark: markOf(p) }],
+  );
+  const abilityForm = (which: Record<string, string> = {}) =>
+    `/admin/roles/abilities?${new URLSearchParams({ role: role.id, ...which })}`;
   const permissions = role.permissions.flatMap((p, i) => {
     const tables = contentOf(c, p);
     if (!tables.length) return [];
@@ -210,6 +215,21 @@ function rolePage(c: Context<AdminEnv>, role: SavedRole) {
         }
         <div class="actions"><a class="button" href="${formOf(role.id)}">Add a permission</a></div>
         <p class="muted">Permissions only add to each other. None takes away what another opens.</p>
+      </section>
+      <section class="card"><h2>What it can do</h2>
+        <p class="muted">Things to do that aren't content, each with its limits.</p>
+        ${
+          abilities.length
+            ? html`<ul class="list role-lines">${abilities.map(
+                (l) => html`<li>
+                  <div class="grow">${l.words}</div>
+                  <div class="row-actions"><a class="button" href="${abilityForm({ n: String(l.i), was: l.mark })}" aria-label="Edit: ${l.words}">Edit</a>
+                  ${button(c, `/admin/roles/abilities/remove?${new URLSearchParams({ role: role.id, n: String(l.i), was: l.mark })}`, "Remove", "", `Remove this? People with the role lose it straight away. “${l.words}”`)}</div>
+                </li>`,
+              )}</ul>`
+            : html`<p><strong>Nothing yet.</strong></p>`
+        }
+        <div class="actions"><a class="button" href="${abilityForm()}">Add something it can do</a></div>
       </section>
       <form method="post" action="/admin/roles/save" class="card role-form">
         ${hidden(c)}<input type="hidden" name="id" value="${role.id}" />

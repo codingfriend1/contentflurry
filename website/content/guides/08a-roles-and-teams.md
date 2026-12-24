@@ -60,6 +60,12 @@ To let someone see a whole post but change only its tags, add two permissions:
 
 Closed fields stay out of lists, search, history and previews too. Your website is different: what your theme shows on a live page, everyone can see.
 
+### Things to do that aren't content
+
+Some work isn't about content, such as backing up the site. On a role's page, under **What it can do**, choose **Add something it can do**, then say how far it goes: how often, whether they confirm with a passkey first, and who is told. For example: back up the site, at most twice a day for each person.
+
+Restoring a backup and updating ContentFlurry stay with the Owner and Managers.
+
 ## Make a team
 
 When several people do the same work, make a team under **Staff → Teams**. Give it roles and tick who's in it.

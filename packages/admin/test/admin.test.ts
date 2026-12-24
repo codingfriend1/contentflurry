@@ -1653,6 +1653,43 @@ describe("roles page", () => {
     expect((await get("/admin/staff/invite")).text).toContain(`value="${id}"`);
   });
 
+  it("lets a role do something that isn't content, within limits", async () => {
+    await post("/admin/roles/save", { name: "Backup helper", description: "" });
+    const id = named("Backup helper")?.id ?? "";
+    const form = (await get(`/admin/roles/abilities?role=${id}`)).text;
+    expect(form).toContain("back up the site");
+    // Restoring stays with the owner and managers, so it isn't offered.
+    expect(form).not.toContain("restore a backup");
+    await post("/admin/roles/abilities", {
+      role: id,
+      ability: "backups.make",
+      most: "cap",
+      count: "2",
+      per: "day",
+      each: "person",
+      confirm: "passkey",
+      tell: "owner",
+    });
+    expect(named("Backup helper")?.permissions).toEqual([
+      {
+        can: ["do"],
+        abilities: ["backups.make"],
+        limits: {
+          most: [{ count: 2, per: "day", each: "person" }],
+          confirm: "passkey",
+          tell: ["owner"],
+        },
+      },
+    ]);
+    const page = (await get(`/admin/roles?edit=${id}`)).text;
+    expect(page).toContain(
+      "Back up the site, at most 2 a day for each person, once they&#39;ve confirmed it&#39;s them with a passkey. It tells the owner.",
+    );
+    const was = page.match(/abilities\/remove\?role=[^&]+&amp;n=0&amp;was=([0-9a-f]+)/)?.[1] ?? "";
+    await post(`/admin/roles/abilities/remove?role=${id}&n=0&was=${was}`, {});
+    expect(named("Backup helper")?.permissions).toEqual([]);
+  });
+
   it("shows what the site fixes for everyone, and what its own jobs can do", async () => {
     const roles = (await get("/admin/roles")).text;
     expect(roles).toContain("The same for everyone");
