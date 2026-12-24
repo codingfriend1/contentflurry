@@ -1,3 +1,4 @@
+import { type Records, recordsOf } from "@contentflurry/query";
 import { type ContentType, isCollection, linksTo, startingData } from "@contentflurry/schema";
 import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
@@ -20,6 +21,13 @@ import {
 } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { signInsFor } from "../../accounts/accounts.ts";
+import {
+  type Content,
+  contentAs,
+  ownAccount,
+  type SiteRole,
+  siteJob,
+} from "../../collections/asking.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
 import { pluginKind } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -40,6 +48,17 @@ import {
   type Origin,
 } from "./types.ts";
 
+/** Records that are made only when they're asked, so each request is checked as it's made. */
+function lazily<R>(make: () => Records<R>): Records<R> {
+  return {
+    find: (asked) => make().find(asked),
+    get: (query) => make().get(query),
+    create: (row) => make().create(row),
+    update: (query, change) => make().update(query, change),
+    remove: (query) => make().remove(query),
+  };
+}
+
 /** Says which fields decide what a role covers, so someone knows what to fill in. */
 function conditionFields(permissions: readonly Permission[], def: ContentType | undefined): string {
   const names = [
@@ -57,7 +76,8 @@ export abstract class Access extends Store {
   /** How the people who run the site sign in. */
   protected readonly signIns = signInsFor({
     sessions: this.db.sessions,
-    passkeys: this.db.passkeys,
+    // Asked again each time, as the sign-in job: it can read passkeys and keep their counters, nothing else.
+    passkeys: lazily(() => this.asRole("sign-in").content.passkeys),
     now: () => this.now(),
     confirmMinutes,
   });
@@ -379,6 +399,33 @@ export abstract class Access extends Store {
   /** Whether a plugin keeps this kind to itself, such as the messages its form collects. */
   isCollected(type: string): boolean {
     return this.collectedTypes.has(type);
+  }
+
+  /** The site's collections, asked as this person: every request is checked by their roles (D-253). */
+  asPerson(p: Principal): { content: Content } {
+    return {
+      content: contentAs(
+        {
+          holds: (q, op, on, record) => this.holdsRecord(q, op, on, record),
+          rows: (name) => recordsOf(this.db[name] as never),
+        },
+        p,
+      ),
+    };
+  }
+
+  /** The site's collections, asked as one of its own jobs, which can do only what that job's role opens. */
+  asRole(role: SiteRole): { content: Content } {
+    return this.asPerson(siteJob(role));
+  }
+
+  private holdsRecord(p: Principal, op: Operation, on: string, record?: Facts): boolean {
+    return this.everyone(p).every((q) => {
+      if (this.never(q, op, on)) return false;
+      const who = this.who(q);
+      const permissions = q.kind === "user" ? [...who.permissions, ownAccount] : who.permissions;
+      return may({ ...who, permissions }, op, on, record);
+    });
   }
 
   /** `p`, and everyone whose access it has to stay within. */

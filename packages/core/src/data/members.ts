@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Device, EmailCodes, PasskeyToCheck, SignIns } from "@contentflurry/authentication";
+import { recordsOf } from "@contentflurry/query";
 import type { Action } from "../access/action.ts";
 import type { Principal } from "../access/principal.ts";
 import type { Operation } from "../access/role.ts";
@@ -236,7 +237,7 @@ export class Members {
     this.host = host;
     this.signIns = signInsFor({
       sessions: host.db.memberSessions,
-      passkeys: host.db.memberPasskeys,
+      passkeys: recordsOf(host.db.memberPasskeys),
       now: host.now,
       confirmMinutes: memberConfirmMinutes,
     });

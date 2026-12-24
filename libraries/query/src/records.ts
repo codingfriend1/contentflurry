@@ -1,0 +1,54 @@
+import type { Change, Find, Query } from "./query.ts";
+import type { Columns, NewRow, Row } from "./table.ts";
+
+/** What to find, in the words a content API uses: `{ query, sort, limit, fields }`. */
+export interface Asked<R> {
+  query?: Find<R>;
+  /** One column: `{ createdAt: 1 }` is oldest first, `-1` newest first. */
+  sort?: Partial<Record<keyof R & string, 1 | -1>>;
+  limit?: number;
+  /** Only these columns: `{ name: true }`. */
+  fields?: Partial<Record<keyof R & string, true>>;
+}
+
+/**
+ * The rows of one table, asked with `find`, `get`, `create`, `update` and `remove`, the words a
+ * content API uses, so code reads the same whatever it asks. It checks nothing: whoever hands it out
+ * decides who may ask.
+ */
+export interface Records<R> {
+  find(asked?: Asked<R>): R[];
+  /** The one row that fits, or null. */
+  get(query: Find<R>): R | null;
+  create(row: Partial<R>): void;
+  /** Changes every row that fits, and says how many. */
+  update(query: Find<R>, change: Partial<R>): number;
+  /** Removes every row that fits, and says how many. */
+  remove(query: Find<R>): number;
+}
+
+/** A table's rows as `Records`. */
+export function recordsOf<C extends Columns>(rows: Query<C>): Records<Row<C>> {
+  const fitting = (query: Find<Row<C>> = {}) =>
+    Object.keys(query).length ? rows.find(query) : rows.every();
+  return {
+    find({ query, sort, limit, fields } = {}) {
+      let found = fitting(query);
+      const order = Object.entries(sort ?? {}) as [keyof C & string, 1 | -1][];
+      if (order.length > 1) throw new Error("Sort by one column.");
+      const [by] = order;
+      if (by) found = by[1] === 1 ? found.oldest(by[0]) : found.newest(by[0]);
+      if (limit !== undefined) found = found.limit(limit);
+      const only = Object.keys(fields ?? {}) as (keyof C & string)[];
+      return (only.length ? found.only(...only).all() : found.all()) as Row<C>[];
+    },
+    get: (query) => {
+      const found = fitting(query).limit(2).all();
+      if (found.length > 1) throw new Error("More than one row fits.");
+      return found[0] ?? null;
+    },
+    create: (row) => rows.add(row as NewRow<C>),
+    update: (query, change) => fitting(query).set(change as Change<Row<C>>),
+    remove: (query) => fitting(query).remove(),
+  };
+}

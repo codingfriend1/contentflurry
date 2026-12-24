@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import type { Query } from "@contentflurry/query";
-import type { passkeyTable, sessionTable } from "./tables.ts";
+import type { Query, Records } from "@contentflurry/query";
+import type { sessionTable } from "./tables.ts";
 
 /** How long a sign-in lasts. */
 export const sessionDays = 30;
@@ -29,6 +29,18 @@ export interface PasskeyInfo {
   lastUsedAt: string | null;
 }
 
+/** A passkey, as it's kept. */
+export interface PasskeyRow {
+  id: string;
+  personId: string;
+  publicKey: string;
+  counter: number;
+  transports: string[];
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
 /** A passkey to add, once its signature was checked. */
 export interface NewPasskey {
   /** The credential id, base64url. */
@@ -51,7 +63,8 @@ export interface PasskeyToCheck {
 interface Options {
   /** Where this list is kept. */
   sessions: Query<ReturnType<typeof sessionTable>["columns"]>;
-  passkeys: Query<ReturnType<typeof passkeyTable>["columns"]>;
+  /** Whoever hands these out decides who may ask for them. */
+  passkeys: Records<PasskeyRow>;
   now: () => string;
   /** How long proving who they are counts, before a sensitive change asks again. */
   confirmMinutes: number;
@@ -166,44 +179,42 @@ export class SignIns {
   // ---------- passkeys ----------
 
   passkeys(personId: string): PasskeyInfo[] {
-    return this.#passkeys
-      .find({ personId })
-      .oldest("createdAt")
-      .only("id", "name", "createdAt", "lastUsedAt")
-      .all();
+    return this.#passkeys.find({
+      query: { personId },
+      sort: { createdAt: 1 },
+      fields: { id: true, name: true, createdAt: true, lastUsedAt: true },
+    });
   }
 
   passkey(id: string): PasskeyToCheck | null {
-    return (
-      this.#passkeys.find({ id }).only("personId", "publicKey", "counter", "transports").first() ??
-      null
-    );
+    const key = this.#passkeys.get({ id });
+    return key && pick(key, "personId", "publicKey", "counter", "transports");
   }
 
   addPasskey(personId: string, key: NewPasskey): void {
-    this.#passkeys.add({
+    this.#passkeys.create({
       id: key.id,
       personId,
       publicKey: key.publicKey,
       counter: key.counter,
       transports: key.transports ?? [],
-      name: nameOf(key.name),
+      name: passkeyName(key.name),
       createdAt: this.#now(),
     });
   }
 
   /** Its signature was right, so keep its counter. */
   usedPasskey(id: string, counter: number): void {
-    this.#passkeys.find({ id }).set({ counter, lastUsedAt: this.#now() });
+    this.#passkeys.update({ id }, { counter, lastUsedAt: this.#now() });
   }
 
   renamePasskey(personId: string, id: string, name: string): void {
-    this.#passkeys.find({ id, personId }).set({ name: nameOf(name) });
+    this.#passkeys.update({ id, personId }, { name: passkeyName(name) });
   }
 
   /** Remove one of someone's passkeys, or all of them. */
   removePasskeys(personId: string, id?: string): void {
-    this.#passkeys.find({ personId, ...(id ? { id } : {}) }).remove();
+    this.#passkeys.remove({ personId, ...(id ? { id } : {}) });
   }
 
   #since(time: string | null): number {
@@ -211,4 +222,8 @@ export class SignIns {
   }
 }
 
-const nameOf = (text: string) => text.trim().slice(0, 100) || "Passkey";
+const pick = <R, K extends keyof R>(row: R, ...keys: K[]): Pick<R, K> =>
+  Object.fromEntries(keys.map((key) => [key, row[key]])) as Pick<R, K>;
+
+/** What a passkey is called: what someone typed, shortened, or “Passkey”. */
+export const passkeyName = (text: string) => text.trim().slice(0, 100) || "Passkey";

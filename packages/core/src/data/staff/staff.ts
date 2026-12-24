@@ -205,7 +205,7 @@ export class Staff {
         .find({ id: principalId })
         .set({ removedAt: this.host.now(), email: null });
       this.host.signIns.endAll(principalId);
-      this.host.signIns.removePasskeys(principalId);
+      this.host.asPerson(p).content.passkeys.remove({ personId: principalId });
       endKeys(this.host.db, keysMadeBy(this.host.db, principalId), this.host.now());
       this.host.db.shares.find({ principalId }).remove();
       dropViews(this.host.db, principalId);

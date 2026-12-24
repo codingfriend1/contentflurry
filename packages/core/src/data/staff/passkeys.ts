@@ -1,4 +1,4 @@
-import type { PasskeyToCheck } from "@contentflurry/authentication";
+import { type PasskeyToCheck, passkeyName } from "@contentflurry/authentication";
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { NewPasskey, PasskeyInfo } from "../broker/types.ts";
@@ -16,16 +16,26 @@ export class Passkeys {
 
   /** The passkeys someone can sign in with. People see their own; managers see anyone's. */
   find(p: Principal, principalId = p.id): PasskeyInfo[] {
-    if (principalId !== p.id)
-      this.host.allow(p, { can: "see", table: "people", to: "see other people's passkeys" });
-    return this.host.signIns.passkeys(principalId);
+    return this.host.asPerson(p).content.passkeys.find({
+      query: { personId: principalId },
+      sort: { createdAt: 1 },
+      fields: { id: true, name: true, createdAt: true, lastUsedAt: true },
+    });
   }
 
   /** Store a passkey the person just created. Only for themselves, and the admin checks freshness first. */
   create(p: Principal, key: NewPasskey): void {
     this.host.allow(p, { can: "anyone", to: "add a passkey", person: true });
     this.host.change(() => {
-      this.host.signIns.addPasskey(p.id, key);
+      this.host.asPerson(p).content.passkeys.create({
+        id: key.id,
+        personId: p.id,
+        publicKey: key.publicKey,
+        counter: key.counter,
+        transports: key.transports ?? [],
+        name: passkeyName(key.name),
+        createdAt: this.host.now(),
+      });
       this.host.audit(
         p,
         "passkey.add",
@@ -38,9 +48,11 @@ export class Passkeys {
 
   /** Remove one of your passkeys, or anyone's if you manage people (not the owner's, unless you are the owner). */
   remove(p: Principal, id: string): void {
-    const row = this.host.db.passkeys.find({ id }).first();
+    const passkeys = this.host.asPerson(p).content.passkeys;
+    const row = passkeys.get({ id });
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
     if (row.personId !== p.id) {
+      // Roles can't say these two yet: a passkey before removing someone else's, and never the owner's.
       this.host.allow(p, {
         can: "write",
         table: "people",
@@ -50,7 +62,7 @@ export class Passkeys {
       guardOwner(p, worker(this.host, row.personId), row.personId);
     }
     this.host.change(() => {
-      this.host.signIns.removePasskeys(row.personId, id);
+      passkeys.remove({ id });
       this.host.audit(
         p,
         "passkey.remove",
