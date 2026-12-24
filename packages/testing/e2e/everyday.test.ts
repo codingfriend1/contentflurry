@@ -1467,16 +1467,15 @@ describe("a series", () => {
     await page.getByRole("button", { name: /^Move Bake/ }).press("ArrowUp");
     await expect.poll(() => titles.allTextContents()).toEqual(["Mix", "Bake", "Knead"]);
     await shot(page, "post-order");
-    await page.getByRole("button", { name: "Save and publish" }).click();
-    await page.waitForURL(/done=published/);
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.waitForURL(/done=updated/);
     expect(await titles.allTextContents()).toEqual(["Mix", "Bake", "Knead"]);
     await page.getByRole("button", { name: /^Move Knead/ }).press("ArrowUp");
-    await page.getByRole("button", { name: "Save and publish" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
     await expect.poll(onSite).toEqual(["mix", "knead", "bake"]);
 
-    await page.goto(`/admin/edit/${bread}`);
     await page.getByLabel("Use my own order").uncheck();
-    await page.getByRole("button", { name: "Save and publish" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
     await expect.poll(onSite).toEqual(["mix", "bake", "knead"]);
   });
 });

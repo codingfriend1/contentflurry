@@ -795,16 +795,7 @@ describe("content types in an export file", () => {
       broker.find(owner, "posts", { sort: { order: 1 } }).map((d) => d.data.title);
     expect(listed()).toEqual(["Post 4", "Post 3", "Post 2", "Post 1"]);
 
-    const site = broker.find(owner, "branding", { limit: 1 })[0];
-    if (!site) throw new Error("No settings");
-    const mine = [...(site.data.orders as { posts: string[] }).posts].reverse();
-    broker.updateDraft(
-      owner,
-      site.id,
-      { orders: { posts: mine } },
-      { baseVersionId: site.versionId },
-    );
-    broker.publish(owner, site.id);
+    broker.reorder(owner, "posts", [...broker.order(owner, "posts")].reverse());
     await bring([old]);
     expect(listed()).toEqual(["Post 1", "Post 2", "Post 3", "Post 4"]);
   });
@@ -818,8 +809,7 @@ describe("content types in an export file", () => {
 
   it("leaves posts by date when nobody put them in order there", async () => {
     await bring([file([item(1), item(2)])]);
-    const site = broker.find(owner, "branding", { limit: 1 })[0];
-    expect(site?.data.orders ?? null).toBeNull();
+    expect(broker.order(owner, "posts")).toEqual([]);
   });
 
   it("makes a field's choices content too, whatever alphabet they're in", async () => {

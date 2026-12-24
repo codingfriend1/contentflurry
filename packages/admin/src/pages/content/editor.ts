@@ -112,18 +112,9 @@ editorPages.get("/versions/:id", (c) => {
       : typeof value === "string" || typeof value === "number" || typeof value === "boolean"
         ? String(value)
         : JSON.stringify(value);
-  const titles = (order: unknown) => {
-    const ids = Array.isArray(order) ? order.map(String) : [];
-    const names = new Map(broker.choices(me, "posts", ids).map((o) => [o.id, o.name]));
-    return ids.map((id) => names.get(id) ?? "One you can't see").join(" → ");
-  };
   const changes = Object.entries(def.fields).flatMap(([field, f]) => {
     const words = (value: unknown) =>
-      f.kind === "richText"
-        ? docToMarkdown(value ?? null)
-        : field === "postOrder"
-          ? titles(value)
-          : show(value);
+      f.kind === "richText" ? docToMarkdown(value ?? null) : show(value);
     const a = words(before[field]);
     const b = words(after[field]);
     if (a === b) return [];
@@ -403,7 +394,6 @@ function editor(
     menuInput,
     now,
     options,
-    postOrderInput,
     secret,
     settingsPicker,
     who,
@@ -430,11 +420,9 @@ function editor(
         ? settingsPicker(settings, themeSettingsFor(doc?.data, currentThemeId()))
         : type === "menus" && name === "items"
           ? menuInput(doc?.data[name])
-          : name === "postOrder"
-            ? postOrderInput(doc, doc?.data[name])
-            : fieldInput(name, field, (doc?.data ?? startingData(def))[name], {
-                following: doc?.publishedVersionId ? "" : (def.titleField ?? "title"),
-              });
+          : fieldInput(name, field, (doc?.data ?? startingData(def))[name], {
+              following: doc?.publishedVersionId ? "" : (def.titleField ?? "title"),
+            });
   // The Write / Details / Status tabs are for things you write: a type with a body to fill in.
   // Settings, menus and the design form stay one plain form.
   const split = Object.values(def.fields).some((f) => f.kind === "richText");

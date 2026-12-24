@@ -115,6 +115,10 @@ export abstract class Store {
     return wordsFor(type, this.types[type]).one.toLowerCase();
   }
 
+  protected plural(type: string): string {
+    return wordsFor(type, this.types[type]).many.toLowerCase();
+  }
+
   constructor(options: BrokerOptions) {
     this.siteUrl = options.siteUrl;
     this.confirmChanges = options.confirmChanges ?? true;

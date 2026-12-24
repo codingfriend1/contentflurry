@@ -98,3 +98,13 @@ await content.posts.find({ query: { categories: doc.id }, sort: { categories: 1 
 ```
 
 What the owner hasn't placed yet comes first and newest first among posts, and last and oldest first in everything else. A type with a field of its own called `order` is sorted by that field instead.
+
+A plugin can put a list in order too, and read the order back as ids. It needs to be allowed to publish that type, or to change the category:
+
+```ts
+await content.posts.reorder([first.id, second.id]);
+await content.posts.reorder([first.id, second.id], { categories: book.id });
+const ids = await content.posts.order({ categories: book.id }); // [] when they go by date
+```
+
+What isn't in the list comes after, as if it had no place, and `reorder([])` goes by date again. It's live at once.

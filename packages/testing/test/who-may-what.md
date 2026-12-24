@@ -78,8 +78,8 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/connect | asks | asks | asks | asks | asks | asks | asks | sign in |
 | POST /admin/connect | asks | asks | asks | asks | asks | asks | asks | sign in |
 | GET /admin/content/:type | yes | yes | yes | yes | no | no | yes | sign in |
-| GET /admin/content/:type/order | yes | yes | not there | not there | not there | not there | not there | sign in |
-| POST /admin/content/:type/order | asks | asks | not there | not there | not there | not there | not there | sign in |
+| GET /admin/content/:type/order | yes | yes | yes | not there | not there | not there | not there | sign in |
+| POST /admin/content/:type/order | yes | yes | yes | not there | not there | not there | not there | sign in |
 | GET /admin/design/preview | yes | yes | yes | yes | yes | yes | yes | sign in |
 | GET /admin/design/tokens.css | yes | yes | yes | yes | yes | yes | yes | sign in |
 | POST /admin/discard/:id | yes | yes | yes | no | no | no | no | sign in |

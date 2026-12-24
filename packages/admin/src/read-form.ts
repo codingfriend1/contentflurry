@@ -40,13 +40,6 @@ export function readFields(def: ContentType, body: Record<string, string | strin
       data[name] = readMenu(body);
       continue;
     }
-    // Only a form with the order in it changes it, so the site's settings leave it alone.
-    if (name === "postOrder") {
-      if (body.post_order === "1") data[name] = readPostOrder(body);
-      continue;
-    }
-    // Each type's order is saved on its own page, which keeps the others (D-197).
-    if (name === "orders") continue;
     const raw = body[name];
     const str = typeof raw === "string" ? raw : undefined;
     switch (field.kind) {
@@ -132,14 +125,14 @@ export function flattenMenu(value: unknown): { label: string; url: string; level
   ]);
 }
 
-/** The posts in the order their numbers say, or null to go by date. */
-export function readPostOrder(body: Record<string, string | string[] | File>): string[] | null {
-  if (body.order_on !== "1") return null;
+/** The items in the order their numbers say, or none to go by date. */
+export function readOrder(body: Record<string, string | string[] | File>): string[] {
+  if (body.order_on !== "1") return [];
   const list = (k: string) => [body[k] ?? []].flat().map(String);
   const places = list("order_place");
   const rows = list("order_id").map((id, i) => ({ id, place: Number(places[i]) || i + 1 }));
   const ids = rows.sort((a, b) => a.place - b.place).map((r) => r.id);
-  return ids.length ? [...new Set(ids)] : null;
+  return [...new Set(ids)];
 }
 
 /** Rows back into the stored menu: sorted by their order number; a dropdown row joins the link above. */

@@ -283,9 +283,12 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
     return Array.isArray(value) ? (said.length ? writePhpList(said) : "") : (said[0] ?? "");
   };
 
-  // The order someone gave all of each type (D-197). Ids are the same nowhere else.
-  const orders = site.orders && typeof site.orders === "object" ? Object.values(site.orders) : [];
-  const order = new Map(orders.flatMap((list) => ids(list).map((id, i) => [id, i + 1] as const)));
+  // The order someone gave all of each type. Ids are the same nowhere else.
+  const order = new Map(
+    [...kinds.keys()].flatMap((type) =>
+      broker.order(me, type).map((id, i) => [id, i + 1] as const),
+    ),
+  );
   const items: string[] = [];
   const counts = { posts: 0, pages: 0, others: 0 };
   let changed = 0;

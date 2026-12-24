@@ -5,7 +5,7 @@ import type { Query } from "@contentflurry/schema/content";
 import type { Principal } from "../../access/principal.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
 import { textOf } from "../../content/search.ts";
-import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { didYouMean } from "../../errors/did-you-mean.ts";
 import { testsOf } from "../../query/asked.ts";
 import { keyIdPrefix } from "../api-keys.ts";
@@ -29,6 +29,13 @@ import type {
 type Find = FindIn<Record<string, unknown>>;
 /** What finds nothing, for a question that can't find anything but still has to be asked. */
 const nothing = { id: { $in: [] } };
+
+/** Where an item is in a list someone put in order, for a query with `d`, given the list's name. */
+const placeSql = "(SELECT place FROM orders WHERE list = ? AND item = d.id)";
+
+/** The name of a list someone puts in order: all of a type, or what's filed under one item in a field of it. */
+export const listOf = (type: string, field?: string, under?: string): string =>
+  field && under ? `${type} ${field} ${under}` : type;
 
 const states: Record<State, string> = {
   draft: "d.published_version_id IS NULL AND d.id NOT IN (SELECT document_id FROM schedules)",
@@ -248,17 +255,14 @@ export abstract class Reading extends People {
       // first among posts, so a new post leads until someone places it, and last and oldest first
       // in everything else, so a new page joins the end.
       const posts = type === "posts";
-      const site = this.may(p, "read", "branding")
-        ? this.find(p, "branding", { limit: 1, fields: [] })[0]
-        : null;
-      params.push(JSON.stringify(site ? this.arranged(p, site.id, type) : []));
+      params.push(type);
       const back = way === "ASC" ? "DESC" : "ASC";
       const date = def.fields[dateField]
         ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
         : "d.created_at";
       order = posts
-        ? `COALESCE((SELECT min(key) FROM json_each(?) WHERE value = d.id), -1) ${way}, ${date} ${back}, d.id ${back}`
-        : `COALESCE((SELECT min(key) FROM json_each(?) WHERE value = d.id), 1e9) ${way}, ${date} ${way}, d.id ${way}`;
+        ? `COALESCE(${placeSql}, -1) ${way}, ${date} ${back}, d.id ${back}`
+        : `COALESCE(${placeSql}, 1e9) ${way}, ${date} ${way}, d.id ${way}`;
     } else if (field && options.after === undefined && this.sees(p, type, field, !options.drafts)) {
       // Not fields, so a list of drafts can go by them too. A plugin names the title of its own types,
       // so only letters, digits and _ of that get into the query.
@@ -280,9 +284,9 @@ export abstract class Reading extends People {
         // As arranged in what they're filed under. What isn't in that order yet comes after it, oldest first.
         const under = options.query?.[field];
         if (typeof under !== "string") throw new ContentFlurryError("CF-QRY004", { field, type });
-        params.push(JSON.stringify(this.arranged(p, under)));
+        params.push(listOf(type, field, under));
         const date = def.fields[dateField] ? column(dateField) : "d.created_at";
-        order = `COALESCE((SELECT min(key) FROM json_each(?) WHERE value = d.id), 1e9) ${way}, ${date} ${way}, d.id ${way}`;
+        order = `COALESCE(${placeSql}, 1e9) ${way}, ${date} ${way}, d.id ${way}`;
       } else order = `${column(field)} ${way}, d.id ${way}`;
     }
     if (options.after !== undefined) {
@@ -422,24 +426,6 @@ export abstract class Reading extends People {
     return field === siteOrder && !this.typeDef(type).fields[siteOrder];
   }
 
-  /**
-   * The order someone gave what's filed under this item, such as a category's posts, or with `type`,
-   * the order the site keeps for all of that type.
-   */
-  private arranged(p: Principal, id: string, type?: string): string[] {
-    try {
-      const { data } = this.get(p, id);
-      const kept = type
-        ? (data.orders as Record<string, unknown> | undefined)?.[type]
-        : data.postOrder;
-      return Array.isArray(kept) ? kept.filter((x) => typeof x === "string") : [];
-    } catch (err) {
-      // One that isn't there, or isn't for them, has no order.
-      if (isContentFlurryError(err)) return [];
-      throw err;
-    }
-  }
-
   /** The items of a type that `p` can open and that have what `query` says, for a query with `d` and `v`. */
   private matching(p: Principal, type: string, options: FindOptions) {
     const def = this.typeDef(type);
@@ -543,18 +529,15 @@ export abstract class Reading extends People {
   }
 
   /** The types a query looks at: its own, and those it looks through. A page is drawn again when one changes. */
-  typesIn(type: string, query?: Query | null, sort?: FindOptions["sort"]): string[] {
-    const [field = ""] = Object.keys(sort ?? {});
-    if (this.types[type] && this.ordersBySite(type, field))
-      return [...new Set([...this.typesIn(type, query), "branding"])];
-    const by = this.types[type]?.fields[field];
+  typesIn(type: string, query?: Query | null, _sort?: FindOptions["sort"]): string[] {
+    // A list someone put in order changes with `type`: putting it in order tells `type:` too.
     const through = Object.entries(query ?? {}).flatMap(([name, value]) => {
       const field = this.types[type]?.fields[name];
       return field?.kind === "reference" && typeof value === "object" && value && !isTest(value)
         ? linksTo(field).flatMap((to) => this.typesIn(to, value))
         : [];
     });
-    return [...new Set([type, ...through, ...(by?.kind === "reference" ? linksTo(by) : [])])];
+    return [...new Set([type, ...through])];
   }
 
   /** Everyone who made something of this type, drafts included, by name. */

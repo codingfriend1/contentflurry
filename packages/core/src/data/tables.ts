@@ -141,6 +141,21 @@ const documents = table({
   },
 });
 
+/**
+ * The order someone put a list in by hand (`content.posts.reorder(ids)`): all of a kind, or what's filed
+ * under one item, such as a book's chapters. It isn't part of a version: a new order is live at once.
+ */
+const orders = table({
+  about: "nothing",
+  restore: "replace",
+  columns: {
+    /** `posts`, or `posts categories <id>` for the posts filed under one category. */
+    list: text().key(),
+    item: text().key(),
+    place: number(),
+  },
+});
+
 const versions = table({
   about: "nothing",
   restore: "replace",
@@ -859,6 +874,7 @@ export const tables = {
   activityEnd,
   documents,
   versions,
+  orders,
   refs,
   schedules,
   routes,

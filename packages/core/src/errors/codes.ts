@@ -299,6 +299,10 @@ export const errorCodes = {
     message: "You can add at most {most} {things} in {minutes} minutes.",
     fix: "Wait {wait}, then try again. What you wrote isn't saved, so keep a copy.",
   },
+  "CF-DOC018": {
+    message: "These can't be put in order: {reason}.",
+    fix: "Give the ids of the items in the order you want, such as `content.posts.reorder([first.id, second.id])`.",
+  },
   "CF-DOC016": {
     status: 404,
     message: "There is no content type called `{type}`. Did you mean `{near}`?",
