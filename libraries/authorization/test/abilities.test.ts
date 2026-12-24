@@ -5,7 +5,6 @@ import {
   type Cap,
   capWords,
   decide,
-  problem,
   type Use,
 } from "../src/index.ts";
 
@@ -32,7 +31,6 @@ const abilities: Abilities = {
 const orders = {
   fields: { status: { kind: "choice", choices: { waiting: "Waiting", approved: "Approved" } } },
 };
-const world = { types: { orders }, teams: [], abilities };
 
 const helper: AbilityPermission = {
   can: ["do"],
@@ -170,35 +168,6 @@ describe("abilities", () => {
     expect(call("https://api.example.com/v10")).toBe(false);
     expect(call("https://api.example.com.evil.test/v1")).toBe(false);
     expect(call("https://user@api.example.com/v1")).toBe(false);
-  });
-
-  it("says why a permission for abilities can't be saved", () => {
-    const why = (p: unknown) => problem(p as AbilityPermission, world);
-    expect(why(helper)).toBeNull();
-    expect(why(editor)).toBeNull();
-    const { tell: _, ...untold } = helper.limits;
-    expect(why({ ...helper, limits: untold })).toBe("it has to say tell, even when that's any");
-    expect(why({ ...helper, abilities: ["backups.restore"] })).toBe(
-      "only the Owner and Manager can restore a backup",
-    );
-    expect(why({ ...helper, abilities: ["mail.send", "payments.refund"] })).toBe(
-      "abilities that take different limits go in permissions of their own",
-    );
-    expect(why({ ...helper, limits: { ...helper.limits, for: ["spam"] } })).toBe(
-      "there's no purpose called spam",
-    );
-    expect(why({ ...helper, limits: { ...helper.limits, to: { audience: ["everyone"] } } })).toBe(
-      "there's no audience called everyone",
-    );
-    expect(why({ ...helper, limits: { ...helper.limits, if: { price: 3 } } })).toBe(
-      "orders has no field called price",
-    );
-    expect(why({ ...helper, limits: { ...helper.limits, most: [{ count: 5, per: "day" }] } })).toBe(
-      "a cap over time says whether it counts each person or the whole app",
-    );
-    expect(
-      why({ ...helper, limits: { ...helper.limits, when: { hours: ["18:00", "08:00"] } } }),
-    ).toBe("hours are a start and an end, such as 08:00 and 18:00");
   });
 
   it("writes caps in words", () => {

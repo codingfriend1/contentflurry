@@ -23,6 +23,12 @@ export interface Askable {
   single?: true;
   /** Columns that always come back with a record anyone may see, such as when it was made. */
   always?: readonly string[];
+  /**
+   * Throws when a record isn't one the collection keeps, such as a role with a permission that names a
+   * table that isn't there. Run on what a change would save, after it's allowed; `before` is the record
+   * as it was, or null for a new one.
+   */
+  check?(row: Row, before: Row | null): void;
 }
 
 /** How a request is checked, for whoever asks: the app's roles, passkeys and errors. */
@@ -117,8 +123,10 @@ export function asking<A>(
     const single = saved as Single<Row>;
     const checkChange = (change: Change<Row>) => {
       const now = single.get();
-      if (now) check("write", { ...now, ...change }, Object.keys(change));
+      const next = { ...now, ...change };
+      if (now) check("write", next, Object.keys(change));
       else check("create", change, Object.keys(change));
+      described.check?.(next, now);
     };
     return {
       get() {
@@ -182,12 +190,16 @@ export function asking<A>(
     },
     create(row) {
       check("create", row, Object.keys(row));
+      described.check?.(row, null);
       rows.create(row);
     },
     update(query, change) {
       // Checked as it is and as it would be, so nobody can hand a record to someone else.
       const { found, scoped } = matching("write", query);
-      for (const row of found) check("write", { ...row, ...change }, Object.keys(change));
+      for (const row of found) {
+        check("write", { ...row, ...change }, Object.keys(change));
+        described.check?.({ ...row, ...change }, row);
+      }
       return rows.update(scoped, change);
     },
     remove(query) {

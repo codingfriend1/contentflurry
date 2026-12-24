@@ -1,6 +1,7 @@
 import { type ContentType, type FieldDef, linksTo } from "@contentflurry/schema";
 import { z } from "zod";
-import { type Conditions, type If, matches, testProblem } from "../access/role.ts";
+import { testProblem } from "../access/permission-format.ts";
+import { type Conditions, type If, matches } from "../access/role.ts";
 import { textOf } from "../content/search.ts";
 import { fieldLabel, isEmptyField } from "./fields.ts";
 import { checksFor, type ReadyCheck, readyChecks } from "./ready.ts";

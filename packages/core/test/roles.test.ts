@@ -237,6 +237,34 @@ describe("custom roles", () => {
     );
   });
 
+  it("is checked by the roles collection, whichever way it's saved", () => {
+    const roles = broker.asPerson(owner).content.roles;
+    const sneaky = {
+      can: ["see"],
+      tables: ["people"],
+      fields: ["all"],
+      whose: "any",
+      if: true,
+    } as const;
+    const at = new Date().toISOString();
+    expect(() =>
+      roles.create({
+        id: "sneaky",
+        name: "Sneaky",
+        permissions: [sneaky],
+        createdAt: at,
+        updatedAt: at,
+      }),
+    ).toThrow(expect.objectContaining({ code: "CF-AUTH004" }));
+    const id = author();
+    expect(() => roles.update({ id }, { permissions: [sneaky] })).toThrow(
+      expect.objectContaining({ code: "CF-AUTH004" }),
+    );
+    expect(() => roles.update({ id: "visitors" }, { permissions: [sneaky] })).toThrow(
+      /only see what's published/,
+    );
+  });
+
   it("changes apply at once, and a role in use can't be deleted", () => {
     const role = broker.roles.create(owner, { name: "Helper", permissions: [] }).id;
     const sam = person(role);

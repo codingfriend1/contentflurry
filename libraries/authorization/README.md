@@ -31,9 +31,7 @@ A condition can look at a record that this one links to, such as the post a comm
 may(who, "create", "comments", { data: comment, linked: (field) => ({ data: post, def: posts }) }, commentsTable);
 ```
 
-`problem` checks that the field links to one record, and that the record has the field.
-
-One part can be left out: `asker`, what has to be so about whoever asks, in fields the app keeps about them. `{ plan: "paid" }` opens the rest only for someone on the paid plan. A field marked `self` is one people change themselves, so `problem` refuses it, and a permission that names one never opens anything:
+One part can be left out: `asker`, what has to be so about whoever asks, in fields the app keeps about them. `{ plan: "paid" }` opens the rest only for someone on the paid plan. A field marked `self` is one people change themselves, so a permission that names one never opens anything:
 
 ```ts
 const people = { fields: { plan: { kind: "choice", choices: { free: "Free", paid: "Paid" } } } };
@@ -47,35 +45,9 @@ const sizes = [{ can: ["write"], tables: ["posts"], fields: ["all"], whose: "own
 asksToConfirm({ id: "ann", permissions: sizes }, "write", "posts", { by: ["ann"] }, posts, ["size"]); // true
 ```
 
-## Checking a permission before it's saved
+## What it doesn't check
 
-Before a role is saved, `problem` checks each of its permissions. It gives back what's wrong, as words that finish "it can't be saved, because", or null when the permission is fine:
-
-```ts
-const world = {
-  types: { posts: { fields: { title: { kind: "text" } } } },
-  teams: [{ kind: "department", name: "news" }],
-};
-
-problem({ can: ["write"], tables: ["posts"], fields: ["title"], whose: "own", if: true }, world);
-// null
-
-problem({ can: ["write"], tables: ["recipes"], fields: ["all"], whose: "own", if: true }, world);
-// "there's no table called recipes"
-
-problem({ can: ["see"], tables: ["posts"], fields: ["all"], whose: { department: "sport" }, if: true }, world);
-// "there's no department called sport"
-```
-
-The second argument, `world`, is what the app has, so a permission can't name something that isn't there:
-
-| `world.` | |
-| --- | --- |
-| `types` | Each table, and its fields |
-| `teams` | The teams there are, for `whose` |
-| `areas` | Optional. What a role can open that isn't a table, such as images, and the words each takes: `{ images: ["see", "create"] }` |
-| `reserved` | Optional. What no saved role can hold, such as `["people", "settings"]`, so no role can give itself more |
-| `had` | Optional. Tables the role already names that are gone for now, such as a turned-off plugin's, so it can still be saved and works again when they're back |
+It doesn't check that a permission is written well, or that the tables, fields and teams it names exist. The app does that before it saves a role, as it checks anything it keeps. A permission that names something unknown opens nothing here.
 
 `opening` lists the permissions that open one record, `fieldsIn` the fields they open, and `within` whether one permission gives no more than another. Lists, single records and fields all ask the same question, so they can't disagree.
 
@@ -112,7 +84,7 @@ decide({ id: "ann", permissions: [helper] }, "mail.send",
 // { ok: true, confirm: "none", tell: ["subject"], counted: true }
 ```
 
-The app describes each ability once: what it lets someone do (`says`, which finishes "may …"), the kinds of limit it takes, and the names its limits can use. `reserved` keeps it to the app's owners, whose roles hold `{ can: ["do"], abilities: ["all"], limits: {} }`: every ability, without limits. A permission writes out every limit its abilities take, with `"any"` for none on purpose, so `problem` refuses one that leaves a limit out or names a purpose, audience or field that doesn't exist.
+The app describes each ability once: what it lets someone do (`says`, which finishes "may …"), the kinds of limit it takes, and the names its limits can use. `reserved` keeps it to the app's owners, whose roles hold `{ can: ["do"], abilities: ["all"], limits: {} }`: every ability, without limits. A permission writes out every limit its abilities take, with `"any"` for none on purpose, and the app refuses to save one that leaves a limit out or names a purpose, audience or field that doesn't exist.
 
 | Limit | |
 | --- | --- |
