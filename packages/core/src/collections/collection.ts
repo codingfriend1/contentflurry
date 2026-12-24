@@ -40,8 +40,10 @@ export interface Collection {
    * one that says nothing about anyone, such as when a code runs out.
    */
   fieldsAbout?: Readonly<Record<string, Purpose>>;
-  /** Fields to find records by quickly. */
-  index?: readonly string[];
+  /** Fields to find records by quickly, alone or several together, such as `["principalId", "at"]`. */
+  index?: readonly (string | readonly string[])[];
+  /** The table it's kept in, when that's called something else, such as `auditLog` for `activity`. */
+  table?: string;
   /**
    * The fields a record is found by, together, such as a team and a person in it. Without it, each
    * record has an `id`.

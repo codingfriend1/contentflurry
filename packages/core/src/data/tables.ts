@@ -80,25 +80,7 @@ const sensitiveActions = table({
   columns: { action: text().key(), decidedAt: time() },
 });
 
-const auditLog = table({
-  about: "activity",
-  restore: "replace",
-  index: ["at", ["principalId", "at"]],
-  columns: {
-    id: text().key().about("nothing"),
-    at: time(),
-    principalId: text(),
-    /** The person an agent was working for. */
-    forId: text().optional(),
-    action: text(),
-    target: text(),
-    summary: text(),
-    /** Where a sign-in or refused request came from, shortened (see shortIp). */
-    ip: text().optional(),
-    /** Shows whether it was changed since (see `ActivitySeal`). */
-    seal: text().about("nothing"),
-  },
-});
+const auditLog = tableOf(site.activity);
 
 /**
  * Uses of an ability that a role caps over time (D-254), so its limits can be counted. Kept 31 days,

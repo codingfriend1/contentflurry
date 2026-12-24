@@ -40,6 +40,7 @@ import {
   lockedPermissions,
   type SiteRole,
   siteJob,
+  tableFor,
 } from "../../collections/asking.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
 import { pluginKind } from "../../content/type-names.ts";
@@ -464,8 +465,8 @@ export abstract class Access extends Store {
           },
           denied: (q, op, on, action) => this.denied(q, op, on, action),
           opens: (q, op, on, whose) => this.openFor(q, op, on, whose),
-          rows: (name) => recordsOf(this.db[name] as never),
-          single: (name) => singleOf(this.db[name] as never),
+          rows: (name) => recordsOf(this.db[tableFor(name)] as never),
+          single: (name) => singleOf(this.db[tableFor(name)] as never),
         },
         p,
       ),

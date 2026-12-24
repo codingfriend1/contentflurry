@@ -44,6 +44,9 @@ function statement(db: Connection, sql: string): Statement {
 export type Find<R> = { [K in keyof R]?: NonNullable<R[K]> | Test<NonNullable<R[K]>> };
 
 /** A number to add to what's there, such as `increment(1)`. */
+/** Searching for 50% means the characters, not "50 and anything". */
+const likeEscaped = (text: unknown): string => String(text).replace(/[\\%_]/g, (c) => `\\${c}`);
+
 export class Increment {
   readonly amount: number;
   constructor(amount: number) {
@@ -261,10 +264,14 @@ export class Query<C extends Columns, R = Row<C>> {
         if (than === undefined) throw new Error(`${this.name}.${key} has nothing to compare with.`);
         if (test === "$exists") add(than ? "IS NOT NULL" : "IS NULL");
         else if (test === "$contains") {
-          // Searching for 50% means the characters, not "50 and anything".
-          const words = String(than).replace(/[\\%_]/g, (c) => `\\${c}`);
           tests.push(`${column} LIKE ? ESCAPE '\\'`);
-          values.push(`%${words}%`);
+          values.push(`%${likeEscaped(than)}%`);
+        } else if (test === "$startsWith" || test === "$notStartsWith") {
+          const starts = [than].flat();
+          if (!starts.length) throw new Error(`${this.name}.${key} has nothing to start with.`);
+          const any = starts.map(() => `${column} LIKE ? ESCAPE '\\'`).join(" OR ");
+          tests.push(test === "$startsWith" ? `(${any})` : `(${column} IS NULL OR NOT (${any}))`);
+          values.push(...starts.map((start) => `${likeEscaped(start)}%`));
         } else if (test === "$in") {
           // One value however long the list is, since a statement can have only so many.
           tests.push(`${column} IN (SELECT value FROM json_each(?))`);

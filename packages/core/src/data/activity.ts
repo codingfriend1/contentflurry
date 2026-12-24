@@ -1,4 +1,7 @@
+import type { Find } from "@contentflurry/query";
 import { isOwner, type Principal } from "../access/principal.ts";
+import type { RecordOf } from "../collections/collection.ts";
+import type { activity } from "../collections/site.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { ErrorEntry, ErrorLog } from "../log/error-log.ts";
 import type { ActivitySeal, SealCheck } from "./activity-seal.ts";
@@ -15,6 +18,46 @@ interface ActivityHost extends OwnerHost {
   keepActivityDays: number;
 }
 
+/** What the activity log can be filtered by. */
+interface ActivityFilter {
+  principalId?: string;
+  kind?: "security" | "changes";
+  since?: string;
+  until?: string;
+  limit?: number;
+  offset?: number;
+}
+
+type ActivityRow = RecordOf<typeof activity>;
+
+/** The start of each action that's about signing in or being refused, not about the site itself. */
+const security = ["signin", "signout", "request.", "person.signOut"];
+
+/** The entries a filter of the activity log asks for, as any of these. */
+function entriesFitting(filter: ActivityFilter): Find<ActivityRow>[] {
+  const each: Find<ActivityRow> = {
+    ...(filter.kind === "security" ? { action: { $startsWith: security } } : {}),
+    ...(filter.kind === "changes" ? { action: { $notStartsWith: security } } : {}),
+    ...(filter.since || filter.until
+      ? {
+          at: {
+            ...(filter.since ? { $gte: filter.since } : {}),
+            ...(filter.until ? { $lt: filter.until } : {}),
+          },
+        }
+      : {}),
+  };
+  // What someone did, what an agent did for them, and what was done to them.
+  const who = filter.principalId;
+  return who
+    ? [
+        { ...each, principalId: who },
+        { ...each, forId: who },
+        { ...each, target: who },
+      ]
+    : [each];
+}
+
 /** What everyone did here, and who signed in. */
 export class Activity {
   private readonly host: ActivityHost;
@@ -28,66 +71,22 @@ export class Activity {
    * The activity log, newest first, filtered by person, kind and dates. "security" is sign-ins,
    * sign-outs and refused requests; "changes" is everything people and agents did to the site.
    */
-  find(
-    p: Principal,
-    filter: {
-      principalId?: string;
-      kind?: "security" | "changes";
-      since?: string;
-      until?: string;
-      limit?: number;
-      offset?: number;
-    } = {},
-  ): { entries: ActivityEntry[]; total: number } {
+  find(p: Principal, filter: ActivityFilter = {}): { entries: ActivityEntry[]; total: number } {
+    // Refused, and noted, rather than answered with nothing, like the rest of the log's questions.
     this.host.allow(p, { can: "see", table: "activity", to: "read the audit log" });
-    const where: string[] = [];
-    const args: (string | number)[] = [];
-    if (filter.principalId) {
-      where.push("(principal_id = ? OR for_id = ? OR target = ?)");
-      args.push(filter.principalId, filter.principalId, filter.principalId);
-    }
-    const security =
-      "(action LIKE 'signin%' OR action = 'signout' OR action LIKE 'request.%' OR action = 'person.signOut')";
-    if (filter.kind === "security") where.push(security);
-    if (filter.kind === "changes") where.push(`NOT ${security}`);
-    if (filter.since) {
-      where.push("at >= ?");
-      args.push(filter.since);
-    }
-    if (filter.until) {
-      where.push("at < ?");
-      args.push(filter.until);
-    }
-    const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
-    const total =
-      this.host.db.ask<{ n: number }>(`SELECT count(*) AS n FROM audit_log ${clause}`, ...args)[0]
-        ?.n ?? 0;
-    const rows = this.host.db.ask<{
-      at: string;
-      principalId: string;
-      forId: string | null;
-      action: string;
-      target: string;
-      summary: string;
-      ip: string | null;
-      seal: string;
-    }>(
-      `SELECT at, principal_id, for_id, action, target, summary, ip, seal FROM audit_log ${clause} ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`,
-      ...args,
-      Math.min(filter.limit ?? 100, 10_000),
-      filter.offset ?? 0,
-    );
+    const entries = this.host.asPerson(p).content.activity;
+    const query = entriesFitting(filter);
+    const found = entries.find({
+      query,
+      sort: { at: -1 },
+      limit: Math.min(filter.limit ?? 100, 10_000),
+      skip: filter.offset ?? 0,
+    });
     return {
-      total,
-      entries: rows.map((r) => ({
-        at: r.at,
-        principalId: r.principalId,
-        ...(r.forId ? { forId: r.forId } : {}),
-        action: r.action,
-        target: r.target,
-        summary: r.summary,
-        ip: r.ip,
-        seal: r.seal,
+      total: entries.count(query),
+      entries: found.map(({ id: _, forId, ...entry }) => ({
+        ...entry,
+        ...(forId ? { forId } : {}),
       })),
     };
   }

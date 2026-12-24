@@ -34,3 +34,30 @@ export const savedViews = collection({
     shared: f.boolean({ required: true }),
   },
 });
+
+/**
+ * What everyone did here, and who signed in. Only the site writes it, through `audit()`, with a seal on
+ * each entry that shows whether anything changed it since (see `ActivitySeal`).
+ */
+export const activity = collection({
+  one: "Entry",
+  label: "Activity",
+  managedBy: "internal",
+  table: "auditLog",
+  about: "activity",
+  restore: true,
+  index: ["at", ["principalId", "at"]],
+  fieldsAbout: { seal: "nothing" },
+  fields: {
+    at: f.datetime({ required: true }),
+    principalId: f.text({ required: true }),
+    /** The person an agent was working for. */
+    forId: f.text(),
+    action: f.text({ required: true }),
+    target: f.text({ required: true }),
+    summary: f.text({ required: true }),
+    /** Where a sign-in or refused request came from, shortened (see shortIp). */
+    ip: f.text(),
+    seal: f.text({ required: true }),
+  },
+});
