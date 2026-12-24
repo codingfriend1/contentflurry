@@ -96,6 +96,10 @@ A page never checks what someone may do. The broker does, and refuses with an er
 
 Use `button` for a form that's only a button, and `hidden(c)` inside any other form. Without it, the form is refused.
 
+## Filtering and sorting a list
+
+A content list's **Filter and sort** panel is worked out from each field's kind, so a type says nothing about lists: a yes or no field, a single choice or a single link is picked from its options (`is_<field>` in the address), and a number or a date is between two values (`from_<field>`, `to_<field>`). Fields that hold text, several links or JSON are left out: text is found with the search, and several links have their own filters. A value that doesn't fit is ignored, not an error. The code is in `content/content.ts`.
+
 ## Long lists
 
 Show the first ones, with `loadMore` under them. It draws nothing when there are no more.
