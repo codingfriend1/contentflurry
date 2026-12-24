@@ -153,7 +153,7 @@ export class Records {
    * Takes what's about them out of what plugins keep. Returns how many items it changed.
    */
   forget(p: Principal, email: string): number {
-    this.host.allow(p, { can: "write", table: "settings", to: "erase what's kept about someone" });
+    this.host.able(p, "people.forget");
     const address = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))
       throw new ContentFlurryError("CF-MEM009", { reason: "use an email address" });

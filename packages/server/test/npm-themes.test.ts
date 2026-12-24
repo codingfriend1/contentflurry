@@ -223,8 +223,8 @@ describe("themes from npm", () => {
     const s = await open();
     s.publish("1.0.0");
     await s.ask();
-    expect(() => s.broker.npm.checkMayLook(claude, "theme")).toThrow(
-      /not allowed|role doesn't open/,
+    expect(() => s.broker.npm.checkMayLook(claude)).toThrow(
+      /Not allowed to look for themes and plugins on npm: only a person can/,
     );
     const stale = { ...s.owner, confirmed: false };
     await expect(s.themes.useFromNpm(stale, pkg, "1.0.0")).rejects.toThrow(/CF-AUTH008|it's you/);

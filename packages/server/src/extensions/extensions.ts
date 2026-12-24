@@ -105,13 +105,13 @@ export abstract class SiteExtensions {
 
   /** Ask npm for the newest version of a package, by whatever was typed, and keep the answer. */
   async look(p: Principal, typed: string): Promise<PackageVersion> {
-    this.broker.npm.checkMayLook(p, this.kind);
+    this.broker.npm.checkMayLook(p);
     return this.fetch(packageFrom(typed, this.kind));
   }
 
   /** Ask npm for a newer version of one in use. */
   async checkNpm(p: Principal, name: string): Promise<void> {
-    this.broker.npm.checkMayLook(p, this.kind);
+    this.broker.npm.checkMayLook(p);
     const source = this.npmSource(name);
     if (source) await this.fetch(source.package);
   }

@@ -29,13 +29,8 @@ export class NpmPackages {
   }
 
   /** Refuse now if `p` may not look on npm. Asking npm is for people, never for Claude. */
-  checkMayLook(p: Principal, kind: ExtensionKind): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: `look for ${kind}s on npm`,
-      person: true,
-    });
+  checkMayLook(p: Principal): void {
+    this.host.able(p, "npm.search");
   }
 
   /** One version of a package, or the one npm had when someone last looked. */

@@ -240,7 +240,7 @@ export class SitePlugins extends SiteExtensions {
 
   /** A plugin someone looked up, with what it may do here. Null when nobody did, or a while ago. */
   async npmOffer(p: Principal, name: string): Promise<NpmOffer | null> {
-    this.broker.npm.checkMayLook(p, "plugin");
+    this.broker.npm.checkMayLook(p);
     const found = this.offersNpm ? this.broker.npm.get("plugin", name) : null;
     if (!found) return null;
     const { info } = await this.checkPackage(found);

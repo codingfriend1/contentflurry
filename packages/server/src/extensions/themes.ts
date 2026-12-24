@@ -246,7 +246,7 @@ export class SiteThemes extends SiteExtensions {
 
   /** A theme someone looked up. Null when nobody did, or a while ago. */
   npmOffer(p: Principal, name: string, version: string): NpmThemeOffer | null {
-    this.broker.npm.checkMayLook(p, "theme");
+    this.broker.npm.checkMayLook(p);
     const found = this.broker.npm.get("theme", name, version);
     if (!found) return null;
     const { id, name: called, blurb } = fromNpm(found);
@@ -279,13 +279,13 @@ export class SiteThemes extends SiteExtensions {
     version: string,
     path: string,
   ): Promise<RenderResult> {
-    this.broker.npm.checkMayLook(p, "theme");
+    this.broker.npm.checkMayLook(p);
     const { files } = this.fromNpm(name, version);
     return this.draw(files, path, { package: name, version });
   }
 
   npmCss(p: Principal, name: string, version: string): string {
-    this.broker.npm.checkMayLook(p, "theme");
+    this.broker.npm.checkMayLook(p);
     const { files } = this.fromNpm(name, version);
     return previewCss(files["styles.css"] ?? "", { package: name, version });
   }
