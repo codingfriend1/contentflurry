@@ -5,7 +5,7 @@ import { videoEmbed } from "@contentflurry/schema/video";
 // would before showing one: paragraphs from empty lines, players from video addresses, and the
 // shortcodes and blocks that come with it. With a Markdown plugin, posts are kept as Markdown.
 
-export interface RawContext {
+interface RawContext {
   /** The address of a picture in the media library. */
   picture(id: number): { url: string; alt: string } | undefined;
   /** Pictures added to this post, in order, for a gallery that doesn't say which. */

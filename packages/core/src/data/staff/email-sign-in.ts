@@ -14,7 +14,7 @@ interface EmailSignInHost extends StaffHost {
 }
 
 /** An email to send so someone can sign in: a code to type in, and the secret for a link. */
-export interface SignInLetter {
+interface SignInLetter {
   to: string;
   code: string;
   link: string;

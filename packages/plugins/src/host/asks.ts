@@ -20,7 +20,7 @@ import { VisitorAsks } from "./visitor.ts";
 const maxSends = 20;
 
 /** What a plugin calls what it asks the site for. */
-export const saidAs = (fn: string): string =>
+const saidAs = (fn: string): string =>
   ({
     recall: "user.get",
     remember: "user.set",

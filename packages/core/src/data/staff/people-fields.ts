@@ -4,7 +4,7 @@ import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { BrokerHost } from "../members.ts";
 
-export interface PeopleFieldsHost extends BrokerHost {
+interface PeopleFieldsHost extends BrokerHost {
   /** The fields the site describes (`BrokerOptions.peopleFields`). */
   described(): Readonly<Record<string, FieldDef>>;
 }

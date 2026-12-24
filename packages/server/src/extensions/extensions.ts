@@ -43,7 +43,7 @@ export interface Newest {
 }
 
 /** What an update would put in use. */
-export interface FoundUpdate extends ExtensionUpdate {
+interface FoundUpdate extends ExtensionUpdate {
   active: ExtensionVersion & { base: ExtensionBase };
   source: PackageVersion | null;
   /** The new version as it comes. */

@@ -3,7 +3,7 @@
  * the theme's name for an order or filter, and how many steps of each list to show. Themes see nothing
  * else of what follows the `?`, so that can't make a page that isn't the same for everyone.
  */
-export interface PageAddress {
+interface PageAddress {
   path: string;
   view: string;
   more: Record<string, number>;

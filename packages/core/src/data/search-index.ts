@@ -15,7 +15,7 @@ import { type Audience, audiences, type Doc, type DocRow } from "./broker/types.
 import type { BrokerHost } from "./members.ts";
 
 /** What search needs from the broker: who may read what, and the pages as they're published. */
-export interface SearchHost extends BrokerHost {
+interface SearchHost extends BrokerHost {
   types: Readonly<Record<string, ContentType>>;
   defaultLocale: string;
   /** Whether a type is collected through a plugin's form, which has no page of its own. */

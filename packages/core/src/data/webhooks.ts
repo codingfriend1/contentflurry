@@ -131,7 +131,7 @@ export interface OutgoingMessage {
 /** How one try went: the tool's answer, or why there wasn't one. */
 export type SendResult = { status: number; retryAfter?: number } | { problem: string };
 
-export const maxWebhooks = 20;
+const maxWebhooks = 20;
 /** Days a message stays in the list, for finding out what happened. */
 export const keepDeliveryDays = 30;
 /**
@@ -143,7 +143,7 @@ export function webhookSecret(siteSecret: string, webhookId: string): string {
 }
 
 /** Why an address can't be used, or null. Where its name leads is checked each time something is sent. */
-export function webhookUrlProblem(raw: string): string | null {
+function webhookUrlProblem(raw: string): string | null {
   let url: URL;
   try {
     url = new URL(raw);

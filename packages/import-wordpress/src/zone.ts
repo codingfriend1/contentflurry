@@ -4,7 +4,7 @@ import { zoneOffset } from "@contentflurry/core";
 // site's clock showed it, and in UTC. The difference, summer and winter, gives the zone away.
 
 /** A moment written twice, as WordPress does: `2026-12-15T21:30:00`. */
-export type TwoClocks = { here: string; utc: string };
+type TwoClocks = { here: string; utc: string };
 
 /**
  * Cities where the clock changes in summer, or isn't at whole hours, tried first: each is one people

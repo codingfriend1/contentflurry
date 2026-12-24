@@ -9,9 +9,9 @@ import type { BrokerHost } from "./members.ts";
  */
 
 /** For one key, as JSON. */
-export const mostStored = 100_000;
+const mostStored = 100_000;
 /** For one plugin. With more, it's content. */
-export const mostStoredKeys = 200;
+const mostStoredKeys = 200;
 
 interface StorageHost extends BrokerHost {
   changed(tags: string[]): void;

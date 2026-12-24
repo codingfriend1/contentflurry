@@ -6,7 +6,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { from, json, problem } from "./session.ts";
 
 /** Which list of people it's for, and what happens once a passkey turned out to be right. */
-export interface PasskeyRequestOptions {
+interface PasskeyRequestOptions {
   /** Where the browser sends its answers, such as `/admin/passkey`. */
   path: string;
   /** Remembers which question this browser is answering. */

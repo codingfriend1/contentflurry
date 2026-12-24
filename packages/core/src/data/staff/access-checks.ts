@@ -16,7 +16,7 @@ type Item = Origin & { type: string };
  * What checking access needs from the broker: the same questions the actions themselves ask, so a
  * check can't disagree with what really happens.
  */
-export interface AccessCheckHost extends StaffHost {
+interface AccessCheckHost extends StaffHost {
   teams: Teams;
   /** Every content type, with its fields. */
   types: Readonly<Record<string, ContentType>>;

@@ -129,7 +129,7 @@ const rowOf = (s: Stored): CommentRow => {
 };
 
 type Wanted = Plain | null | { [test: string]: unknown };
-export type CommentQuery = Partial<Record<keyof CommentRow, Wanted>>;
+type CommentQuery = Partial<Record<keyof CommentRow, Wanted>>;
 
 /** Whether one value passes what was asked: a value, or tests such as `{ $ne: "removed" }`. */
 function passes(value: unknown, wanted: Wanted): boolean {
@@ -158,7 +158,7 @@ function passes(value: unknown, wanted: Wanted): boolean {
 }
 
 /** Comments that match, to read, change or delete. */
-export class FoundComments {
+class FoundComments {
   readonly #store: CommentStore;
   readonly #query: CommentQuery;
   #order: { field: keyof CommentRow; newest: boolean } | null = null;

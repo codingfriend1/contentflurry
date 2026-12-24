@@ -74,7 +74,7 @@ export function checkOffsite(input: NewOffsiteSettings): Required<NewOffsiteSett
 }
 
 /** A folder of its own, so several sites, or a site and the one before it, can share a bucket. */
-export const newOffsiteFolder = (label: string): string => {
+const newOffsiteFolder = (label: string): string => {
   const name = oneLine(label, 200)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")

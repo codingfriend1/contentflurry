@@ -89,16 +89,14 @@ type ColumnFor<F> =
 type FieldColumns<C extends Collection> = {
   -readonly [K in keyof C["fields"]]: ColumnFor<C["fields"][K]>;
 };
-export type ColumnsOf<C extends Collection> = (C extends
-  | { key: readonly string[] }
-  | { single: true }
+type ColumnsOf<C extends Collection> = (C extends { key: readonly string[] } | { single: true }
   ? unknown
   : { id: Column<string, true> }) &
   FieldColumns<C>;
 /** What a record of the collection holds. */
 export type RecordOf<C extends Collection> = Row<ColumnsOf<C>>;
 /** The table a collection is kept in: settings for one there's only one of. */
-export type TableOf<C extends Collection> = C extends { single: true }
+type TableOf<C extends Collection> = C extends { single: true }
   ? Settings<FieldColumns<C>> & Table<FieldColumns<C>>
   : Table<ColumnsOf<C>>;
 

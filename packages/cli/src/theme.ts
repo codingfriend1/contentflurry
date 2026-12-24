@@ -17,7 +17,7 @@ const startingStyles = `/* Your own styles. They come after the theme's, so a ru
 `;
 
 /** The config with another theme, or null when it isn't written in the usual way. */
-export function withTheme(config: string, entry: string): string | null {
+function withTheme(config: string, entry: string): string | null {
   const line = /^([^\S\n]*theme:\s*)(["'])[^"'\n]*\2/gm;
   if ([...config.matchAll(line)].length !== 1) return null;
   return config.replace(line, (_, start: string) => `${start}${JSON.stringify(entry)}`);

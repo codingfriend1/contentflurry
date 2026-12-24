@@ -117,7 +117,7 @@ export const jobRetries = [60, 5 * 60, 30 * 60] as const;
 export const maxChain = 5;
 
 /** Things a plugin gets for notes in one go: one request each, when that's what it takes. */
-export const notesAtOnce = 10;
+const notesAtOnce = 10;
 
 /** Days what a plugin gave up on stays listed. */
 export const keepJobDays = 30;

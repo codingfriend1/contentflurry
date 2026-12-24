@@ -9,7 +9,7 @@ import { stoppedPerson } from "./staff/checks.ts";
 import type { WebhookEvent } from "./webhooks.ts";
 
 /** What scheduled publishing needs from the broker. */
-export interface ScheduleHost extends BrokerHost {
+interface ScheduleHost extends BrokerHost {
   clock(): Date;
   row(id: string): DocRow;
   load(id: string, which: "head" | "published"): Doc;

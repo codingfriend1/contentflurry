@@ -25,7 +25,7 @@ export interface CountChange {
 }
 
 /** In one change. A cart with more is more likely a mistake. */
-export const mostCountChanges = 100;
+const mostCountChanges = 100;
 const name = /^[a-z][a-z0-9-]{0,39}$/;
 
 export class Counts {
