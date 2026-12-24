@@ -65,6 +65,9 @@ interface Parts {
   skip: number;
 }
 
+/** A column's name in a statement, quoted so a field can be called `from` or `order`. */
+const quoted = (key: string): string => `"${inSql(key)}"`;
+
 /** Rows of one table. Each step gives a new query, so one can be kept and continued in two ways. */
 export class Query<C extends Columns, R = Row<C>> {
   private readonly db: Connection;
@@ -176,10 +179,10 @@ export class Query<C extends Columns, R = Row<C>> {
   put(row: NewRow<C>): void {
     const isKey = (key: string) => this.columns[key]?.isKey;
     const given = Object.keys(row).filter((key) => row[key as keyof typeof row] !== undefined);
-    const keys = Object.keys(this.columns).filter(isKey).map(inSql);
+    const keys = Object.keys(this.columns).filter(isKey).map(quoted);
     const changed = given
       .filter((key) => !isKey(key))
-      .map((key) => `${this.column(key)} = excluded.${inSql(key)}`);
+      .map((key) => `${this.column(key)} = excluded.${quoted(key)}`);
     this.insert(
       row,
       ` ON CONFLICT (${keys.join(", ")}) DO ${changed.length ? `UPDATE SET ${changed.join(", ")}` : "NOTHING"}`,
@@ -207,7 +210,7 @@ export class Query<C extends Columns, R = Row<C>> {
     const { only, order, limit, skip } = this.parts;
     const { sql, values } = this.where();
     return {
-      sql: `SELECT ${only.map(inSql).join(", ")} FROM ${this.table}${sql}${order}${limit === null ? "" : ` LIMIT ${limit} OFFSET ${skip}`}`,
+      sql: `SELECT ${only.map(quoted).join(", ")} FROM ${this.table}${sql}${order}${limit === null ? "" : ` LIMIT ${limit} OFFSET ${skip}`}`,
       values,
     };
   }
@@ -231,7 +234,7 @@ export class Query<C extends Columns, R = Row<C>> {
   /** Only a column that was described, so a name from outside can't become part of the statement. */
   private column(key: string): string {
     if (!Object.hasOwn(this.columns, key)) throw new Error(`${this.name} has no column ${key}.`);
-    return inSql(key);
+    return quoted(key);
   }
   private stored(key: string, value: unknown): Value {
     const column = this.columns[key];
