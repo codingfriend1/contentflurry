@@ -1,0 +1,96 @@
+import { expect, it } from "vitest";
+import { Conflict, type DraftStore, Drafts, type Pointers, type Version } from "../src/drafts.ts";
+
+type Data = Record<string, unknown>;
+
+function setUp() {
+  let clock = Date.parse("2027-01-01T10:00:00Z");
+  let n = 0;
+  const pointers = new Map<string, Pointers>();
+  const versions = new Map<string, Version<Data> & { parent: string | null }>();
+  const store: DraftStore<Data> = {
+    pointers: (id) => pointers.get(id) ?? null,
+    point: (id, to) => void pointers.set(id, to),
+    version: (id) => versions.get(id) ?? null,
+    add: (_, version) => void versions.set(version.id, version),
+    rewrite: (id, data) => {
+      const v = versions.get(id);
+      if (v) versions.set(id, { ...v, data });
+    },
+  };
+  const drafts = new Drafts(store, {
+    now: () => new Date(clock).toISOString(),
+    newId: () => `v${++n}`,
+    same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  const wait = (minutes: number) => {
+    clock += minutes * 60_000;
+  };
+  return { drafts, pointers, versions, wait };
+}
+
+it("keeps what's live apart from the draft, and every save as a version", () => {
+  const { drafts, pointers, versions } = setUp();
+  const first = drafts.start("a", { title: "One" }, "ann");
+  expect(drafts.publish("a")).toBe(first);
+  const saved = drafts.save("a", { title: "Two" }, { base: first, by: "ann" });
+  expect(saved).toEqual({ kind: "new", version: "v2" });
+  expect(pointers.get("a")).toEqual({ live: "v1", draft: "v2" });
+  expect(versions.get("v2")).toMatchObject({ parent: "v1", by: "ann" });
+});
+
+it("refuses a save from a version someone saved over since", () => {
+  const { drafts } = setUp();
+  const first = drafts.start("a", { title: "One" }, "ann");
+  drafts.save("a", { title: "Two" }, { base: first, by: "ann" });
+  expect(() => drafts.save("a", { title: "Three" }, { base: first, by: "bob" })).toThrow(Conflict);
+});
+
+it("makes no version for the same, and drops the draft when it says what's live again", () => {
+  const { drafts, pointers } = setUp();
+  const first = drafts.start("a", { title: "One" }, "ann");
+  drafts.publish("a");
+  expect(drafts.save("a", { title: "One" }, { base: first, by: "ann" })).toEqual({ kind: "same" });
+  const { version } = drafts.save("a", { title: "Two" }, { base: first, by: "ann" }) as {
+    version: string;
+  };
+  expect(drafts.save("a", { title: "One" }, { base: version, by: "ann" })).toEqual({
+    kind: "live",
+  });
+  expect(pointers.get("a")).toEqual({ live: first, draft: null });
+  // Unless the draft has to stay, such as when it's scheduled.
+  const again = drafts.save("a", { title: "Two" }, { base: first, by: "ann" }) as {
+    version: string;
+  };
+  expect(
+    drafts.save("a", { title: "One" }, { base: again.version, by: "ann", keep: true }),
+  ).toMatchObject({
+    kind: "new",
+  });
+});
+
+it("adds an autosave to the one before while it's fresh and the same person's", () => {
+  const { drafts, versions, wait } = setUp();
+  const first = drafts.start("a", { title: "One" }, "ann");
+  const auto = { by: "ann", autosave: "Autosaved" };
+  const a = drafts.save("a", { title: "Tw" }, { base: first, ...auto }) as { version: string };
+  expect(drafts.save("a", { title: "Two" }, { base: a.version, ...auto })).toEqual({
+    kind: "merged",
+    version: a.version,
+  });
+  expect(versions.get(a.version)?.data).toEqual({ title: "Two" });
+  wait(31);
+  expect(drafts.save("a", { title: "Two!" }, { base: a.version, ...auto }).kind).toBe("new");
+});
+
+it("takes a record off the site with what was live as its draft, and discards a draft", () => {
+  const { drafts, pointers } = setUp();
+  const first = drafts.start("a", { title: "One" }, "ann");
+  drafts.publish("a");
+  drafts.save("a", { title: "Two" }, { base: first, by: "ann" });
+  drafts.discard("a");
+  expect(pointers.get("a")).toEqual({ live: first, draft: null });
+  drafts.unpublish("a");
+  expect(pointers.get("a")).toEqual({ live: null, draft: first });
+  expect(() => drafts.discard("a")).toThrow();
+});
