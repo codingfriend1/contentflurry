@@ -1,3 +1,4 @@
+import { Authorization } from "@contentflurry/authorization";
 import { asking, type Checks } from "@contentflurry/collections";
 import { type Records, recordsOf, singleOf } from "@contentflurry/query";
 import { type ContentType, isCollection, linksTo, startingData } from "@contentflurry/schema";
@@ -11,7 +12,6 @@ import {
   asksToConfirm,
   covers,
   type DataPermission,
-  decide,
   type Facts,
   type Fields,
   fieldsIn,
@@ -50,7 +50,6 @@ import { pluginKind } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { BrokerHost } from "../members.ts";
-import { AbilityUses } from "../staff/ability-uses.ts";
 import { stopped, stoppedPerson } from "../staff/checks.ts";
 import { RoleAssignments } from "../staff/role-assignments.ts";
 import { type RoleHost, Roles } from "../staff/roles.ts";
@@ -93,6 +92,18 @@ export abstract class Access extends Store {
     confirmMinutes,
   });
 
+  /** Who holds which roles, what they open, and how often each ability was used (D-254). */
+  readonly authorization = new Authorization({
+    roles: recordsOf(this.db.roles),
+    holders: recordsOf(this.db.roleHolders),
+    teamMembers: recordsOf(this.db.teamMembers),
+    uses: recordsOf(this.db.abilityUses),
+    fixed: fixedRoles,
+    always: { [visitorsRole]: visitorsAlways.permissions },
+    abilities: siteAbilities,
+    now: () => new Date(this.now()),
+  });
+
   /** The roles people, teams, Claude and keys can be given. */
   readonly roles = new Roles(this.roleHost());
 
@@ -100,6 +111,7 @@ export abstract class Access extends Store {
   protected readonly roleAssignments = new RoleAssignments({
     ...this.roleHost(),
     roles: this.roles,
+    authorization: this.authorization,
   });
 
   /** What every subject with a class of its own is given. */
@@ -116,9 +128,6 @@ export abstract class Access extends Store {
       asRole: (role) => this.asRole(role),
     };
   }
-
-  /** How often each ability was used, for the caps on it. */
-  private readonly abilityUses = new AbilityUses(this.db);
 
   /** The actions someone who runs the site chose to ask for a passkey before. */
   readonly sensitiveActions = new SensitiveActions({
@@ -158,9 +167,9 @@ export abstract class Access extends Store {
   /** Whether `p`, an AI helper or a key, may ask the person it works for to approve a change to `table`. */
   mayAskFor(p: Principal, table: string): boolean {
     if (p.kind !== "agent" || !p.for || p.paused) return false;
-    const asks = this.withRoles(p.roles ?? []).permissions.some(
-      (s) => isData(s) && s.needsApproval && s.tables.includes(table),
-    );
+    const asks = this.authorization
+      .withRoles(p.roles ?? [])
+      .permissions.some((s) => isData(s) && s.needsApproval && s.tables.includes(table));
     const person = p.within?.find((q) => q.kind === "user");
     return asks && Boolean(person) && this.holds(person as Principal, "write", table);
   }
@@ -193,7 +202,7 @@ export abstract class Access extends Store {
       const worksFor = key ? key.madeBy : defaults.for?.id;
       return {
         ...base,
-        ...this.withRoles(this.roleAssignments.by(id)),
+        ...this.authorization.withRoles(this.authorization.heldBy(id)),
         paused: row.pausedAt !== null,
         ...(key && !key.publishes ? { draftsOnly: true } : {}),
         ...(worksFor
@@ -204,7 +213,7 @@ export abstract class Access extends Store {
     if (row.kind !== "user") return { ...defaults, ...base };
     // Looked up each time, so it takes effect at once and nothing has to run when an end date comes.
     if (stopped(row, this.now())) return nothing;
-    return { ...base, ...this.withRoles(this.roleAssignments.all(id)) };
+    return { ...base, ...this.authorization.withRoles(this.authorization.rolesOf(id)) };
   }
 
   /** Someone who already has an account. Anyone else can do nothing, and isn't added by being asked about. */
@@ -232,25 +241,9 @@ export abstract class Access extends Store {
 
   // ---------- roles ----------
 
-  /** What holding these roles adds up to. */
-  protected withRoles(roles: readonly string[]): {
-    roles: readonly string[];
-    permissions: Permission[];
-  } {
-    return { roles, permissions: roles.flatMap((role) => this.permissionsOf(role)) };
-  }
-
-  /** A role that was deleted opens nothing, so nobody keeps access by accident. */
-  protected permissionsOf(role: string): readonly Permission[] {
-    if (isFixed(role)) return fixedRoles[role]?.permissions ?? [];
-    const row = this.db.roles.find({ id: role }).first();
-    if (role === visitorsRole) return [...(row?.permissions ?? []), ...visitorsAlways.permissions];
-    return row?.permissions ?? [];
-  }
-
   /** What a role opens, for a plugin that has to stay within it. */
   openedBy(role: string): readonly Permission[] {
-    return this.permissionsOf(role);
+    return this.authorization.permissionsOf(role);
   }
 
   /**
@@ -260,9 +253,9 @@ export abstract class Access extends Store {
    */
   private who(p: Principal): Who {
     // One that needs approval opens nothing by itself (`mayAskFor`).
-    const permissions = (p.permissions ?? this.withRoles(p.roles ?? []).permissions).filter(
-      (s) => !isData(s) || !s.needsApproval,
-    );
+    const permissions = (
+      p.permissions ?? this.authorization.withRoles(p.roles ?? []).permissions
+    ).filter((s) => !isData(s) || !s.needsApproval);
     if (!permissions.some((s) => s.asker !== undefined)) return { id: p.id, permissions };
     const row =
       p.kind === "user" ? this.db.principals.find({ id: p.id }).only("fields").first() : null;
@@ -286,12 +279,14 @@ export abstract class Access extends Store {
       Boolean(def?.route || def?.drafts) || Object.hasOwn(builtInTypes, on) || on === "images";
     return (
       published &&
-      this.permissionsOf(visitorsRole).some(
-        (s) =>
-          isData(s) &&
-          (s.can as readonly string[]).includes("see") &&
-          (s.tables.includes(all) || s.tables.includes(on)),
-      )
+      this.authorization
+        .permissionsOf(visitorsRole)
+        .some(
+          (s) =>
+            isData(s) &&
+            (s.can as readonly string[]).includes("see") &&
+            (s.tables.includes(all) || s.tables.includes(on)),
+        )
     );
   }
 
@@ -1119,26 +1114,19 @@ export abstract class Access extends Store {
     };
     if (p.kind === "system") return { tell: [] };
     if (def.person && p.kind !== "user") throw refuse("only a person can, from their own account");
-    const now = new Date(this.now());
-    const decided = decide(
-      this.who(p),
-      ability,
-      { ...use, at: now },
-      {
-        timeZone: this.zone(),
-        used: (name, cap) => this.abilityUses.used(p, name, cap, now),
-        table: (name) => this.types[name] as Table | undefined,
+    const decided = this.authorization.able(this.who(p), ability, use, {
+      timeZone: this.zone(),
+      table: (name) => this.types[name] as Table | undefined,
+      confirm: (how) => {
+        if (how === "secondPerson")
+          throw refuse(
+            "someone else who may do it has to say yes first, which the site can't ask for yet",
+          );
+        this.confirmed(p, def.says);
       },
-      siteAbilities,
-    );
+    });
     if (!decided.ok) throw refuse(decided.why);
-    if (decided.confirm === "secondPerson")
-      throw refuse(
-        "someone else who may do it has to say yes first, which the site can't ask for yet",
-      );
-    if (decided.confirm === "passkey" || def.passkey) this.confirmed(p, def.says);
-    if (!decided.counted) return { tell: decided.tell };
-    this.abilityUses.record(p, ability, use, now);
+    if (def.passkey) this.confirmed(p, def.says);
     return { tell: decided.tell };
   }
 
