@@ -716,7 +716,7 @@ export abstract class Reading extends People {
         id,
         kind: "user",
         name: "",
-        ...this.authorization.withRoles(this.authorization.rolesOf(id)),
+        ...this.withRoles(this.roleAssignments.all(id)),
       };
       const own = { createdBy: id };
       return types

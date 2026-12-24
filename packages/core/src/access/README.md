@@ -64,7 +64,7 @@ What the site does that isn't data, such as backing up the site or updating Cont
 { can: ["do"], abilities: ["backups.make"], limits: { most: [{ count: 1, per: "day", each: "person" }], confirm: "none", tell: [] } }
 ```
 
-Each ability is described once in [`abilities.ts`](abilities.ts): what it lets someone do, the limits it takes, and whether it's `reserved` to the Owner and Managers or only for a `person`. The broker checks it with `this.able(p, "backups.make")`, which refuses with `CF-AUTH017` and the reason, and keeps the uses that a cap over time counts with the library's `Authorization`, which also keeps who holds which role. How limits work is in the [authorization library](../../../../libraries/authorization/README.md#abilities).
+Each ability is described once in [`abilities.ts`](abilities.ts): what it lets someone do, the limits it takes, and whether it's `reserved` to the Owner and Managers or only for a `person`. The broker checks it with `this.able(p, "backups.make")`, which refuses with `CF-AUTH017` and the reason, and keeps the uses that a cap over time counts with [`AbilityUses`](../data/staff/ability-uses.ts). How limits work is in the [authorization library](../../../../libraries/authorization/README.md#abilities).
 
 An ability can sit on top of a data permission. Deleting something in the trash forever (`trash.purge`) needs the permission to delete that thing and the ability, so the Owner can let a role tidy up without letting it erase anything for good. The roles a site starts with that can delete have it.
 

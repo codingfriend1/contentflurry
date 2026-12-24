@@ -230,7 +230,7 @@ export class Broker extends Subjects {
       publicName: (id) => this.staff.publicName(id),
       roleOn: (p, id) => {
         if (this.row(id).createdBy === p.id) return "author";
-        const roles = this.authorization.rolesOf(p.id);
+        const roles = this.roleAssignments.all(p.id);
         return roles.includes("editor") && !roles.includes("owner") && !roles.includes("manager")
           ? "editor"
           : "team";

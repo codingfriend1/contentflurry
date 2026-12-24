@@ -75,7 +75,7 @@ export abstract class Documents extends Search {
     one: (type) => this.one(type),
     collected: (type) => this.collectedTypes.has(type),
     holds: (p, op, on, doc) => this.holds(p, op, on, doc),
-    rolesOf: (id) => this.authorization.rolesOf(id),
+    rolesOf: (id) => this.roleAssignments.all(id),
     checkWaiting: (p, row) => this.checkWaiting(p, row),
     notifyContent: (event, row, path, more) => this.notifyContent(event, row, path, more),
     publish: (p, id) => this.publish(p, id),

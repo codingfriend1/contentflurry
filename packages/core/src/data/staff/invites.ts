@@ -95,10 +95,7 @@ export class Invites {
     if (!row) return null;
     const given = this.given(row);
     const held = fixedFirst([
-      ...new Set([
-        ...given.roles,
-        ...given.teams.flatMap((g) => this.host.authorization.heldBy(g)),
-      ]),
+      ...new Set([...given.roles, ...given.teams.flatMap((g) => this.host.roleAssignments.by(g))]),
     ]);
     return {
       name: row.name,
@@ -183,13 +180,13 @@ export class Invites {
     roles: string[];
     teams: string[];
   } {
-    const byOwner = this.host.authorization.rolesOf(invite.createdBy).includes("owner");
+    const byOwner = this.host.roleAssignments.all(invite.createdBy).includes("owner");
     return {
       roles: invite.roles,
       teams: invite.teamIds.filter(
         (g) =>
           this.host.roleAssignments.teamName(g) &&
-          (byOwner || !this.host.authorization.heldBy(g).includes("manager")),
+          (byOwner || !this.host.roleAssignments.by(g).includes("manager")),
       ),
     };
   }

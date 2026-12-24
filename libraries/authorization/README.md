@@ -2,6 +2,8 @@
 
 Who can do what. Everything is closed until a permission in a role opens it, and a role is a list of permissions and nothing else. Permissions only add to each other, so their order never matters, and they're plain data: what's written is what a database keeps and what a form edits.
 
+It keeps nothing. The app hands it the person, what their roles open and what they ask for, and it answers: yes, no, or only these records and fields. Who holds which role, and how often an ability was used, are the app's to keep and pass in.
+
 ```ts
 import { may, role } from "@contentflurry/authorization";
 
@@ -124,25 +126,3 @@ The app describes each ability once: what it lets someone do (`says`, which fini
 | `tell` | Who hears that it happened: `owner`, `subject`, `managers` |
 
 `decide` says whether a use fits a permission they hold, and what it needs first. Roles only add, so of the permissions that fit, the one that asks least wins. The app counts uses, for caps over time, with `used`, and does what `confirm` and `tell` say. What isn't known about the record never fits its conditions.
-
-## Keeping it
-
-`Authorization` keeps roles, who holds them and the uses of abilities in tables the app hands it, and answers from them. The app says which roles are written in code and which abilities exist:
-
-```ts
-import { Authorization } from "@contentflurry/authorization";
-
-const authorization = new Authorization({
-  roles, holders, teamMembers, uses, // tables, as `Records` from the query library
-  fixed: { owner: { permissions: [everything] } },
-  always: { visitors: [seeTheMenus] },
-  abilities,
-  now: () => new Date(),
-});
-
-authorization.give("ann", ["writer"]);
-authorization.rolesOf("ann"); // her roles, and her teams' roles, fixed ones first
-authorization.able(who, "mail.send", { to: { self: true } }, { timeZone: "UTC", confirm: askForPasskey });
-```
-
-`able` decides with `decide`, counts the caps from `uses`, calls `confirm` when the ability asks for a passkey or a second person, and keeps the use only after that lets it through. Uses older than a month are let go. A role that was deleted, or a name that isn't a role, opens nothing.
