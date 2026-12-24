@@ -37,7 +37,10 @@ const kinds: Record<string, () => AnyColumn> = {
   json,
 };
 
-/** The column a field is kept in: never empty when it has a default or is required. */
+/**
+ * The column a field is kept in: never empty when it has a default or is required. It's compared as
+ * the field is, the way a permission reads it.
+ */
 export function columnOf(name: string, field: FieldLike): Columns[string] {
   // Several of anything are a list. One of a few words is one the database also refuses any other of.
   const make = field.many
@@ -46,7 +49,7 @@ export function columnOf(name: string, field: FieldLike): Columns[string] {
       ? () => oneOf(...Object.keys(field.choices ?? {})) as AnyColumn
       : kinds[field.kind];
   if (!make) throw new Error(`A record's ${name} can't be a ${field.kind} field yet.`);
-  let column = make();
+  let column = make().comparedAs({ kind: field.kind, many: field.many }) as AnyColumn;
   if (field.unique) column = column.unique() as AnyColumn;
   if (field.default !== undefined) return column.default(field.default);
   return field.required ? column : column.optional();

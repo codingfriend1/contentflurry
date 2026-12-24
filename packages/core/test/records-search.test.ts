@@ -1,4 +1,5 @@
-import { recordsOf } from "@contentflurry/query";
+import { columnOf } from "@contentflurry/collections";
+import { createSql, Query, recordsOf, text } from "@contentflurry/query";
 import { expect, it } from "vitest";
 import { openDatabase } from "../src/index.ts";
 
@@ -75,4 +76,27 @@ it("sorts by several columns, the first first", () => {
   rows.update({ id: "3" }, { shared: true });
   const order = rows.find({ sort: { shared: -1, name: 1 } }).map((v) => v.id);
   expect(order).toEqual(["3", "1", "2"]);
+});
+
+it("compares a field's column the way a permission reads the field", () => {
+  const db = openDatabase(":memory:");
+  const columns = {
+    id: text().key(),
+    at: columnOf("at", { kind: "datetime" }).optional(),
+    tags: columnOf("tags", { kind: "choice", many: true, choices: { a: "A", b: "B" } }).optional(),
+  };
+  db.exec(createSql("notes", { columns }));
+  const notes = recordsOf(new Query(db, "notes", columns));
+  notes.create({ id: "1", at: "2026-03-05T03:00:00Z", tags: ["a"] });
+  notes.create({ id: "2", at: "2026-03-04T23:00:00-06:00", tags: ["b"] });
+  notes.create({ id: "3", at: null, tags: [] });
+  const ids = (query: object) =>
+    notes
+      .find({ query: query as never })
+      .map((n) => n.id)
+      .sort();
+  // Moments, whatever time zone they were written in: 2 is 05:00Z, after 1.
+  expect(ids({ at: { $gt: "2026-03-05T04:00:00Z" } })).toEqual(["2"]);
+  expect(ids({ tags: "a" })).toEqual(["1"]);
+  expect(ids({ tags: { $exists: false } })).toEqual(["3"]);
 });

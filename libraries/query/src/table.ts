@@ -1,3 +1,5 @@
+import type { Field } from "./field-test.ts";
+
 // What SQLite keeps is text and numbers. A column says what code sees instead.
 type Stored = string | number | null;
 
@@ -13,10 +15,12 @@ export class Column<T, Needed extends boolean = true> {
   readonly isOptional: boolean;
   /** Who it's about, when that differs from the rest of the table, such as a column with no personal data. */
   readonly purpose: string | undefined;
+  /** The field it keeps, when it's compared as that field is: see `comparedAs`. */
+  readonly compared: Field | undefined;
 
   constructor(
     from: Pick<Column<T>, "kind" | "save" | "read"> &
-      Partial<Pick<Column<T>, "extra" | "isKey" | "isOptional" | "purpose">>,
+      Partial<Pick<Column<T>, "extra" | "isKey" | "isOptional" | "purpose" | "compared">>,
   ) {
     this.kind = from.kind;
     this.save = from.save;
@@ -25,6 +29,7 @@ export class Column<T, Needed extends boolean = true> {
     this.isKey = from.isKey ?? false;
     this.isOptional = from.isOptional ?? false;
     this.purpose = from.purpose;
+    this.compared = from.compared;
   }
 
   private with<U, N extends boolean>(change: object): Column<U, N> {
@@ -53,6 +58,13 @@ export class Column<T, Needed extends boolean = true> {
   }
   about(purpose: string): Column<T, Needed> {
     return this.with({ purpose });
+  }
+  /**
+   * Compared the way a permission's `if` reads the field (see `fieldTest`): empty is no value, a
+   * missing yes-or-no is no, dates are moments and a list has a value when one of its values does.
+   */
+  comparedAs(field: Field): Column<T, Needed> {
+    return this.with({ compared: field });
   }
 }
 

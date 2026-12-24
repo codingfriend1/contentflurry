@@ -219,3 +219,5 @@ plants.find({ query: { soils: "clay" }, sort: { sown: -1 }, limit: 10, fields: {
 plants.find({ sort: { bed: 1, sown: -1 } }); // by bed, and the newest first in each
 plants.update({ id: "fern" }, { height: 40 });
 ```
+
+A column made with `comparedAs(field)` is compared the way a permission's `if` reads that field (`fieldTest`): empty is no value, a missing yes-or-no is no, dates are moments whatever their time zone, and a list has a value when one of its values does. The collections library makes every field's column this way, so a list finds exactly the records a permission with the same words opens.
