@@ -338,7 +338,7 @@ importPages.post("/welcome", async (c) => {
   );
   const now = await content.branding.get({ query: {} }, { drafts: true });
   const saved = now
-    ? await content.branding.update(now.id, data)
+    ? await content.branding.update(now.id, data, { version: now.version })
     : await content.branding.create(data);
   if (saved.status !== "published") await content.branding.publish(saved.id);
   if (options.updates && body.updatesAsked === "1") {

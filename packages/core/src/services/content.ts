@@ -167,7 +167,9 @@ export class ContentService {
         if (!id) throw new ContentFlurryError("CF-DOC001", { what: type, id: "that matches" });
         if (verb === "versions") return this.broker.history(this.p, id);
         if (verb === "revert") return this.one(this.broker.revert(this.p, id, String(ask.version)));
-        return this.one(this.change(verb, id, verb === "update" ? data() : null, options));
+        return this.one(
+          this.change(verb, id, verb === "update" ? data() : null, options, { asked: true }),
+        );
       }
       default:
         return wrong("there is no such verb");
@@ -243,10 +245,34 @@ export class ContentService {
     return says ? { message: `${did} by ${says}` } : {};
   }
 
-  private change(verb: string, id: string, data: Data | null, options: Ask = {}): Doc {
+  /**
+   * One change. `asked` is one item someone named, who read it first: in a kind that keeps versions,
+   * an update says which version it read. Every match of a `find`, and `upsert`, save over the newest.
+   */
+  private change(
+    verb: string,
+    id: string,
+    data: Data | null,
+    options: Ask = {},
+    { asked = false } = {},
+  ): Doc {
     const { admin } = this.options;
-    if (verb === "publish")
+    const type = this.broker.typeOf(id);
+    const given = typeof options.version === "string" && options.version ? options.version : null;
+    if (options.version !== undefined && !given)
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb,
+        reason: "`version` is the `version` of the item you read",
+      });
+    if (verb === "publish") {
+      if (given) {
+        const latest = this.broker.get(this.p, id, { drafts: true }).versionId;
+        if (latest !== given)
+          throw new ContentFlurryError("CF-DOC003", { type, base: given, latest });
+      }
       return this.broker.publish(this.p, id, { heed: admin === true && options.heed === true });
+    }
     if (verb === "unpublish") return this.broker.unpublish(this.p, id);
     if (verb === "remove") {
       const drafts = this.broker.seesDraftsOf(this.p, this.broker.typeOf(id));
@@ -254,10 +280,20 @@ export class ContentService {
       this.broker.trash(this.p, id);
       return doc;
     }
-    const base =
-      admin && typeof options.version === "string"
-        ? options.version
-        : this.broker.get(this.p, id, { drafts: true }).versionId;
+    // Who may not change it at all is told that, not asked for a version.
+    if (
+      asked &&
+      !given &&
+      this.broker.keepsVersions(type) &&
+      this.broker.may(this.p, "write", { id })
+    )
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb,
+        reason:
+          "say which version you read, so a change saved after it isn't lost: `update(item.id, data, { version: item.version })`",
+      });
+    const base = given ?? this.broker.get(this.p, id, { drafts: true }).versionId;
     return this.broker.updateDraft(this.p, id, data ?? {}, {
       baseVersionId: base,
       ...this.said("Changed", options),
@@ -503,7 +539,6 @@ export class ContentService {
     const later = this.broker.schedule.among(docs.map(({ id }) => id));
     docs.forEach((doc, i) => {
       const saved: Saved = {
-        version: doc.versionId,
         createdBy: doc.createdBy,
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
@@ -535,6 +570,7 @@ export class ContentService {
       url: route && doc.slug ? buildPath(route, { slug: doc.slug }) : null,
       status,
       editedAt: doc.editedAt,
+      ...(this.broker.keepsVersions(doc.type) ? { version: doc.versionId } : {}),
     };
   }
 

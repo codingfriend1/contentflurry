@@ -94,8 +94,6 @@ type Which = string | Parameters<ContentOf["update"]>[0];
 
 /** What the site keeps about an item beside its fields. */
 export interface Saved {
-  /** The version its fields come from, to change that one and no later one. */
-  version: string;
   /** Who made it: the id of a person, Claude or a plugin. */
   createdBy: string;
   createdAt: string;
@@ -146,14 +144,10 @@ export interface AdminContentOf
   update(
     which: Which,
     data: Record<string, unknown>,
-    options?: {
-      message?: string;
-      /** The version they were looking at. When someone saved after that, it's refused, not overwritten. */
-      version?: string;
-    },
+    options?: { message?: string; version?: string | undefined },
   ): Promise<Item>;
   /** With `heed`, a plugin's advice stops it too, so they can read that first. */
-  publish(which: Which, options?: { heed?: boolean }): Promise<Item>;
+  publish(which: Which, options?: { heed?: boolean; version?: string | undefined }): Promise<Item>;
   /** Off the site. It's kept as a draft. */
   unpublish(which: Which): Promise<Item>;
 }

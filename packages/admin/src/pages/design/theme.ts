@@ -92,7 +92,11 @@ themePages.post("/theme/settings/:theme/erase", async (c) => {
     const pending = design.status !== "published";
     if (!pending) broker.confirmBefore(me, [["publish", "design"]], "change the live design");
     const message = "Erased a theme's settings";
-    await content.design.update(design.id, { themeSettings: next }, { message });
+    await content.design.update(
+      design.id,
+      { themeSettings: next },
+      { message, version: design.version },
+    );
     if (!pending) await content.design.publish(design.id);
   }
   return c.redirect("/admin/theme?done=erased");

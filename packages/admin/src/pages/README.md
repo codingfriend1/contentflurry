@@ -83,7 +83,7 @@ Use `content`, `people`, `groups` and `teams` from [`services.ts`](../services.t
 
 ```ts
 const about = await content.pages.get({ query: { slug: "about" } });
-await content.posts.update(id, { title: "Soup" }, { message: "Edited in the list" });
+await content.posts.update(post.id, { title: "Soup" }, { version: post.version, message: "Edited in the list" });
 await content.of(type).publish(id);
 const drafts = await content.of(type).find({ search: "soup", state: "draft", sort: { updatedAt: -1 } });
 ```

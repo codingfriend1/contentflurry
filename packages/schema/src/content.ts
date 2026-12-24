@@ -99,6 +99,11 @@ export interface ItemBase {
   status: string;
   /** When it last said something else. */
   editedAt: string;
+  /**
+   * Which saved version this is, in a kind that keeps versions. Give it back to `update`, which is
+   * refused when someone saved after it, so nobody's change is lost.
+   */
+  version?: string;
   /** What's linked to it: the items in one of its fields, or those that link to it, such as a category's `posts`. */
   related(to: string, options?: FindOptions): Promise<Item[]>;
   /** The comments on it, newest first. On a comment, the answers to it. */
@@ -171,8 +176,16 @@ export interface ContentOf<K extends Kind = AnyKind> {
   find<const W extends With = Record<never, never>>(options?: FindOptions<K, W>): Found<K, W>;
   /** A draft. Publish it to put it on the site. */
   create(data: Partial<K["fields"]>, options?: { locale?: string }): Promise<Item<K>>;
-  /** Change some of its fields. What's live stays as it is until you publish. */
-  update(which: Which<K>, data: Partial<K["fields"]>): Promise<Item<K>>;
+  /**
+   * Change some of its fields. What's live stays as it is until you publish. In a kind that keeps
+   * versions, say which version you read: `update(post.id, { title }, { version: post.version })`.
+   * It's refused when someone saved after that, so read it again and decide.
+   */
+  update(
+    which: Which<K>,
+    data: Partial<K["fields"]>,
+    options?: { version?: string | undefined },
+  ): Promise<Item<K>>;
   /**
    * Change the one that has this, or make a draft with it and `data` when there's none:
    * `upsert({ query: { slug: "soup" } }, { title: "Soup" })`.
@@ -182,7 +195,8 @@ export interface ContentOf<K extends Kind = AnyKind> {
     data: Partial<K["fields"]>,
     options?: { locale?: string },
   ): Promise<Item<K>>;
-  publish(which: Which<K>): Promise<Item<K>>;
+  /** With `version`, it's refused unless that's the one that would go live, so only what you read does. */
+  publish(which: Which<K>, options?: { version?: string | undefined }): Promise<Item<K>>;
   /** Move it to the trash, where the owner can bring it back for 30 days. */
   remove(which: Which<K>): Promise<Item<K>>;
   /** Every version of it that was saved, newest first. */
@@ -262,6 +276,7 @@ export const itemWords = [
   "url",
   "status",
   "editedAt",
+  "version",
   "comments",
   "insights",
   "authors",
@@ -337,9 +352,9 @@ export function contentFor(call: ContentCall): Content {
       };
     },
     create: async (data, options) => item(call(type, "create", { data, options })),
-    update: async (which, data) => item(call(type, "update", { which, data })),
+    update: async (which, data, options) => item(call(type, "update", { which, data, options })),
     upsert: async (which, data, options) => item(call(type, "upsert", { which, data, options })),
-    publish: async (which) => item(call(type, "publish", { which })),
+    publish: async (which, options) => item(call(type, "publish", { which, options })),
     remove: async (which) => item(call(type, "remove", { which })),
     versions: async (which) => call(type, "versions", { which }) as Version[],
     revert: async (which, version) => item(call(type, "revert", { which, version })),
