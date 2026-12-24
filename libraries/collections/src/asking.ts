@@ -21,6 +21,8 @@ export interface Askable {
   /** The field that names whose a record is, so a permission can open “their own”. */
   whose?: string;
   single?: true;
+  /** Columns that always come back with a record anyone may see, such as when it was made. */
+  always?: readonly string[];
 }
 
 /** How a request is checked, for whoever asks: the app's roles, passkeys and errors. */
@@ -101,13 +103,14 @@ export function asking<A>(
     if (!fitting.length) throw checks.refused(asker, op, name);
     return fitting.map((open) => ({ ...query, ...open }) as Find<Row>);
   };
-  // Only the fields they may see come back, and always the id.
+  // Only the fields they may see come back, and always the id and what's always shown.
+  const always = new Set(["id", ...(described.always ?? [])]);
   const visible = (row: Row) => {
     const open = checks.fields(asker, "see", name, facts(row));
     return open === "all"
       ? row
       : Object.fromEntries(
-          Object.entries(row).filter(([key]) => key === "id" || open.includes(key)),
+          Object.entries(row).filter(([key]) => always.has(key) || open.includes(key)),
         );
   };
   if (described.single) {
@@ -153,10 +156,21 @@ export function asking<A>(
     },
     find(asked: Asked<Row> = {}) {
       const { fields, ...rest } = asked;
-      const found = rows
-        .find({ ...rest, query: scope("read", rest.query) })
-        .filter((row) => checks.holds(asker, "read", name, facts(row)))
-        .map(visible);
+      const query = scope("read", rest.query);
+      const readable = (row: Row) => checks.holds(asker, "read", name, facts(row));
+      // When the conditions can open more than the asker may read, a page counts only what's left
+      // after each record is checked. Otherwise the database counts it.
+      const broad =
+        checks.opens(asker, "read", name, whose) === "all" && !checks.holds(asker, "read", name);
+      let found = rows.find({ ...rest, query });
+      if ((broad || !found.every(readable)) && (rest.limit !== undefined || rest.skip)) {
+        const { limit, skip = 0, ...all } = rest;
+        found = rows
+          .find({ ...all, query })
+          .filter(readable)
+          .slice(skip, limit === undefined ? undefined : skip + limit);
+      }
+      found = found.filter(readable).map(visible);
       if (!fields) return found;
       const keep = Object.keys(fields);
       return found.map((row) => Object.fromEntries(keep.map((key) => [key, row[key]])));
