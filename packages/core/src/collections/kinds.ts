@@ -46,6 +46,9 @@ const itemColumns = {
   place: number(),
   /** When it went live, or was made if it has no date: what lists go by after its place. */
   dated: text(),
+  /** Who saved the version it holds, and when. */
+  savedBy: text(),
+  savedAt: text(),
 };
 export const itemFields = Object.keys(itemColumns);
 
@@ -93,7 +96,8 @@ CREATE TEMP VIEW ${called} AS SELECT d.rowid AS rowid, d.id, d.locale, d.status,
   v.id AS version_id, d.published_version_id IS NOT NULL AS published,
   d.draft_version_id IS NOT NULL AS has_draft,
   d.id IN (SELECT document_id FROM schedules) AS scheduled,
-  COALESCE(d.place, ${unplaced}) AS place, ${dated} AS dated${fields.map((f) => `,\n  ${f}`).join("")}
+  COALESCE(d.place, ${unplaced}) AS place, ${dated} AS dated,
+  v.created_by AS saved_by, v.created_at AS saved_at${fields.map((f) => `,\n  ${f}`).join("")}
 FROM documents d JOIN versions v ON v.id = ${version}
 WHERE d.type = '${type.replaceAll("'", "''")}' AND d.deleted_at IS NULL;`;
 }
