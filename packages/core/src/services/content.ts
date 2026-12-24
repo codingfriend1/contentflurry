@@ -650,3 +650,13 @@ export function siteContent(broker: Broker, who: Principal | (() => Principal)):
     ),
   );
 }
+
+/** An item's own fields, without what the site adds beside them, such as its `id` and `url`. */
+export function fieldsOf(broker: Broker, item: { type: string }): Data {
+  const all = item as unknown as Data;
+  return Object.fromEntries(
+    Object.keys(broker.types[item.type]?.fields ?? {})
+      .filter((name) => Object.hasOwn(all, name))
+      .map((name) => [name, all[name]]),
+  );
+}

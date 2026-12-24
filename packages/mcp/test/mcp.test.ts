@@ -61,7 +61,7 @@ describe("MCP tools for Claude", () => {
     const lines: Record<string, unknown>[] = [];
     const log = createLogger({ sink: (l) => lines.push(JSON.parse(l)) });
     client = await connect({ broker, siteUrl: "http://x", secret: "s", agent, log });
-    broker.get = () => {
+    broker.typeOf = () => {
       throw new Error("SQLITE_BOOM at /srv/private/site.db");
     };
     const r = await call("content_get", { id: "x" });

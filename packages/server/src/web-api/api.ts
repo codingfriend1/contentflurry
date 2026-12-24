@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
 import {
+  type AdminItem,
   accessPrefix,
   type Broker,
   ContentFlurryError,
   existing,
+  fieldsOf,
   fromPlainFields,
   isContentFlurryError,
   type Media,
@@ -20,7 +22,6 @@ import {
 } from "@contentflurry/core";
 import { Limit } from "@contentflurry/limits";
 import { linksTo } from "@contentflurry/schema";
-import type { AdminItem } from "@contentflurry/schema/admin";
 import type { Query } from "@contentflurry/schema/content";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -173,12 +174,6 @@ export function siteApi(options: {
   /** What's asked as the key, through the same content API as the admin (D-216). */
   const content = (c: Context<Env>, type: string) => siteContent(broker, c.var.key).of(type);
   const item = (i: AdminItem, drafts: boolean) => {
-    const def = broker.types[i.type];
-    const data = Object.fromEntries(
-      Object.keys(def?.fields ?? {})
-        .filter((name) => Object.hasOwn(i, name))
-        .map((name) => [name, (i as Record<string, unknown>)[name]]),
-    );
     return {
       id: i.id,
       type: i.type,
@@ -193,7 +188,7 @@ export function siteApi(options: {
       version: i.version,
       createdAt: i.saved.createdAt,
       updatedAt: i.saved.updatedAt,
-      fields: toPlainFields(def, data),
+      fields: toPlainFields(broker.types[i.type], fieldsOf(broker, i)),
     };
   };
   const one = (c: Context, i: AdminItem, drafts: boolean, status: 200 | 201 = 200, more = {}) =>
@@ -331,12 +326,12 @@ export function siteApi(options: {
     }
     const locale = c.req.query("locale");
     // One more than asked for, to know whether there's another step.
-    const after = c.req.query("after");
     const found = await content(c, type).find({
       query,
       drafts,
+      // Given, even empty, it goes by id, so a step never skips or repeats one.
+      after: c.req.query("after") ?? "",
       limit: limit + 1,
-      ...(after ? { after } : {}),
       ...(locale ? { locale } : {}),
     });
     const items = found.slice(0, limit);

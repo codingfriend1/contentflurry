@@ -121,7 +121,7 @@ export interface AdminFindOptions extends FindOptions {
   author?: string;
   /** Where it stands. `changes` are live with something newer that isn't. */
   state?: "draft" | "scheduled" | "live" | "changes" | "unpublished";
-  /** After the item with this id, for the next step of a long list. */
+  /** After the item with this id, for the next step of a long list. Given, even empty, it goes by id. */
   after?: string;
 }
 
