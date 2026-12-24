@@ -1,4 +1,5 @@
 import { isTest, signs, type Test } from "./compare.ts";
+import { type Comparison, fieldTest } from "./field-test.ts";
 import { type Columns, inCode, inSql, type NewRow, type Row } from "./table.ts";
 
 type Value = string | number | null;
@@ -64,6 +65,8 @@ interface Parts {
   limit: number | null;
   skip: number;
 }
+
+const comparisons = new Set(["is", "$in", "$ne", "$gt", "$gte", "$lt", "$lte", "$exists"]);
 
 /** A column's name in a statement, quoted so a field can be called `from` or `order`. */
 const quoted = (key: string): string => `"${inSql(key)}"`;
@@ -270,6 +273,18 @@ export class Query<C extends Columns, R = Row<C>> {
       // Something that went missing must not turn into "any".
       if (wanted === undefined || wanted === null)
         throw new Error(`Say what ${this.name}.${key} should be, or { $exists: false }.`);
+      const compared = this.columns[key]?.compared;
+      const asField = Object.entries(isTest(wanted) ? wanted : { is: wanted });
+      if (compared && asField.every(([test]) => comparisons.has(test))) {
+        for (const [test, than] of asField) {
+          if (than === undefined)
+            throw new Error(`${this.name}.${key} has nothing to compare with.`);
+          const { sql, values: more } = fieldTest(column, compared, test as Comparison, than);
+          tests.push(sql);
+          values.push(...more);
+        }
+        continue;
+      }
       if (!isTest(wanted)) {
         add("= ?", wanted);
         continue;
