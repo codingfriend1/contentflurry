@@ -30,7 +30,7 @@ drafts.publish(id);
 drafts.save(id, { title: "Hello again" }, { base: first, by: "ann" }); // a draft beside what's live
 ```
 
-A save from a version someone saved over since throws `Conflict`. Saving the same makes no version, saving what's live again drops the draft, and an autosave adds to the same person's version before while it's fresh, unless `keep` says that version has to stay, such as when it's scheduled. `unpublish` keeps what was live as the draft, and `discard` drops a draft. The `store` is the app's own tables; who may do any of it is checked before.
+A save from a version someone saved over since throws `Conflict`. Saving the same makes no version, saving what's live again drops the draft, and an autosave adds to the same person's version before while it's fresh, unless `keep` says that version has to stay, such as when it's scheduled. `unpublish` keeps what was live as the draft, `discard` drops a draft, and `history` lists the versions. `trash` keeps every version, and `untrash` brings the record back as a draft, with a new version when it comes back changed. The `store` is the app's own tables; who may do any of it is checked before.
 
 ## What the app passes in
 
