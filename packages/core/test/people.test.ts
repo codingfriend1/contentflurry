@@ -174,6 +174,17 @@ describe("people", () => {
     expect(broker.passkeys.toCheck("owner-key")?.personId).toBe(owner.id);
   });
 
+  it("asks for a passkey before adding or removing one, even with every permission", () => {
+    broker.passkeys.create(owner, { id: "old-key", publicKey: "pk", counter: 0, name: "Old" });
+    const unconfirmed = { ...owner, confirmed: false };
+    expect(() => broker.passkeys.remove(unconfirmed, "old-key")).toThrow(/confirm it's you/);
+    expect(() =>
+      broker.passkeys.create(unconfirmed, { id: "new", publicKey: "pk", counter: 0, name: "New" }),
+    ).toThrow(/confirm it's you/);
+    broker.passkeys.remove(owner, "old-key");
+    expect(broker.passkeys.toCheck("old-key")).toBeNull();
+  });
+
   it("a restore keeps today's passkeys", async () => {
     const backup = broker.backups.create(owner);
     broker.passkeys.create(owner, { id: "new-key", publicKey: "pk", counter: 0, name: "New" });

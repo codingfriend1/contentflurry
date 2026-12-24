@@ -51,7 +51,7 @@ export class Increment {
   }
 }
 export const increment = (amount: number) => new Increment(amount);
-type Change<R> = { [K in keyof R]?: R[K] | (R[K] extends number ? Increment : never) };
+export type Change<R> = { [K in keyof R]?: R[K] | (R[K] extends number ? Increment : never) };
 
 interface Parts {
   /** Any of these, each a list of tests that must all be true. */

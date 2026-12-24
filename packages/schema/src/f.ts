@@ -106,7 +106,7 @@ export type FieldDef =
       many?: boolean;
       onDelete?: "restrict" | "nullify";
     } & Common)
-  | ({ kind: "json" } & Common);
+  | ({ kind: "json"; default?: unknown } & Common);
 
 declare const holds: unique symbol;
 /** A field that remembers what it holds, so code that reads it is checked. */

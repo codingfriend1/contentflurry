@@ -198,3 +198,15 @@ db.prepare(`SELECT * FROM plants WHERE ${sql}`).all(...values);
 | `{ colour: { $ne: "red" } }` | anything but red, also the ones without a colour |
 
 The column is SQL you write, never something a visitor typed. The value always goes in as a parameter.
+
+## The same words as a content API
+
+`recordsOf` gives a table's rows as `find({ query, sort, limit, fields })`, `get`, `create`, `update` and `remove`, the words themes and plugins use for content. It checks nothing: whoever hands it out decides who may ask.
+
+```ts
+import { recordsOf } from "@contentflurry/query";
+
+const plants = recordsOf(db.plants);
+plants.find({ query: { soils: "clay" }, sort: { sown: -1 }, limit: 10, fields: { name: true } });
+plants.update({ id: "fern" }, { height: 40 });
+```

@@ -1,5 +1,6 @@
 import type { SignIns } from "@contentflurry/authentication";
 import type { Principal } from "../../access/principal.ts";
+import type { Content } from "../../collections/asking.ts";
 import type { BrokerHost } from "../members.ts";
 import type { RoleAssignments } from "./role-assignments.ts";
 import type { Roles } from "./roles.ts";
@@ -11,6 +12,8 @@ export interface StaffHost extends BrokerHost {
   roleAssignments: RoleAssignments;
   /** Their sessions and passkeys. */
   signIns: SignIns;
+  /** The site's collections, asked as this person, checked by their roles. */
+  asPerson(p: Principal): { content: Content };
   /** Someone with what they may do now, looked up each time. */
   principal(who: Principal): Principal;
   clock(): Date;

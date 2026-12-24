@@ -1,0 +1,32 @@
+# Collections
+
+Everything the site keeps is described the same way, with the fields content uses, and asked the same way, through roles.
+
+```ts
+export const passkeys = collection({
+  one: "Passkey",
+  label: "Passkeys",
+  whose: "personId",
+  admin: { hidden: true },
+  about: "passkeys",
+  restore: "keep",
+  index: ["personId"],
+  fields: {
+    personId: f.reference("people", { required: true }),
+    name: f.text({ required: true }),
+    // …
+  },
+});
+
+broker.asPerson(p).content.passkeys.find({ query: { personId: p.id }, sort: { createdAt: 1 } });
+broker.asRole("sign-in").content.passkeys.update({ id }, { counter });
+```
+
+- **`find({ query, sort, limit, fields })`, `get`, `create`, `update` and `remove`** are the same words themes and plugins use for content. Each request is checked with the asker's roles before it reaches the table (`asking.ts`).
+- **`whose`** names the field that says whose a record is, so a role can open “their own”. It's not a permission.
+- **`admin.hidden`** leaves it out of the admin. It says nothing about who may read it: only roles do.
+- **Without `versions` or `languages`** a collection is a plain table, made by `tableOf` from its fields. The SQL is what the query library writes, so a collection that moves here needs no upgrade when its columns stay the same.
+- **`asPerson(p)`** asks as someone, with their roles and the locked permissions every person has. **`asRole(name)`** asks as one of the site's own jobs, such as `sign-in`, which can do only what its role in `siteRoles` opens. No code can do everything.
+- **Locked permissions** (`lockedPermissions`) and **what always asks for a passkey** (`lockedAsking`) are data, each with a `why`, so the Roles page can show what's fixed instead of it being only in code.
+
+A request that changes something asks for a passkey used in the last few minutes when every permission that opens it says `confirm`, or when `lockedAsking` says so (D-253).

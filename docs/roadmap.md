@@ -69,6 +69,7 @@ What ContentFlurry does since **0.33.1**, and what comes next.
 
 ## Next
 
+- **One system for everything the site keeps** (D-253): every table a collection asked through roles, the site's own checks as locked permissions the Roles page shows, and admin forms built from the fields. Passkeys are the first
 - **Try it for real**: Cloudflare with a live account, Mailchimp, and a large WordPress export
 - **The admin in other languages**
 - **Docker**

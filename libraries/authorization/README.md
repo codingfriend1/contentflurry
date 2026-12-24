@@ -38,6 +38,13 @@ const people = { fields: { plan: { kind: "choice", choices: { free: "Free", paid
 may({ id: "ann", permissions, fields: { plan: "paid" }, people }, "see", "posts");
 ```
 
+A permission can also say `confirm`: `true`, or a list of fields it opens. `asksToConfirm` says whether a change needs the person to confirm it's them first, which is so when every permission that opens the change asks for it:
+
+```ts
+const sizes = [{ can: ["write"], tables: ["posts"], fields: ["all"], whose: "own", if: true, confirm: ["size"] }];
+asksToConfirm({ id: "ann", permissions: sizes }, "write", "posts", { by: ["ann"] }, posts, ["size"]); // true
+```
+
 ## Checking a permission before it's saved
 
 Before a role is saved, `problem` checks each of its permissions. It gives back what's wrong, as words that finish "it can't be saved, because", or null when the permission is fine:
