@@ -40,7 +40,8 @@ function listOf(rows: Note[]): Records<Note> {
         ? query.some((one) => fits(one)(row))
         : Object.entries(query).every(([key, value]) => row[key] === value);
   return {
-    find: ({ query } = {}) => rows.filter(fits(query)),
+    find: ({ query, limit, skip = 0 } = {}) =>
+      rows.filter(fits(query)).slice(skip, limit === undefined ? undefined : skip + limit),
     get: (query) => rows.find(fits(query)) ?? null,
     create: (row) => void rows.push(row),
     update: (query, change) =>
@@ -84,6 +85,21 @@ it("keeps several of anything as a list, and text a page is written in as what i
   });
   expect(kinds.tags?.save(["a", "b"] as never)).toBe('["a","b"]');
   expect(() => columnsOf({ fields: { place: { kind: "map" } } })).toThrow(/can't be a map field/);
+});
+
+it("fills a page with what the asker may read, when the conditions opened more", () => {
+  const rows = listOf([
+    { id: "1", owner: "bo", text: "His" },
+    { id: "2", owner: "ann", text: "Mine" },
+    { id: "3", owner: "ann", text: "Also mine" },
+  ]);
+  // Conditions the database can't say open everything, and each record is checked again.
+  const broad = { ...checks, opens: () => "all" as const };
+  const mine = asking(broad, ann, "notes", notes, rows);
+  expect(mine.find({ limit: 1 })).toEqual([{ id: "2", text: "Mine" }]);
+  expect(mine.find({ limit: 1, skip: 1 })).toEqual([{ id: "3", text: "Also mine" }]);
+  const always = asking(broad, ann, "notes", { ...notes, always: ["owner"] }, rows);
+  expect(always.find({ limit: 1 })).toEqual([{ id: "2", owner: "ann", text: "Mine" }]);
 });
 
 it("finds only what the asker's permissions open, with only the fields they open", () => {

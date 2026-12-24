@@ -1,4 +1,5 @@
-import { recordsOf, singleOf } from "@contentflurry/query";
+import { asking, type Checks } from "@contentflurry/collections";
+import { type Records, recordsOf, singleOf } from "@contentflurry/query";
 import { type ContentType, isCollection, linksTo, startingData } from "@contentflurry/schema";
 import { type AbilityName, type SiteAbility, siteAbilities } from "../../access/abilities.ts";
 import type { Action } from "../../access/action.ts";
@@ -43,6 +44,7 @@ import {
   siteJob,
   tableFor,
 } from "../../collections/asking.ts";
+import { itemFields, KindViews, type Stage } from "../../collections/kinds.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
 import { pluginKind } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -472,6 +474,136 @@ export abstract class Access extends Store {
         p,
       ),
     };
+  }
+
+  private kindViews?: KindViews;
+
+  /**
+   * A kind of content's items as `p` may read them: what's `live`, or the `drafts` people work on.
+   * Each item is checked like any collection's records, by the same permissions as the rest of the
+   * broker, and what visitors can't open stays out (D-253). Only for reading, for now.
+   */
+  asKind(p: Principal, type: string, stage: Stage = "live"): Records<Record<string, unknown>> {
+    const def = this.typeDef(type);
+    const op = stage === "live" ? "read" : "see";
+    const action = stage === "live" ? `read ${this.one(type)}` : `see ${this.one(type)} drafts`;
+    const item = (row: Readonly<Record<string, unknown>> = {}): DocRow =>
+      ({
+        ...row,
+        type,
+        agentId: row.agentId ?? undefined,
+        forGroup: row.forGroup ?? undefined,
+      }) as DocRow;
+    const checks: Checks<Principal> = {
+      holds: (q, _op, _on, record) => {
+        if (!record) return this.holds(q, op, type);
+        const row = item(record.data);
+        return this.holds(q, op, type, row) && (stage === "drafts" || this.opens(q, row));
+      },
+      // The same fields as every item that leaves the broker (`view`).
+      fields: (q, _op, _on, record) => this.readable(q, item(record.data), stage === "live"),
+      confirm: () => {},
+      refused: (q) => this.denied(q, op, type, action),
+      opens: (q) => this.kindOpens(q, op, type, stage),
+    };
+    this.kindViews ??= new KindViews(this.db);
+    return asking(
+      checks,
+      p,
+      type,
+      { always: itemFields },
+      this.kindViews.records(type, def, stage),
+    );
+  }
+
+  /**
+   * Which items of a kind `p` may ask about, as conditions on its records, so a list's limit counts
+   * only those. What a condition can't say, such as a link to another item, opens them all here, and
+   * each item found is still checked.
+   */
+  private kindOpens(
+    p: Principal,
+    op: "read" | "see",
+    type: string,
+    stage: Stage,
+  ): readonly Record<string, unknown>[] | "all" {
+    const each = this.everyone(p).map((q) => this.kindOpensAlone(q, op, type, stage));
+    const limited = each.filter((opens) => opens !== "all");
+    const [only] = limited;
+    let opens = limited.length === 0 ? [{}] : limited.length === 1 && only ? only : null;
+    if (!opens) return "all";
+    if (stage === "live") {
+      // What's live for members, a team or a group is for those who can open it.
+      const audience = { $in: [...this.audiencesOf(p, type)] };
+      opens = opens.map((one) => ({ ...one, audience }));
+      if (this.groupSql(p, type))
+        opens = opens.flatMap((one) => [
+          { ...one, forGroup: { $exists: false } },
+          { ...one, forGroup: { $in: [...(p.groups ?? [])] } },
+        ]);
+    }
+    return opens;
+  }
+
+  private kindOpensAlone(
+    p: Principal,
+    op: "read" | "see",
+    type: string,
+    stage: Stage,
+  ): readonly Record<string, unknown>[] | "all" {
+    if (this.never(p, op, type) || this.types[type]?.single) return [];
+    if (this.holdsAlone(p, op, type)) return "all";
+    const def = this.types[type];
+    const opens: Record<string, unknown>[] = [];
+    for (const { whose, if: conditions } of this.permissionsAbout(p, op, type)) {
+      const theirs = [{ createdBy: p.id }, { agentId: p.id }];
+      const owners =
+        whose === "any"
+          ? [{}]
+          : whose === "own"
+            ? theirs
+            : whose === "shared"
+              ? [
+                  ...theirs,
+                  {
+                    id: {
+                      $in: this.db.shares
+                        .find({ principalId: p.id })
+                        .all()
+                        .map((s) => s.documentId),
+                    },
+                  },
+                ]
+              : [{ createdBy: { $in: this.teamMembers(whose) } }];
+      const { published: live, ...rest } = conditions === true ? {} : conditions;
+      const wanted: Record<string, unknown> = {};
+      if (live !== undefined) {
+        if (stage === "live" && !live) continue;
+        if (stage === "drafts") wanted.published = live;
+      }
+      for (const [name, value] of Object.entries(rest)) {
+        const field = def?.fields[name];
+        // A link, a list or a comparison is checked item by item.
+        if (!field || "many" in field || (value !== null && typeof value === "object"))
+          return "all";
+        wanted[name] = value;
+      }
+      opens.push(...owners.map((owner) => ({ ...owner, ...wanted })));
+    }
+    return opens;
+  }
+
+  /** Everyone in the teams a permission names, such as `{ desk: ["news"] }`. */
+  private teamMembers(teams: Readonly<Record<string, string | { $in: readonly string[] }>>) {
+    return Object.entries(teams).flatMap(([kind, names]) =>
+      this.db
+        .ask<{ principalId: string }>(
+          "SELECT m.principal_id FROM team_members m JOIN teams g ON g.id = m.team_id WHERE g.kind = ? AND g.name IN (SELECT value FROM json_each(?))",
+          kind,
+          JSON.stringify(typeof names === "string" ? [names] : names.$in),
+        )
+        .map((m) => m.principalId),
+    );
   }
 
   /** The site's collections, asked as one of its own jobs, which can do only what that job's role opens. */
