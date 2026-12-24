@@ -226,7 +226,7 @@ describe("content types of your own", () => {
     const { broker } = site();
     broker.plugins.approve(owner, "opening-hours", ["shown:opening_hours_day"]);
     broker.pluginKinds.set({
-      "plugins.opening_hours.day": type.collection({ public: true, fields: { day: f.text() } }),
+      "plugins.opening_hours.day": type.collection({ drafts: true, fields: { day: f.text() } }),
     });
     expect(broker.plugins.state("opening-hours").approved).toEqual([
       "shown:plugins.opening_hours.day",

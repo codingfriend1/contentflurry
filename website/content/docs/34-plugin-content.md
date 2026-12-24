@@ -34,7 +34,7 @@ It's the same name in a theme and in `doc.type`, which is `"plugins.guestbook.en
 
 ![The admin's menu with Plugins open. Under it are Installed plugins and Guestbook entries, and beside it a list of three messages with a search and a Download CSV button.](../images/plugin-content-private.png)
 
-**Content with a `route`, or that's `public`, is under Content**, next to posts and pages. People write and publish it like a post:
+**Content with a `route`, or with `drafts: true`, is under Content**, next to posts and pages. People write and publish it like a post:
 
 ![The admin's menu with Content open. Cooked recipes is in it after Pages, Posts, Categories and Tags, and beside it a list of three live recipes with a New cooked recipe button.](../images/plugin-content-pages.png)
 
@@ -57,7 +57,7 @@ What people sent is never deleted with a plugin:
 |---|---|
 | *nothing* | Private |
 | `route: "/recipes/:slug"` | A page for each one, in search, the sitemap and the web API |
-| `public: true` | No pages, but anyone can read it once it's published, such as testimonials |
+| `drafts: true` | No pages, but written and published like a post, such as testimonials |
 
 **Decide before anyone uses it.** A type that kept things in private stays private, even if a later version changes this, since what's there may be about people.
 

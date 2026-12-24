@@ -43,7 +43,7 @@ One line decides it:
 | Write | And you get |
 |---|---|
 | `route: "/events/:slug"` | A page for each one, which everyone can read |
-| `public: true` | No pages, but themes can show them, such as testimonials |
+| `drafts: true` | No pages, but themes can show them, such as testimonials |
 | *neither* | Private: only people who manage the site, such as messages from a form |
 | `single: true` | Only one of it, such as a footer |
 

@@ -22,7 +22,7 @@ export const recipes: ContentType = {
 };
 ```
 
-That's how a site's settings file and a plugin describe a kind of content, under the name code uses for several of them. `route` gives each item a page, `public: true` lets anyone read them without pages, and with neither they're private. `single: true` means there's only one, such as the site's settings. `titleField` names the field people recognize an item by.
+That's how a site's settings file and a plugin describe a kind of content, under the name code uses for several of them. `route` gives each item a page, `drafts: true` makes them published like a post without pages, and with neither they're private. `single: true` means there's only one, such as the site's settings. `titleField` names the field people recognize an item by.
 
 The rest of the code uses the same shape. `isCollection(def)` says whether a type has many items. The built-in types are written with `type.collection` and `type.singleton`, which only add `single: true` to the second.
 

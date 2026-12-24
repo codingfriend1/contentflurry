@@ -15,9 +15,12 @@ export interface ContentType {
   one?: string;
   /** Which field names an item in lists and search, such as `title`. */
   titleField?: string;
-  /** Anyone can read the live ones, and themes can show them, though they have no pages. */
-  public?: boolean;
-  /** Each one has a page at this address, such as `/shop/:slug`, so they're public too. */
+  /**
+   * It's written and published like a post, with drafts and versions, though it has no pages, such as
+   * testimonials a theme shows. A type with a `route` always is.
+   */
+  drafts?: boolean;
+  /** Each one has a page at this address, such as `/shop/:slug`. */
   route?: string;
   /** There's only one, such as the site's settings. It has no `route`. */
   single?: boolean;

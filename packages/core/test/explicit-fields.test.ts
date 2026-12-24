@@ -8,7 +8,7 @@ const visitor: Principal = { id: "system:public", kind: "system", name: "Visitor
 
 // A stranger's words: anyone can read them once they're live, but a role has to name them.
 const reviews = type.collection({
-  public: true,
+  drafts: true,
   titleField: "code",
   fields: { code: f.text(), stars: f.number(), words: f.text({ explicit: true }) },
 });

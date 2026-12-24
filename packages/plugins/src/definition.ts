@@ -244,8 +244,8 @@ export const manifestSchema = z.strictObject({
                 "use another address",
             })
             .optional(),
-          /** What's live is for anyone to read and for themes to show, without pages, such as videos from another site. */
-          public: z.boolean().optional(),
+          /** Written and published like a post, without pages, such as videos from another site that a theme shows. */
+          drafts: z.boolean().optional(),
           /** How many one person can add in a while, such as reviews: `{ most: 5, minutes: 10 }`. */
           rateLimit: z
             .unknown()

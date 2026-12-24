@@ -45,7 +45,7 @@ export default definePlugin({ name: "shelf", version: "1.0.0", description: "For
     const { info } = await loadPlugin(
       of(`content: {
         shelf: { label: "Books", one: "Book", route: "/books/:slug", titleField: "title", fields: { ${slug} } },
-        quote: { public: true, fields: { text: f.text() } },
+        quote: { drafts: true, fields: { text: f.text() } },
       }`),
     );
     expect(info.types["plugins.shelf.shelf"]).toMatchObject({
@@ -54,7 +54,7 @@ export default definePlugin({ name: "shelf", version: "1.0.0", description: "For
       route: "/books/:slug",
       titleField: "title",
     });
-    expect(info.types["plugins.shelf.quote"]).toMatchObject({ public: true });
+    expect(info.types["plugins.shelf.quote"]).toMatchObject({ drafts: true });
   });
 
   it("says what a page needs", async () => {
@@ -140,7 +140,7 @@ export default definePlugin({
   name: "probe",
   version: "1.0.0",
   description: "For tests.",
-  content: { video: { titleField: "title", public: true, fields: { title: f.text() } } },
+  content: { video: { titleField: "title", drafts: true, fields: { title: f.text() } } },
   actions: {
     add: async ({ content: { plugins: { probe: { video } } } }: any) => {
       const { id } = await video.create({ title: "Old" });
