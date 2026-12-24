@@ -20,7 +20,13 @@ import {
   toProblem,
   type Unmet,
 } from "@contentflurry/core";
-import { type ContentType, type FieldDef, isCollection, startingData } from "@contentflurry/schema";
+import {
+  type ContentType,
+  type FieldDef,
+  isCollection,
+  linksTo,
+  startingData,
+} from "@contentflurry/schema";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import { clockZone, localTime, when } from "../../dates.ts";
@@ -493,7 +499,6 @@ function editor(
           ${type === "design" ? html`<button name="_reset" value="1" formnovalidate class="quiet" data-confirm="Go back to this theme's default settings? You can still restore the old ones from the history." data-confirm-action="Reset to defaults">Reset to defaults</button>` : ""}
         </div>
       </form>
-      
       ${type === "design" ? designPanel(c, doc) : ""}
       ${
         doc
@@ -517,6 +522,7 @@ function editor(
               ${doc.publishedVersionId && broker.may(me, "publish", doc) ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
               ${broker.may(me, "delete", doc) ? button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site. You can bring it back from Content, Trash for 30 days.") : ""}
             </div>
+            ${linkedHere(c, type, doc.id, (heading, body) => html`<h2>${heading}</h2>${body}`)}
             ${manages() ? html`<p><a href="/admin/access?item=${doc.id}">Check who can work on this</a></p>` : ""}
             <details class="history-group"><summary>History (${history.length})</summary>
             <ol class="history">
@@ -664,6 +670,7 @@ function writer(
       ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
       ${own.map(([heading, mine]) => section(heading, mine.map(field)))}
       ${people.length ? section("People", people) : ""}
+      ${doc ? linkedHere(c, type, doc.id, section) : ""}
       ${manages() && broker.fields.takes(type) ? html`<p class="muted">Need another field? <a href="/admin/types">Add your own</a>.</p>` : ""}
     </div>
     <div class="pane pane-publish">
@@ -991,6 +998,41 @@ function designPanel(c: Context<AdminEnv>, doc: Doc | null): Html {
         <iframe name="design-preview" title="Preview of the home page" src="${designPreviewSrc(doc?.data)}"></iframe>
       </section>`
     : html``;
+}
+
+/**
+ * What links to this item through a field of its own, such as the posts in a category: how many, and
+ * the list of them. Only what the person may see is counted, and only kinds they can list.
+ */
+function linkedHere(
+  c: Context<AdminEnv>,
+  type: string,
+  id: string,
+  section: (heading: string, body: unknown) => Html,
+): Html | "" {
+  const { broker, me } = c.var;
+  const words = typeWords(broker);
+  const lines = Object.entries(broker.types).flatMap(([from, def]) =>
+    Object.entries(def.fields).flatMap(([field, f]) => {
+      if (f.kind !== "reference" || !linksTo(f).includes(type)) return [];
+      // A list filters by a link to one item only when it's to one kind, so there's a list to open.
+      if (!f.many && typeof f.to !== "string") return [];
+      if (broker.isCollected(from) || !broker.sees(me, from, field)) return [];
+      let count: number;
+      try {
+        count = broker.count(me, from, { query: { [field]: id }, drafts: true });
+      } catch {
+        return []; // Someone who can't list them isn't told how many there are.
+      }
+      if (!count) return [];
+      const kinds = (count === 1 ? words.singular(from) : words.plural(from)).toLowerCase();
+      const through = (f.label ?? label(field)).toLowerCase();
+      return [
+        html`<li><a href="/admin/content/${from}?${f.many ? "in" : "is"}_${field}=${encodeURIComponent(id)}">${count} ${kinds}</a> ${count === 1 ? "has" : "have"} it in ${through}.</li>`,
+      ];
+    }),
+  );
+  return lines.length ? section("What links here", html`<ul>${lines}</ul>`) : "";
 }
 
 // Says why the page looks shorter than someone might expect.

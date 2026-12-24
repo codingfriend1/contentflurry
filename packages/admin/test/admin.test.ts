@@ -640,6 +640,23 @@ describe("admin", () => {
     expect(done.headers.get("location")).toContain(`?in_categories=${cat.id}&done=bulk`);
   });
 
+  it("shows what links to an item, and opens the list of them", async () => {
+    const cat = broker.createDraft(ownerPrincipal, "categories", { name: "Lakes", slug: "lakes" });
+    const page = async () => (await get(`/admin/edit/${cat.id}`)).text;
+    expect(await page()).not.toContain("What links here");
+    for (const title of ["Firstlake", "Secondlake"])
+      broker.createDraft(ownerPrincipal, "posts", {
+        title,
+        slug: title.toLowerCase(),
+        categories: [cat.id],
+      });
+    const text = await page();
+    expect(text).toContain("What links here");
+    expect(text).toContain(
+      `href="/admin/content/posts?in_categories=${cat.id}">2 posts</a> have it in categories.`,
+    );
+  });
+
   it("filters and sorts by any field in the panel, and leaves out what it can't read", async () => {
     const pages = broker.fields.create(ownerPrincipal, "posts", f.number({ label: "Pages" }));
     const kind = broker.fields.create(
