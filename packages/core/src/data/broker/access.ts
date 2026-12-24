@@ -989,7 +989,7 @@ export abstract class Access extends Store {
       throw refuse(
         "someone else who may do it has to say yes first, which the site can't ask for yet",
       );
-    if (decided.confirm === "passkey" || def.person) this.confirmed(p, def.says);
+    if (decided.confirm === "passkey" || def.passkey) this.confirmed(p, def.says);
     if (!decided.counted) return { tell: decided.tell };
     this.db.abilityUses.add({
       id: crypto.randomUUID(),

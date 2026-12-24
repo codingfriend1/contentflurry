@@ -145,13 +145,7 @@ export class ExtensionVersions {
     const { package: name, version } = source;
     const known = this.host.db.npmPackages.find({ kind, package: name, version });
     if (known.only("approved").first()?.approved) return;
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "use a theme from npm",
-      person: true,
-      confirm: true,
-    });
+    this.host.able(p, "themes.install");
   }
 
   /**

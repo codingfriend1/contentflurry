@@ -712,7 +712,7 @@ export class Comments {
     rows: readonly ImportedComment[],
     closed: readonly string[] = [],
   ): number {
-    this.host.allow(p, { can: "write", table: "settings", to: "import comments", person: true });
+    this.host.able(p, "content.import");
     // Made from where it came from, so importing again after restoring a backup can't double it.
     const idOf = (key: string) => {
       const h = createHash("sha256").update(`${source} ${key}`).digest("hex");

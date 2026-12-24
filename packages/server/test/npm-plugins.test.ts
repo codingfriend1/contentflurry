@@ -224,8 +224,8 @@ describe("plugins from npm", () => {
       name: "Claude",
       roles: ["claude"],
     } as const;
-    expect(() => s.broker.npm.checkMayLook(claude, "plugin")).toThrow(
-      /not allowed|role doesn't open/,
+    expect(() => s.broker.npm.checkMayLook(claude)).toThrow(
+      /Not allowed to look for themes and plugins on npm: only a person can/,
     );
     expect(await s.look("/admin/plugins")).toContain("Add a plugin from npm");
     const demo = await open({});
