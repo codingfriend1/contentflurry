@@ -73,3 +73,66 @@ export const signInCodes = codesOf("people", "signInCodes");
 export const memberPasskeys = passkeysOf("members", "memberSignIns", "members");
 export const memberSessions = sessionsOf("members", "memberSignIns");
 export const memberCodes = codesOf("members", "memberMail");
+
+/**
+ * Keys for outside tools. Each is an agent with its own way in: only the key's hash is kept, with who
+ * made it, because it can never do more than they can.
+ */
+export const apiKeys = collection({
+  one: "Key",
+  label: "Keys",
+  whose: "madeBy",
+  admin: { hidden: true },
+  about: "apiKeys",
+  restore: "never",
+  index: ["madeBy"],
+  fields: {
+    principalId: f.text({ required: true, unique: true }),
+    hint: f.text({ required: true }),
+    madeBy: f.reference("people", { required: true }),
+    createdAt: f.datetime({ required: true }),
+    expiresAt: f.datetime({ required: true }),
+    lastUsedAt: f.datetime(),
+    /** Whether it may publish, where its roles allow. */
+    publishes: f.boolean({ default: false }),
+  },
+});
+
+/** AI apps that registered themselves, before and after someone lets them in (D-252). */
+export const oauthClients = collection({
+  one: "AI app",
+  label: "AI apps",
+  admin: { hidden: true },
+  about: "nothing",
+  restore: "never",
+  fields: {
+    name: f.text({ required: true }),
+    redirectUris: f.json({ required: true }),
+    createdAt: f.datetime({ required: true }),
+    /** When someone first let it in. One nobody did goes after a day. */
+    usedAt: f.datetime(),
+  },
+});
+
+/** Someone let an AI app work for them (D-252). Only hashes of its tokens are kept. */
+export const connections = collection({
+  one: "Connection",
+  label: "Connections",
+  whose: "personId",
+  admin: { hidden: true },
+  about: "apiKeys",
+  restore: "never",
+  index: ["personId", "refreshHash", "oldRefreshHash"],
+  fields: {
+    clientId: f.text({ required: true }),
+    personId: f.reference("people", { required: true }),
+    accessHash: f.text({ required: true, unique: true }),
+    accessUntil: f.datetime({ required: true }),
+    refreshHash: f.text({ required: true }),
+    /** The refresh token before the last. Sent again, it was stolen, so the connection ends. */
+    oldRefreshHash: f.text(),
+    refreshUntil: f.datetime({ required: true }),
+    createdAt: f.datetime({ required: true }),
+    usedAt: f.datetime(),
+  },
+});

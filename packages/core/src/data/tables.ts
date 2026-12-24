@@ -81,26 +81,7 @@ const invites = table({
   },
 });
 
-/**
- * Keys for outside tools. Each is an agent with its own way in: only the key's hash is kept, with who
- * made it, because it can never do more than they can.
- */
-const apiKeys = table({
-  about: "apiKeys",
-  restore: "never",
-  index: ["madeBy"],
-  columns: {
-    id: text().key(),
-    principalId: text().unique(),
-    hint: text(),
-    madeBy: text(),
-    createdAt: time(),
-    expiresAt: time(),
-    lastUsedAt: time().optional(),
-    /** Whether it may publish, where its roles allow. */
-    publishes: boolean().default(false),
-  },
-});
+const apiKeys = tableOf(signIns.apiKeys);
 
 /** People who were erased, by id only, so restoring an older backup erases them again. */
 const erasures = table({
@@ -173,39 +154,9 @@ const shares = table({
 });
 
 /** Sign-in links that work once and were opened, by a hash, until they run out. */
-/** AI apps that registered to connect, such as Claude on the web (D-252). */
-const oauthClients = table({
-  about: "nothing",
-  restore: "never",
-  columns: {
-    id: text().key(),
-    name: text(),
-    redirectUris: json<string[]>(),
-    createdAt: time(),
-    /** When someone first let it in. One nobody did goes after a day. */
-    usedAt: time().optional(),
-  },
-});
+const oauthClients = tableOf(signIns.oauthClients);
 
-/** Someone let an AI app work for them (D-252). Only hashes of its tokens are kept. */
-const connections = table({
-  about: "apiKeys",
-  restore: "never",
-  index: ["personId", "refreshHash", "oldRefreshHash"],
-  columns: {
-    id: text().key(),
-    clientId: text(),
-    personId: text(),
-    accessHash: text().unique(),
-    accessUntil: time(),
-    refreshHash: text(),
-    /** The refresh token before the last. Sent again, it was stolen, so the connection ends. */
-    oldRefreshHash: text().optional(),
-    refreshUntil: time(),
-    createdAt: time(),
-    usedAt: time().optional(),
-  },
-});
+const connections = tableOf(signIns.connections);
 
 const usedLinks = table({
   about: "nothing",

@@ -185,6 +185,23 @@ describe("people", () => {
     expect(broker.passkeys.toCheck("old-key")).toBeNull();
   });
 
+  it("lets someone rename their own passkey, but never change its key or touch another's", () => {
+    const { principal: editor } = join_("editor", "Eve");
+    broker.passkeys.create(editor, { id: "eve-key", publicKey: "pk", counter: 0, name: "Eve" });
+    broker.passkeys.create(owner, { id: "own-key", publicKey: "pk", counter: 0, name: "Own" });
+    const { passkeys } = broker.asPerson(editor).content;
+    passkeys.update({ id: "eve-key" }, { name: "Laptop" });
+    expect(passkeys.get({ id: "eve-key" })?.name).toBe("Laptop");
+    expect(broker.passkeys.find(editor)[0]?.createdAt).toBeTruthy();
+    expect(() => passkeys.update({ id: "eve-key" }, { publicKey: "other" })).toThrow(/not allowed/);
+    expect(() => passkeys.get({ id: "own-key" })).toThrow(/not allowed/);
+    expect(() =>
+      broker
+        .asPerson(editor)
+        .content.sessions.update({ personId: editor.id }, { verifiedAt: "2030-01-01T00:00:00Z" }),
+    ).toThrow(/not allowed/);
+  });
+
   it("a restore keeps today's passkeys", async () => {
     const backup = broker.backups.create(owner);
     broker.passkeys.create(owner, { id: "new-key", publicKey: "pk", counter: 0, name: "New" });

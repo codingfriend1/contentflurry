@@ -1,6 +1,12 @@
 import type { Asked, Find, Records } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
-import type { Facts, Operation, Permission } from "../access/role.ts";
+import {
+  covers,
+  type Facts,
+  type Fields,
+  type Operation,
+  type Permission,
+} from "../access/role.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { Collection, RecordOf } from "./collection.ts";
 import * as signIns from "./sign-ins.ts";
@@ -12,28 +18,42 @@ export type Content = {
   readonly [K in CollectionName]: Records<RecordOf<(typeof collections)[K]>>;
 };
 
-const theirs = Object.entries(collections)
-  .filter(([, c]) => (c as Collection).whose)
-  .map(([name]) => name);
-
 /**
  * Permissions every person who works here has, whatever their roles. Nobody can change them, and the
- * Roles page shows them with why, so what's fixed is never only in the code (D-253).
+ * Roles page shows them with why, so what's fixed is never only in the code (D-253). Each opens only
+ * what someone needs for their own account: a passkey's name can be changed, not its key.
  */
-export const lockedPermissions: readonly { why: string; permission: Permission }[] = [
+export const lockedPermissions: readonly { why: string; permissions: readonly Permission[] }[] = [
   {
-    why: "Everyone can look after what's theirs, such as their passkeys.",
-    permission: { can: ["see", "write"], tables: theirs, fields: ["all"], whose: "own", if: true },
+    why: "Everyone can see their passkeys and rename them.",
+    permissions: [
+      { can: ["see"], tables: ["passkeys"], fields: ["all"], whose: "own", if: true },
+      { can: ["write"], tables: ["passkeys"], fields: ["name"], whose: "own", if: true },
+    ],
   },
   {
     why: "Everyone can add and remove their own passkeys, once they've confirmed it's them.",
-    permission: {
-      can: ["create", "delete"],
-      tables: theirs,
-      whose: "own",
-      if: true,
-      confirm: true,
-    },
+    permissions: [
+      {
+        can: ["create", "delete"],
+        tables: ["passkeys"],
+        whose: "own",
+        if: true,
+        confirm: true,
+      },
+    ],
+  },
+  {
+    why: "Everyone can see where they're signed in, and the AI apps that work for them, and end any of them.",
+    permissions: [
+      {
+        can: ["see", "delete"],
+        tables: ["sessions", "connections"],
+        fields: ["all"],
+        whose: "own",
+        if: true,
+      },
+    ],
   },
 ];
 
@@ -56,10 +76,16 @@ export const siteRoles = {
   "sign-in": {
     why: "Signing in checks a passkey or a code from an email, then keeps where someone is signed in.",
     permissions: [
-      { can: ["see", "write"], tables: ["passkeys"], fields: ["all"], whose: "any", if: true },
+      {
+        can: ["see", "write"],
+        tables: ["passkeys", "apiKeys"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
       {
         can: ["see", "create", "write", "delete"],
-        tables: ["sessions", "signInCodes"],
+        tables: ["sessions", "signInCodes", "oauthClients", "connections"],
         fields: ["all"],
         whose: "any",
         if: true,
@@ -85,6 +111,8 @@ export type SiteRole = keyof typeof siteRoles;
 export interface AskingHost {
   /** Whether `p`, and everyone it has to stay within, may do this to the record, or to some records. */
   holds(p: Principal, op: Operation, on: string, record?: Facts): boolean;
+  /** The fields `p` may see or write in the record. */
+  fields(p: Principal, op: "see" | "write", on: string, record: Facts): Fields;
   /** Whether doing this to the record needs a passkey used in the last few minutes. */
   asks(p: Principal, op: Operation, on: string, record: Facts, changed: readonly string[]): boolean;
   /** Stop unless they've just confirmed it's them. */
@@ -136,6 +164,10 @@ function checked(
     });
   const check = (op: Operation, row: Record<string, unknown>, changed: readonly string[] = []) => {
     if (!host.holds(p, op, name, facts(row))) throw refuse(op);
+    if (op === "write") {
+      const open = host.fields(p, "write", name, facts(row));
+      if (changed.some((field) => !covers(open, field))) throw refuse(op);
+    }
     if (op !== "read" && host.asks(p, op, name, facts(row), changed))
       host.confirm(p, `${verbs[op]} ${described.label.toLowerCase()}`);
   };
@@ -153,12 +185,22 @@ function checked(
     for (const row of found) check(op, row);
     return found;
   };
+  // Only the fields their roles open come back, and always the id.
+  const visible = (row: Record<string, unknown>) => {
+    const open = host.fields(p, "see", name, facts(row));
+    return open === "all"
+      ? row
+      : Object.fromEntries(
+          Object.entries(row).filter(([key]) => key === "id" || open.includes(key)),
+        );
+  };
   return {
     find(asked: Asked<Record<string, unknown>> = {}) {
       const { fields, ...rest } = asked;
       const found = rows
         .find({ ...rest, query: scope("read", rest.query) })
-        .filter((row) => host.holds(p, "read", name, facts(row)));
+        .filter((row) => host.holds(p, "read", name, facts(row)))
+        .map(visible);
       if (!fields) return found;
       const keep = Object.keys(fields);
       return found.map((row) => Object.fromEntries(keep.map((key) => [key, row[key]])));
@@ -166,7 +208,7 @@ function checked(
     get(query) {
       const row = rows.get(query);
       if (row) check("read", row);
-      return row;
+      return row && visible(row);
     },
     create(row) {
       check("create", row, Object.keys(row));
