@@ -216,5 +216,6 @@ import { recordsOf } from "@contentflurry/query";
 
 const plants = recordsOf(db.plants);
 plants.find({ query: { soils: "clay" }, sort: { sown: -1 }, limit: 10, fields: { name: true } });
+plants.find({ sort: { bed: 1, sown: -1 } }); // by bed, and the newest first in each
 plants.update({ id: "fern" }, { height: 40 });
 ```

@@ -5,7 +5,7 @@ import type { Columns, NewRow, Row } from "./table.ts";
 export interface Asked<R> {
   /** What to find. Several are any of them: `[{ shared: true }, { owner: "ann" }]`. */
   query?: Find<R> | readonly Find<R>[];
-  /** One column: `{ createdAt: 1 }` is oldest first, `-1` newest first. */
+  /** `{ createdAt: 1 }` is oldest first, `-1` newest first. With several, the first decides first. */
   sort?: Partial<Record<keyof R & string, 1 | -1>>;
   limit?: number;
   /** Leave out this many first, for the next page. */
@@ -65,9 +65,7 @@ export function recordsOf<C extends Columns>(rows: Query<C>): Records<Row<C>> {
     find({ query, sort, limit, skip, fields } = {}) {
       let found = fitting(query);
       const order = Object.entries(sort ?? {}) as [keyof C & string, 1 | -1][];
-      if (order.length > 1) throw new Error("Sort by one column.");
-      const [by] = order;
-      if (by) found = by[1] === 1 ? found.oldest(by[0]) : found.newest(by[0]);
+      if (order.length) found = found.sorted(order);
       if (limit !== undefined || skip) found = found.limit(limit ?? Number.MAX_SAFE_INTEGER, skip);
       const only = Object.keys(fields ?? {}) as (keyof C & string)[];
       return (only.length ? found.only(...only).all() : found.all()) as Row<C>[];

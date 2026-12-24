@@ -106,6 +106,18 @@ export class Query<C extends Columns, R = Row<C>> {
   oldest(column: keyof C & string): Query<C, R> {
     return this.by(this.column(column), "rowid");
   }
+  /**
+   * By several columns, the first first: `sorted([["place", 1], ["date", -1]])`. Rows that are the
+   * same in all of them come in the order of the last.
+   */
+  sorted(by: readonly (readonly [keyof C & string, 1 | -1])[]): Query<C, R> {
+    const last = by.at(-1);
+    if (!last) throw new Error("Sort by at least one column.");
+    return this.by(
+      ...by.map(([column, way]) => `${this.column(column)}${way === 1 ? "" : " DESC"}`),
+      last[1] === 1 ? "rowid" : "rowid DESC",
+    );
+  }
   limit(rows: number, skip = 0): Query<C, R> {
     for (const n of [rows, skip])
       if (!Number.isSafeInteger(n) || n < 0) throw new Error(`${n} isn't a number of rows.`);
