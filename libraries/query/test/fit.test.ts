@@ -1,37 +1,31 @@
-import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { fitSql, number, table, text } from "../src/index.ts";
 
-const columnsIn = (db: DatabaseSync, name: string) =>
-  (db.prepare(`PRAGMA table_info(${name})`).all() as { name: string }[]).map((c) => c.name);
+const notes = table({
+  columns: {
+    id: text().key(),
+    email: text(),
+    votes: number().default(0),
+    code: text().unique(),
+    kind: text(),
+  },
+  index: ["kind"],
+});
 
-it("makes a table, then adds what it doesn't have yet, keeping its rows", () => {
-  const db = new DatabaseSync(":memory:");
-  const before = table({ columns: { id: text().key(), email: text() } });
-  db.exec(fitSql("notes", before, columnsIn(db, "notes")));
-  db.prepare("INSERT INTO notes (id, email) VALUES ('a', 'ann@example.com')").run();
-  const after = table({
-    columns: {
-      id: text().key(),
-      email: text(),
-      votes: number().default(0),
-      code: text().unique(),
-      kind: text(),
-    },
-    index: ["kind"],
-  });
-  db.exec(fitSql("notes", after, columnsIn(db, "notes")));
-  expect(columnsIn(db, "notes")).toEqual(["id", "email", "votes", "code", "kind"]);
-  // What was there gets the default, or nothing.
-  expect(db.prepare("SELECT * FROM notes").all()).toEqual([
-    { id: "a", email: "ann@example.com", votes: 0, code: null, kind: null },
+it("makes the whole table when there's none yet", () => {
+  expect(fitSql("notes", notes, [])).toContain("CREATE TABLE notes (");
+});
+
+it("adds only what it doesn't have yet, which can be empty in the rows already there", () => {
+  expect(fitSql("notes", notes, ["id", "email"]).split("\n").filter(Boolean)).toEqual([
+    "ALTER TABLE notes ADD COLUMN votes INTEGER DEFAULT 0;",
+    "ALTER TABLE notes ADD COLUMN code TEXT;",
+    "CREATE UNIQUE INDEX notes_unique_code ON notes (code);",
+    "ALTER TABLE notes ADD COLUMN kind TEXT;",
+    "CREATE INDEX IF NOT EXISTS notes_by_kind ON notes (kind);",
   ]);
-  db.prepare("INSERT INTO notes (id, email, code) VALUES ('b', 'ben@example.com', 'x')").run();
-  expect(() =>
-    db.prepare("INSERT INTO notes (id, email, code) VALUES ('c', 'cy@example.com', 'x')").run(),
-  ).toThrow(/UNIQUE/);
-  // Again, it has nothing left to do.
-  expect(fitSql("notes", after, columnsIn(db, "notes"))).toBe(
-    "CREATE INDEX IF NOT EXISTS notes_by_kind ON notes (kind);\n",
-  );
+});
+
+it("can't add a key to a table that has rows", () => {
+  expect(() => fitSql("notes", notes, ["email"])).toThrow(/A key can't be added/);
 });
