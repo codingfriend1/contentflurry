@@ -10,7 +10,7 @@ import type { Given } from "../handler.ts";
 import { mistake, needing, type Running } from "./running.ts";
 
 /** What only looks at content. */
-export const readVerbs = ["get", "find", "related", "count", "insights", "authors"];
+const readVerbs = ["get", "find", "related", "count", "insights", "authors"];
 
 /** A refusal tells the plugin's author which permission to ask for. */
 export function withPermission(err: unknown, fn: string, args: unknown): unknown {

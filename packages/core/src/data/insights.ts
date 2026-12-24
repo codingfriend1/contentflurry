@@ -90,7 +90,7 @@ export interface EventWho {
 }
 
 /** On one item. A number beyond this is more likely a mistake. */
-export const mostBrought = 100_000;
+const mostBrought = 100_000;
 
 /** Brought over from another site. Before 0.26.0 some had no day either, and theirs is empty. */
 const broughtDay = "old";
@@ -104,7 +104,7 @@ interface InsightsHost extends BrokerHost {
 }
 
 export const noTotals = (): Totals => ({ views: 0, visits: 0, reads: 0, likes: 0, events: {} });
-export const sumOf = (by: Record<string, number>): number =>
+const sumOf = (by: Record<string, number>): number =>
   Object.values(by).reduce((sum, n) => sum + n, 0);
 const numberOf = (total: Total): number => (typeof total === "number" ? total : sumOf(total));
 
@@ -491,7 +491,7 @@ export class Insights {
   }
 }
 
-export interface DayRange {
+interface DayRange {
   from: string;
   to: string;
 }

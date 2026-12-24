@@ -66,7 +66,7 @@ type FindPicture = (id: string) => {
   srcset: string | null;
 } | null;
 
-export interface FragmentOptions {
+interface FragmentOptions {
   plugin: string;
   picture?: FindPicture;
   /** Added to where forms go, so a widget that answers is found again. */

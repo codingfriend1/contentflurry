@@ -100,7 +100,7 @@ const openInstalled = async (dir: string) =>
 const finishMs = 10_000;
 const answerMs = 20_000;
 
-export interface KeptSite {
+interface KeptSite {
   site: Site;
   fetch: Handler;
   /** Finishes the jobs under way, for this long at most. */

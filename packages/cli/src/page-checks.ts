@@ -15,7 +15,7 @@ const piece =
   /<!--[\s\S]*?-->|<!doctype[^>]*>|<\/([a-z][\w-]*)\s*>|<([a-z][\w-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*(\/?)>/gi;
 
 /** A page as a tree. Themes are drawn by a library that closes its tags, so this can stay simple. */
-export function pageTree(html: string): El {
+function pageTree(html: string): El {
   const root: El = { tag: "", attrs: {}, children: [] };
   const open = [root];
   const text = (to: number) => {

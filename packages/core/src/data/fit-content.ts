@@ -15,7 +15,7 @@ import type { BrokerHost } from "./members.ts";
 type Data = Record<string, unknown>;
 
 /** Something saved that the type has no place for, or that doesn't fit its field any more. */
-export interface Misfit {
+interface Misfit {
   type: string;
   /** Null when the whole type is gone. */
   field: string | null;
@@ -77,7 +77,7 @@ export function fitted(def: ContentType, data: Data): Data | null {
 }
 
 /** Every version of a type that has to change, with what it becomes. */
-export function outdated(db: Database, type: string, def: ContentType) {
+function outdated(db: Database, type: string, def: ContentType) {
   const changes: { id: string; documentId: string; data: Data }[] = [];
   const rows = db
     .prepare(
@@ -95,7 +95,7 @@ export function outdated(db: Database, type: string, def: ContentType) {
  * Rules and saved views name fields too. A role that could see `price` sees `cost` once that's what
  * it's called, and nothing else: a field nobody named stays hidden.
  */
-export function renameInRules(db: Database, type: string, names: Map<string, string>): number {
+function renameInRules(db: Database, type: string, names: Map<string, string>): number {
   const to = (name: string) => names.get(name) ?? name;
   // `parent.excerpt` is a field of what another one points to: only the first part is this type's.
   const path = (name: string) =>
@@ -279,7 +279,7 @@ const fitJob: Principal = {
 };
 
 /** What fitting content needs from the broker. */
-export interface FittingHost extends BrokerHost {
+interface FittingHost extends BrokerHost {
   /** The types whose content is the site's own: from its settings file, or made here. */
   settled(): Record<string, ContentType>;
   /** Every type the site has now, plugins' included. */

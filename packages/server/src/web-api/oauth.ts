@@ -6,7 +6,7 @@ import { visitorOf } from "../middleware/visitors.ts";
 import { isSecure } from "./api.ts";
 
 /** Where an app sends someone to let it in: a page of the admin, which needs them signed in. */
-export const connectPage = "/admin/connect";
+const connectPage = "/admin/connect";
 
 /**
  * How AI apps connect with OAuth 2.1 (D-252), at the addresses the standards name: what the site

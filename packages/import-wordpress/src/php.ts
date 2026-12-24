@@ -1,5 +1,5 @@
 /** A value as PHP writes it: text, a number, yes or no, nothing, or a list with keys. */
-export type PhpValue = string | number | boolean | null | Map<string, PhpValue>;
+type PhpValue = string | number | boolean | null | Map<string, PhpValue>;
 
 /**
  * Read what PHP's `serialize` wrote, which is how WordPress stores a list in one field. Anything else,

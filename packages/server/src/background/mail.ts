@@ -56,7 +56,7 @@ export function ownerLetter(
 }
 
 /** An email from a plugin. Core adds who it's from and why they got it, so nobody wonders. */
-export function pluginLetter(
+function pluginLetter(
   mail: PluginMail,
   site: { name: string; url: string; secret: string },
 ): Letter {

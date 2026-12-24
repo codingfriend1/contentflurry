@@ -26,7 +26,7 @@ interface ImageHost extends SwapHost {
 }
 
 /** Which images to find. */
-export interface AskedImages {
+interface AskedImages {
   query?: {
     /** In this folder, or with "" in none. */
     folder?: string;

@@ -236,7 +236,7 @@ const wordsOf = (name: string) =>
     .toLowerCase();
 
 /** What the site knows about a permission that its own words don't say. */
-export interface AboutFields {
+interface AboutFields {
   isSensitive(table: string, field: string): boolean;
   /** Whether a kind has no pages, so nothing in it is published. */
   isPrivate(table: string): boolean;

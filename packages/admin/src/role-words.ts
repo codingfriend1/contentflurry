@@ -88,7 +88,7 @@ const isArea = (table: string) => Object.hasOwn(areas, table);
 
 const told = { owner: "the owner", subject: "the person it's about", managers: "the managers" };
 /** A permission for abilities in words: "Back up the site, at most 1 a day for each person." */
-export function abilityWords(p: AbilityPermission): string {
+function abilityWords(p: AbilityPermission): string {
   const defs = p.abilities.map((name) =>
     Object.hasOwn(siteAbilities, name)
       ? siteAbilities[name as keyof typeof siteAbilities]

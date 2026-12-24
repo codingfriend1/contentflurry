@@ -312,7 +312,7 @@ export const viewGroups = [
 ] as const;
 export type ViewsBy = (typeof viewGroups)[number];
 
-export interface ViewsQuestion {
+interface ViewsQuestion {
   /** The first and last day, such as `2026-12-01`, by the site's clock. */
   from: string;
   to: string;
@@ -328,7 +328,7 @@ export interface ViewsQuestion {
   limit?: number;
 }
 
-export interface ViewsRow {
+interface ViewsRow {
   /** What the row is about: a day, a source, a path, `75-99` for how far, `1-3` minutes for time. */
   key: string;
   views: number;

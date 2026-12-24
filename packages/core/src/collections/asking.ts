@@ -18,7 +18,7 @@ export const collections = {
   redirects,
   savedViews,
 } as const;
-export type CollectionName = keyof typeof collections;
+type CollectionName = keyof typeof collections;
 type Asking<C extends Collection> = C extends { single: true }
   ? AskedSingle<RecordOf<C>>
   : Records<RecordOf<C>>;
@@ -169,7 +169,7 @@ export const siteRoles = {
 export type SiteRole = keyof typeof siteRoles;
 
 /** What `asPerson` and `asRole` need from the broker. */
-export interface AskingHost {
+interface AskingHost {
   /** Whether `p`, and everyone it has to stay within, may do this to the record, or to some records. */
   holds(p: Principal, op: Operation, on: string, record?: Facts): boolean;
   /** The fields `p` may see or write in the record. */

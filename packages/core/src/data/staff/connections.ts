@@ -15,8 +15,8 @@ import type { StaffHost } from "./host.ts";
  */
 
 /** How long each token and code works. */
-export const accessMinutes = 60;
-export const refreshDays = 30;
+const accessMinutes = 60;
+const refreshDays = 30;
 const codeMinutes = 10;
 /** An app nobody allowed is forgotten after this long. */
 const unusedClientHours = 24;
@@ -24,7 +24,7 @@ const unusedClientHours = 24;
 const registrationsPerHour = 30;
 
 export const accessPrefix = "cfa_";
-export const refreshPrefix = "cfr_";
+const refreshPrefix = "cfr_";
 
 export interface ConnectionClient {
   id: string;

@@ -61,7 +61,7 @@ export interface Extensions {
   ): Promise<void>;
 }
 
-export interface PluginShelf extends Extensions {
+interface PluginShelf extends Extensions {
   npmOffer(p: Principal, name: string): Promise<NpmOffer | null>;
   addFromNpm(
     p: Principal,

@@ -15,7 +15,7 @@ import { checkGiven, checkRole, endDate, guardOwner, stopped, worker } from "./c
 import type { StaffHost } from "./host.ts";
 
 /** What staff need from the broker besides: email, and what they made. */
-export interface StaffMemberHost extends StaffHost {
+interface StaffMemberHost extends StaffHost {
   keepActivityDays: number;
   /** Refuse a plugin the owner hasn't let read or email staff. */
   mayPlugin(p: Principal, verb: "read" | "email"): void;

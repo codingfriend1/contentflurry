@@ -4,14 +4,14 @@ import { videoEmbed } from "@contentflurry/schema/video";
 // Formatted text as WordPress's editor saves it: HTML with a comment around each block. The HTML has to
 // be what that editor would write itself, or it says the block has a mistake in it.
 
-export interface BlockContext {
+interface BlockContext {
   /** The address something on this site has once it's there. */
   image(src: string): string;
   link(href: string): string;
   warn(message: string): void;
 }
 
-export interface WordPressText {
+interface WordPressText {
   html: string;
   /** WordPress keeps these beside the text, in a field called `footnotes`. */
   footnotes: { id: string; content: string }[];

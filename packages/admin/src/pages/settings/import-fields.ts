@@ -78,7 +78,7 @@ const called = (name: string, field: FieldDef) => field.label ?? typeName(name);
 const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 /** Something visitors press that old likes can be added to, such as Reactions' heart. */
-export interface LikeAnswer extends EventName {
+interface LikeAnswer extends EventName {
   label: string;
 }
 

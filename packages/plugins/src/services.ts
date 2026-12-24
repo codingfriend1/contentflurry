@@ -459,7 +459,7 @@ function accountOf(text: string): { client_email: string; private_key: string } 
 const base64url = (data: string | Buffer) => Buffer.from(data).toString("base64url");
 
 /** The signed request for a token (RFC 7523): who it is, what for, and for the next hour. */
-export function accountAssertion(
+function accountAssertion(
   account: { client_email: string; private_key: string },
   scopes: readonly string[],
   nowSeconds: number,

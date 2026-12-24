@@ -5,7 +5,7 @@ import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 type Input = Readonly<Record<string, unknown>>;
 
 /** What the site knows that an action may need, such as the secret it locks keys with. */
-export interface SiteFacts {
+interface SiteFacts {
   secret: string;
   /** The site's address, without https://. */
   host: string;
@@ -48,10 +48,10 @@ interface Kept {
 }
 
 /** How long one waits, and how many can wait for one person, so nobody gets used to saying yes. */
-export const approvalMinutes = 60;
+const approvalMinutes = 60;
 export const mostWaiting = 3;
 
-export interface ApprovalHost {
+interface ApprovalHost {
   actions: Readonly<Record<string, Approvable>>;
   now(): number;
   mayAskFor(p: Principal, table: string): boolean;
