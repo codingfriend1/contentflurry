@@ -50,7 +50,7 @@ export default {
     recipes: {
       label: "Recipes",
       one: "Recipe",
-      url: "/recipes/:slug",
+      route: "/recipes/:slug",
       titleField: "title",
       fields: {
         title: f.text({ required: true }),

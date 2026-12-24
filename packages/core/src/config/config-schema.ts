@@ -13,7 +13,7 @@ const localeCode = z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, "must look like 
 
 /** Only what a content type says, so a name that means nothing isn't carried along. */
 const known = (t: ContentType): ContentType => {
-  const keys = ["label", "one", "titleField", "public", "url", "single", "rateLimit"] as const;
+  const keys = ["label", "one", "titleField", "public", "route", "single", "rateLimit"] as const;
   return Object.assign(
     { fields: t.fields },
     ...keys.flatMap((k) => (t[k] === undefined ? [] : [{ [k]: t[k] }])),
@@ -63,10 +63,17 @@ export const configSchema = z.strictObject({
           if (outside) ctx.addIssue({ code: "custom", message: outside, path: ["titleField"] });
           const apart = sensitiveProblem(t);
           if (apart) ctx.addIssue({ code: "custom", message: apart, path: ["fields"] });
-          if (t.single && t.url !== undefined)
+          if (t.single && t.route !== undefined)
             ctx.addIssue({
               code: "custom",
-              message: "there's only one, so it has no page of its own: leave out `url`",
+              message: "there's only one, so it has no page of its own: leave out `route`",
+              path: ["route"],
+            });
+          if ("url" in t)
+            ctx.addIssue({
+              code: "custom",
+              message:
+                'the address of each item\'s page is called `route` now, such as `route: "/shop/:slug"`',
               path: ["url"],
             });
           const problem = erasableProblem(t.fields);

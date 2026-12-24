@@ -56,7 +56,7 @@ export function checkContent(
   const found: ContentCheck[] = [];
   // A link to a place on this same page opens as soon as it's published.
   const own =
-    def.url && textOf(doc.data.slug) ? def.url.replace(":slug", textOf(doc.data.slug)) : null;
+    def.route && textOf(doc.data.slug) ? def.route.replace(":slug", textOf(doc.data.slug)) : null;
   for (const [field, f] of Object.entries(def.fields)) {
     const value = doc.data[field];
     if (f.kind === "richText") {
@@ -108,7 +108,7 @@ export function checkContent(
       if (media && blank(media.alt)) found.push({ what: "chosen-picture", field, media: value });
     }
   }
-  if (!def.url) return found;
+  if (!def.route) return found;
 
   const { data } = doc;
   const has = (name: string) => Boolean(def.fields[name]);
@@ -156,7 +156,7 @@ function whereTo(broker: Reading, p: Principal, path: string): "opens" | "draft"
     return "opens";
   }
   // Posts are listed under their own address once a page is chosen as the home page.
-  const posts = broker.types.posts?.url?.replace(/\/:slug$/, "");
+  const posts = broker.types.posts?.route?.replace(/\/:slug$/, "");
   if (bare === posts && broker.find(p, "site", { limit: 1 })[0]?.data.homePage) return "opens";
   for (const [type, def] of Object.entries(broker.types))
     if (isDraft(broker, p, type, def, bare)) return "draft";
@@ -171,7 +171,7 @@ function isDraft(
   def: ContentType,
   path: string,
 ): boolean {
-  const [before, after] = def.url?.split(":slug") ?? [];
+  const [before, after] = def.route?.split(":slug") ?? [];
   if (before === undefined || after === undefined || !path.startsWith(before)) return false;
   const slug = path.slice(before.length, path.length - after.length);
   if (!slug || slug.includes("/") || !path.endsWith(after)) return false;

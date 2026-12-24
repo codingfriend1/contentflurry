@@ -25,7 +25,7 @@ export class Feeds {
     if (posts && this.broker.resolvePath(renderPrincipal, posts).kind === "none")
       entries.push({ url: posts, updatedAt: new Date().toISOString() });
     for (const [type, def] of Object.entries(this.broker.types)) {
-      if (!def.url) continue;
+      if (!def.route) continue;
       const list = this.pages.listOf(type);
       if (
         list &&
@@ -52,7 +52,7 @@ export class Feeds {
       ([a], [b]) => Number(b === "pages") - Number(a === "pages"),
     );
     return types.flatMap(([type, def]) => {
-      if (!def.url) return [];
+      if (!def.route) return [];
       const newest = "publishedAt" in def.fields;
       const docs = this.broker.find(renderPrincipal, type, {
         limit: 100,

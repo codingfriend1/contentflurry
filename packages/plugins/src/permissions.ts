@@ -452,10 +452,10 @@ const list = new Intl.ListFormat("en", { type: "conjunction" });
 const including = (data: readonly string[]) => (data.length ? `, with ${list.format(data)}` : "");
 
 /** The types with pages of their own. Those `public` without pages, and the rest is private. */
-const openTypes = (types: Record<string, Pick<ContentType, "url">>) =>
-  Object.keys(types).filter((t) => types[t]?.url);
-const shownTypes = (types: Record<string, Pick<ContentType, "url" | "public">>) =>
-  Object.keys(types).filter((t) => !types[t]?.url && types[t]?.public);
+const openTypes = (types: Record<string, Pick<ContentType, "route">>) =>
+  Object.keys(types).filter((t) => types[t]?.route);
+const shownTypes = (types: Record<string, Pick<ContentType, "route" | "public">>) =>
+  Object.keys(types).filter((t) => !types[t]?.route && types[t]?.public);
 
 export function asksOf(info: {
   before: Record<string, string>;
@@ -473,7 +473,7 @@ export function asksOf(info: {
     }
   >;
   permissions: readonly string[];
-  types: Record<string, Pick<ContentType, "url" | "public" | "fields">>;
+  types: Record<string, Pick<ContentType, "route" | "public" | "fields">>;
   actions: Record<string, unknown>;
   webhooks: Record<string, { from: string }>;
   insights: Record<string, { label: string; onePer?: readonly string[] | undefined }>;

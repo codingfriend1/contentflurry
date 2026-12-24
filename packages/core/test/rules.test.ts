@@ -179,7 +179,7 @@ describe("rules before publishing", () => {
 
 describe("rules the owner puts together", () => {
   const product = type.collection({
-    url: "/shop/:slug",
+    route: "/shop/:slug",
     fields: {
       title: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
@@ -297,7 +297,7 @@ describe("rules the owner puts together", () => {
 
 describe("richer rules", () => {
   const event = type.collection({
-    url: "/events/:slug",
+    route: "/events/:slug",
     fields: {
       title: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),

@@ -77,7 +77,7 @@ export function typesFile(types: Readonly<Record<string, ContentType>>): string 
 ${fields.join("")}    };
     links: {
 ${links.join("")}    };
-    url: ${def.url ? "string" : "null"};
+    url: ${def.route ? "string" : "null"};
   }
 `;
   });

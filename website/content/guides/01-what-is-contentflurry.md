@@ -22,7 +22,7 @@ Say what your site holds. You get an editor, pages and an API for it.
 
 ```ts
 recipes: {
-  url: "/recipes/:slug",
+  route: "/recipes/:slug",
   titleField: "title",
   fields: {
     title: f.text({ required: true }),

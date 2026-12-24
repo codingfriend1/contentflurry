@@ -27,7 +27,7 @@ What your site holds. You get an editor, pages, search and an API for it.
 events: {
   label: "Events",
   one: "Event",
-  url: "/events/:slug",
+  route: "/events/:slug",
   titleField: "title",
   fields: {
     title: f.text({ required: true }),

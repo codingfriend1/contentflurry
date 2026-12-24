@@ -10,7 +10,7 @@ describe("loadConfig", () => {
     const config = await loadConfig(fixture("basic-site"));
     expect(config.site.defaultLocale).toBe("en");
     expect(Object.keys(config.content)).toEqual(["sermons"]);
-    expect(config.content.sermons).toMatchObject({ url: "/sermons/:slug" });
+    expect(config.content.sermons).toMatchObject({ route: "/sermons/:slug" });
   });
 
   it("reports a missing config with CF-CFG001", async () => {
@@ -57,7 +57,7 @@ describe("loadConfig", () => {
 
   it("refuses a page address on a type there's only one of", () => {
     expect(() =>
-      parseConfig({ content: { notes: { single: true, url: "/notes/:slug", fields: {} } } }),
+      parseConfig({ content: { notes: { single: true, route: "/notes/:slug", fields: {} } } }),
     ).toThrow(/only one/);
   });
 

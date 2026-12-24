@@ -8,7 +8,7 @@ const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles:
 
 // Every field that can be asked about, with the ways a record can leave it: missing, empty, or set.
 const plant = type.collection({
-  url: "/plants/:slug",
+  route: "/plants/:slug",
   fields: {
     title: f.text({ required: true }),
     slug: f.slug({ required: true, unique: true }),

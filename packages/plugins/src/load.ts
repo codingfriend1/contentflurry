@@ -182,12 +182,13 @@ export async function loadPluginFiles(
     );
   const noSlug = Object.entries(info.types).find(
     ([, t]) =>
-      t.url && (t.fields.slug?.kind !== "slug" || !t.fields.slug.required || !t.fields.slug.unique),
+      t.route &&
+      (t.fields.slug?.kind !== "slug" || !t.fields.slug.required || !t.fields.slug.unique),
   )?.[0];
   if (noSlug)
     fail(
       dir,
-      `"${noSlug.split(".").at(-1)}" has a \`url\`, so it needs slug: f.slug({ from: "title", unique: true, required: true })`,
+      `"${noSlug.split(".").at(-1)}" has a \`route\`, so it needs slug: f.slug({ from: "title", unique: true, required: true })`,
     );
   if (Object.keys(info.events).some((e) => e.startsWith(`${info.name}:`)))
     fail(dir, "events: a plugin isn't told about its own events");

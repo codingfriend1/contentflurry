@@ -35,7 +35,7 @@ export function checkOf(advice: ContentCheck): ReadyCheck | null {
 
 /** The ones that make sense for a type. None for what has no page of its own, such as settings. */
 export function checksFor(def: ContentType): ReadyCheck[] {
-  if (!def.url) return [];
+  if (!def.route) return [];
   const has = (...kinds: string[]) => Object.values(def.fields).some((f) => kinds.includes(f.kind));
   const fits: Record<ReadyCheck, boolean> = {
     pictures: has("richText", "media"),

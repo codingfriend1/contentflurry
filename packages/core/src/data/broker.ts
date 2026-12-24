@@ -187,7 +187,7 @@ export class Broker extends KindLayer {
       const status = { $in: ["published" as const, "published_with_changes" as const] };
       const live = { id, status, audience: "everyone" as const, deletedAt: { $exists: false } };
       const def = this.types[this.db.documents.find(live).first()?.type ?? ""];
-      return Boolean(def?.public) && !def?.url;
+      return Boolean(def?.public) && !def?.route;
     },
     changed: (tags) => this.emitTags(tags),
     seesReaders: (p) => this.holds(p, "see", "readers"),
@@ -202,7 +202,7 @@ export class Broker extends KindLayer {
   /** The types with pages of their own. */
   private pageTypes(): string[] {
     return Object.entries(this.types).flatMap(([type, def]) =>
-      def.url && !this.collectedTypes.has(type) ? [type] : [],
+      def.route && !this.collectedTypes.has(type) ? [type] : [],
     );
   }
 

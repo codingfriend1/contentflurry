@@ -91,7 +91,7 @@ const pluginPlace = (c: Context<AdminEnv>, name: string) => {
   const where = options.pluginShelf?.entry(name)?.page;
   if (!where) return "";
   const found = where.slugs.map((slug) => broker.bySlug(me, "pages", slug)).find(Boolean);
-  const route = broker.types.pages?.url;
+  const route = broker.types.pages?.route;
   if (found?.slug && route) {
     const path = route.replace(":slug", found.slug);
     return html`<p>It shows on <a href="${path}" target="_blank" rel="noopener">${path}</a>.</p>`;

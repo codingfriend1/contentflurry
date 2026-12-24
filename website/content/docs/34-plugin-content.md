@@ -34,7 +34,7 @@ It's the same name in a theme and in `doc.type`, which is `"plugins.guestbook.en
 
 ![The admin's menu with Plugins open. Under it are Installed plugins and Guestbook entries, and beside it a list of three messages with a search and a Download CSV button.](../images/plugin-content-private.png)
 
-**Content with a `url`, or that's `public`, is under Content**, next to posts and pages. People write and publish it like a post:
+**Content with a `route`, or that's `public`, is under Content**, next to posts and pages. People write and publish it like a post:
 
 ![The admin's menu with Content open. Cooked recipes is in it after Pages, Posts, Categories and Tags, and beside it a list of three live recipes with a New cooked recipe button.](../images/plugin-content-pages.png)
 
@@ -56,7 +56,7 @@ What people sent is never deleted with a plugin:
 | Write | And you get |
 |---|---|
 | *nothing* | Private |
-| `url: "/recipes/:slug"` | A page for each one, in search, the sitemap and the web API |
+| `route: "/recipes/:slug"` | A page for each one, in search, the sitemap and the web API |
 | `public: true` | No pages, but anyone can read it once it's published, such as testimonials |
 
 **Decide before anyone uses it.** A type that kept things in private stays private, even if a later version changes this, since what's there may be about people.
@@ -72,7 +72,7 @@ export default definePlugin({
   description: "Adds recipes, each with a page that says how long it takes.",
   content: {
     recipe: {
-      url: "/cooked/:slug",
+      route: "/cooked/:slug",
       titleField: "title",
       fields: {
         title: f.text({ required: true }),

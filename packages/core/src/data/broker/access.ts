@@ -247,7 +247,7 @@ export abstract class Access extends Store {
   /** Whether what's live of this kind is for anyone to read: it has pages, or pages show it. */
   private isPublic(on: string): boolean {
     const def = this.types[on];
-    return Boolean(def?.url || def?.public) || Object.hasOwn(builtInTypes, on) || on === "images";
+    return Boolean(def?.route || def?.public) || Object.hasOwn(builtInTypes, on) || on === "images";
   }
 
   /**

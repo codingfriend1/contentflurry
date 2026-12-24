@@ -42,7 +42,7 @@ const about = (type: string, name = "") =>
 
 const address = (c: Context<AdminEnv>, type: string) => {
   const { broker } = c.var;
-  return broker.types[type]?.url?.replace(":slug", "…");
+  return broker.types[type]?.route?.replace(":slug", "…");
 };
 
 /** Said after a field's choices became a list of their own (D-187). */

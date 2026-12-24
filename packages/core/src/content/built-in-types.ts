@@ -45,7 +45,7 @@ const postOrder = (label = "Order of its posts") => f.json({ label });
 /** A kind of content made in the admin, such as a book at `/books/:slug`. The site adds its own fields. */
 export const pageType = (prefix: string): ContentType =>
   type.collection({
-    url: `/${prefix}/:slug`,
+    route: `/${prefix}/:slug`,
     titleField: "title",
     fields: {
       title: f.text({ required: true }),
@@ -62,7 +62,7 @@ export const builtInTypes: Record<string, ContentType> = {
   pages: type.collection({
     label: "Pages",
     one: "Page",
-    url: "/:slug",
+    route: "/:slug",
     titleField: "title",
     fields: {
       title: f.text({ required: true }),
@@ -77,7 +77,7 @@ export const builtInTypes: Record<string, ContentType> = {
   posts: type.collection({
     label: "Posts",
     one: "Post",
-    url: "/blog/:slug",
+    route: "/blog/:slug",
     titleField: "title",
     fields: {
       title: f.text({ required: true }),
@@ -95,7 +95,7 @@ export const builtInTypes: Record<string, ContentType> = {
   categories: type.collection({
     label: "Categories",
     one: "Category",
-    url: "/category/:slug",
+    route: "/category/:slug",
     titleField: "name",
     fields: {
       name: f.text({ required: true }),
@@ -107,7 +107,7 @@ export const builtInTypes: Record<string, ContentType> = {
   tags: type.collection({
     label: "Tags",
     one: "Tag",
-    url: "/tag/:slug",
+    route: "/tag/:slug",
     titleField: "name",
     fields: {
       name: f.text({ required: true }),

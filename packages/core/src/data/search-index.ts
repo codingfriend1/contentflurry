@@ -48,7 +48,7 @@ export class SearchIndex {
       .find({ id, deletedAt: { $exists: false }, publishedVersionId: { $exists: true } })
       .first();
     const def = row ? this.host.types[row.type] : undefined;
-    if (!row || !def?.url) return;
+    if (!row || !def?.route) return;
     const doc = this.host.load(id, "published");
     const title = String(doc.data[def.titleField ?? "title"] ?? "");
     const body = Object.entries(def.fields)
@@ -104,7 +104,7 @@ export class SearchIndex {
     );
     const shown = linked.filter(
       (t) =>
-        this.host.types[t.type]?.url &&
+        this.host.types[t.type]?.route &&
         !this.host.collected(t.type) &&
         !this.host.sensitiveIn(t.from).includes(t.field),
     );
@@ -209,7 +209,7 @@ export class SearchIndex {
     const match = ftsQuery(input);
     if (!match) return [];
     const types = (options.types ?? Object.keys(this.host.types)).filter(
-      (t) => this.host.types[t]?.url && this.host.holds(p, "read", t),
+      (t) => this.host.types[t]?.route && this.host.holds(p, "read", t),
     );
     if (!types.length) return [];
     const limit = Math.min(Math.max(options.limit ?? 20, 1), 200);

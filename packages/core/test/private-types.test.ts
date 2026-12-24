@@ -31,7 +31,7 @@ const note = type.collection({
   titleField: "title",
   fields: { title: f.text({ required: true }), slug: f.slug() },
 });
-const paged = { ...note, url: "/notes/:slug" };
+const paged = { ...note, route: "/notes/:slug" };
 
 describe("a plugin's types with pages", () => {
   const add = (broker: Broker, p = owner) =>
@@ -48,7 +48,7 @@ describe("a plugin's types with pages", () => {
     expect(broker.resolvePath(owner, "/essays/one")).toMatchObject({ doc: { id: doc.id } });
     // Loading the plugin again, as at the next start, changes nothing.
     expect(broker.pluginKinds.set({ note: paged })).toEqual([]);
-    expect(broker.types.note?.url).toBe("/essays/:slug");
+    expect(broker.types.note?.route).toBe("/essays/:slug");
   });
 
   it("never open what was stored in private", () => {
@@ -57,7 +57,7 @@ describe("a plugin's types with pages", () => {
     broker.publish(owner, add(broker).id);
     expect(broker.pluginKinds.set({ note: paged })).toEqual(["note"]);
     expect(broker.isCollected("note")).toBe(true);
-    expect(broker.types.note?.url).toBeUndefined();
+    expect(broker.types.note?.route).toBeUndefined();
     expect(broker.resolvePath(owner, "/notes/one").kind).toBe("none");
     expect(() => broker.find(agent, "note", { drafts: true })).toThrow();
   });

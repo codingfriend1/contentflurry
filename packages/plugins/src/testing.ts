@@ -310,7 +310,8 @@ export async function testPlugin(
         broker.createDraft(owner, type, { ...slug, ...data }).id,
       );
       const doc = broker.get(owner, id);
-      const path = doc.slug && broker.types[type]?.url?.replace(":slug", () => doc.slug as string);
+      const path =
+        doc.slug && broker.types[type]?.route?.replace(":slug", () => doc.slug as string);
       return { id, type, locale: doc.locale, ...(path ? { path } : {}) };
     },
     async happen(event, data) {

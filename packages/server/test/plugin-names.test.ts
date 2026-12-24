@@ -81,7 +81,7 @@ it("keeps the site's own content apart from a plugin's with the same name", asyn
   s.broker.publish(owner, id);
   s.close();
 
-  write("film", films('url: "/movies/:slug",'));
+  write("film", films('route: "/movies/:slug",'));
   const both = await open();
   expect(both.plugins.has("film")).toBe(true);
   expect(both.broker.types["plugins.film.films"]?.fields).toHaveProperty("year");

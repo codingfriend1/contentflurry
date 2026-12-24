@@ -509,7 +509,7 @@ export class ContentService {
     const doc = preview?.id === read.id ? preview : read;
     const facts = wanted ? this.facts(doc.type, wanted) : [];
     const worked = facts.length ? factsOf(this.broker.types[doc.type], doc.data) : null;
-    const route = this.broker.types[doc.type]?.url;
+    const route = this.broker.types[doc.type]?.route;
     const data = this.options.fields?.(doc, wanted) ?? doc.data;
     const own = wanted
       ? Object.fromEntries(wanted.filter((f) => Object.hasOwn(data, f)).map((f) => [f, data[f]]))

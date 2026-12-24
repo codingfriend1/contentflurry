@@ -155,8 +155,8 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
     for (const full of [true, false]) {
       const doc = item(type, def, full);
       if (full) entry.full = doc.id;
-      if (def.url)
-        entry.paths.push(def.url.replace(/:(\w+)/g, (_, name) => String(doc.data[name] ?? "")));
+      if (def.route)
+        entry.paths.push(def.route.replace(/:(\w+)/g, (_, name) => String(doc.data[name] ?? "")));
     }
     return entry;
   };
@@ -164,7 +164,7 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
   for (const [type, def] of Object.entries(broker.types)) {
     for (const path of add(type)?.paths ?? [])
       pages.push({ name: broker.kinds.called(type).many, path });
-    const list = /^(\/[\w-]+)\/:slug$/.exec(def.url ?? "")?.[1];
+    const list = /^(\/[\w-]+)\/:slug$/.exec(def.route ?? "")?.[1];
     // The ones that come with ContentFlurry have pages of their own for that.
     if (list && !(type in builtInTypes))
       pages.push({ name: t("themeListOf", { type: broker.kinds.called(type).many }), path: list });

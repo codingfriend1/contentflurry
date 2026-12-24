@@ -17,7 +17,7 @@ export default {
   theme: "./theme",
   plugins: [],
   content: {
-    guides: { one: "Guide", url: "/guides/:slug", titleField: "title", fields },
-    docs: { label: "Docs", one: "Doc", url: "/docs/:slug", titleField: "title", fields },
+    guides: { one: "Guide", route: "/guides/:slug", titleField: "title", fields },
+    docs: { label: "Docs", one: "Doc", route: "/docs/:slug", titleField: "title", fields },
   },
 };

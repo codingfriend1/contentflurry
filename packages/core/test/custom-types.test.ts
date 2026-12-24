@@ -31,7 +31,7 @@ const fix = (run: () => unknown) => {
 };
 const plugin = {
   films: type.collection({
-    url: "/films/:slug",
+    route: "/films/:slug",
     titleField: "title",
     fields: { title: f.text({ required: true }), slug: f.slug({ required: true, unique: true }) },
   }),
@@ -146,7 +146,7 @@ describe("content types of your own", () => {
     expect(() => broker.kinds.remove(owner, "posts")).toThrow();
     // Made again, it starts empty.
     broker.kinds.create(owner, "Book");
-    expect(broker.types.books?.url).toBe("/books/:slug");
+    expect(broker.types.books?.route).toBe("/books/:slug");
     expect(broker.types.books?.fields).not.toHaveProperty("writer");
   });
 
@@ -156,7 +156,7 @@ describe("content types of your own", () => {
     const { id } = broker.createDraft(owner, "films", { title: "Heat", slug: "heat" });
     broker.pluginKinds.set({
       "plugins.film.films": type.collection({
-        url: "/movies/:slug",
+        route: "/movies/:slug",
         titleField: "title",
         fields: { title: f.text(), slug: f.slug({ from: "title" }), same: f.reference("films") },
       }),
@@ -179,7 +179,7 @@ describe("content types of your own", () => {
       fields: { item: f.text(), email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 90 }) },
     });
     const product = type.collection({
-      url: "/shop/:slug",
+      route: "/shop/:slug",
       titleField: "title",
       fields: { title: f.text(), slug: f.slug({ from: "title" }) },
     });
@@ -287,7 +287,7 @@ describe("calling categories something else", () => {
       label: "Books",
       to: "categories",
     });
-    expect(broker.types.categories?.url).toBe("/category/:slug");
+    expect(broker.types.categories?.route).toBe("/category/:slug");
     const backup = broker.backups.create(owner);
     broker.kinds.call(owner, "categories", null);
     expect(broker.kinds.called("categories")).toEqual({ one: "Category", many: "Categories" });

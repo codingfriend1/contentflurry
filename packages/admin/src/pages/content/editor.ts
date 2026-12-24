@@ -475,7 +475,7 @@ function editor(
       </div>
       <div class="head-actions">
         ${doc && previewUrl ? html`<a class="button" href="/admin/preview/${doc.id}">Preview</a>` : ""}
-        ${live?.slug && def.url ? html`<a class="button" href="${def.url.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
+        ${live?.slug && def.route ? html`<a class="button" href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
       </div>
     </div>
     <div class="${split ? "editor" : type === "design" && options.site ? "grid design-grid" : "grid"}">
@@ -604,17 +604,17 @@ function writer(
   const slug = typeof value("slug") === "string" ? String(value("slug")) : "";
   // Under the title, where it's seen while writing, and once more before publishing.
   const site = (options.publicUrl ?? "").replace(/^https?:\/\//, "");
-  const path = def.url?.split(":slug")[0] ?? "";
+  const path = def.route?.split(":slug")[0] ?? "";
   const before = path && `${site}${path}`;
   const addressLine = slugField
-    ? html`<div class="address-line"><label for="f-slug">${def.url ? "Address" : (slugField[1].label ?? label("slug"))}</label>${
+    ? html`<div class="address-line"><label for="f-slug">${def.route ? "Address" : (slugField[1].label ?? label("slug"))}</label>${
         covers(access.edit, "slug")
           ? html`<span class="address-box">${path ? html`<span id="f-slug-before">${path}</span>` : ""}<input id="f-slug" name="slug" ${path ? html`aria-describedby="f-slug-before"` : ""} value="${slug}" autocomplete="off" spellcheck="false" autocapitalize="none" ${live ? "" : html`data-follows="f-${titleName}"`} placeholder="made-from-the-title" /></span>`
           : html`<span class="address"><span class="muted">${path}</span><span id="f-slug">${slug}</span></span>`
-      }${live?.slug && def.url ? html`<a href="${def.url.replace(":slug", live.slug)}" target="_blank" rel="noopener">View</a>` : ""}</div>`
+      }${live?.slug && def.route ? html`<a href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View</a>` : ""}</div>`
     : "";
   const addressShown =
-    slugField && def.url
+    slugField && def.route
       ? html`<p class="address"><span class="muted">${before}</span><strong data-slug>${slug || "made-from-the-title"}</strong></p>
         ${covers(access.edit, "slug") ? html`<label for="tab-write" class="button small" data-focus="f-slug">Change</label>` : ""}`
       : "";
@@ -622,7 +622,7 @@ function writer(
     html`<button formaction="${action}" formnovalidate class="${kind}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button>`;
   const section = (heading: string, body: unknown) =>
     html`<section class="settings-section"><h3>${heading}</h3>${body}</section>`;
-  const audience = def.url ? audienceChoice(c, doc, mayPublish, act) : "";
+  const audience = def.route ? audienceChoice(c, doc, mayPublish, act) : "";
   const titleField = titleName ? def.fields[titleName] : undefined;
   const tab = (id: string, checked = false) =>
     html`<input type="radio" name="_tab" id="tab-${id}" class="tab-radio" ${checked ? "checked" : ""} />`;

@@ -2472,7 +2472,7 @@ describe("content types of your own", () => {
     const made = await post("/admin/types/new", { name: "Child", several: "Children" });
     expect(made.headers.get("location")).toBe("/admin/types?made=children");
     expect(broker.kinds.called("children")).toEqual({ one: "Child", many: "Children" });
-    expect(broker.types.children?.url).toBe("/children/:slug");
+    expect(broker.types.children?.route).toBe("/children/:slug");
     broker.kinds.remove(ownerPrincipal, "children");
   });
 
