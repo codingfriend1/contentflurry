@@ -4,6 +4,7 @@ import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
   about,
+  all,
   asksToConfirm,
   covers,
   type Facts,
@@ -20,7 +21,7 @@ import {
   type Who,
   within,
 } from "../../access/role.ts";
-import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
+import { fixedRoles, isFixed, visitorsAlways, visitorsRole } from "../../access/starting-roles.ts";
 import { signInsFor } from "../../accounts/accounts.ts";
 import {
   askedEachTime,
@@ -213,6 +214,7 @@ export abstract class Access extends Store {
   protected permissionsOf(role: string): readonly Permission[] {
     if (isFixed(role)) return fixedRoles[role]?.permissions ?? [];
     const row = this.db.roles.find({ id: role }).first();
+    if (role === visitorsRole) return [...(row?.permissions ?? []), ...visitorsAlways.permissions];
     return row?.permissions ?? [];
   }
 
@@ -244,10 +246,22 @@ export abstract class Access extends Store {
     return { ...who, permissions: permissions.filter((s) => fitsAsker(s, who)) };
   }
 
-  /** Whether what's live of this kind is for anyone to read: it has pages, or pages show it. */
+  /**
+   * Whether what's live of this kind is for anyone to read: it can be published, and the Visitors role
+   * opens it. A kind that's never published stays closed, whatever that role says.
+   */
   private isPublic(on: string): boolean {
     const def = this.types[on];
-    return Boolean(def?.route || def?.drafts) || Object.hasOwn(builtInTypes, on) || on === "images";
+    const published =
+      Boolean(def?.route || def?.drafts) || Object.hasOwn(builtInTypes, on) || on === "images";
+    return (
+      published &&
+      this.permissionsOf(visitorsRole).some(
+        (s) =>
+          (s.can as readonly string[]).includes("see") &&
+          (s.tables.includes(all) || s.tables.includes(on)),
+      )
+    );
   }
 
   /**

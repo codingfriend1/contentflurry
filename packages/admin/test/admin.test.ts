@@ -2480,6 +2480,19 @@ describe("content types of your own", () => {
     broker.fields.remove(ownerPrincipal, "posts", "flavor");
   });
 
+  it("asks whether visitors see a new kind, and keeps it from them when told no", async () => {
+    await post("/admin/types/new", { name: "Lesson", visitors: "no" });
+    expect(broker.roles.visitors(ownerPrincipal)).toMatchObject({ everything: false });
+    expect(broker.roles.visitors(ownerPrincipal).types).not.toContain("lessons");
+    expect(broker.roles.visitors(ownerPrincipal).types).toContain("posts");
+    const page = (await get("/admin/roles/visitors")).text;
+    expect(page).toContain('value="lessons" ');
+    await post("/admin/roles/visitors", { seen: "everything" });
+    expect(broker.roles.visitors(ownerPrincipal).everything).toBe(true);
+    expect((await get("/admin/roles")).text).toContain("Everything published");
+    await post("/admin/types/remove-type?type=lessons", {});
+  });
+
   it("makes one, lists it under Content, and removes it while it's empty", async () => {
     const refused = await post("/admin/types/new", { name: "Post" });
     expect(refused.status).toBe(422);

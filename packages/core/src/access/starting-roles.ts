@@ -1,4 +1,4 @@
-import { all, cans, published, type RoleDef, role } from "./role.ts";
+import { all, cans, type Permission, published, type RoleDef, role } from "./role.ts";
 
 const everything = {
   can: cans,
@@ -20,6 +20,31 @@ export const fixedRoles: Readonly<Record<string, RoleDef & { description: string
   },
 };
 export const isFixed = (role: string): boolean => Object.hasOwn(fixedRoles, role);
+
+/**
+ * Visitors are anyone who opens the site, signed in or not, and everyone else can see what they can. A
+ * kind of content is closed to them until this role opens it, like any other. It starts with what's
+ * published of every kind, which the owner can narrow to some kinds or none (D-253).
+ */
+export const visitorsRole = "visitors";
+export const seenByVisitors = (tables: readonly string[]): Permission[] =>
+  tables.length
+    ? [{ can: ["see"], tables: [...tables], fields: [all], whose: "any", if: { published: true } }]
+    : [];
+/** What every page needs, whatever the owner chose: the site's name, menus, design and images. */
+export const visitorsAlways: { why: string; permissions: readonly Permission[] } = {
+  why: "Visitors always see the site's name, menus, design and images, since every page shows them",
+  permissions: [
+    {
+      can: ["see"],
+      tables: ["branding", "menus", "design"],
+      fields: [all],
+      whose: "any",
+      if: { published: true },
+    },
+    { can: ["see"], tables: ["images"], fields: [all], whose: "any", if: true },
+  ],
+};
 
 const writing = ["posts", "pages", "categories", "tags"];
 

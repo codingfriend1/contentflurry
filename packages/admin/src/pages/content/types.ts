@@ -193,6 +193,7 @@ const newType = (
   name = "",
   several = "",
   problem?: { message: string; fix: string },
+  visitors = "yes",
 ) => {
   const { hidden, page } = c.var;
   return page(c, {
@@ -211,6 +212,10 @@ const newType = (
           <input id="several" name="several" value="${several}" maxlength="40" aria-describedby="several-about" />
           <small id="several-about" class="muted">Leave it empty for the usual word, such as Books. Fill it in for one like Children.</small>
         </div>
+        <fieldset class="checks plain"><legend>Can visitors see them once they're published?</legend>
+          <label class="check"><input type="radio" name="visitors" value="yes" ${visitors === "yes" ? "checked" : ""} /> Yes, anyone who opens the site</label>
+          <label class="check"><input type="radio" name="visitors" value="no" ${visitors === "no" ? "checked" : ""} /> No, only people whose role opens them</label>
+        </fieldset>
         <div class="actions"><button class="primary">Add content type</button><a class="button quiet" href="/admin/types">Cancel</a></div>
       </form></section>`,
   });
@@ -224,10 +229,13 @@ typePages.post("/new", (c) => {
   const { broker, me } = c.var;
   const form = formData(c);
   const [name, several] = [String(form.name ?? ""), String(form.several ?? "")];
+  const visitors = form.visitors === "no" ? "no" : "yes";
   try {
-    return c.redirect(`/admin/types?made=${broker.kinds.create(me, name, several)}`, 303);
+    const made = broker.kinds.create(me, name, several);
+    broker.roles.showToVisitors(me, made, visitors === "yes");
+    return c.redirect(`/admin/types?made=${made}`, 303);
   } catch (err) {
-    if (isContentFlurryError(err, "CF-DOC015")) return newType(c, name, several, err);
+    if (isContentFlurryError(err, "CF-DOC015")) return newType(c, name, several, err, visitors);
     throw err;
   }
 });

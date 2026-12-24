@@ -1,14 +1,14 @@
 import { all, type Principal } from "@contentflurry/core";
 
-/** Shared renders read published content only and carry no user (invariant 4). */
+/**
+ * Shared renders carry no user (invariant 4), so they see what the Visitors role opens: what's published,
+ * of the kinds the owner chose.
+ */
 export const renderPrincipal: Principal = {
   id: "system:render",
   kind: "system",
   name: "Page renderer",
-  permissions: [
-    { can: ["see"], tables: [all], fields: ["all"], whose: "any", if: { published: true } },
-    { can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true },
-  ],
+  roles: ["visitors"],
 };
 
 /**
@@ -19,10 +19,7 @@ const memberPrincipal: Principal = {
   id: "system:render-member",
   kind: "system",
   name: "Page renderer for members",
-  permissions: [
-    { can: ["see"], tables: [all], fields: ["all"], whose: "any", if: { published: true } },
-    { can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true },
-  ],
+  roles: ["visitors"],
   member: true,
 };
 
