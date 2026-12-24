@@ -13,6 +13,8 @@ export interface Test<T = Plain> {
   $ne?: T;
   /** Whether there's a value at all. */
   $exists?: boolean;
+  /** Text that has this in it, whatever its case, for searching. */
+  $contains?: string;
 }
 
 /** In SQL. `IS NOT` also finds rows without a value, as `$ne` should. */

@@ -1,5 +1,12 @@
 import { covers, type Facts, type Fields, type Operation } from "@contentflurry/authorization";
-import type { Asked, Change, Find, Records, Single } from "@contentflurry/query";
+import {
+  type Asked,
+  type Change,
+  type Find,
+  type Records,
+  type Single,
+  searching,
+} from "@contentflurry/query";
 
 type Row = Record<string, unknown>;
 
@@ -134,7 +141,16 @@ export function asking<A>(
     for (const row of found) check(op, row);
     return { found, scoped };
   };
-  return {
+  const records: Records<Row> = {
+    count(query) {
+      // Each one found is checked, as for a list, so the count says what they could open.
+      return rows
+        .find({ query: scope("read", query) })
+        .filter((row) => checks.holds(asker, "read", name, facts(row))).length;
+    },
+    search(text, fields, asked = {}) {
+      return records.find({ ...asked, query: searching(text, fields, asked.query) });
+    },
     find(asked: Asked<Row> = {}) {
       const { fields, ...rest } = asked;
       const found = rows
@@ -164,6 +180,7 @@ export function asking<A>(
       return rows.remove(matching("delete", query).scoped);
     },
   };
+  return records;
 }
 
 /** Records asked for again on each request, so each one is checked as it's made. */
@@ -174,5 +191,7 @@ export function askedEachTime<R>(make: () => Records<R>): Records<R> {
     create: (row) => make().create(row),
     update: (query, change) => make().update(query, change),
     remove: (query) => make().remove(query),
+    count: (query) => make().count(query),
+    search: (text, fields, asked) => make().search(text, fields, asked),
   };
 }

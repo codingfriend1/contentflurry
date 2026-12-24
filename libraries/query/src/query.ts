@@ -260,7 +260,12 @@ export class Query<C extends Columns, R = Row<C>> {
         // Left out on purpose or by mistake, it must not turn into "any" either.
         if (than === undefined) throw new Error(`${this.name}.${key} has nothing to compare with.`);
         if (test === "$exists") add(than ? "IS NOT NULL" : "IS NULL");
-        else if (test === "$in") {
+        else if (test === "$contains") {
+          // Searching for 50% means the characters, not "50 and anything".
+          const words = String(than).replace(/[\\%_]/g, (c) => `\\${c}`);
+          tests.push(`${column} LIKE ? ESCAPE '\\'`);
+          values.push(`%${words}%`);
+        } else if (test === "$in") {
           // One value however long the list is, since a statement can have only so many.
           tests.push(`${column} IN (SELECT value FROM json_each(?))`);
           values.push(JSON.stringify((than as unknown[]).map((value) => this.stored(key, value))));

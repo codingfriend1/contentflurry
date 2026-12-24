@@ -51,6 +51,8 @@ function listOf(rows: Note[]): Records<Note> {
       rows.splice(0, rows.length, ...kept);
       return gone;
     },
+    count: (query) => rows.filter(fits(query)).length,
+    search: () => [],
   };
 }
 
@@ -76,6 +78,10 @@ it("refuses someone else's records, and a change to a field that isn't open", ()
   asAnn.update({ id: "1" }, { text: "Changed" });
   expect(asAnn.get({ id: "1" })).toEqual({ id: "1", text: "Changed" });
   expect(() => asAnn.update({ id: "1" }, { owner: "bo" })).toThrow("may not write notes");
+});
+
+it("counts only what the asker's permissions open", () => {
+  expect(notesOf().count()).toBe(1);
 });
 
 it("changes and removes only the records it checked, whatever the query", () => {
