@@ -111,6 +111,10 @@ describe("turning comments on", () => {
       expect(() =>
         broker.comments.saveSettings(p, { types: ["posts"], approve: "first" }),
       ).toThrow();
+    // Refused before anything else, so the answer says nothing about the site.
+    expect(() =>
+      open().comments.saveSettings(editor, { types: ["posts"], approve: "first" }),
+    ).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));
   });
 
   it("only takes kinds of content with pages of their own", () => {

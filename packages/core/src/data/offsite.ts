@@ -104,8 +104,7 @@ export class Offsite {
 
   /** Stops unless `p` may set up backups off the server, before anything slow such as trying the storage. */
   checkMayChange(p: Principal): void {
-    // Any account at all: what matters is that one would be set up.
-    this.host.asPerson(p).content.settings.checkChange({ offsite: {} as never });
+    this.settings(p).checkChange();
   }
 
   /** How backups off the server are set up, without any key that opens something, or null. */

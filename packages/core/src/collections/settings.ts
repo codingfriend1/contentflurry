@@ -1,3 +1,4 @@
+import type { AskedSingle } from "@contentflurry/collections";
 import {
   boolean,
   json,
@@ -110,7 +111,7 @@ type Settings = RecordOf<typeof settings>;
  * or `part(site.asPerson(p).content.settings, "mail")` for someone, which their roles check.
  */
 export function part<K extends keyof Parts>(
-  from: Pick<Database, "settings"> | Single<Settings>,
+  from: Pick<Database, "settings"> | Single<Settings> | AskedSingle<Settings>,
   name: K,
 ) {
   type Value = Parts[K];
@@ -130,5 +131,13 @@ export function part<K extends keyof Parts>(
       if (had) write({ ...had, ...change });
     },
     remove: () => write(null),
+    /**
+     * Stops unless whoever asks may set this part up, before any other step, so someone who may not
+     * learns nothing from the answer. Only for a part asked as someone.
+     */
+    checkChange() {
+      if (!("checkChange" in saved)) throw new Error("Only a part asked as someone is checked.");
+      (saved as AskedSingle<Settings>).checkChange({ [name]: {} } as Partial<Settings>);
+    },
   };
 }

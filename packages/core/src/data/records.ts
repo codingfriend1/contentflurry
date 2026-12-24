@@ -65,7 +65,8 @@ export class Records {
 
   /** Choose where, and for how many years records the law needs are kept after someone is erased. */
   save(p: Principal, place: RecordPlace, years: number): void {
-    this.host.allow(p, { can: "write", table: "settings", to: "choose how long records are kept" });
+    const records = part(this.host.asPerson(p).content.settings, "records");
+    records.checkChange();
     if (place !== "other" && !Object.hasOwn(recordPlaces, place))
       throw new ContentFlurryError("CF-MEM009", { reason: "choose a place from the list" });
     if (!Number.isInteger(years) || years < 1 || years > 30)
@@ -73,7 +74,7 @@ export class Records {
         reason: "use a whole number of years from 1 to 30",
       });
     this.host.change(() => {
-      part(this.host.db, "records").save({ place, years });
+      records.save({ place, years });
       this.host.audit(
         p,
         "settings.records",

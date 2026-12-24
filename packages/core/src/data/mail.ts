@@ -130,8 +130,7 @@ export class Mail {
 
   /** Stops unless `p` may set up email, before anything slow such as trying the server. */
   checkMayChange(p: Principal): void {
-    // Any account at all: what matters is that one would be set up.
-    this.settings(p).checkChange({ mail: {} as never });
+    part(this.settings(p), "mail").checkChange();
   }
 
   /** How email is set up, without the password, or null while it's off. */

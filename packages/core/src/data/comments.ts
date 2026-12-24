@@ -258,7 +258,8 @@ export class Comments {
 
   /** Turn comments on, or change how they work. People sign in to comment, so members have to be on. */
   saveSettings(p: Principal, input: CommentSettings): void {
-    this.host.allow(p, { can: "write", table: "settings", to: "set up comments", person: true });
+    const comments = part(this.host.asPerson(p).content.settings, "comments");
+    comments.checkChange();
     if (!this.host.members().settings())
       throw stop(
         "turn members on first. People sign in with a code sent to their email before their comment shows",
@@ -269,7 +270,7 @@ export class Comments {
     const approve = input.approve === "every" ? "every" : "first";
     const before = this.settings();
     this.host.change(() => {
-      part(this.db, "comments").save({ types, approve });
+      comments.save({ types, approve });
       if (!before) this.host.hearAbout();
       this.host.audit(
         p,
@@ -283,9 +284,9 @@ export class Comments {
 
   /** Nobody sees comments or can write one. They're kept, so turning it on again brings them back. */
   turnOff(p: Principal): void {
-    this.host.allow(p, { can: "write", table: "settings", to: "turn comments off", person: true });
+    const comments = part(this.host.asPerson(p).content.settings, "comments");
     this.host.change(() => {
-      part(this.db, "comments").remove();
+      comments.remove();
       this.host.audit(p, "comment.settings", "comments", "Turned comments off");
     });
     this.host.changed(["comments"]);
