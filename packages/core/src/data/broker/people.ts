@@ -54,7 +54,10 @@ export abstract class People extends Notices {
   readonly savedViews = new SavedViews({
     ...this.context(),
     typeDef: (type) => this.typeDef(type),
-    mayList: (p, type) => void this.requireDrafts(p, type),
+    mayList: (p, type) => {
+      if (!this.opensSome(p, "see", type))
+        this.allow(p, { can: "see", table: type, to: `see ${this.one(type)} drafts` });
+    },
     managesPeople: (p) => this.holds(p, "write", "people"),
   });
 

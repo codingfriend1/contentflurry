@@ -13,9 +13,12 @@ export abstract class Search extends Reading {
     row: (id) => this.row(id),
     titleOf: (type) => this.titleOf(type),
     holds: (p, op, on) => this.holds(p, op, on),
-    seenSql: (p, type, as) => this.seenSql(p, type, as),
-    groupSql: (p, type) => this.groupSql(p, type),
-    audiencesOf: (p, type) => this.audiencesOf(p, type),
+    openIds: (p, types, locale) =>
+      types.flatMap((type) =>
+        this.unlessRefused(() =>
+          this.asKind(p, type, "live").find({ query: { locale }, fields: { id: true } }),
+        ).map((item) => String(item.id)),
+      ),
     readable: (p, item, live) => this.readable(p, item, live),
     opensAPage: (read, type) => this.opensAPage(read, type),
     view: (p, doc) => this.view(p, doc),

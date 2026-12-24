@@ -14,10 +14,11 @@ import type { ContentType } from "@contentflurry/schema";
 import { dateField } from "../data/broker/helpers.ts";
 
 /**
- * Which version of each item a kind's records hold: what's `live` on the site, or the `drafts` people
- * work on, which is what's live where nobody changed it since.
+ * Which items of a kind, and which version of each, its records hold: what's `live` on the site, the
+ * `drafts` people work on, which is what's live where nobody changed it since, or what's in the
+ * `trash`, as its latest draft.
  */
-export type Stage = "live" | "drafts";
+export type Stage = "live" | "drafts" | "trash";
 
 /** What every item has besides its fields, which always comes back with one anyone may see. */
 const itemColumns = {
@@ -49,6 +50,8 @@ const itemColumns = {
   /** Who saved the version it holds, and when. */
   savedBy: text(),
   savedAt: text(),
+  /** When it went in the trash. */
+  deletedAt: text().optional(),
 };
 export const itemFields = Object.keys(itemColumns);
 
@@ -97,9 +100,9 @@ CREATE TEMP VIEW ${called} AS SELECT d.rowid AS rowid, d.id, d.locale, d.status,
   d.draft_version_id IS NOT NULL AS has_draft,
   d.id IN (SELECT document_id FROM schedules) AS scheduled,
   COALESCE(d.place, ${unplaced}) AS place, ${dated} AS dated,
-  v.created_by AS saved_by, v.created_at AS saved_at${fields.map((f) => `,\n  ${f}`).join("")}
+  v.created_by AS saved_by, v.created_at AS saved_at, d.deleted_at${fields.map((f) => `,\n  ${f}`).join("")}
 FROM documents d JOIN versions v ON v.id = ${version}
-WHERE d.type = '${type.replaceAll("'", "''")}' AND d.deleted_at IS NULL;`;
+WHERE d.type = '${type.replaceAll("'", "''")}' AND d.deleted_at IS ${stage === "trash" ? "NOT NULL" : "NULL"};`;
 }
 
 /**
