@@ -33,6 +33,11 @@ export const areas = {
 export const reserved = [
   "people",
   "passkeys",
+  "sessions",
+  "signInCodes",
+  "memberPasskeys",
+  "memberSessions",
+  "memberCodes",
   "settings",
   "site",
   "readers",

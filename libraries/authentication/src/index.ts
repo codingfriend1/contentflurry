@@ -1,4 +1,5 @@
 export {
+  type CodeRow,
   codeLength,
   codeMinutes,
   EmailCodes,
@@ -12,8 +13,8 @@ export {
   type PasskeyRow,
   type PasskeyToCheck,
   passkeyName,
+  type SessionRow,
   type SignIn,
   SignIns,
   sessionDays,
 } from "./sign-ins.ts";
-export { codeTable, passkeyTable, sessionTable } from "./tables.ts";

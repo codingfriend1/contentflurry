@@ -62,7 +62,7 @@ The parts of the site, such as `images`, `themes` and `comments`, are in `areas`
 - **A change has to fit before and after.** The Organizer can't change a post so that it no longer fits, because that takes it out of their reach.
 - **Publishing doesn't reveal.** Someone who may publish a record still sees only the fields opened to them.
 - **A new kind of content is closed** to everyone but the Owner and Managers until a role names it.
-- **Some parts are never in a role you can edit**: people, settings, how often pages are read, backups, raw HTML and the activity log (`reserved`). So no role can give itself more.
+- **Some parts are never in a role you can edit**: people, settings, how often pages are read, backups, raw HTML, the activity log, and where people sign in with what (`reserved`). So no role can give itself more.
 - **An AI helper never does more than the person it works for**, whatever its own role says. Within that its roles decide, trashing, sharing and switching the theme included. It never chooses which plugins run, and never reaches people, settings, backups or the activity log (`never` in `access.ts`).
 - **Every person has the locked permissions** in `lockedPermissions`, such as looking after their own passkeys. Nobody can change them, and each says why.
 - **An AI helper can ask for one change to settings** when a permission with `needsApproval: true` says so. Its person approves it with a passkey, and the broker opens that one call, never more (`approvals.ts`, D-250).

@@ -29,4 +29,6 @@ broker.asRole("sign-in").content.passkeys.update({ id }, { counter });
 - **`asPerson(p)`** asks as someone, with their roles and the locked permissions every person has. **`asRole(name)`** asks as one of the site's own jobs, such as `sign-in`, which can do only what its role in `siteRoles` opens. No code can do everything.
 - **Locked permissions** (`lockedPermissions`) and **what always asks for a passkey** (`lockedAsking`) are data, each with a `why`, so the Roles page can show what's fixed instead of it being only in code.
 
+Sign-ins, passkeys and codes by email, for the team and for members, are in [`sign-ins.ts`](sign-ins.ts). The authentication library reads them through `asRole("sign-in")` and `asRole("members")`.
+
 A request that changes something asks for a passkey used in the last few minutes when every permission that opens it says `confirm`, or when `lockedAsking` says so (D-253).

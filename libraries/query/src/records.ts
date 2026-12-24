@@ -21,8 +21,8 @@ export interface Records<R> {
   /** The one row that fits, or null. */
   get(query: Find<R>): R | null;
   create(row: Partial<R>): void;
-  /** Changes every row that fits, and says how many. */
-  update(query: Find<R>, change: Partial<R>): number;
+  /** Changes every row that fits, and says how many. A number can be added to: `increment(1)`. */
+  update(query: Find<R>, change: Change<R>): number;
   /** Removes every row that fits, and says how many. */
   remove(query: Find<R>): number;
 }

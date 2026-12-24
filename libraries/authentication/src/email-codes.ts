@@ -1,7 +1,6 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { Limit } from "@contentflurry/limits";
-import { increment, type Query } from "@contentflurry/query";
-import type { codeTable } from "./tables.ts";
+import { increment, type Records } from "@contentflurry/query";
 
 /** How long a code and its link work, and how many wrong tries a code allows. */
 export const codeMinutes = 10;
@@ -24,8 +23,21 @@ interface Sent {
   link: string;
 }
 
+/** A code and link sent by email, as it's kept. `id`, `link` and `code` are hashes. */
+export interface CodeRow {
+  id: string;
+  link: string;
+  purpose: string;
+  email: string;
+  personId: string | null;
+  code: string;
+  tries: number;
+  expiresAt: string;
+}
+
 interface Options {
-  codes: Query<ReturnType<typeof codeTable>["columns"]>;
+  /** Whoever hands these out decides who may ask for them. */
+  codes: Records<CodeRow>;
   now: () => string;
   /** Someone typed too many wrong codes in a row. */
   guessed: (ip: string) => void;
@@ -96,8 +108,8 @@ export class EmailCodes {
     const handle = randomBytes(32).toString("base64url");
     const link = randomBytes(32).toString("base64url");
     const code = String(randomInt(10 ** codeLength)).padStart(codeLength, "0");
-    this.#codes.find({ email, purpose }).remove();
-    this.#codes.add({
+    this.#codes.remove({ email, purpose });
+    this.#codes.create({
       id: this.#hash(handle),
       link: this.#hash(link),
       purpose,
@@ -112,46 +124,46 @@ export class EmailCodes {
 
   /** Check a typed code and use it up. Wrong ones count, and the last one allowed ends it. */
   useCode(purpose: string, handle: string, typed: string, ip: string): Proven {
-    const found = this.#codes.find({ id: this.#hash(handle), purpose, expiresAt: this.#open() });
-    const row = found.first();
+    const which = { id: this.#hash(handle), purpose, expiresAt: this.#open() };
+    const row = this.#codes.get(which);
     if (!row) throw this.#refuse("gone");
     if (!same(row.code, hashCode(handle, typed.replace(/\D/g, "")))) {
       if (row.tries + 1 >= codeTries) {
-        found.remove();
+        this.#codes.remove(which);
         this.#guessed(ip);
         throw this.#refuse("gone");
       }
-      found.set({ tries: increment(1) });
+      this.#codes.update(which, { tries: increment(1) });
       throw this.#refuse("wrong");
     }
-    found.remove();
+    this.#codes.remove(which);
     return row;
   }
 
   /** Whom a link is for, without using it: mail programs open links to check them. */
   readLink(purpose: string, link: string): Proven | null {
-    return this.#byLink(purpose, link).first() ?? null;
+    return this.#codes.get(this.#byLink(purpose, link));
   }
 
   useLink(purpose: string, link: string): Proven {
     const row = this.readLink(purpose, link);
     if (!row) throw this.#refuse("gone");
-    this.#byLink(purpose, link).remove();
+    this.#codes.remove(this.#byLink(purpose, link));
     return row;
   }
 
   /** Make every code and link for an address stop working. */
   forget(email: string): void {
-    this.#codes.find({ email }).remove();
+    this.#codes.remove({ email });
   }
 
   /** Remove the ones that have run out. Returns how many. */
   prune(): number {
-    return this.#codes.find({ expiresAt: { $lte: this.#now() } }).remove();
+    return this.#codes.remove({ expiresAt: { $lte: this.#now() } });
   }
 
   #byLink(purpose: string, link: string) {
-    return this.#codes.find({ link: this.#hash(link), purpose, expiresAt: this.#open() });
+    return { link: this.#hash(link), purpose, expiresAt: this.#open() };
   }
 
   #open() {

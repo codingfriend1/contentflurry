@@ -256,7 +256,7 @@ export class Mail {
   /** Nobody signs in by email any more, so there's no reason to keep their addresses. */
   private forgetAddresses(): void {
     this.host.db.principals.find({ email: { $exists: true } }).set({ email: null });
-    this.host.db.signInCodes.every().remove();
+    this.host.asRole("sign-in").content.signInCodes.remove({});
   }
 }
 
