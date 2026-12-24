@@ -272,10 +272,17 @@ export class Query<C extends Columns, R = Row<C>> {
           const any = starts.map(() => `${column} LIKE ? ESCAPE '\\'`).join(" OR ");
           tests.push(test === "$startsWith" ? `(${any})` : `(${column} IS NULL OR NOT (${any}))`);
           values.push(...starts.map((start) => `${likeEscaped(start)}%`));
-        } else if (test === "$in") {
+        } else if (test === "$in" || test === "$nin") {
           // One value however long the list is, since a statement can have only so many.
-          tests.push(`${column} IN (SELECT value FROM json_each(?))`);
+          const listed = `${column} IN (SELECT value FROM json_each(?))`;
+          tests.push(test === "$in" ? listed : `(${column} IS NULL OR NOT ${listed})`);
           values.push(JSON.stringify((than as unknown[]).map((value) => this.stored(key, value))));
+        } else if (test === "$has") {
+          tests.push(`EXISTS (SELECT 1 FROM json_each(${column}) WHERE value = ?)`);
+          values.push(than as Value);
+        } else if (test === "$hasContaining") {
+          tests.push(`EXISTS (SELECT 1 FROM json_each(${column}) WHERE value LIKE ? ESCAPE '\\')`);
+          values.push(`%${likeEscaped(than)}%`);
         } else {
           const sign = Object.hasOwn(signs, test) && signs[test as keyof typeof signs];
           if (!sign) throw new Error(`${test} isn't a way to compare ${this.name}.${key}.`);

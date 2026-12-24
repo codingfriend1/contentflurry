@@ -10,6 +10,8 @@ export interface Test<T = Plain> {
   $lt?: T;
   $lte?: T;
   $in?: readonly T[];
+  /** None of these. A row without a value is none of them too. */
+  $nin?: readonly T[];
   $ne?: T;
   /** Whether there's a value at all. */
   $exists?: boolean;
@@ -19,6 +21,10 @@ export interface Test<T = Plain> {
   $startsWith?: string | readonly string[];
   /** Text that starts with none of these, or that's empty. */
   $notStartsWith?: string | readonly string[];
+  /** A list that has this in it, such as a tag. */
+  $has?: Plain;
+  /** A list with something in it that has this text in it, whatever its case. */
+  $hasContaining?: string;
 }
 
 /** In SQL. `IS NOT` also finds rows without a value, as `$ne` should. */

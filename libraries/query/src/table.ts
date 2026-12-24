@@ -79,7 +79,7 @@ export const boolean = () =>
     save: (value) => (typeof value === "boolean" ? Number(value) : value),
     read: (stored) => stored === 1,
   });
-/** Anything JSON can say. A query can't look inside it. */
+/** Anything JSON can say. A query can look inside a list with `$has` and `$hasContaining`. */
 export const json = <T>() =>
   new Column<T>({
     kind: "TEXT",

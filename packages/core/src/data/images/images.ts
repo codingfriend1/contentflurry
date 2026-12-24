@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { imageWidths, sizedName, stripLocation } from "@contentflurry/images";
+import type { Find } from "@contentflurry/query";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { textOf } from "../../content/search.ts";
@@ -26,6 +27,8 @@ interface ImageHost extends SwapHost {
 }
 
 /** Which images to find. */
+type MediaFind = Find<RowOf<"media">>;
+
 interface AskedImages {
   query?: {
     /** In this folder, or with "" in none. */
@@ -126,63 +129,55 @@ export class Images {
 
   /** Images, newest first. */
   find(p: Principal, ask: AskedImages = {}): Media[] {
-    const { sql, args } = this.matching(p, ask);
-    // Ids are made in order of time, so the next ones are those before the last one seen.
     const { after, limit = 60 } = ask;
-    const ids = this.host.db.ask<{ id: string }>(
-      `SELECT id FROM media WHERE ${sql}${after ? " AND id < ?" : ""} ORDER BY ${after ? "" : "created_at DESC, "}id DESC LIMIT ?`,
-      ...args,
-      ...(after ? [after] : []),
-      Math.min(Math.max(limit, 1), 1000),
+    // Ids are made in order of time, so the next ones are those before the last one seen.
+    const fitting = this.matching(p, ask).map((one) =>
+      after ? { ...one, id: { ...(one.id as object), $lt: after } } : one,
     );
-    return ids.map((r) => this.asSeenBy(p, this.byId(r.id)));
+    const found = this.host.db.media.find(...(fitting as [MediaFind, ...MediaFind[]]));
+    return (after ? found.newest("id") : found.newest("createdAt"))
+      .limit(Math.min(Math.max(limit, 1), 1000))
+      .all()
+      .map((row) => this.asSeenBy(p, toMedia(row)));
   }
 
   /** How many there are, whatever the `limit`. */
   count(p: Principal, ask: AskedImages = {}): number {
-    const { sql, args } = this.matching(p, ask);
-    return (
-      this.host.db.ask<{ n: number }>(`SELECT count(*) AS n FROM media WHERE ${sql}`, ...args)[0]
-        ?.n ?? 0
-    );
+    const fitting = this.matching(p, ask) as [MediaFind, ...MediaFind[]];
+    return this.host.db.media.find(...fitting).count();
   }
 
-  private matching(p: Principal, { query = {}, search = "" }: AskedImages) {
+  /** What a list asks for, as any of these. */
+  private matching(p: Principal, { query = {}, search = "" }: AskedImages): MediaFind[] {
     this.host.allow(p, { can: "read", table: "images", to: "see images" });
-    const where: string[] = ["deleted_at IS NULL"];
-    const args: string[] = [];
+    // Folders and tags can say what's being prepared, so they're only for who sees the whole library.
     const publicOnly = this.seesPublicOnly(p);
+    const all: MediaFind = {
+      deletedAt: { $exists: false },
+      ...(query.missingAlt ? { alt: "" } : {}),
+      ...(query.folder !== undefined && !publicOnly ? { folder: query.folder } : {}),
+      ...(query.tag !== undefined && !publicOnly ? { tags: { $has: query.tag } } : {}),
+    };
     const words = search.trim();
-    if (words) {
-      const like = `%${words.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-      const found = [
-        "filename LIKE ? ESCAPE '\\'",
-        "alt LIKE ? ESCAPE '\\'",
-        "caption LIKE ? ESCAPE '\\'",
-      ];
-      if (!publicOnly)
-        found.push("EXISTS (SELECT 1 FROM json_each(media.tags) WHERE value LIKE ? ESCAPE '\\')");
-      where.push(`(${found.join(" OR ")})`);
-      args.push(...found.map(() => like));
-    }
-    if (query.missingAlt) where.push("trim(alt) = ''");
-    if (query.folder !== undefined && !publicOnly) {
-      where.push("folder = ?");
-      args.push(query.folder);
-    }
-    if (query.tag !== undefined && !publicOnly) {
-      where.push("EXISTS (SELECT 1 FROM json_each(media.tags) WHERE value = ?)");
-      args.push(query.tag);
-    }
-    if (query.unused) {
-      where.push("id NOT IN (SELECT value FROM json_each(?))");
-      args.push(JSON.stringify([...this.host.shown.inUse()]));
-    }
-    if (publicOnly) {
-      where.push("(open = 1 OR id IN (SELECT value FROM json_each(?)))");
-      args.push(JSON.stringify([...this.host.shown.publicIds()]));
-    }
-    return { sql: where.join(" AND "), args };
+    const searched: MediaFind[] = words
+      ? [
+          { filename: { $contains: words } },
+          { alt: { $contains: words } },
+          { caption: { $contains: words } },
+          ...(publicOnly ? [] : [{ tags: { $hasContaining: words } }]),
+        ]
+      : [{}];
+    // Not shown on any page, live or draft, and for someone who can't see the library, open to anyone
+    // or shown on a live page.
+    const unused = query.unused ? [...this.host.shown.inUse()] : undefined;
+    const ids = (more: Record<string, unknown> = {}): MediaFind => {
+      const test = { ...(unused ? { $nin: unused } : {}), ...more };
+      return Object.keys(test).length ? { id: test } : {};
+    };
+    const opened: MediaFind[] = publicOnly
+      ? [{ open: true, ...ids() }, ids({ $in: [...this.host.shown.publicIds()] })]
+      : [ids()];
+    return searched.flatMap((one) => opened.map((open) => ({ ...all, ...one, ...open })));
   }
 
   /** Store an image. The same bytes added twice give the same media item. */
@@ -221,7 +216,7 @@ export class Images {
         size: bytes.byteLength,
         width: input.width ?? null,
         height: input.height ?? null,
-        alt: input.alt ?? "",
+        alt: input.alt?.trim() ?? "",
         hash,
         createdBy: p.id,
         createdAt: this.host.now(),
