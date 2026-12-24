@@ -2,6 +2,7 @@ import type { EmailCodes } from "@contentflurry/authentication";
 import type { Principal } from "../../access/principal.ts";
 import { emailCodesFor } from "../../accounts/accounts.ts";
 import { askedEachTime } from "../../collections/asking.ts";
+import { part } from "../../collections/settings.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { isMailAddress } from "../mail.ts";
 import { stopped } from "./checks.ts";
@@ -39,7 +40,7 @@ export class EmailSignIn {
 
   /** Whether people who run the site can sign in by email. */
   isOn(): boolean {
-    return this.host.db.mailSettings.get()?.signIn ?? false;
+    return part(this.host.db, "mail").get()?.signIn ?? false;
   }
 
   /** The address someone chose to sign in with. Only their own. */

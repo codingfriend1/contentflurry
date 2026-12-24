@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { increment } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
+import { part } from "../collections/settings.ts";
 import { typeName } from "../content/type-names.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { Database } from "./database.ts";
@@ -115,7 +116,7 @@ export function announce(
   now: string,
   zone: string,
 ): void {
-  const settings = db.subscriberSettings.get();
+  const settings = part(db, "subscribers").get();
   const old = typeof date === "string" && date < before(now, newsHours * hour);
   if (
     old ||
@@ -151,12 +152,12 @@ export class Subscribers {
   // ---------- how it works here ----------
 
   settings(): SubscriberSettings | null {
-    return this.db.subscriberSettings.get();
+    return part(this.db, "subscribers").get();
   }
 
   /** Whether people can sign up and get emails now. */
   isOn(): boolean {
-    return this.db.subscriberSettings.get() !== null && this.host.mailIsOn();
+    return part(this.db, "subscribers").get() !== null && this.host.mailIsOn();
   }
 
   saveSettings(p: Principal, input: SubscriberSettings): void {
@@ -178,7 +179,7 @@ export class Subscribers {
       throw refused("choose a color for the buttons, such as #2f6f5e");
     const old = this.settings();
     this.host.change(() => {
-      this.db.subscriberSettings.save({
+      part(this.db, "subscribers").save({
         types,
         place: input.place,
         perDay: input.perDay,
@@ -208,7 +209,7 @@ export class Subscribers {
   turnOff(p: Principal): void {
     this.mayManage(p, "turn off subscribers");
     this.host.change(() => {
-      this.db.subscriberSettings.remove();
+      part(this.db, "subscribers").remove();
       this.db.subscriberMail.every().remove();
       this.db.mailings.find({ status: "waiting" }).set({ status: "off" });
       this.db.mailings.find({ status: "sending" }).set({ status: "sent" });

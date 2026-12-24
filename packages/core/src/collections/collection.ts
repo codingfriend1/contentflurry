@@ -33,7 +33,17 @@ export interface Collection {
   single?: true;
   /** What it keeps about people, from the list on the Privacy page, or `nothing`. */
   about: Purpose;
-  restore: Restore;
+  /**
+   * What restoring a backup does with it: `true` brings it back as it was, `false` leaves it as it is
+   * now. The site's own tables also say `never` or `members` (see `Restore`).
+   */
+  restore: Restore | boolean;
+  /**
+   * Fields of one-of-a-kind collections that a restore treats otherwise than the rest, such as
+   * `{ approved: true }` in one that's otherwise left as it is. The site's own also say `never` or
+   * `members`.
+   */
+  fieldsRestore?: Readonly<Record<string, Restore | boolean>>;
   /**
    * Fields that keep something else about people than the rest, for the Privacy page: `nothing` for
    * one that says nothing about anyone, such as when a code runs out.
@@ -51,6 +61,32 @@ export interface Collection {
 }
 
 export const collection = <C extends Collection>(described: C): C => described;
+
+const restoring = (way: Restore | boolean): Restore =>
+  way === true ? "replace" : way === false ? "keep" : way;
+
+/** How a restore treats each field that it treats otherwise than the rest, or a mistake. */
+function restoreFieldsOf(described: Collection): Record<string, Restore> | undefined {
+  const given = Object.entries(described.fieldsRestore ?? {});
+  if (!given.length) return undefined;
+  const whole = restoring(described.restore);
+  if (!described.single || (whole !== "replace" && whole !== "keep"))
+    throw new Error(
+      "Only a one-of-a-kind collection that's restored, or left as it is, can restore fields apart.",
+    );
+  return Object.fromEntries(
+    given.map(([name, way]) => {
+      const field = described.fields[name];
+      if (!field) throw new Error(`There's no field called ${name} to restore apart.`);
+      // A new server empties it, so it can't be one that's always there.
+      if (way === "never" && (field.required || "default" in field))
+        throw new Error(
+          `${name} can't be left out on a new server: it's required or has a default.`,
+        );
+      return [name, restoring(way)];
+    }),
+  );
+}
 
 // biome-ignore lint/suspicious/noExplicitAny: a column holds whatever its field does
 type AnyColumn = Columns[string] & { default(value: any): Columns[string] };
@@ -107,7 +143,9 @@ export type TableOf<C extends Collection> = C extends { single: true }
 
 /** The table a collection is kept in: an `id` unless it has a `key`, then a column for each field. */
 export function tableOf<C extends Collection>(described: C): TableOf<C> {
-  const { key, partOf = {}, fieldsAbout = {}, about, restore } = described;
+  const { key, partOf = {}, fieldsAbout = {}, about } = described;
+  const restore = restoring(described.restore);
+  const restoreFields = restoreFieldsOf(described);
   const fields = Object.entries(described.fields).map(([name, field]) => {
     let column = columnOf(name, field);
     if (key?.includes(name)) column = column.key();
@@ -117,7 +155,12 @@ export function tableOf<C extends Collection>(described: C): TableOf<C> {
     return [name, purpose ? column.about(purpose) : column];
   });
   if (described.single)
-    return settings({ columns: Object.fromEntries(fields), about, restore }) as never;
+    return settings({
+      columns: Object.fromEntries(fields),
+      about,
+      restore,
+      ...(restoreFields ? { restoreFields } : {}),
+    }) as never;
   const columns = Object.fromEntries([...(key ? [] : [["id", text().key()]]), ...fields]);
   return siteTable({ columns, index: described.index ?? [] }, { about, restore }) as never;
 }

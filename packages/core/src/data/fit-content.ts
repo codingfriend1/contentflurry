@@ -1,6 +1,7 @@
 import { type ContentType, type FieldDef, fieldToZod } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import type { Permission } from "../access/role.ts";
+import { part } from "../collections/settings.ts";
 import type { Rule } from "../proofreading/rules.ts";
 import type { Database } from "./database.ts";
 import type { BrokerHost } from "./members.ts";
@@ -199,12 +200,12 @@ export function followType(db: Database, from: string, to: string): void {
 
 /** Change which kinds comments and emails are on for, where this one is among them. */
 function onFor(db: Database, type: string, change: (types: string[]) => string[]): void {
-  const comments = db.commentSettings.get();
+  const comments = part(db, "comments").get();
   if (comments?.types.includes(type))
-    db.commentSettings.save({ ...comments, types: change(comments.types) });
-  const emails = db.subscriberSettings.get();
+    part(db, "comments").save({ ...comments, types: change(comments.types) });
+  const emails = part(db, "subscribers").get();
   if (emails?.types.includes(type))
-    db.subscriberSettings.save({ ...emails, types: change(emails.types) });
+    part(db, "subscribers").save({ ...emails, types: change(emails.types) });
 }
 
 /** An import that runs again finds the choices it made into items under their new kind. */

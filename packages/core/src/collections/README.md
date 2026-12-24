@@ -26,10 +26,13 @@ broker.asRole("sign-in").content.passkeys.update({ id }, { counter });
 - **`whose`** names the field that says whose a record is, so a role can open “their own”. It's not a permission.
 - **`managedBy`** says who looks after it: `admin` (the default) gives it a form made from its fields, `plugin` leaves it to a plugin's own pages, and `site` to the site's own code, so the admin never lists it. It says nothing about who may read it: only roles do.
 - **`single: true`** is for something there's only one of, such as settings. It's asked with `get()` and `set()`, checked like the rest: `set` the first time is adding it, after that changing it.
+- **`restore`** says what restoring a backup does with it: `true` brings it back as it was, `false` leaves it as it is now. **`fieldsRestore`** treats single fields of a one-of-a-kind collection the other way, such as `{ approved: true }`. The site's own tables also say `never`, which a new server starts without, or `members` (see the query README).
 - **`fieldsAbout`** names fields that keep something else about people than the collection's `about`, such as `nothing`, for the Privacy page.
 - **Without `drafts` or `languages`** a collection is a plain table, made by `tableOf` from its fields. The SQL is what the query library writes, so a collection that moves here needs no upgrade when its columns stay the same.
 - **`asPerson(p)`** asks as someone, with their roles and the locked permissions every person has. **`asRole(name)`** asks as one of the site's own jobs, such as `sign-in`, which can do only what its role in `siteRoles` opens. No code can do everything.
 - **Locked permissions** (`lockedPermissions`) and **what always asks for a passkey** (`lockedAsking`) are data, each with a `why`, so the Roles page can show what's fixed instead of it being only in code.
+
+How the site is set up is one record, [`settings`](settings.ts): mail, the CDN, backups off the server, members, comments, emails to subscribers and business records, each a part that's empty until it's turned on. Ask a part with `part(db, "mail").get()`. What visitors see about the site is the content type `branding`.
 
 Sign-ins, passkeys, codes by email, keys for outside tools and AI apps, for the team and for members, are in [`sign-ins.ts`](sign-ins.ts).
 

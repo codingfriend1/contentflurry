@@ -6,6 +6,7 @@ import {
   settings,
 } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
+import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import {
   defaultRecordPlace,
@@ -41,7 +42,7 @@ interface RecordHost extends AboutHost {
 
 /** Where the business keeps its records, and for how many years the law there says to. */
 function recordRules(db: BrokerHost["db"]): { place: RecordPlace; years: number } {
-  const row = db.recordSettings.get();
+  const row = part(db, "records").get();
   const place = (row?.place ?? defaultRecordPlace) as RecordPlace;
   return {
     place,
@@ -72,7 +73,7 @@ export class Records {
         reason: "use a whole number of years from 1 to 30",
       });
     this.host.change(() => {
-      this.host.db.recordSettings.save({ place, years });
+      part(this.host.db, "records").save({ place, years });
       this.host.audit(
         p,
         "settings.records",

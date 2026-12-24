@@ -1,6 +1,7 @@
 import { isMailAddress, oneLine } from "@contentflurry/mail";
 import { forADay } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
+import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { openPassword, sealPassword } from "../security/sealed-password.ts";
 import type { Database } from "./database.ts";
@@ -151,7 +152,7 @@ export class Mail {
    */
   save(p: Principal, siteSecret: string, input: NewMailSettings): void {
     this.checkMayChange(p);
-    const before = this.host.db.mailSettings.get();
+    const before = part(this.host.db, "mail").get();
     const stop = (reason: string) => new ContentFlurryError("CF-MAIL001", { reason });
     const host = input.host.trim().toLowerCase();
     if (!/^(?=.{1,253}$)[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host) || !host.includes("."))
@@ -175,7 +176,7 @@ export class Mail {
     if ((input.password?.length ?? 0) > 1000) throw stop("the password is too long");
     const topics = Object.keys(mailTopics).filter((t) => input.topics.includes(t));
     this.host.change(() => {
-      this.host.db.mailSettings.save({
+      part(this.host.db, "mail").save({
         host,
         port: input.port,
         username,
@@ -214,7 +215,7 @@ export class Mail {
     const reason = this.host.neededBy();
     if (reason) throw new ContentFlurryError("CF-MAIL001", { reason });
     this.host.change(() => {
-      this.host.db.mailSettings.remove();
+      part(this.host.db, "mail").remove();
       this.forgetAddresses();
       this.host.db.mailWaiting.every().remove();
       this.host.audit(p, "mail.remove", "mail", "Turned email off");
@@ -223,19 +224,19 @@ export class Mail {
 
   /** Whether it's set up. */
   isOn(): boolean {
-    return this.host.db.mailSettings.get() !== null;
+    return part(this.host.db, "mail").get() !== null;
   }
 
   /** Have the owner hear about this too, if they get email at all. */
   hearAbout(topic: MailTopic): void {
     const topics = readMail(this.host.db)?.topics;
     if (topics && !topics.includes(topic))
-      this.host.db.mailSettings.set({ topics: [...topics, topic] });
+      part(this.host.db, "mail").set({ topics: [...topics, topic] });
   }
 
   /** The account to send through, with its password. For the sender only, never for a page. */
   account(siteSecret: string): MailAccount | { problem: string } | null {
-    const row = this.host.db.mailSettings.get();
+    const row = part(this.host.db, "mail").get();
     const settings = readMail(this.host.db);
     if (!row || !settings) return null;
     const password = openPassword(siteSecret, row.password);
@@ -250,7 +251,7 @@ export class Mail {
   /** Remember whether the last message went out, for Home and the Email page. */
   sent(problem: string | null): void {
     const now = this.host.now();
-    this.host.db.mailSettings.set(problem ? { problem } : { problem, sentAt: now });
+    part(this.host.db, "mail").set(problem ? { problem } : { problem, sentAt: now });
   }
 
   /** Nobody signs in by email any more, so there's no reason to keep their addresses. */
@@ -262,7 +263,7 @@ export class Mail {
 
 /** How email is set up, for code that has checked who asks. */
 export function readMail(db: Database): MailSettings | null {
-  const row = db.mailSettings.get();
+  const row = part(db, "mail").get();
   return row
     ? {
         host: row.host,

@@ -20,6 +20,7 @@ import {
 import { join, relative } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { constants, createZstdDecompress, zstdCompressSync } from "node:zlib";
+import { part } from "../../collections/settings.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { inSql, type Restore } from "../../query/table.ts";
 import { ActivitySeal } from "../activity-seal.ts";
@@ -166,7 +167,7 @@ export function restoreBackup(
     // server, gets them from the backup. Comments belong to members, so the same goes for them: they're
     // items, and the ones there are now are kept, so a comment someone deleted, or one of an account
     // that's gone, can't come back.
-    const unused = !db.members.any() && !db.memberSettings.get();
+    const unused = !db.members.any() && !part(db, "members").get();
     const restored = tablesThat("replace", ...(unused ? (["members"] as const) : []));
     const idsFor = (audience: "members" | "team") =>
       db.documents
@@ -187,9 +188,29 @@ export function restoreBackup(
           "CREATE TEMP TABLE kept_said AS SELECT * FROM main.versions WHERE document_id IN (SELECT id FROM temp.kept_comments)",
         );
       }
+      // Fields of settings that stay as they are now while the rest comes back, kept aside first.
+      const apart = fieldsApart(
+        restored.map((t) => t.name),
+        unused,
+      );
+      for (const { name, keep } of apart)
+        if (keep) db.exec(`CREATE TEMP TABLE kept_${name} AS SELECT ${keep} FROM main.${name}`);
       for (const { name } of restored) db.exec(`DELETE FROM main.${name}`);
       for (const { name, columns } of restored)
         db.exec(`INSERT INTO main.${name} (${columns}) SELECT ${columns} FROM backup.${name}`);
+      for (const { name, keep, bring } of apart) {
+        if (keep) {
+          db.exec(`UPDATE main.${name} SET (${keep}) = (SELECT ${keep} FROM temp.kept_${name})
+            WHERE EXISTS (SELECT 1 FROM temp.kept_${name})`);
+          db.exec(`DROP TABLE temp.kept_${name}`);
+        }
+        if (bring) {
+          // Settings have one row, which there's to be for what comes back.
+          db.exec(`INSERT OR IGNORE INTO main.${name} (id) SELECT id FROM backup.${name}`);
+          db.exec(`UPDATE main.${name} SET (${bring}) = (SELECT ${bring} FROM backup.${name})
+            WHERE EXISTS (SELECT 1 FROM backup.${name})`);
+        }
+      }
       if (!unused) {
         db.exec(
           "DELETE FROM main.versions WHERE document_id IN (SELECT id FROM main.documents WHERE type = 'comments')",
@@ -294,6 +315,9 @@ export async function recoverSite(dataDir: string, backup: string, secret: strin
   const db = openDatabase(temp);
   try {
     for (const { name } of tablesThat("never")) db.exec(`DELETE FROM ${name}`);
+    for (const [name, described] of Object.entries(tables))
+      for (const [field, way] of Object.entries(fieldsOf(described)))
+        if (way === "never") db.exec(`UPDATE ${inSql(name)} SET ${inSql(field)} = NULL`);
     new ActivitySeal(db, secret).moveHere();
     db.exec("PRAGMA journal_mode = DELETE");
   } finally {
@@ -371,6 +395,28 @@ function folderName(at: Date, reason: BackupReason): string {
   return `${at.toISOString().slice(0, 19).replaceAll(":", "-")}Z-${reason}`;
 }
 
+/**
+ * The fields of settings that a restore treats otherwise than their table: in a table that comes back
+ * (`restored`), the ones to `keep` as they are now; in any other, the ones to `bring` back.
+ */
+function fieldsApart(
+  restored: string[],
+  unused: boolean,
+): { name: string; keep: string; bring: string }[] {
+  return Object.entries(tables).flatMap(([table, described]) => {
+    const restoreFields = fieldsOf(described);
+    if (!Object.keys(restoreFields).length) return [];
+    const name = inSql(table);
+    const back = restored.includes(name);
+    const pick = (comes: boolean) =>
+      Object.entries(restoreFields)
+        .filter(([, way]) => (way === "replace" || (way === "members" && unused)) === comes)
+        .map(([field]) => inSql(field))
+        .join(", ");
+    return [{ name, keep: back ? pick(false) : "", bring: back ? "" : pick(true) }];
+  });
+}
+
 /** The tables that a restore treats in one of these ways. */
 const tablesThat = (...ways: Restore[]) =>
   Object.entries(tables)
@@ -414,3 +460,6 @@ function weekOf(iso: string): string {
   );
   return monday.toISOString().slice(0, 10);
 }
+
+const fieldsOf = (described: object): Readonly<Record<string, Restore>> =>
+  "restoreFields" in described ? (described.restoreFields as Record<string, Restore>) : {};

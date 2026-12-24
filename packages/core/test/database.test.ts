@@ -90,7 +90,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"106 a4243256663d"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"107 10de25b66eed"`);
 });
 
 it("removes the table comments were in before they were items, and keeps the items", () => {
@@ -138,5 +138,35 @@ it("calls the site's own settings branding, also in the roles that open them", (
   expect(now.prepare("SELECT required_preservation_days AS d FROM erase_rules").get()).toEqual({
     d: "settings.taxRecordPreservationDays",
   });
+  now.close();
+});
+
+it("puts the settings that were tables of their own in one record, then drops the tables", () => {
+  const path = file();
+  const old = openDatabase(path);
+  old.exec(`
+    CREATE TABLE mail_settings (id INTEGER NOT NULL, host TEXT, port INTEGER, topics TEXT, sign_in INTEGER, PRIMARY KEY (id));
+    INSERT INTO mail_settings VALUES (1, 'smtp.example.com', 587, '["comments"]', 1);
+    CREATE TABLE record_settings (id INTEGER NOT NULL, place TEXT, years INTEGER, PRIMARY KEY (id));
+    INSERT INTO record_settings VALUES (1, 'us', 7);
+    PRAGMA user_version = ${latestVersion - 1};
+  `);
+  old.exec("DROP TABLE settings");
+  old.close();
+  const now = openDatabase(path);
+  const row = now.prepare("SELECT mail, records, cdn FROM settings").get() as Record<
+    string,
+    string
+  >;
+  expect(JSON.parse(row.mail as string)).toEqual({
+    host: "smtp.example.com",
+    port: 587,
+    topics: ["comments"],
+    signIn: true,
+  });
+  expect(JSON.parse(row.records as string)).toEqual({ place: "us", years: 7 });
+  expect(row.cdn).toBeNull();
+  const table = "SELECT count(*) AS n FROM sqlite_master WHERE name = 'mail_settings'";
+  expect(now.prepare(table).get()).toEqual({ n: 0 });
   now.close();
 });
