@@ -1,4 +1,4 @@
-import { fieldToZod } from "@contentflurry/collections/validate";
+import { fieldToZod } from "@contentflurry/collections/validation";
 import type { ContentType, FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import { isData, type Permission } from "../access/role.ts";

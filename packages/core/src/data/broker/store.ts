@@ -1,4 +1,4 @@
-import { check } from "@contentflurry/collections/validate";
+import { check } from "@contentflurry/collections/validation";
 import { shortIp } from "@contentflurry/middleware";
 import { type ContentType, type FieldDef, isCollection, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";

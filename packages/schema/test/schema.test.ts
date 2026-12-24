@@ -1,4 +1,4 @@
-import { fieldToZod } from "@contentflurry/collections/validate";
+import { fieldToZod } from "@contentflurry/collections/validation";
 import { describe, expect, it } from "vitest";
 import { f, routeParams, type, typeToZod } from "../src/index.ts";
 

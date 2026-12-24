@@ -1,4 +1,4 @@
-import { check } from "@contentflurry/collections/validate";
+import { check } from "@contentflurry/collections/validation";
 import type { FieldDef } from "@contentflurry/schema";
 import { typeToZod } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";

@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { Conflict, type DraftStore, Drafts, type Pointers, type Version } from "../src/drafts.ts";
+import {
+  Conflict,
+  type DraftStore,
+  Drafts,
+  type Pointers,
+  type Version,
+} from "../src/drafts/drafts.ts";
 
 type Data = Record<string, unknown>;
 

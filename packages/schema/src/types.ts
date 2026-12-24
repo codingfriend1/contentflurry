@@ -1,4 +1,4 @@
-import { fieldToZod } from "@contentflurry/collections/validate";
+import { fieldToZod } from "@contentflurry/collections/validation";
 import { z } from "zod";
 import type { FieldDef } from "./f.ts";
 

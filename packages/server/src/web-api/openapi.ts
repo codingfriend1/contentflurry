@@ -1,5 +1,5 @@
 import type { ApiDescription } from "@contentflurry/admin";
-import { plainFieldSchema } from "@contentflurry/collections/validate";
+import { plainFieldSchema } from "@contentflurry/collections/validation";
 import type { Broker, Principal } from "@contentflurry/core";
 import { isCollection } from "@contentflurry/schema";
 

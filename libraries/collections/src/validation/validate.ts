@@ -3,8 +3,8 @@
  * whoever filled it in.
  */
 import { z } from "zod";
-import { type FieldDef, linksTo } from "./define.ts";
-import { moneyText } from "./money.ts";
+import { moneyText } from "../formats/money.ts";
+import { type FieldDef, linksTo } from "../schema/define.ts";
 
 const id = z.uuid();
 // ProseMirror JSON: a tree of nodes. Which nodes there are is for the editor and Markdown to know.
