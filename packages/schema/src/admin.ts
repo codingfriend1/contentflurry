@@ -90,18 +90,6 @@ export function adminPeopleFor(call: PeopleCall): AdminPeople {
 
 // Content --------------------------------------------------------------------------------------------
 
-/** One version of an item, newest first. What's live and what's being worked on can be two of them. */
-export interface Version {
-  id: string;
-  createdBy: string;
-  createdAt: string;
-  message: string | null;
-  /** It's what visitors see. */
-  published: boolean;
-  /** It's what's being worked on. */
-  current: boolean;
-}
-
 type Which = string | Parameters<ContentOf["update"]>[0];
 
 /** What the site keeps about an item beside its fields. */
@@ -168,7 +156,6 @@ export interface AdminContentOf
   publish(which: Which, options?: { heed?: boolean }): Promise<Item>;
   /** Off the site. It's kept as a draft. */
   unpublish(which: Which): Promise<Item>;
-  versions(id: string): Promise<Version[]>;
 }
 
 type BuiltIn = "posts" | "pages" | "categories" | "tags" | "menus" | "branding" | "design";
@@ -184,7 +171,6 @@ export function adminContentFor(call: ContentCall): AdminContent {
     update: async (which, data, options) => item(call(type, "update", { which, data, options })),
     publish: async (which, options) => item(call(type, "publish", { which, options })),
     unpublish: async (which) => item(call(type, "unpublish", { which })),
-    versions: async (id) => call(type, "versions", { which: id }) as Version[],
   });
   return new Proxy({} as AdminContent, {
     get(_, type) {

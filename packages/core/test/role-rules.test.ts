@@ -254,10 +254,10 @@ describe("publishing with some fields", () => {
     const first = doc.versionId;
     const later = edit(owner, doc, { notes: "corrected" });
     const p = holder(rule({ write: ["price"] }));
-    expect(() => broker.restoreVersion(p, doc.id, first as string)).toThrow(limited);
+    expect(() => broker.revert(p, doc.id, first as string)).toThrow(limited);
     const priced = edit(p, later, { price: 8 });
     expect(priced.data.price).toBe(8);
-    expect(broker.restoreVersion(p, doc.id, later.versionId as string).data.price).toBe(5);
+    expect(broker.revert(p, doc.id, later.versionId as string).data.price).toBe(5);
   });
 });
 

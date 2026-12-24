@@ -193,7 +193,7 @@ describe("a page only members can open", () => {
     expect(tags).toEqual(expect.arrayContaining([`doc:${id}`, "type:posts", "paths", "search"]));
     broker.updateDraft(owner, id, { title: "New" }, { baseVersionId: before });
     broker.publish(owner, id);
-    broker.restoreVersion(owner, id, before);
+    broker.revert(owner, id, before);
     broker.publish(owner, id);
     broker.unpublish(owner, id);
     broker.publish(owner, id);

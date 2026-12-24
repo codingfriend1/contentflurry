@@ -283,6 +283,20 @@ describe("content", () => {
     expect(broker.trashed(owner)).toHaveLength(2);
   });
 
+  it("goes back to an earlier version, which waits to be published", async () => {
+    const { posts } = content();
+    const soup = await posts?.get({ query: { slug: "soup" } });
+    await posts?.publish((await posts.update(soup?.id ?? "", { title: "Soup, again" })).id);
+    const [now, before] = (await posts?.versions(soup?.id ?? "")) ?? [];
+    expect(now?.published).toBe(true);
+    const draft = await posts?.revert({ query: { slug: "soup" } }, before?.id ?? "");
+    expect(draft?.title).toBe("Soup");
+    // What's live stays until it's published.
+    expect((await content(visitor).posts?.get(soup?.id ?? ""))?.title).toBe("Soup, again");
+    await expect(posts?.revert(soup?.id ?? "", "")).rejects.toThrow(/which version/);
+    await expect(content(visitor).posts?.versions(soup?.id ?? "")).rejects.toThrow();
+  });
+
   it("changes every match or none, and draws pages again once it's saved", async () => {
     const { posts } = content();
     const told: string[][] = [];

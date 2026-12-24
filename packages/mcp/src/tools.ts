@@ -428,7 +428,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     "Roll back: make an earlier version the new draft. The owner publishes it to make it live.",
     { id: z.string(), version: z.string() },
     ({ id, version }) => {
-      const d = broker.restoreVersion(agent(), id, version);
+      const d = broker.revert(agent(), id, version);
       return { ...summary(d), preview: previewLink(d.id) };
     },
   );

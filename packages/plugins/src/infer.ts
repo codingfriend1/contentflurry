@@ -589,6 +589,13 @@ class Look {
       case "remove":
         this.needs("delete", table);
         break;
+      case "versions":
+        this.read(table, everything(true));
+        break;
+      case "revert":
+        // Any field can be different in the version it goes back to.
+        this.change(table, "write", undefined, used);
+        break;
     }
     // With a query in place of an id, it looks for it among the drafts too.
     if (node.arguments[0]?.type === "ObjectExpression")
