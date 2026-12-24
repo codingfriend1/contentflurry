@@ -68,7 +68,7 @@ export class Agents {
       p.for !== undefined &&
       !p.paused &&
       this.opensAdmin(p.id) &&
-      this.host.roleAssignments.all(p.for.id).includes("owner")
+      this.host.authorization.rolesOf(p.for.id).includes("owner")
     );
   }
 
