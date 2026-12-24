@@ -2,11 +2,12 @@ import { type AskedSingle, askedEachTime, asking, type Checks } from "@contentfl
 import type { Records, Single } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
 import type { Facts, Fields, Operation, Permission, Table } from "../access/role.ts";
+import type { Database } from "../data/database.ts";
 import type { Collection, RecordOf } from "./collection.ts";
 import { invites, roles, teams } from "./people.ts";
 import { settings } from "./settings.ts";
 import * as signIns from "./sign-ins.ts";
-import { redirects, savedViews } from "./site.ts";
+import { activity, redirects, savedViews } from "./site.ts";
 
 /** Every collection, by the name code asks it by: `site.asPerson(p).content.passkeys`. */
 export const collections = {
@@ -17,6 +18,7 @@ export const collections = {
   settings,
   redirects,
   savedViews,
+  activity,
 } as const;
 type CollectionName = keyof typeof collections;
 type Asking<C extends Collection> = C extends { single: true }
@@ -124,6 +126,10 @@ const forPeopleOnly: readonly string[] = ["settings", "savedViews"];
 /** A collection's fields, for a permission's conditions about them, such as `{ shared: true }`. */
 export const collectionDef = (on: string): Table | undefined =>
   (collections as Readonly<Record<string, Collection>>)[on];
+
+/** The table a collection is kept in, by its key in the database. */
+export const tableFor = (name: CollectionName): keyof Database =>
+  ((collections as Readonly<Record<string, Collection>>)[name]?.table ?? name) as keyof Database;
 
 /** Whether `p` may never ask this collection, because only a person may. */
 export const isForPeopleOnly = (p: Principal, on: string): boolean =>

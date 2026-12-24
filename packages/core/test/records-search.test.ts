@@ -29,3 +29,19 @@ it("searches several fields, whatever the case", () => {
   expect(ids(rows.search("y_o", ["query"]))).toEqual(["3"]);
   expect(rows.search("s%e", ["query"])).toEqual([]);
 });
+
+it("finds what starts with any of several words, or with none of them", () => {
+  const rows = views();
+  const ids = (found: { id: string }[]) => found.map((n) => n.id).sort();
+  expect(ids(rows.find({ query: { name: { $startsWith: ["Ca", "Do"] } } }))).toEqual(["1", "2"]);
+  expect(ids(rows.find({ query: { name: { $notStartsWith: ["Ca", "Do"] } } }))).toEqual(["3"]);
+  // _ is only itself.
+  expect(rows.find({ query: { name: { $startsWith: "C_" } } })).toEqual([]);
+});
+
+it("leaves out the first ones, for the next page", () => {
+  const rows = views();
+  const page = rows.find({ sort: { name: 1 }, limit: 1, skip: 1 });
+  expect(page.map((n) => n.name)).toEqual(["Dogs"]);
+  expect(rows.find({ sort: { name: 1 }, skip: 2 }).map((n) => n.name)).toEqual(["Sales"]);
+});

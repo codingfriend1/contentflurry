@@ -15,6 +15,10 @@ export interface Test<T = Plain> {
   $exists?: boolean;
   /** Text that has this in it, whatever its case, for searching. */
   $contains?: string;
+  /** Text that starts with this, or with any of these. */
+  $startsWith?: string | readonly string[];
+  /** Text that starts with none of these, or that's empty. */
+  $notStartsWith?: string | readonly string[];
 }
 
 /** In SQL. `IS NOT` also finds rows without a value, as `$ne` should. */

@@ -8,6 +8,8 @@ export interface Asked<R> {
   /** One column: `{ createdAt: 1 }` is oldest first, `-1` newest first. */
   sort?: Partial<Record<keyof R & string, 1 | -1>>;
   limit?: number;
+  /** Leave out this many first, for the next page. */
+  skip?: number;
   /** Only these columns: `{ name: true }`. */
   fields?: Partial<Record<keyof R & string, true>>;
 }
@@ -60,13 +62,13 @@ export function recordsOf<C extends Columns>(rows: Query<C>): Records<Row<C>> {
       : rows.find(...(any as [Find<Row<C>>, ...Find<Row<C>>[]]));
   };
   return {
-    find({ query, sort, limit, fields } = {}) {
+    find({ query, sort, limit, skip, fields } = {}) {
       let found = fitting(query);
       const order = Object.entries(sort ?? {}) as [keyof C & string, 1 | -1][];
       if (order.length > 1) throw new Error("Sort by one column.");
       const [by] = order;
       if (by) found = by[1] === 1 ? found.oldest(by[0]) : found.newest(by[0]);
-      if (limit !== undefined) found = found.limit(limit);
+      if (limit !== undefined || skip) found = found.limit(limit ?? Number.MAX_SAFE_INTEGER, skip);
       const only = Object.keys(fields ?? {}) as (keyof C & string)[];
       return (only.length ? found.only(...only).all() : found.all()) as Row<C>[];
     },
