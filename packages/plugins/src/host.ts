@@ -148,6 +148,7 @@ export class PluginHost {
     this.checks = new Checks(context, this.asks);
     this.broker.publishing.setCheck((item, ahead) => this.checks.publish(item, ahead));
     this.broker.groups.declared = () => this.asks.people.allGroups();
+    this.broker.pluginAs = (name) => this.principalOf(name);
     this.broker.users.kinds = () => this.asks.people.kinds();
     this.broker.rules.setIdeas(() =>
       this.active().flatMap(({ info }) =>

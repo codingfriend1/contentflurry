@@ -4,6 +4,7 @@ import { all } from "../access/role.ts";
 import { seenByVisitors, startingRoles, visitorsRole } from "../access/starting-roles.ts";
 import type { Content } from "../collections/asking.ts";
 import { textOf } from "../content/search.ts";
+import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { ContentService } from "../services/content.ts";
 import { keptAbout } from "./about-people.ts";
 import { Activity, Errors } from "./activity.ts";
@@ -47,6 +48,22 @@ export class Broker extends Subjects {
    *     await site.asPerson(p).content.posts.create({ title: "Hello" });
    *     site.asPerson(p).content.redirects.find({});
    */
+  /**
+   * Who a plugin's calls run as: what the owner approved for it and its own kinds. The plugin host
+   * says, when the site starts with plugins.
+   */
+  pluginAs: ((name: string) => Principal) | null = null;
+
+  /**
+   * Everything the site keeps, asked as a plugin, as its own calls are: `site.asPlugin("hearts")`.
+   * Inside a plugin, `content` is already this.
+   */
+  asPlugin(name: string): { content: Content & KindContent } {
+    if (!this.pluginAs)
+      throw new ContentFlurryError("CF-PLG002", { name, reason: "this site runs no plugins" });
+    return this.asPerson(this.pluginAs(name));
+  }
+
   override asPerson(p: Principal): { content: Content & KindContent } {
     const collections = super.asPerson(p).content;
     const kinds = new ContentService(this, p).client();
