@@ -20,8 +20,7 @@ export class Cdn {
 
   /** Stops unless `p` may set up Cloudflare, before anything slow such as trying the token. */
   checkMayChange(p: Principal): void {
-    // Any account at all: what matters is that one would be set up.
-    this.settings(p).checkChange({ cdn: {} as never });
+    part(this.settings(p), "cdn").checkChange();
   }
 
   /** How Cloudflare is set up, without the token, or null while it's off. */

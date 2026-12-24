@@ -279,7 +279,8 @@ export class Members {
   /** Turn members on, or change how they work. Codes and notices go by email, so email has to be set up. */
   saveSettings(p: Principal, input: MemberSettings): void {
     this.manage(p, "set up members", true);
-    this.host.allow(p, { can: "write", table: "settings", to: "set up members" });
+    const members = part(this.host.asPerson(p).content.settings, "members");
+    members.checkChange();
     const helpAddress = input.helpAddress.trim();
     if (!this.host.mailIsOn())
       throw refused("email has to be set up first, because codes are sent by email");
@@ -289,7 +290,7 @@ export class Members {
       throw refused("choose one of the waiting times listed");
     const before = this.settings();
     this.host.change(() => {
-      part(this.db, "members").save({
+      members.save({
         joinBy: input.join,
         helpAddress,
         waitDays: input.waitDays,
@@ -307,9 +308,9 @@ export class Members {
   /** Nobody can sign in while members are off. Accounts stay, so turning it on again brings them back. */
   turnOff(p: Principal): void {
     this.manage(p, "turn members off");
-    this.host.allow(p, { can: "write", table: "settings", to: "turn members off" });
+    const members = part(this.host.asPerson(p).content.settings, "members");
     this.host.change(() => {
-      part(this.db, "members").remove();
+      members.remove();
       const { memberSessions, memberCodes } = this.host.asRole("members").content;
       memberSessions.remove({});
       memberCodes.remove({});
