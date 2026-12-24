@@ -411,20 +411,27 @@ export abstract class Access extends Store {
     return {
       content: contentAs(
         {
-          holds: (q, op, on, record) => this.holdsRecord(q, op, on, record),
+          holds: (q, op, on, record) => {
+            // A change the person it works for approved with their passkey is as if they made it.
+            const person = this.approvedFor(q, op, on);
+            return this.holdsRecord(person ?? q, op, on, record);
+          },
           fields: (q, op, on, record) =>
             this.everyone(q)
               .map((r) => fieldsIn(opening(this.withLocked(r), op, on, record, undefined), op))
               .reduce(inBoth),
           asks: (q, op, on, record, changed) =>
-            (q.kind !== "system" && lockedAsking[on]?.ops.includes(op)) ||
-            asksToConfirm(this.withLocked(q), op, on, record, undefined, changed),
+            !this.approvedFor(q, op, on) &&
+            ((q.kind !== "system" && lockedAsking[on]?.ops.includes(op)) ||
+              this.isSensitive(op, on) ||
+              asksToConfirm(this.withLocked(q), op, on, record, undefined, changed)),
           confirm: (q, action) => {
             // Nobody is there to confirm for Claude, a key or a plugin, so it's for people only.
             if (q.kind === "agent" || q.kind === "plugin")
               throw new ContentFlurryError("CF-AUTH009", { principal: q.name, action });
             this.confirmed(q, action);
           },
+          denied: (q, op, on, action) => this.denied(q, op, on, action),
           rows: (name) => recordsOf(this.db[name] as never),
           single: (name) => singleOf(this.db[name] as never),
         },
@@ -859,13 +866,21 @@ export abstract class Access extends Store {
    * Refuse unless `p` may do this (see `Action`). It's checked here, behind every page, route and
    * tool, so none of them can forget it. A sensitive action may also ask for a passkey.
    */
+  /**
+   * The person `p` works for, as if they made this change themselves, when they approved it with their
+   * passkey (`withApproval`). Never for deleting.
+   */
+  private approvedFor(p: Principal, op: Operation, on: string): Principal | undefined {
+    if (op === "delete" || this.approved.get(p) !== on) return undefined;
+    const person = p.within?.find((q) => q.kind === "user");
+    if (!person) throw new Error("An approval is for a helper working for someone.");
+    return { ...person, confirmed: true };
+  }
+
   protected allow(p: Principal, action: Action): void {
-    const grant = action.can !== "anyone" && this.approved.get(p);
-    if (grant && action.can !== "delete" && action.table === grant) {
-      // The person it works for approved this one change with their passkey, so it's as if they made it.
-      const person = p.within?.find((q) => q.kind === "user");
-      if (!person) throw new Error("An approval is for a helper working for someone.");
-      this.allow({ ...person, confirmed: true }, action);
+    const person = action.can !== "anyone" && this.approvedFor(p, action.can, action.table);
+    if (person) {
+      this.allow(person, action);
       return;
     }
     if (action.can !== "anyone") this.opened(p, action);
@@ -881,39 +896,45 @@ export abstract class Access extends Store {
   private opened(p: Principal, asked: Exclude<Action, { can: "anyone" }>): void {
     const { can: verb, table: on, to: action, record: doc } = asked;
     const sensitive = this.isSensitive(verb, on);
-    if (!this.holds(p, verb, on, doc)) {
-      this.recordSecurity({
-        action: "request.denied",
-        principalId: p.id,
-        forId: p.for?.id,
-        target: `${verb} ${on}`,
-        summary: `Not allowed to ${action}`,
-      });
-      if (sensitive && (p.kind === "agent" || p.kind === "plugin"))
-        throw new ContentFlurryError("CF-AUTH009", { principal: p.name, action });
-      const stoppedBy = this.stoppedBy(p, verb, on, doc);
-      if (stoppedBy) {
-        const key = p.id.startsWith(keyIdPrefix);
-        const reason = {
-          paused: key ? "it has ended" : "it's paused",
-          role: key ? "it isn't something this key allows" : "Claude's role doesn't open that",
-          person: key
-            ? "the person who made it can't do that either"
-            : "the person it's working for can't do that either",
-        }[stoppedBy];
-        throw new ContentFlurryError(key ? "CF-API002" : "CF-AUTH011", {
-          principal: p.name,
-          action,
-          reason,
-        });
-      }
-      throw new ContentFlurryError("CF-AUTH001", {
+    if (!this.holds(p, verb, on, doc)) throw this.denied(p, verb, on, action, doc);
+    if (sensitive) this.confirmed(p, action);
+  }
+
+  /**
+   * The error for a request `p` may not make, after it's written in the activity log. Every refusal
+   * comes through here, from a method or from asking a collection, so each says the same why.
+   */
+  private denied(p: Principal, verb: Operation, on: string, action: string, doc?: Origin): Error {
+    this.recordSecurity({
+      action: "request.denied",
+      principalId: p.id,
+      forId: p.for?.id,
+      target: `${verb} ${on}`,
+      summary: `Not allowed to ${action}`,
+    });
+    if (this.isSensitive(verb, on) && (p.kind === "agent" || p.kind === "plugin"))
+      return new ContentFlurryError("CF-AUTH009", { principal: p.name, action });
+    const stoppedBy = this.stoppedBy(p, verb, on, doc);
+    if (stoppedBy) {
+      const key = p.id.startsWith(keyIdPrefix);
+      const reason = {
+        paused: key ? "it has ended" : "it's paused",
+        role: key ? "it isn't something this key allows" : "Claude's role doesn't open that",
+        person: key
+          ? "the person who made it can't do that either"
+          : "the person it's working for can't do that either",
+      }[stoppedBy];
+      return new ContentFlurryError(key ? "CF-API002" : "CF-AUTH011", {
         principal: p.name,
         action,
-        permission: `${verb} ${on}`,
+        reason,
       });
     }
-    if (sensitive) this.confirmed(p, action);
+    return new ContentFlurryError("CF-AUTH001", {
+      principal: p.name,
+      action,
+      permission: `${verb} ${on}`,
+    });
   }
 
   private confirmed(p: Principal, action: string): void {
