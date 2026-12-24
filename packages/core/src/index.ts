@@ -8,6 +8,7 @@ export {
 export { canResize, imageWidths, makeSizes, sizedName } from "@contentflurry/images";
 export { shortIp, visitorAddress } from "@contentflurry/middleware";
 export { isPublicAddress } from "@contentflurry/outbound";
+export { holdsTest, onlyValues } from "@contentflurry/query/compare";
 export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
 export {
   all,
@@ -388,7 +389,6 @@ export {
   type SavedRule,
   type Unmet,
 } from "./proofreading/rules.ts";
-export { holdsTest, onlyValues } from "./query/compare.ts";
 export { AgeError, ageDecrypt, ageEncrypt, recipientOf } from "./security/age.ts";
 export {
   checkToken,

@@ -1,7 +1,7 @@
 import { ask, type Bound, bind, increment, schemaOf, singleOf } from "@contentflurry/query";
+import { onlyValues } from "@contentflurry/query/compare";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Database, openDatabase } from "../src/data/database.ts";
-import { onlyValues } from "../src/query/compare.ts";
 import {
   boolean,
   json,

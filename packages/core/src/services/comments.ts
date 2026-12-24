@@ -1,9 +1,9 @@
+import { isTest } from "@contentflurry/query/compare";
 import type { Principal } from "../access/principal.ts";
 import type { Data } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
 import type { AskedComments, CommentItem } from "../data/comments.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { isTest } from "../query/compare.ts";
 import { type Ask, isRecord, strangeOption } from "./ask.ts";
 import type { ContentServiceOptions } from "./content.ts";
 

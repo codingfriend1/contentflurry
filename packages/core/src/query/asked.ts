@@ -1,5 +1,5 @@
+import { signs, type Test } from "@contentflurry/query/compare";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { signs, type Test } from "./compare.ts";
 
 /** The comparisons in one, each with something to compare with, since they can come from a plugin. */
 export function testsOf(wanted: Test<unknown>, field: string, type: string) {

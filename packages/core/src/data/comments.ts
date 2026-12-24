@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { Plain, Test } from "@contentflurry/query/compare";
 import type { Principal } from "../access/principal.ts";
 import { part } from "../collections/settings.ts";
 import { typeName } from "../content/type-names.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { testsOf } from "../query/asked.ts";
-import type { Plain, Test } from "../query/compare.ts";
 import { type CommentRow, type CommentStatus, CommentStore, commentType } from "./comment-store.ts";
 import type { Database } from "./database.ts";
 import { isMailAddress } from "./mail.ts";
