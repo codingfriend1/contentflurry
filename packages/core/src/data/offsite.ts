@@ -97,21 +97,20 @@ export class Offsite {
     this.host = host;
   }
 
-  /** People who manage the site, and only once they've confirmed it's them. */
+  /** The settings, asked as `p`: their roles decide, and setting backups up asks for their passkey. */
+  private settings(p: Principal) {
+    return part(this.host.asPerson(p).content.settings, "offsite");
+  }
+
+  /** Stops unless `p` may set up backups off the server, before anything slow such as trying the storage. */
   checkMayChange(p: Principal): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "set up backups off the server",
-      person: true,
-      confirm: true,
-    });
+    // Any account at all: what matters is that one would be set up.
+    this.host.asPerson(p).content.settings.checkChange({ offsite: {} as never });
   }
 
   /** How backups off the server are set up, without any key that opens something, or null. */
   get(p: Principal): OffsiteSettings | null {
-    this.host.allow(p, { can: "see", table: "settings", to: "see where backups go", person: true });
-    return this.read();
+    return this.read(this.settings(p).get());
   }
 
   /**
@@ -139,12 +138,13 @@ export class Offsite {
   /** Choose where backups go, or change it. In new storage the site starts a new folder and sends everything again. */
   save(p: Principal, siteSecret: string, input: NewOffsiteSettings, label: string): void {
     const next = this.toTry(p, siteSecret, input);
-    const before = this.row();
+    const offsite = this.settings(p);
+    const before = offsite.get();
     const samePlace = before?.endpoint === next.endpoint && before.bucket === next.bucket;
     const sealed = sealPassword(siteSecret, next.secretKey, "offsite-key");
     this.host.change(() => {
       if (samePlace)
-        part(this.host.db, "offsite").set({
+        offsite.set({
           region: next.region,
           accessKey: next.accessKey,
           secretKey: sealed,
@@ -152,7 +152,7 @@ export class Offsite {
         });
       else {
         this.host.db.offsiteFiles.every().remove();
-        part(this.host.db, "offsite").save({
+        offsite.save({
           endpoint: next.endpoint,
           region: next.region,
           bucket: next.bucket,
@@ -180,7 +180,7 @@ export class Offsite {
     if (!this.row())
       throw new ContentFlurryError("CF-BAK001", { reason: "choose where they go first" });
     const keys: AgeKeys = await newAgeKeys();
-    part(this.host.db, "offsite").set({ pendingRecipient: keys.recipient });
+    this.settings(p).set({ pendingRecipient: keys.recipient });
     return keys.identity;
   }
 
@@ -204,12 +204,12 @@ export class Offsite {
       });
     // The key in use already: nothing has to be sent again.
     if (recipient === row.recipient) {
-      part(this.host.db, "offsite").set({ pendingRecipient: null });
+      this.settings(p).set({ pendingRecipient: null });
       return;
     }
     this.host.change(() => {
       this.host.db.offsiteFiles.every().remove();
-      part(this.host.db, "offsite").set({
+      this.settings(p).set({
         recipient,
         pendingRecipient: null,
         folder: row.recipient ? newOffsiteFolder(label) : row.folder,
@@ -228,9 +228,10 @@ export class Offsite {
 
   /** Stop sending backups. What's already in storage stays there. */
   remove(p: Principal): void {
+    // Stopping them asks for a passkey too, so a stolen sign-in can't quietly end the backups.
     this.checkMayChange(p);
     this.host.change(() => {
-      part(this.host.db, "offsite").remove();
+      this.settings(p).remove();
       this.host.db.offsiteFiles.every().remove();
       this.host.audit(p, "offsite.remove", "offsite", "Stopped sending backups off the server");
     });
@@ -239,7 +240,7 @@ export class Offsite {
   /** The storage account, with its key. For the sender only, never for a page. */
   account(siteSecret: string): OffsiteAccount | { problem: string } | null {
     const row = this.row();
-    const settings = this.read();
+    const settings = this.read(row);
     if (!row || !settings) return null;
     const secretKey = openPassword(siteSecret, row.secretKey, "offsite-key");
     return secretKey === null
@@ -303,8 +304,7 @@ export class Offsite {
     this.host.db.offsiteFiles.find({ object }).remove();
   }
 
-  private read(): OffsiteSettings | null {
-    const row = this.row();
+  private read(row: ReturnType<Offsite["row"]>): OffsiteSettings | null {
     return row
       ? {
           endpoint: row.endpoint,
