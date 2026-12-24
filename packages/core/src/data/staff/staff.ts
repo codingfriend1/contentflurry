@@ -62,8 +62,8 @@ export class Staff {
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
-      allRoles: this.host.authorization.rolesOf(r.id),
-      roles: this.host.authorization.heldBy(r.id),
+      allRoles: this.host.roleAssignments.all(r.id),
+      roles: this.host.roleAssignments.by(r.id),
       teams: this.host.roleAssignments.teams(r.id),
       createdAt: r.createdAt,
       endsAt: r.endsAt,
@@ -122,7 +122,7 @@ export class Staff {
         reason: "the owner can already do everything, and a site always needs one",
       });
     const now = this.host.roleAssignments.teams(principalId).map((g) => g.id);
-    const roles = [...new Set(access.roles ?? this.host.authorization.heldBy(principalId))];
+    const roles = [...new Set(access.roles ?? this.host.roleAssignments.by(principalId))];
     const teams = [...new Set(access.teams ?? now)];
     checkGiven(this.host, p, roles, teams, target.name);
     const before = this.host.db.principals.find({ id: principalId }).first()?.endsAt ?? null;
@@ -282,7 +282,7 @@ export class Staff {
 
   /** What visitors see on someone's posts: their public name, or else their first role. "" once they've left without one. */
   byline(principalId: string): string {
-    const [role] = this.host.authorization.rolesOf(principalId);
+    const [role] = this.host.roleAssignments.all(principalId);
     return this.publicName(principalId) || (role ? this.host.roles.label(role) : "");
   }
 
@@ -347,7 +347,7 @@ export class Staff {
         id,
         name,
         email,
-        roles: this.host.authorization.rolesOf(id),
+        roles: this.host.roleAssignments.all(id),
       }));
   }
 
@@ -370,7 +370,7 @@ export class Staff {
       id,
     )[0];
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
-    return { ...row, roles: this.host.authorization.rolesOf(id) };
+    return { ...row, roles: this.host.roleAssignments.all(id) };
   }
 
   /** Everything the site holds about a person, and nothing about anyone else. */
@@ -410,7 +410,7 @@ export class Staff {
         name: row.name,
         publicName: this.publicName(id),
         signInEmail: this.host.db.principals.find({ id }).first()?.email ?? null,
-        roles: this.host.authorization.heldBy(id).map((r) => this.host.roles.label(r)),
+        roles: this.host.roleAssignments.by(id).map((r) => this.host.roles.label(r)),
         teams: this.host.roleAssignments.teams(id).map((g) => g.name),
         createdAt: row.createdAt,
         removedAt: row.removedAt,

@@ -56,7 +56,7 @@ export class AccessChecks {
     const rows = this.host.db.ask<{ id: string; name: string; kind: "user" | "agent" }>(
       "SELECT id, name, kind FROM principals WHERE kind IN ('user', 'agent') AND removed_at IS NULL ORDER BY kind DESC, name",
     );
-    return rows.map((r) => ({ ...r, roles: this.host.authorization.rolesOf(r.id) }));
+    return rows.map((r) => ({ ...r, roles: this.host.roleAssignments.all(r.id) }));
   }
 
   /**

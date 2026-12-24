@@ -1,11 +1,9 @@
-import type { Authorization } from "@contentflurry/authorization";
 import { fixedFirst } from "../broker/helpers.ts";
 import type { BrokerHost } from "../members.ts";
 import type { Roles } from "./roles.ts";
 
 interface RoleAssignmentsHost extends BrokerHost {
   roles: Roles;
-  authorization: Authorization;
   changed(tags: string[]): void;
 }
 
@@ -20,9 +18,26 @@ export class RoleAssignments {
     this.host = host;
   }
 
+  /** Every role someone holds, directly or through a team. */
+  all(id: string): string[] {
+    const rows = this.host.db.ask<{ role: string }>(
+      `SELECT DISTINCT role FROM role_holders
+         WHERE holder = ?1 OR holder IN (SELECT team_id FROM team_members WHERE principal_id = ?1)`,
+      id,
+    );
+    return fixedFirst(rows.map((r) => r.role));
+  }
+
+  /** The roles given to one person, agent or team itself. */
+  by(holder: string): string[] {
+    const rows = this.host.db.roleHolders.find({ holder }).all();
+    return fixedFirst(rows.map((r) => r.role));
+  }
+
   /** Give a person, an agent or a team exactly these roles. */
   set(holder: string, roles: readonly string[]): void {
-    this.host.authorization.give(holder, roles);
+    this.host.db.roleHolders.find({ holder }).remove();
+    for (const role of new Set(roles)) this.host.db.roleHolders.add({ holder, role });
     this.host.changed(["names"]);
   }
 

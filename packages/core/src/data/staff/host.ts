@@ -1,5 +1,4 @@
 import type { SignIns } from "@contentflurry/authentication";
-import type { Authorization } from "@contentflurry/authorization";
 import type { Principal } from "../../access/principal.ts";
 import type { BrokerHost } from "../members.ts";
 import type { RoleAssignments } from "./role-assignments.ts";
@@ -10,8 +9,6 @@ export interface StaffHost extends BrokerHost {
   roles: Roles;
   /** Who holds which roles, and who is in which team. */
   roleAssignments: RoleAssignments;
-  /** Every role someone holds, and what roles open. */
-  authorization: Authorization;
   /** Their sessions and passkeys. */
   signIns: SignIns;
   /** Someone with what they may do now, looked up each time. */

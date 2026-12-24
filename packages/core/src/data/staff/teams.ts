@@ -45,7 +45,7 @@ export class Teams {
     const rows = this.host.asPerson(p).content.teams.find({ sort: { name: 1 } });
     return rows.map((g) => ({
       ...g,
-      roles: this.host.authorization.heldBy(g.id),
+      roles: this.host.roleAssignments.by(g.id),
       members: this.db.ask<{ id: string; name: string }>(
         "SELECT p.id, p.name FROM team_members m JOIN principals p ON p.id = m.principal_id WHERE m.team_id = ? ORDER BY p.name",
         g.id,

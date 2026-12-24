@@ -22,7 +22,7 @@ export function stoppedPerson(host: BrokerHost, id: string): "paused" | "ended" 
 
 /** Someone who works here, or an error when nobody has this id. */
 export function worker(
-  host: Pick<StaffHost, "db" | "authorization">,
+  host: Pick<StaffHost, "db" | "roleAssignments">,
   id: string,
 ): { id: string; name: string; roles: string[] } {
   const row = host.db.principals
@@ -30,7 +30,7 @@ export function worker(
     .only("id", "name")
     .first();
   if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
-  return { ...row, roles: host.authorization.rolesOf(id) };
+  return { ...row, roles: host.roleAssignments.all(id) };
 }
 
 /** The owner is only changed by the owner, and managers only by the owner. */
@@ -64,7 +64,7 @@ export function checkGiven(
   for (const g of teams) {
     if (!host.db.teams.find({ id: g }).any())
       throw new ContentFlurryError("CF-DOC001", { what: "team", id: g });
-    for (const role of host.authorization.heldBy(g))
+    for (const role of host.roleAssignments.by(g))
       if (role === "manager") checkRole(host, p, role, name);
   }
 }

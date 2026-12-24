@@ -48,7 +48,7 @@ export class Keys {
     return rows.map((r) => ({
       id: r.principalId,
       name: r.name,
-      roles: this.host.authorization.heldBy(r.principalId),
+      roles: this.host.roleAssignments.by(r.principalId),
       publish: r.publishes === 1,
       madeBy: { id: r.madeBy, name: r.maker },
       createdAt: r.createdAt,
