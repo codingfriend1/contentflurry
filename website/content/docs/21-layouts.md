@@ -47,7 +47,7 @@ One object. Take what you need:
 | `content` | [The site's content](/docs/reading-and-writing). A theme can only read, and only what's live |
 | `media` | `media.get(doc.cover)` gives an image's `url`, `alt`, `width`, `height` and `srcset`, or null |
 | `options` | What the owner chose in [your theme's settings](/docs/theme-settings) |
-| `settings.site` | The site's own, such as `title` and `tagline` |
+| `branding` | What visitors see about the site, such as `title` and `tagline` |
 | `user.isSignedIn` | Whether the visitor is a member who signed in. Never who. Null on a site without members |
 | `path`, `locale`, `now`, `today` | The address, the language, and the time and day it's drawn |
 

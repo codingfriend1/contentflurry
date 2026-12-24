@@ -13,7 +13,7 @@ const orders = type.collection({
     phone: f.text({ eraseOnRequest: true, autoEraseAfterDays: 7 }),
     company: f.text({
       eraseOnRequest: true,
-      requiredPreservationDays: settings.site.taxRecordPreservationDays,
+      requiredPreservationDays: settings.taxRecordPreservationDays,
       autoEraseAfterDays: 30,
     }),
   },

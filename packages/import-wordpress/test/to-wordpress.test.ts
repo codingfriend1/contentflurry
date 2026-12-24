@@ -62,7 +62,11 @@ beforeEach(() => {
 
 describe("a site for WordPress", () => {
   it("has posts, pages, categories, tags and images where WordPress looks for them", () => {
-    live("site", { title: "Anna's Garden", tagline: "Small & green", timezone: "America/Chicago" });
+    live("branding", {
+      title: "Anna's Garden",
+      tagline: "Small & green",
+      timezone: "America/Chicago",
+    });
     const image = broker.images.create(owner, {
       filename: "Leek 1.png",
       bytes: png,
@@ -284,7 +288,7 @@ describe("a site for WordPress", () => {
       live("pages", { title: "Visit", slug: "visit" }),
     ];
     const sow = live("posts", { title: "Sow", slug: "sow" });
-    live("site", { title: "Garden", orders: { posts: [sow], pages: [visit, about] } });
+    live("branding", { title: "Garden", orders: { posts: [sow], pages: [visit, about] } });
     const { xml } = toWordPress(broker, owner, home);
     const place = (title: string) =>
       new RegExp(`CDATA\\[${title}\\]\\]></title>.*?<wp:menu_order>(\\d+)`).exec(xml)?.[1];

@@ -551,7 +551,7 @@ export async function importWordPress(
     },
   });
 
-  const site = broker.find(p, "site", { drafts: true, limit: 1 })[0];
+  const site = broker.find(p, "branding", { drafts: true, limit: 1 })[0];
   const siteData: Data = {};
   // What the owner already chose here stays.
   const missing = (name: string) => !site?.data[name];
@@ -587,7 +587,7 @@ export async function importWordPress(
           message: "Imported from WordPress",
         })
       : null
-    : broker.createDraft(p, "site", siteData, { message: "Imported from WordPress" });
+    : broker.createDraft(p, "branding", siteData, { message: "Imported from WordPress" });
 
   /** What was made now. `live` is what anyone could see on the old site. */
   const created: { id: string; type: string; key: string; live: boolean }[] = [];
@@ -694,7 +694,7 @@ export async function importWordPress(
   /** The order someone gave all posts there by hand, such as with a plugin, unless there's one here. */
   function arrangePosts() {
     if (!posts.some((item) => item.menu_order)) return;
-    const now = broker.find(p, "site", { drafts: true, limit: 1 })[0];
+    const now = broker.find(p, "branding", { drafts: true, limit: 1 })[0];
     const orders = now?.data.orders;
     const kept = orders && typeof orders === "object" && !Array.isArray(orders) ? orders : {};
     if (!now || (kept as Record<string, unknown>).posts) return;
@@ -854,7 +854,7 @@ export async function importWordPress(
   if (options.publish) {
     say("Publishing…");
     const live = created.filter((doc) => doc.live);
-    for (const doc of [...(siteDoc ? [{ id: siteDoc.id, type: "site" }] : []), ...live]) {
+    for (const doc of [...(siteDoc ? [{ id: siteDoc.id, type: "branding" }] : []), ...live]) {
       try {
         broker.publish(p, doc.id);
         report.published++;

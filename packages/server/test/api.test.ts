@@ -130,7 +130,7 @@ describe("reading", () => {
     const names = types.map((t: { type: string }) => t.type);
     expect(names).toContain("posts");
     // The site's settings and design aren't content.
-    expect(names).not.toContain("site");
+    expect(names).not.toContain("branding");
     expect(names).not.toContain("design");
     const body = types
       .find((t: { type: string }) => t.type === "posts")

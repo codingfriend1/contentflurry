@@ -68,7 +68,7 @@ One object. Take what you need from it, such as `({ doc, content })`.
 | `now`, `today` | The time (UTC), and the day where the site is |
 | `siteUrl` | The site's address without a slash at the end, or null |
 | `options` | What the owner chose in your settings |
-| `settings.site` | The site's own, such as `settings.site.title` |
+| `branding` | What visitors see about the site, such as `branding.title` |
 | `money(1250, "USD")` | `$12.50` |
 | `log("…")` | Writes a line to the site's log |
 

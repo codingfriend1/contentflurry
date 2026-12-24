@@ -15,6 +15,37 @@ export const firstVersion = 104;
 export const upgrades: readonly (string | ((db: Bare) => void))[] = [
   // 0.33.0: the table comments were in before they were items, which were copied from it in 0.32.0.
   "DROP TABLE comments;",
+  // 0.34.0: what visitors see about the site is `branding`, and the tax setting isn't under it.
+  (db) => {
+    for (const table of ["documents", "saved_views", "custom_fields", "erase_rules"])
+      db.exec(`UPDATE ${table} SET type = 'branding' WHERE type = 'site'`);
+    db.exec("UPDATE search SET type = 'branding' WHERE type = 'site'");
+    const tax = [
+      "'settings.site.taxRecordPreservationDays'",
+      "'settings.taxRecordPreservationDays'",
+    ];
+    db.exec(
+      `UPDATE erase_rules SET required_preservation_days = ${tax[1]} WHERE required_preservation_days = ${tax[0]}`,
+    );
+    db.exec(`UPDATE custom_fields SET field = replace(field, ${tax[0]}, ${tax[1]})`);
+    // Roles name what they open, so one that opened the site's settings opens branding.
+    const roles = db.prepare("SELECT id, permissions FROM roles").all() as {
+      id: string;
+      permissions: string;
+    }[];
+    const rename = (t: unknown) => (t === "site" ? "branding" : t);
+    for (const { id, permissions } of roles) {
+      const changed = (JSON.parse(permissions) as { tables?: unknown[] }[]).map((p) =>
+        Array.isArray(p.tables) ? { ...p, tables: p.tables.map(rename) } : p,
+      );
+      db.prepare("UPDATE roles SET permissions = ? WHERE id = ?").run(JSON.stringify(changed), id);
+    }
+    const types = db.prepare("SELECT types FROM comment_settings").all() as { types: string }[];
+    for (const { types: had } of types)
+      db.prepare("UPDATE comment_settings SET types = ?").run(
+        JSON.stringify((JSON.parse(had) as unknown[]).map(rename)),
+      );
+  },
 ];
 
 /** The version of a database that has everything. */

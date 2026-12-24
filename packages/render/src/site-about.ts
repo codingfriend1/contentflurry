@@ -39,6 +39,6 @@ export class SiteAbout {
   }
 
   private said(): Record<string, unknown> {
-    return this.broker.find(renderPrincipal, "site", { limit: 1 })[0]?.data ?? {};
+    return this.broker.find(renderPrincipal, "branding", { limit: 1 })[0]?.data ?? {};
   }
 }

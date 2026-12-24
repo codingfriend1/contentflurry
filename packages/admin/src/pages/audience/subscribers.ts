@@ -102,7 +102,7 @@ const settingsPage = (c: Context<AdminEnv>, s: SubscriberSettings, error?: Html)
               <label class="check"><input type="radio" name="when" value="soon" ${s.sendAt ? "" : "checked"} /> <span><strong>${mailingWaitMinutes} minutes after each one</strong></span></label>
               <label class="check"><input type="radio" name="when" value="daily" ${s.sendAt ? "checked" : ""} /> <span><strong>Once a day</strong>, on days with something new, in one email</span></label></fieldset>
             <label class="only-daily">Time of day <input name="sendAt" type="time" value="${s.sendAt || morning}" /></label>
-            <p class="muted">By the clock in ${clockZone().replaceAll("_", " ")}, which you can change in <a href="/admin/singleton/site">your site's settings</a>. What you publish less than ${mailingWaitMinutes} minutes before waits for the next day, so there's always time to stop it.</p>
+            <p class="muted">By the clock in ${clockZone().replaceAll("_", " ")}, which you can change in <a href="/admin/singleton/branding">your site's settings</a>. What you publish less than ${mailingWaitMinutes} minutes before waits for the next day, so there's always time to stop it.</p>
               </section>
           <section class="card"><h2>How many</h2>
             <label>The most in 24 hours <input name="perDay" type="number" required min="${perDayLimits.least}" max="${perDayLimits.most}" value="${s.perDay}" /></label>
@@ -170,7 +170,7 @@ const lookPage = (c: Context<AdminEnv>, s: SubscriberSettings, error?: Html) => 
     frames: true,
     body: html`${error ?? ""}<div class="places-grid"><form method="post" action="/admin/subscribers/look" class="hook-form">${hidden(c)}
         <section class="card"><h2>Look</h2>
-          <label class="check"><input type="checkbox" name="logo" value="1" ${s.logo ? "checked" : ""} /> <span>Your logo at the top <span class="muted">From <a href="/admin/singleton/site">your site's settings</a>. Without one, it's your site's name.</span></span></label>
+          <label class="check"><input type="checkbox" name="logo" value="1" ${s.logo ? "checked" : ""} /> <span>Your logo at the top <span class="muted">From <a href="/admin/singleton/branding">your site's settings</a>. Without one, it's your site's name.</span></span></label>
           <label class="check"><input type="checkbox" name="pictures" value="1" ${s.pictures ? "checked" : ""} /> <span>The cover picture of each post</span></label>
           <label>Color of the button <span class="swatch-row"><input type="color" name="color" value="${s.color}" /></span></label></section>
         <section class="card"><h2>Words</h2>

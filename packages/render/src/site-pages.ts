@@ -33,7 +33,10 @@ export class SitePages {
 
   /** The page the owner chose to show first, if this viewer can open it. */
   home(viewer: Principal, locale?: string): Doc | null {
-    const site = this.broker.find(viewer, "site", { limit: 1, ...(locale ? { locale } : {}) })[0];
+    const site = this.broker.find(viewer, "branding", {
+      limit: 1,
+      ...(locale ? { locale } : {}),
+    })[0];
     if (typeof site?.data.homePage !== "string") return null;
     try {
       const page = this.broker.get(viewer, site.data.homePage);

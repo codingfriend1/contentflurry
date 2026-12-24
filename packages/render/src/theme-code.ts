@@ -29,7 +29,7 @@ const content = contentFor(read);
 const options = Object.freeze(input.options ?? {});
 const ctx = Object.freeze({
   content, options,
-  settings: Object.freeze({ site: Object.freeze(input.site) }),
+  branding: Object.freeze(input.branding),
   media: Object.freeze({ get: (id) => (id ? call("media", { id: String(id) }) : null) }),
   user: Object.freeze({ isSignedIn: input.signedIn }),
   insights: Object.freeze({ get: insightsFor((_, { id }) => call("insights", { id })).get }),
@@ -89,7 +89,7 @@ if (doc && input.list) {
   doc.related = (to, options) => (to === "items" ? content[type].find({ ...which, ...options }).then((all) => all) : related(to, options));
 }
 const body = await (layout ?? theme.layouts.notFound)({ ...ctx, doc });
-const title = theme.title ? await theme.title({ ...ctx, doc }) : String(input.site.title ?? "");
+const title = theme.title ? await theme.title({ ...ctx, doc }) : String(input.branding.title ?? "");
 globalThis.__cf_result = JSON.stringify({
   found: Boolean(layout),
   html: "<!doctype html>" + (await draw(h(theme.Document, { ...ctx, doc, title }, body))),

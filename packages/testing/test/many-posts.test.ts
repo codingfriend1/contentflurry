@@ -13,7 +13,7 @@ beforeAll(async () => {
   test = await testSite();
   const { site, owner } = test;
   const { broker } = site;
-  broker.publish(owner, broker.createDraft(owner, "site", { title: "Fieldnotes" }).id);
+  broker.publish(owner, broker.createDraft(owner, "branding", { title: "Fieldnotes" }).id);
   const tags = ["Garden", "Kitchen", "Walks"].map(
     (name) =>
       broker.publish(

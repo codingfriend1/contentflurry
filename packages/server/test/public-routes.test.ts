@@ -15,7 +15,7 @@ async function site(dir = fixture, more: Record<string, string> = {}) {
     ...more,
   });
   const s = await createSite(dir, env, createLogger({ sink: () => {} }));
-  const info = s.broker.createDraft(owner, "site", { title: "Fixture & Co", tagline: "Notes" });
+  const info = s.broker.createDraft(owner, "branding", { title: "Fixture & Co", tagline: "Notes" });
   s.broker.publish(owner, info.id);
   const post = s.broker.createDraft(owner, "posts", {
     title: "Grace <today>",
@@ -177,7 +177,10 @@ describe("public-site basics", () => {
     const { app, broker } = await site();
     const signIn = async () => (await app.request("http://localhost/admin")).text();
     expect(await signIn()).toContain('<p class="sign-in-site">Fixture &amp; Co</p>');
-    const info = broker.find(owner, "site", { limit: 1 })[0] as { id: string; versionId: string };
+    const info = broker.find(owner, "branding", { limit: 1 })[0] as {
+      id: string;
+      versionId: string;
+    };
     const logo = broker.images.create(owner, {
       filename: "logo.png",
       bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]),
@@ -191,7 +194,7 @@ describe("public-site basics", () => {
 
   it("shows dates in the site's time zone and style", async () => {
     const { app, broker } = await site();
-    const info = broker.find(owner, "site", { limit: 1 })[0] as { id: string };
+    const info = broker.find(owner, "branding", { limit: 1 })[0] as { id: string };
     const set = (data: Record<string, unknown>) => {
       const now = broker.get(owner, info.id);
       broker.updateDraft(owner, info.id, data, { baseVersionId: now.versionId });
@@ -231,7 +234,10 @@ describe("public-site basics", () => {
     expect(await text("/sitemap.xml")).not.toContain("/blog/grace");
     expect(await text("/")).not.toContain("noindex");
 
-    const info = broker.find(owner, "site", { limit: 1 })[0] as { id: string; versionId: string };
+    const info = broker.find(owner, "branding", { limit: 1 })[0] as {
+      id: string;
+      versionId: string;
+    };
     const picture = broker.images.create(owner, {
       filename: "icon.png",
       bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]),
@@ -260,7 +266,10 @@ describe("public-site basics", () => {
     const get = (path: string) => app.request(`http://localhost${path}`);
     expect((await get("/blog")).status).toBe(404);
     const page = broker.createDraft(owner, "pages", { title: "Welcome in", slug: "welcome" });
-    const info = broker.find(owner, "site", { limit: 1 })[0] as { id: string; versionId: string };
+    const info = broker.find(owner, "branding", { limit: 1 })[0] as {
+      id: string;
+      versionId: string;
+    };
     broker.updateDraft(owner, info.id, { homePage: page.id }, { baseVersionId: info.versionId });
     broker.publish(owner, info.id);
     // Until that page is live, the theme's home page stays.
@@ -350,7 +359,7 @@ describe("public-site basics", () => {
 
 - [Grace <today>](http://localhost/blog/grace): A short note on grace.
 `);
-    const info = broker.find(owner, "site", { limit: 1 })[0];
+    const info = broker.find(owner, "branding", { limit: 1 })[0];
     broker.updateDraft(
       owner,
       info?.id ?? "",

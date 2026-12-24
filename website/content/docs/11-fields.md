@@ -109,7 +109,7 @@ import { f, settings } from "@contentflurry/plugin-sdk";
 
 const company = f.text({
   eraseOnRequest: true,
-  requiredPreservationDays: settings.site.taxRecordPreservationDays,
+  requiredPreservationDays: settings.taxRecordPreservationDays,
   autoEraseAfterDays: 3650,
 });
 ```

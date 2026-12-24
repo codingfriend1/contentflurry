@@ -27,7 +27,7 @@ export const areas = {
 
 /**
  * What only the Owner and Manager have: no saved role can hold it, so no role can give itself more.
- * `site` is the site's own settings page, and `html` is raw HTML, which can do what it likes to a page.
+ * `branding` is what visitors see about the site, and `html` is raw HTML, which can do what it likes to a page.
  * `readers` is how often pages are read, which a plugin can be allowed to see too.
  */
 export const reserved = [
@@ -45,7 +45,7 @@ export const reserved = [
   "roles",
   "invites",
   "settings",
-  "site",
+  "branding",
   "readers",
   "backups",
   "activity",
@@ -58,8 +58,8 @@ export const reserved = [
 export function kindNameProblem(name: string): string | null {
   if (!/^[a-z][a-z0-9_]*$/.test(name)) return "type names are lower_snake_case";
   const parts = [...Object.keys(areas), ...reserved, all, "email"];
-  // The site's own settings are content, and are called `site`.
-  return name !== "site" && parts.includes(name)
+  // What visitors see about the site is content, and is called `branding`.
+  return name !== "branding" && parts.includes(name)
     ? `“${name}” is already the name of a part of the site, so use another, such as “${name}_item”`
     : null;
 }

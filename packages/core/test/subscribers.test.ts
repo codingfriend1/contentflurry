@@ -162,7 +162,7 @@ describe("the list", () => {
 
 describe("once a day", () => {
   beforeEach(() => {
-    const site = broker.createDraft(owner, "site", { title: "S", timezone: "Europe/Berlin" });
+    const site = broker.createDraft(owner, "branding", { title: "S", timezone: "Europe/Berlin" });
     broker.publish(owner, site.id);
     broker.subscribers.saveSettings(owner, { ...on, sendAt: "18:00" });
     join_("sam@example.com");

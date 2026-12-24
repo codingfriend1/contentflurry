@@ -34,7 +34,7 @@ export async function Shell({
   title,
   children,
   content,
-  settings,
+  branding,
   options,
   media,
   user,
@@ -43,9 +43,9 @@ export async function Shell({
   now,
   static: isStatic,
 }: DocumentProps) {
-  const siteTitle = settings.site.title ?? "My site";
-  const tagline = settings.site.tagline;
-  const logo = media.get(settings.site.logo);
+  const siteTitle = branding.title ?? "My site";
+  const tagline = branding.tagline;
+  const logo = media.get(branding.logo);
   const items = await mainMenu();
   const [oldest] = await content.posts.find({
     sort: { publishedAt: 1 },

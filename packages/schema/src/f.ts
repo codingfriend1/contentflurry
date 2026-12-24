@@ -8,12 +8,10 @@
  * chose each time, so a change there reaches every plugin.
  */
 export const settings = {
-  site: {
-    /** As long as tax law needs the record, which the owner sets on the Privacy page (D-213). */
-    taxRecordPreservationDays: "settings.site.taxRecordPreservationDays",
-  },
+  /** As long as tax law needs the record, which the owner sets on the Privacy page (D-213). */
+  taxRecordPreservationDays: "settings.taxRecordPreservationDays",
 } as const;
-export type TaxRecordDays = typeof settings.site.taxRecordPreservationDays;
+export type TaxRecordDays = typeof settings.taxRecordPreservationDays;
 
 interface Common {
   label?: string;
@@ -46,7 +44,7 @@ interface Common {
   eraseOnRequest?: boolean;
   /**
    * When something requires it to be kept even when they ask: for this many days after the item last
-   * changed, or `settings.site.taxRecordPreservationDays` for what tax law needs (D-213). It's emptied
+   * changed, or `settings.taxRecordPreservationDays` for what tax law needs (D-213). It's emptied
    * by itself after that. Left out, it goes as soon as they ask.
    */
   requiredPreservationDays?: number | TaxRecordDays;

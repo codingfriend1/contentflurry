@@ -53,7 +53,7 @@ export function keptFields(db: Database, type: string, def: ContentType): Erasab
       name: start.name,
       autoEraseAfterDays: most,
       requiredPreservationDays:
-        least === settings.site.taxRecordPreservationDays ? least : Math.min(Number(least), most),
+        least === settings.taxRecordPreservationDays ? least : Math.min(Number(least), most),
     };
   });
 }
@@ -112,7 +112,7 @@ const mayGo = (
   now: string,
   taxYears: number,
 ) =>
-  requiredPreservationDays === settings.site.taxRecordPreservationDays
+  requiredPreservationDays === settings.taxRecordPreservationDays
     ? keptUntil(item.createdAt, taxYears) <= now
     : requiredPreservationDays === 0 || item.updatedAt < daysBefore(now, requiredPreservationDays);
 

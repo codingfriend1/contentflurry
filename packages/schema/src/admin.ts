@@ -171,7 +171,7 @@ export interface AdminContentOf
   versions(id: string): Promise<Version[]>;
 }
 
-type BuiltIn = "posts" | "pages" | "categories" | "tags" | "menus" | "site" | "design";
+type BuiltIn = "posts" | "pages" | "categories" | "tags" | "menus" | "branding" | "design";
 export type AdminContent = { comments: ContentOf<CommentKind> } & {
   [type in BuiltIn]: AdminContentOf;
 } & { of(type: string): AdminContentOf };

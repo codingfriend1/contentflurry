@@ -138,7 +138,7 @@ export class Drawing {
     const { path, view, more } = pageAddress(address);
     const viewer = viewerOf(member);
     // `routes` changes when addresses move for a whole type, or with a redirect. `paths`, when one comes or goes.
-    const tags = new Set<string>(["routes", "paths", "type:site", "members"]);
+    const tags = new Set<string>(["routes", "paths", "type:branding", "members"]);
     const { broker, pages, staticSite } = this;
     const reads = new PageReads({ broker, pages, viewer, locale, preview, staticSite, tags });
     const host: HostCall = (name, args) => reads.answer(name, args);
@@ -159,8 +159,8 @@ export class Drawing {
     }
     // In a preview, the draft stands in for its published version in every read.
     const draft = (d: Doc) => (preview && d.id === preview.id ? preview : d);
-    const published = this.broker.find(viewer, "site", { limit: 1, locale })[0];
-    const site = preview?.type === "site" ? preview : published && draft(published);
+    const published = this.broker.find(viewer, "branding", { limit: 1, locale })[0];
+    const site = preview?.type === "branding" ? preview : published && draft(published);
     tags.add("type:design");
     const design =
       preview?.type === "design" ? preview : this.broker.find(viewer, "design", { limit: 1 })[0];
@@ -173,7 +173,7 @@ export class Drawing {
       view,
       more,
       locale,
-      site: site ? reads.item(site).data : {},
+      branding: site ? reads.item(site).data : {},
       options,
       signedIn: visitor && visitor === "member",
       static: this.staticSite,

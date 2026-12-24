@@ -511,7 +511,8 @@ describe("admin", () => {
     const live = (type: string, data: Record<string, unknown>) =>
       broker.publish(ownerPrincipal, broker.createDraft(ownerPrincipal, type, data).id).id;
     const site =
-      broker.find(ownerPrincipal, "site", { limit: 1 })[0]?.id ?? live("site", { title: "Bakery" });
+      broker.find(ownerPrincipal, "branding", { limit: 1 })[0]?.id ??
+      live("branding", { title: "Bakery" });
     const article = (slug: string, date: string) =>
       live("posts", { title: slug, slug, publishedAt: date });
     const older = article("older-one", "2026-01-01T00:00:00.000Z");
@@ -540,7 +541,7 @@ describe("admin", () => {
 
     // The settings don't show it, and saving them keeps it.
     expect((await get(`/admin/edit/${site}`)).text).not.toContain("Order of all posts");
-    await post("/admin/save/site", {
+    await post("/admin/save/branding", {
       _id: site,
       _version: version(),
       title: "Bakery",
@@ -553,7 +554,8 @@ describe("admin", () => {
     const live = (type: string, data: Record<string, unknown>) =>
       broker.publish(ownerPrincipal, broker.createDraft(ownerPrincipal, type, data).id).id;
     const site =
-      broker.find(ownerPrincipal, "site", { limit: 1 })[0]?.id ?? live("site", { title: "Bakery" });
+      broker.find(ownerPrincipal, "branding", { limit: 1 })[0]?.id ??
+      live("branding", { title: "Bakery" });
     const first = live("pages", { title: "First page", slug: "first-page" });
     const second = live("pages", { title: "Second page", slug: "second-page" });
     const tag = live("tags", { name: "Rye", slug: "rye" });
@@ -578,7 +580,7 @@ describe("admin", () => {
     expect(broker.find(ownerPrincipal, "pages", { sort: { order: 1 } })[0]?.id).toBe(second);
     // The settings don't show it, and saving them keeps it.
     expect((await get(`/admin/edit/${site}`)).text).not.toContain("Order of all pages");
-    await post("/admin/save/site", {
+    await post("/admin/save/branding", {
       _id: site,
       _version: version(),
       title: "Bakery",
@@ -1377,7 +1379,7 @@ describe("admin", () => {
   });
 
   it("groups the site's settings, and reads dates where the site is", async () => {
-    const made = await post("/admin/save/site", {
+    const made = await post("/admin/save/branding", {
       _id: "",
       _version: "",
       title: "Mine",
@@ -1385,7 +1387,7 @@ describe("admin", () => {
       _then: "publish",
     });
     expect(made.status).toBe(302);
-    const site = broker.find(ownerPrincipal, "site", { limit: 1 })[0];
+    const site = broker.find(ownerPrincipal, "branding", { limit: 1 })[0];
     const page = (await get(`/admin/edit/${site?.id}`)).text;
     for (const heading of ["Dates", "Home page", "Search engines"])
       expect(page).toContain(`<h2 class="field-group">${heading}</h2>`);

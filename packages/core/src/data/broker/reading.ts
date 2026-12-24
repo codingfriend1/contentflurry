@@ -239,8 +239,8 @@ export abstract class Reading extends People {
       // first among posts, so a new post leads until someone places it, and last and oldest first
       // in everything else, so a new page joins the end.
       const posts = type === "posts";
-      const site = this.may(p, "read", "site")
-        ? this.find(p, "site", { limit: 1, fields: [] })[0]
+      const site = this.may(p, "read", "branding")
+        ? this.find(p, "branding", { limit: 1, fields: [] })[0]
         : null;
       params.push(JSON.stringify(site ? this.arranged(p, site.id, type) : []));
       const back = way === "ASC" ? "DESC" : "ASC";
@@ -452,7 +452,7 @@ export abstract class Reading extends People {
   typesIn(type: string, query?: Query | null, sort?: FindOptions["sort"]): string[] {
     const [field = ""] = Object.keys(sort ?? {});
     if (this.types[type] && this.ordersBySite(type, field))
-      return [...new Set([...this.typesIn(type, query), "site"])];
+      return [...new Set([...this.typesIn(type, query), "branding"])];
     const by = this.types[type]?.fields[field];
     const through = Object.entries(query ?? {}).flatMap(([name, value]) => {
       const field = this.types[type]?.fields[name];

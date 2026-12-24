@@ -18,14 +18,14 @@ const withoutLinks = (text: string) =>
     .replace(/[\s:]+$/, "");
 
 export async function Home({ doc: _, ...page }: LayoutProps) {
-  const { content, settings, options, media } = page;
+  const { content, branding, options, media } = page;
   const find = postsInOrder(page);
   const counts = await categoryCounts(page);
   const [lead] = await find({ limit: 1, with: { categories: true } });
   if (!lead) {
     return (
       <section class="wrap empty">
-        <h1>{settings.site.title ?? "Welcome"}</h1>
+        <h1>{branding.title ?? "Welcome"}</h1>
         <p>No posts yet.</p>
       </section>
     );

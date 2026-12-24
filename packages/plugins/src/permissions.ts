@@ -516,7 +516,7 @@ export function asksOf(info: {
       // The address is kept the longest.
       return fields[0]
         ? [
-            `personal:${type}:${fields[0].autoEraseAfterDays}:${names(fields)}:${names(fields.filter((f) => f.requiredPreservationDays === settings.site.taxRecordPreservationDays))}${least.length ? `:${least.map((f) => `${f.name}=${f.requiredPreservationDays}`).join(",")}` : ""}`,
+            `personal:${type}:${fields[0].autoEraseAfterDays}:${names(fields)}:${names(fields.filter((f) => f.requiredPreservationDays === settings.taxRecordPreservationDays))}${least.length ? `:${least.map((f) => `${f.name}=${f.requiredPreservationDays}`).join(",")}` : ""}`,
           ]
         : [];
     }),

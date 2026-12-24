@@ -153,7 +153,7 @@
         "When someone asks to be erased and a detail has to stay a while longer, the site remembers the request and erases it by itself when its days are over.",
         "Before you approve a plugin, you read which details it keeps even when someone asks, and for how long.",
         "For developers: each field about a person says when it's erased, with eraseOnRequest, requiredPreservationDays and autoEraseAfterDays. This replaces a type's personal block, which no longer loads, so change your plugins before you update. See https://contentflurry.com/docs/fields#erase-what-says-who-someone-is.",
-        "For developers: requiredPreservationDays can point at settings.site.taxRecordPreservationDays, which follows the years the owner chose for tax records."
+        "For developers: requiredPreservationDays can point at settings.taxRecordPreservationDays, which follows the years the owner chose for tax records."
       ]
     },
     {

@@ -15,8 +15,8 @@ export default defineTheme({
     default: Page,
     notFound: NotFound,
   },
-  title: ({ doc, settings }) => {
-    const { title: site = "ContentFlurry", tagline = "" } = settings.site;
+  title: ({ doc, branding }) => {
+    const { title: site = "ContentFlurry", tagline = "" } = branding;
     return doc?.title ? `${doc.title} · ${site}` : `${site}: ${tagline}`;
   },
 });

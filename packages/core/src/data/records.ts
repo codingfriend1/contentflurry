@@ -140,7 +140,7 @@ export class Records {
         "settings.records",
         `type:${type}`,
         fields
-          ? `Chose how long details in every ${this.host.one(type)} are kept: ${chosen.map((f) => `${f.name} ${f.autoEraseAfterDays} days${f.requiredPreservationDays === 0 ? "" : `, at least ${f.requiredPreservationDays === settings.site.taxRecordPreservationDays ? "as long as tax law requires" : f.requiredPreservationDays}`}`).join("; ")}`
+          ? `Chose how long details in every ${this.host.one(type)} are kept: ${chosen.map((f) => `${f.name} ${f.autoEraseAfterDays} days${f.requiredPreservationDays === 0 ? "" : `, at least ${f.requiredPreservationDays === settings.taxRecordPreservationDays ? "as long as tax law requires" : f.requiredPreservationDays}`}`).join("; ")}`
           : `Went back to how long its plugin keeps details in every ${this.host.one(type)}`,
       );
     });

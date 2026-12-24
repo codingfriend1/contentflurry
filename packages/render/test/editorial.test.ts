@@ -29,7 +29,7 @@ beforeAll(() => {
 beforeEach(() => {
   broker = new Broker({ db: openDatabase(":memory:"), clock });
   renderer = new Renderer({ broker, theme, clock });
-  publish("site", { title: "Test Site", tagline: "Words" });
+  publish("branding", { title: "Test Site", tagline: "Words" });
 });
 
 describe("editorial theme", () => {

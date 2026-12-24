@@ -134,7 +134,7 @@ export const builtInTypes: Record<string, ContentType> = {
       themeSettings: f.json({ label: "Theme settings" }),
     },
   }),
-  site: type.singleton({
+  branding: type.singleton({
     titleField: "title",
     fields: {
       title: f.text({ required: true, label: "Site name" }),

@@ -115,7 +115,7 @@ describe("turning comments on", () => {
 
   it("only takes kinds of content with pages of their own", () => {
     expect(() =>
-      broker.comments.saveSettings(owner, { types: ["site"], approve: "first" }),
+      broker.comments.saveSettings(owner, { types: ["branding"], approve: "first" }),
     ).toThrow(/at least one kind/);
     expect(broker.comments.forPage(page(owner, "About", "pages"))).toBeNull();
     expect(broker.comments.forPage(post)).toEqual({ count: 0, open: true, threads: [] });

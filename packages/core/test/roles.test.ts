@@ -108,7 +108,7 @@ describe("custom roles", () => {
 
     expect(broker.sharing(sam, { id: mine.id })).toBeNull();
     expect(broker.sharing(owner, "pages")).toEqual([]);
-    expect(broker.sharing(owner, "site")).toBeNull();
+    expect(broker.sharing(owner, "branding")).toBeNull();
     broker.share(owner, mine.id, []);
     expect(titles(sam)).toBe("Sam's");
     expect(() =>
@@ -192,7 +192,7 @@ describe("custom roles", () => {
     broker.createDraft(owner, "categories", { name: "Hidden", slug: "hidden" });
     expect(broker.choices(ann, "categories")).toEqual([{ id: live.id, name: "Live" }]);
     // The site's settings aren't anyone's own.
-    expect(() => broker.find(ann, "site", { drafts: true })).toThrow(denied);
+    expect(() => broker.find(ann, "branding", { drafts: true })).toThrow(denied);
     const viewer = person(
       broker.roles.create(owner, { name: "Reader", permissions: [] }).id,
       "Ray",
@@ -224,7 +224,7 @@ describe("custom roles", () => {
   });
 
   it("never holds people, plugins, settings, backups or the activity log", () => {
-    for (const on of ["all", "people", "settings", "site", "backups", "activity", "secret"])
+    for (const on of ["all", "people", "settings", "branding", "backups", "activity", "secret"])
       expect(
         () =>
           broker.roles.create(owner, {
@@ -357,7 +357,7 @@ describe("a new kind of content", () => {
     addBooks();
     for (const p of [person("editor", "Ed"), asClaude()])
       expect(() => broker.roles.openLike(p, "book", "posts")).toThrow();
-    expect(() => broker.roles.openLike(owner, "site", "posts")).toThrow(
+    expect(() => broker.roles.openLike(owner, "branding", "posts")).toThrow(
       /only the Owner and Manager/,
     );
     broker.roles.openLike(person("manager", "Ma"), "book", "posts");

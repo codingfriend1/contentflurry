@@ -60,11 +60,11 @@ If the site [emails new posts](/guides/subscribers), your theme can draw that em
 ```tsx theme/email.tsx
 import type { EmailProps } from "@contentflurry/theme-sdk";
 
-export default function Email({ settings, posts, opening, footer, stopUrl }: EmailProps) {
+export default function Email({ branding, posts, opening, footer, stopUrl }: EmailProps) {
   return (
     <html lang="en">
       <body style="font-family: Georgia, serif; max-width: 560px; margin: 0 auto">
-        <h1>{settings.site.title}</h1>
+        <h1>{branding.title}</h1>
         {opening ? <p>{opening}</p> : null}
         {posts.map((post) => (
           <p key={post.id}>

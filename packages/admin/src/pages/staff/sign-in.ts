@@ -191,7 +191,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
         });
       c.set("body" as never, kept as never);
     }
-    const zone = broker.find(principal, "site", { limit: 1 })[0]?.data.timezone;
+    const zone = broker.find(principal, "branding", { limit: 1 })[0]?.data.timezone;
     await siteZone.run(isTimeZone(zone) ? zone : undefined, () => signedIn.run(principal, next));
   });
 
