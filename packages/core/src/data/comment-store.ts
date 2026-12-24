@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Plain } from "../query/compare.ts";
+import type { Plain } from "@contentflurry/query/compare";
 import type { Database } from "./database.ts";
 
 /**
