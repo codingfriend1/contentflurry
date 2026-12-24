@@ -8,7 +8,7 @@ summary: Kind words from customers, which the owner adds in the admin and the ho
 
 You need a theme of your own. If you don't have one yet, `npx contentflurry new theme starter` makes it.
 
-Describe a testimonial. `public: true` means themes can show it, though it has no page of its own:
+Describe a testimonial. `drafts: true` means it.s published like a post and themes can show it, though it has no page of its own:
 
 ```ts contentflurry.config.ts
 import { f } from "@contentflurry/schema";
@@ -21,7 +21,7 @@ export default {
     testimonials: {
       label: "Testimonials",
       one: "Testimonial",
-      public: true,
+      drafts: true,
       titleField: "name",
       fields: {
         name: f.text({ required: true }),

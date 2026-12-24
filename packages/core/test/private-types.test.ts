@@ -113,7 +113,7 @@ describe("private types", () => {
 
 describe("a plugin's types shown without pages", () => {
   const visitor: Principal = { id: "system:public", kind: "system", name: "Visitor", roles: [] };
-  const shown = { ...note, public: true };
+  const shown = { ...note, drafts: true };
 
   it("are content anyone can read once live, with no address", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });

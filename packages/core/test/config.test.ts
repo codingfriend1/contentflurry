@@ -48,11 +48,11 @@ describe("loadConfig", () => {
           titleField: "email",
           fields: { email: { kind: "text" }, name: { kind: "text" } },
         },
-        notices: { public: true, fields: {} },
+        notices: { drafts: true, fields: {} },
       },
     });
     expect(content.orders).toMatchObject({ one: "Order", titleField: "email" });
-    expect(content.notices).toMatchObject({ public: true });
+    expect(content.notices).toMatchObject({ drafts: true });
   });
 
   it("refuses a page address on a type there's only one of", () => {
@@ -66,6 +66,13 @@ describe("loadConfig", () => {
     const erase = { eraseOnRequest: true, autoEraseAfterDays: 30 };
     expect(orders({ fields: { name: { kind: "text", ...erase } } })).toThrow(/by their address/);
     expect(orders({ fields: {}, personal: { emailField: "email" } })).toThrow(/mark each field/);
+  });
+
+  it("says what to write now for a type that was public or had a url", () => {
+    const old = (more: object) => () =>
+      parseConfig({ content: { notes: { fields: {}, ...more } as never } });
+    expect(old({ public: true })).toThrow(/drafts: true/);
+    expect(old({ url: "/notes/:slug" })).toThrow(/called `route` now/);
   });
 
   it("fills defaults for an empty config", () => {

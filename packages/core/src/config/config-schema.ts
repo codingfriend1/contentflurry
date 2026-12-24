@@ -13,7 +13,7 @@ const localeCode = z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, "must look like 
 
 /** Only what a content type says, so a name that means nothing isn't carried along. */
 const known = (t: ContentType): ContentType => {
-  const keys = ["label", "one", "titleField", "public", "route", "single", "rateLimit"] as const;
+  const keys = ["label", "one", "titleField", "drafts", "route", "single", "rateLimit"] as const;
   return Object.assign(
     { fields: t.fields },
     ...keys.flatMap((k) => (t[k] === undefined ? [] : [{ [k]: t[k] }])),
@@ -68,6 +68,13 @@ export const configSchema = z.strictObject({
               code: "custom",
               message: "there's only one, so it has no page of its own: leave out `route`",
               path: ["route"],
+            });
+          if ("public" in t)
+            ctx.addIssue({
+              code: "custom",
+              message:
+                "a type that's published like a post without pages says `drafts: true` now, and who can read it is up to roles",
+              path: ["public"],
             });
           if ("url" in t)
             ctx.addIssue({

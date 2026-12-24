@@ -704,7 +704,7 @@ export abstract class Reading extends People {
   /** A kind that only people who work here read, such as messages from a form. It's never published. */
   isPrivateType(type: string): boolean {
     const def = this.types[type];
-    return !def?.route && !def?.public && !Object.hasOwn(builtInTypes, type);
+    return !def?.route && !def?.drafts && !Object.hasOwn(builtInTypes, type);
   }
 
   /** The ids of what has this slug, in any language and live or not, for a permission that names one. */

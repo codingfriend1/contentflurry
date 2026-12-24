@@ -454,8 +454,8 @@ const including = (data: readonly string[]) => (data.length ? `, with ${list.for
 /** The types with pages of their own. Those `public` without pages, and the rest is private. */
 const openTypes = (types: Record<string, Pick<ContentType, "route">>) =>
   Object.keys(types).filter((t) => types[t]?.route);
-const shownTypes = (types: Record<string, Pick<ContentType, "route" | "public">>) =>
-  Object.keys(types).filter((t) => !types[t]?.route && types[t]?.public);
+const shownTypes = (types: Record<string, Pick<ContentType, "route" | "drafts">>) =>
+  Object.keys(types).filter((t) => !types[t]?.route && types[t]?.drafts);
 
 export function asksOf(info: {
   before: Record<string, string>;
@@ -473,7 +473,7 @@ export function asksOf(info: {
     }
   >;
   permissions: readonly string[];
-  types: Record<string, Pick<ContentType, "route" | "public" | "fields">>;
+  types: Record<string, Pick<ContentType, "route" | "drafts" | "fields">>;
   actions: Record<string, unknown>;
   webhooks: Record<string, { from: string }>;
   insights: Record<string, { label: string; onePer?: readonly string[] | undefined }>;
