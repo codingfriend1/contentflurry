@@ -6,10 +6,10 @@ import { collection } from "./collection.ts";
 export const principals = collection({
   one: "Person",
   label: "People",
-  admin: { hidden: true },
+  managedBy: "site",
   about: "accounts",
   restore: "keep",
-  notAboutPeople: ["kind"],
+  fieldsAbout: { kind: "nothing" },
   fields: {
     kind: f.choice(["user", "agent", "plugin", "system"], { required: true }),
     name: f.text({ required: true }),
@@ -32,7 +32,7 @@ export const principals = collection({
 export const invites = collection({
   one: "Invite",
   label: "Invites",
-  admin: { hidden: true },
+  managedBy: "site",
   about: "invites",
   restore: "never",
   fields: {
@@ -53,7 +53,7 @@ export const invites = collection({
 export const erasures = collection({
   one: "Erasure",
   label: "Erasures",
-  admin: { hidden: true },
+  managedBy: "site",
   about: "erasures",
   restore: "keep",
   key: ["principalId"],
@@ -70,7 +70,7 @@ export const erasures = collection({
 export const roles = collection({
   one: "Role",
   label: "Roles",
-  admin: { hidden: true },
+  managedBy: "site",
   about: "nothing",
   restore: "keep",
   fields: {
@@ -85,7 +85,7 @@ export const roles = collection({
 export const teams = collection({
   one: "Team",
   label: "Teams",
-  admin: { hidden: true },
+  managedBy: "site",
   about: "nothing",
   restore: "keep",
   fields: {
@@ -101,7 +101,7 @@ export const teams = collection({
 export const teamMembers = collection({
   one: "Team member",
   label: "Team members",
-  admin: { hidden: true },
+  managedBy: "site",
   about: "accounts",
   restore: "keep",
   key: ["teamId", "principalId"],
@@ -117,7 +117,7 @@ export const teamMembers = collection({
 export const roleHolders = collection({
   one: "Role held",
   label: "Roles held",
-  admin: { hidden: true },
+  managedBy: "site",
   about: "accounts",
   restore: "keep",
   key: ["holder", "role"],
@@ -131,7 +131,7 @@ export const roleHolders = collection({
 export const shares = collection({
   one: "Share",
   label: "Shares",
-  admin: { hidden: true },
+  managedBy: "site",
   about: "shares",
   restore: "keep",
   key: ["documentId", "principalId"],

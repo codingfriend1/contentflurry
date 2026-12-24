@@ -1,4 +1,4 @@
-import { recordsOf } from "@contentflurry/query";
+import { recordsOf, singleOf } from "@contentflurry/query";
 import { type ContentType, isCollection, linksTo, startingData } from "@contentflurry/schema";
 import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
@@ -412,6 +412,7 @@ export abstract class Access extends Store {
             this.confirmed(q, action);
           },
           rows: (name) => recordsOf(this.db[name] as never),
+          single: (name) => singleOf(this.db[name] as never),
         },
         p,
       ),
