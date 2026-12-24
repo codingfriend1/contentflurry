@@ -69,6 +69,26 @@ describe("roles", () => {
   });
 });
 
+describe("invites", () => {
+  it("asks for a passkey to make one, only a manager can, and each works once", () => {
+    const unconfirmed = { ...owner, confirmed: false };
+    expect(() => broker.invites.create(unconfirmed, { name: "Ann", roles: ["editor"] })).toThrow(
+      /confirm it's you/,
+    );
+    const editor = now(person("Eve", ["editor"]));
+    expect(() => broker.invites.create(editor, { name: "Ann", roles: ["editor"] })).toThrow(
+      refused,
+    );
+    const token = broker.invites.create(owner, { name: "Ann", roles: ["editor"] });
+    expect(broker.invites.get(token)?.name).toBe("Ann");
+    broker.invites.accept(token);
+    expect(broker.invites.get(token)).toBeNull();
+    expect(() => broker.invites.accept(token)).toThrow(
+      expect.objectContaining({ code: "CF-AUTH002" }),
+    );
+  });
+});
+
 describe("several roles", () => {
   it("adds up what each role allows, and says which one allows it", () => {
     const role = pageRole();

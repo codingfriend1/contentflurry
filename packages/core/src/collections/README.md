@@ -29,7 +29,7 @@ broker.asRole("sign-in").content.passkeys.update({ id }, { counter });
 - **`asPerson(p)`** asks as someone, with their roles and the locked permissions every person has. **`asRole(name)`** asks as one of the site's own jobs, such as `sign-in`, which can do only what its role in `siteRoles` opens. No code can do everything.
 - **Locked permissions** (`lockedPermissions`) and **what always asks for a passkey** (`lockedAsking`) are data, each with a `why`, so the Roles page can show what's fixed instead of it being only in code.
 
-Sign-ins, passkeys, codes by email, keys for outside tools and AI apps, for the team and for members, are in [`sign-ins.ts`](sign-ins.ts). People, invites, roles, teams and shares are described in [`people.ts`](people.ts), and their tables are made from them; teams and roles are asked through roles, and the others move there one at a time.
+Sign-ins, passkeys, codes by email, keys for outside tools and AI apps, for the team and for members, are in [`sign-ins.ts`](sign-ins.ts). People, invites, roles, teams and shares are described in [`people.ts`](people.ts), and their tables are made from them; teams, roles and invites are asked through roles, and the others move there one at a time.
 
 A collection without an `id` names the fields that find a record together with `key`, such as a team and a person in it. The authentication library reads them through `asRole("sign-in")` and `asRole("members")`.
 
