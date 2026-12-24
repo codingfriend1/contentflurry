@@ -122,6 +122,26 @@ CREATE INDEX IF NOT EXISTS ability_uses_by_ability_at ON ability_uses (ability, 
     ).run(...Object.keys(parts).map((part) => row[part] ?? null));
     for (const table of Object.values(parts)) db.exec(`DROP TABLE IF EXISTS ${table}`);
   },
+  // 0.35.0: deleting forever is an ability (D-254), so roles that could delete keep being able to.
+  (db) => {
+    const roles = db.prepare("SELECT id, permissions FROM roles").all() as {
+      id: string;
+      permissions: string;
+    }[];
+    for (const { id, permissions } of roles) {
+      const had = JSON.parse(permissions) as { can?: unknown[] }[];
+      if (!had.some((p) => p.can?.includes("delete"))) continue;
+      const purging = {
+        can: ["do"],
+        abilities: ["trash.purge"],
+        limits: { most: "any", confirm: "none", tell: [] },
+      };
+      db.prepare("UPDATE roles SET permissions = ? WHERE id = ?").run(
+        JSON.stringify([...had, purging]),
+        id,
+      );
+    }
+  },
 ];
 
 /** The version of a database that has everything. */

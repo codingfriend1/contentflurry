@@ -90,7 +90,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"108 0bdb7380a31a"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"109 0bdb7380a31a"`);
 });
 
 it("removes the table comments were in before they were items, and keeps the items", () => {
@@ -154,7 +154,7 @@ it("puts the settings that were tables of their own in one record, then drops th
     INSERT INTO mail_settings VALUES (1, 'smtp.example.com', 587, '["comments"]', 1);
     CREATE TABLE record_settings (id INTEGER NOT NULL, place TEXT, years INTEGER, PRIMARY KEY (id));
     INSERT INTO record_settings VALUES (1, 'us', 7);
-    PRAGMA user_version = ${latestVersion - 1};
+    PRAGMA user_version = ${firstVersion + 3};
   `);
   old.exec("DROP TABLE settings");
   old.close();
@@ -173,5 +173,30 @@ it("puts the settings that were tables of their own in one record, then drops th
   expect(row.cdn).toBeNull();
   const table = "SELECT count(*) AS n FROM sqlite_master WHERE name = 'mail_settings'";
   expect(now.prepare(table).get()).toEqual({ n: 0 });
+  now.close();
+});
+
+it("lets every role that could delete things delete them forever", () => {
+  const path = file();
+  const old = openDatabase(path);
+  const at = "2026-01-01T00:00:00.000Z";
+  const role = (id: string, can: string[]) =>
+    `INSERT INTO roles (id, name, description, permissions, created_at, updated_at)
+      VALUES ('${id}', '${id}', '', '${JSON.stringify([{ can, tables: ["posts"], fields: ["all"] }])}', '${at}', '${at}');`;
+  old.exec(`${role("deletes", ["see", "delete"])} ${role("reads", ["see"])}
+    PRAGMA user_version = ${latestVersion - 1};`);
+  old.close();
+  const now = openDatabase(path);
+  const opens = (id: string) =>
+    JSON.parse(
+      (now.prepare("SELECT permissions FROM roles WHERE id = ?").get(id) as { permissions: string })
+        .permissions,
+    );
+  expect(opens("deletes")[1]).toEqual({
+    can: ["do"],
+    abilities: ["trash.purge"],
+    limits: { most: "any", confirm: "none", tell: [] },
+  });
+  expect(opens("reads")).toHaveLength(1);
   now.close();
 });

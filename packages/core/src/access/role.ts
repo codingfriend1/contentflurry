@@ -8,6 +8,7 @@ import {
 } from "@contentflurry/authorization";
 import type { ContentType } from "@contentflurry/schema";
 import { itemWords } from "@contentflurry/schema/content";
+import { siteAbilities } from "./abilities.ts";
 
 export * from "@contentflurry/authorization";
 
@@ -93,4 +94,4 @@ export function sensitiveProblem(def: Pick<ContentType, "fields" | "titleField">
 export const approvable = ["settings"] as const;
 
 export const problem = (p: Permission, world: Omit<World, "areas" | "reserved">): string | null =>
-  problemIn(p, { ...world, areas, reserved, approvable });
+  problemIn(p, { abilities: siteAbilities, ...world, areas, reserved, approvable });

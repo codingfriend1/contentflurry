@@ -539,7 +539,7 @@ export class Images {
   purge(p: Principal, ids: readonly string[]): void {
     const images = ids.map((id) => this.toDelete(p, id, "delete this image forever", true));
     if (!images.length) return;
-    this.host.allow(p, { can: "anyone", to: "delete this forever", confirm: true });
+    this.host.able(p, "trash.purge", { count: images.length });
     for (const m of images) {
       const uses = this.host.shown.showing(m.id).length;
       if (uses) throw new ContentFlurryError("CF-MED003", { filename: m.filename, count: uses });
