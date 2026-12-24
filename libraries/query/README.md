@@ -75,6 +75,7 @@ A value on its own means "is". For anything else, use MongoDB's words. [Roles](.
 | `{ $in: ["a", "b"] }` | any in the list. An empty list finds nothing |
 | `{ $ne: "a" }` | anything else, empty included |
 | `{ $exists: true }`, `{ $exists: false }` | with a value, or without one |
+| `{ $contains: "cat" }` | text with "cat" in it, whatever its case. `%` and `_` are only themselves |
 
 ### Sort, limit and narrow
 
@@ -203,7 +204,7 @@ The column is SQL you write, never something a visitor typed. The value always g
 
 ## The same words as a content API
 
-`recordsOf` gives a table's rows as `find({ query, sort, limit, fields })`, `get`, `create`, `update` and `remove`, the words themes and plugins use for content, and `singleOf` gives settings as `get` and `set`. They check nothing: the [collections library](../collections/README.md) checks each request before it reaches them.
+`recordsOf` gives a table's rows as `find({ query, sort, limit, fields })`, `get`, `create`, `update`, `remove`, `count(query)` and `search(text, fields, asked)`, which finds `text` in any of `fields`, the words themes and plugins use for content, and `singleOf` gives settings as `get` and `set`. They check nothing: the [collections library](../collections/README.md) checks each request before it reaches them.
 
 ```ts
 import { recordsOf } from "@contentflurry/query";

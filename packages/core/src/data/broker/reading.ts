@@ -413,7 +413,8 @@ export abstract class Reading extends People {
               reason: `\`${name}\` links to more than one type, so ask for its ids with $in instead of what they hold`,
             });
           const linked = this.matching(p, only ?? "", {
-            query: value,
+            // Not a comparison, so what the linked item holds.
+            query: value as Query,
             ...(options.drafts ? { drafts: true } : {}),
             ...(options.locale ? { locale: options.locale } : {}),
           });

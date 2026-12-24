@@ -26,6 +26,27 @@ export interface Records<R> {
   update(query: Find<R> | readonly Find<R>[], change: Change<R>): number;
   /** Removes every row that fits any of them, and says how many. */
   remove(query: Find<R> | readonly Find<R>[]): number;
+  /** How many rows fit any of them. */
+  count(query?: Find<R> | readonly Find<R>[]): number;
+  /** The rows that have `text` in any of `fields`, whatever its case, and fit the rest of what's asked. */
+  search(text: string, fields: readonly (keyof R & string)[], asked?: Asked<R>): R[];
+}
+
+/**
+ * What to find for a search: each of what's asked, with `text` in one of `fields`.
+ * `{ status: "live" }` searched for "cat" in title and body is two: live with "cat" in the title, or in
+ * the body.
+ */
+export function searching<R>(
+  text: string,
+  fields: readonly (keyof R & string)[],
+  query: Find<R> | readonly Find<R>[] = {},
+): Find<R>[] {
+  if (!fields.length) throw new Error("Search at least one field.");
+  const any = (Array.isArray(query) ? query : [query]) as Find<R>[];
+  return any.flatMap((one) =>
+    fields.map((field) => ({ ...one, [field]: { $contains: text } }) as Find<R>),
+  );
 }
 
 /** A table's rows as `Records`. */
@@ -57,6 +78,10 @@ export function recordsOf<C extends Columns>(rows: Query<C>): Records<Row<C>> {
     create: (row) => rows.add(row as NewRow<C>),
     update: (query, change) => fitting(query).set(change as Change<Row<C>>),
     remove: (query) => fitting(query).remove(),
+    count: (query) => fitting(query).count(),
+    search(text, fields, asked = {}) {
+      return this.find({ ...asked, query: searching(text, fields, asked.query) });
+    },
   };
 }
 
