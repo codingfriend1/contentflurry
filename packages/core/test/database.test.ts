@@ -114,11 +114,14 @@ it("removes the table comments were in before they were items, and keeps the ite
   now.close();
 });
 
-it("calls the site's own settings branding, also in the roles that open them", () => {
+it("calls the site's own settings branding, also in the roles that open them, and lets a role that adds redirects change them", () => {
   const path = file();
   const old = openDatabase(path);
   const at = "2026-01-01T00:00:00.000Z";
-  const opens = JSON.stringify([{ can: ["see"], tables: ["posts", "site"], fields: ["all"] }]);
+  const opens = JSON.stringify([
+    { can: ["see"], tables: ["posts", "site"], fields: ["all"] },
+    { can: ["see", "create"], tables: ["redirects"], fields: ["all"] },
+  ]);
   old.exec(`
     INSERT INTO documents (id, type, locale, status, created_by, created_at, updated_at)
       VALUES ('s1', 'site', 'en', 'published', 'system', '${at}', '${at}');
@@ -135,6 +138,8 @@ it("calls the site's own settings branding, also in the roles that open them", (
   });
   const role = now.prepare("SELECT permissions FROM roles").get() as { permissions: string };
   expect(JSON.parse(role.permissions)[0].tables).toEqual(["posts", "branding"]);
+  // Replacing a redirect is changing it, which adding them always let them do.
+  expect(JSON.parse(role.permissions)[1].can).toEqual(["see", "create", "write"]);
   expect(now.prepare("SELECT required_preservation_days AS d FROM erase_rules").get()).toEqual({
     d: "settings.taxRecordPreservationDays",
   });

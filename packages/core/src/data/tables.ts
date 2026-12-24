@@ -4,6 +4,7 @@ import { tableOf } from "../collections/collection.ts";
 import * as people from "../collections/people.ts";
 import * as siteSettings from "../collections/settings.ts";
 import * as signIns from "../collections/sign-ins.ts";
+import * as site from "../collections/site.ts";
 import { visitDevices, visitSources } from "../net/visit.ts";
 import { type Rule, ruleLevels } from "../proofreading/rules.ts";
 import {
@@ -187,16 +188,7 @@ const routes = table({
   columns: { path: text().key(), locale: text().key(), documentId: text() },
 });
 
-const redirects = table({
-  about: "nothing",
-  restore: "replace",
-  columns: {
-    fromPath: text().key(),
-    locale: text().key(),
-    toPath: text(),
-    status: number().default(301),
-  },
-});
+const redirects = tableOf(site.redirects);
 
 /** Where the owner chose each kind of page to live, such as posts under "articles". */
 const addresses = table({
