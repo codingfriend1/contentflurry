@@ -23,6 +23,12 @@ Owner and Manager never change. Change the others, remove them, or add your own.
 
 **Someone can have several roles.** They can do everything that any of them opens.
 
+## Visitors
+
+**Visitors** are anyone who opens your site, signed in or not. At first they see everything that's published. On **Staff → Roles**, choose **Visitors** to show them only some kinds of content, such as posts and pages but not lessons. Everyone else, your team and Claude included, sees what visitors see too.
+
+A kind visitors can't see can still be for members or your team, through their roles. Visitors always see the site's name, menus, design and images, since every page shows them, and never see drafts.
+
 ## Make a role
 
 Go to **Staff → Roles**, choose **Make a role**, then **Add a permission**. Each one answers five questions:
@@ -76,7 +82,7 @@ Under **Details**, pick people in **Shared with**. It lists those whose role ope
 
 ## New kinds of content
 
-A new kind, such as books, starts closed for everyone but the owner and managers. **Staff → Roles** lists it under **Closed for now**. Choose **Choose who**, then **The same people as** posts, or go role by role.
+A new kind, such as books, starts closed for everyone but the owner and managers. When you add one, you choose whether visitors see what's published of it. **Staff → Roles** lists it under **Closed for now**. Choose **Choose who**, then **The same people as** posts, or go role by role.
 
 ## What's the same for everyone
 

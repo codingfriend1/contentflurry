@@ -108,13 +108,16 @@ rolePages.get("/", (c) => {
     title: "Roles",
     lede: "A role says what someone can do. Everything is closed until a role opens it, and someone with several roles has what each of them opens.",
     actions: html`<a class="button primary" href="/admin/roles?new">Make a role</a>`,
-    body: html`<section class="card"><ul class="rows">${broker.roles
-      .find(me)
-      .map((r) =>
-        r.fixed
-          ? html`<li><div class="row-fixed">${about(r)}</div></li>`
-          : html`<li><a href="${pageOf(r.id)}">${about(r)}</a></li>`,
-      )}</ul>
+    body: html`<section class="card"><ul class="rows"><li><a href="/admin/roles/visitors">
+          <span class="grow"><strong>Visitors</strong><span class="muted">Anyone who opens the site, signed in or not. Everyone else sees what they see too.</span></span>
+          <span class="muted nowrap">${seenWords(c)}</span></a></li></ul></section>
+      <section class="card"><ul class="rows">${broker.roles
+        .find(me)
+        .map((r) =>
+          r.fixed
+            ? html`<li><div class="row-fixed">${about(r)}</div></li>`
+            : html`<li><a href="${pageOf(r.id)}">${about(r)}</a></li>`,
+        )}</ul>
           <p class="muted">Owner and Manager always open everything. The others are yours to change or remove.</p></section>
         ${
           closed.length
@@ -540,6 +543,52 @@ rolePages.post("/type/:type", (c) => {
 });
 
 // Which actions ask for a passkey, beyond the ones that always do.
+/** What visitors see, in a few words. */
+const seenWords = (c: Context<AdminEnv>) => {
+  const { broker, me, typeName } = c.var;
+  const seen = broker.roles.visitors(me);
+  if (seen.everything) return "Everything published";
+  if (!seen.types.length) return "Only the site's name and menus";
+  return seen.types.length > 3
+    ? `${seen.types.length} kinds of content`
+    : seen.types.map((t) => typeName(t)).join(", ");
+};
+
+rolePages.get("/visitors", (c) => {
+  const { broker, me, page, hidden, typeName } = c.var;
+  const seen = broker.roles.visitors(me);
+  const choice = seen.everything ? "everything" : "some";
+  return page(c, {
+    title: "Visitors",
+    back: ["Roles", "/admin/roles"],
+    lede: "Anyone who opens the site, signed in or not. Everyone else, your team and Claude included, can see what they see too.",
+    body: html`<form method="post" action="/admin/roles/visitors" class="card">${hidden(c)}
+        <fieldset class="checks plain"><legend>What they see once it's published</legend>
+          <label class="check"><input type="radio" name="seen" value="everything" ${choice === "everything" ? "checked" : ""} /> Every kind of content, also kinds added later</label>
+          <label class="check"><input type="radio" name="seen" value="some" ${choice === "some" ? "checked" : ""} /> Only these</label>
+        </fieldset>
+        <fieldset class="checks plain"><legend>Kinds of content</legend>
+          ${broker.roles
+            .published()
+            .map(
+              (t) =>
+                html`<label class="check"><input type="checkbox" name="type" value="${t}" ${seen.types.includes(t) ? "checked" : ""} /> ${typeName(t)}</label>`,
+            )}
+        </fieldset>
+        <p class="muted">Ticks count with “Only these”. A kind they can't see can still be for members or your team, through their roles.
+          Visitors always see the site's name, menus, design and images, since every page shows them. Drafts are never for visitors.</p>
+        <div class="actions"><button class="primary">Save changes</button><a class="button quiet" href="/admin/roles">Cancel</a></div>
+      </form>`,
+  });
+});
+
+rolePages.post("/visitors", (c) => {
+  const { broker, me } = c.var;
+  const body = formData(c);
+  broker.roles.setVisitors(me, body.seen === "everything" ? "everything" : listOf(body.type));
+  return c.redirect("/admin/roles?done=updated");
+});
+
 rolePages.get("/confirm", (c) => {
   const { broker, me, page, hidden, roleTypes } = c.var;
   const actions = new Map(broker.sensitiveActions(me).map((x) => [`${x.verb} ${x.on}`, x.asks]));
@@ -549,7 +598,7 @@ rolePages.get("/confirm", (c) => {
       : "";
   const site: Record<string, string> = {
     "publish design": "Changing the live design",
-    "publish site": "Changing the live site settings",
+    "publish branding": "Changing the site's name, logo and other branding",
     "publish themes": "Switching or removing a theme",
   };
   // What there's only one of, such as the menus, is under the whole site.

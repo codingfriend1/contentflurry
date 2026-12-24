@@ -1,5 +1,6 @@
 import type { Principal } from "../access/principal.ts";
-import { startingRoles } from "../access/starting-roles.ts";
+import { all } from "../access/role.ts";
+import { seenByVisitors, startingRoles, visitorsRole } from "../access/starting-roles.ts";
 import { textOf } from "../content/search.ts";
 import { keptAbout } from "./about-people.ts";
 import { Activity, Errors } from "./activity.ts";
@@ -52,6 +53,18 @@ export class Broker extends KindLayer {
             createdAt: at,
             updatedAt: at,
           });
+      });
+    }
+    // Every site has its visitors, which can't be removed.
+    if (!this.db.roles.find({ id: visitorsRole }).any()) {
+      const at = this.now();
+      this.db.roles.add({
+        id: visitorsRole,
+        name: "Visitors",
+        description: "Anyone who opens the site, signed in or not",
+        permissions: seenByVisitors([all]),
+        createdAt: at,
+        updatedAt: at,
       });
     }
   }

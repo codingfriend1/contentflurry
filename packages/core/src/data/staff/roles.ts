@@ -1,7 +1,8 @@
 import type { ContentType, FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { all, type Permission, problem, reserved, withTeam } from "../../access/role.ts";
-import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
+import { fixedRoles, isFixed, seenByVisitors, visitorsRole } from "../../access/starting-roles.ts";
+import { builtInTypes } from "../../content/built-in-types.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { uuidv7 } from "../broker/helpers.ts";
@@ -80,6 +81,8 @@ export class Roles {
       ...this.host
         .asPerson(p)
         .content.roles.find({ sort: { name: 1 } })
+        // Visitors aren't given to anyone: it's whoever opens the site (`visitors`).
+        .filter(({ id }) => id !== visitorsRole)
         .map(({ id, name, description, permissions }) => ({
           id,
           name,
@@ -156,6 +159,73 @@ export class Roles {
     });
   }
 
+  /**
+   * What visitors see: what's published of `everything`, or of some kinds. Everyone else who opens the
+   * site sees it too. The site's name, menus, design and images they always see.
+   */
+  visitors(p: Principal): { everything: boolean; types: string[] } {
+    this.host.allow(p, { can: "see", table: "roles", to: "see what visitors see" });
+    const tables = this.visitorTables();
+    return tables.includes(all)
+      ? { everything: true, types: this.published() }
+      : { everything: false, types: this.published().filter((t) => tables.includes(t)) };
+  }
+
+  /** Let visitors see what's published of every kind, or of these. None leaves them the site's name, menus and design. */
+  setVisitors(p: Principal, seen: "everything" | readonly string[]): void {
+    this.mayChange(p, "choose what visitors see");
+    const known = this.published();
+    if (seen !== "everything") {
+      const wrong = seen.find((t) => !known.includes(t));
+      if (wrong)
+        throw refused("Visitors", `“${wrong}” is never published, so visitors can't see it`);
+    }
+    const tables = seen === "everything" ? [all] : known.filter((t) => seen.includes(t));
+    this.host.change(() => {
+      const at = this.host.now();
+      this.host
+        .asPerson(p)
+        .content.roles.update(
+          { id: visitorsRole },
+          { permissions: seenByVisitors(tables), updatedAt: at },
+        );
+      // What a page shows can change everywhere.
+      this.host.changed(["*"]);
+      this.host.audit(
+        p,
+        "role.update",
+        visitorsRole,
+        `Visitors now see ${seen === "everything" ? "everything that's published" : tables.join(", ") || "only the site's name, menus and design"}`,
+      );
+    });
+  }
+
+  /** Let visitors see one kind of content, or not, leaving the rest as they are. */
+  showToVisitors(p: Principal, type: string, seen: boolean): void {
+    const now = this.visitors(p);
+    if (now.everything && seen) return;
+    const types = now.types.filter((t) => t !== type);
+    this.setVisitors(p, seen ? [...types, type] : types);
+  }
+
+  /** The kinds of content that can be published, so visitors could see them. */
+  published(): string[] {
+    const always = ["branding", "menus", "design"];
+    return Object.entries(this.host.types())
+      .filter(
+        ([type, def]) =>
+          !always.includes(type) &&
+          !isReserved(type) &&
+          (Boolean(def.route || def.drafts) || Object.hasOwn(builtInTypes, type)),
+      )
+      .map(([type]) => type);
+  }
+
+  private visitorTables(): readonly string[] {
+    const row = this.db.roles.find({ id: visitorsRole }).first();
+    return row?.permissions.flatMap((s) => s.tables) ?? [];
+  }
+
   /** The kinds of content a role can open: all of them, except the site's own settings. */
   types(): string[] {
     return Object.keys(this.host.types()).filter((t) => !isReserved(t));
@@ -203,8 +273,9 @@ export class Roles {
     return this.row(id)?.description ?? "";
   }
 
+  /** Whether there is a role called this that can be given to someone. Visitors is everyone, so it isn't. */
   exists(id: string): boolean {
-    return this.row(id) !== null;
+    return id !== visitorsRole && this.row(id) !== null;
   }
 
   private row(id: string): { name: string; description: string } | null {

@@ -192,6 +192,8 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/roles/save | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/roles/type/:type | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/roles/type/:type | yes | yes | no | no | no | no | no | sign in |
+| GET /admin/roles/visitors | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/roles/visitors | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/rules | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/rules | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/rules/one | yes | yes | no | no | no | no | no | sign in |
