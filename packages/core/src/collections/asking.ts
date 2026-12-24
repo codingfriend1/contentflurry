@@ -1,12 +1,12 @@
 import { type AskedSingle, askedEachTime, asking, type Checks } from "@contentflurry/collections";
 import type { Records, Single } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
-import type { Facts, Fields, Operation, Permission } from "../access/role.ts";
+import type { Facts, Fields, Operation, Permission, Table } from "../access/role.ts";
 import type { Collection, RecordOf } from "./collection.ts";
 import { invites, roles, teams } from "./people.ts";
 import { settings } from "./settings.ts";
 import * as signIns from "./sign-ins.ts";
-import { redirects } from "./site.ts";
+import { redirects, savedViews } from "./site.ts";
 
 /** Every collection, by the name code asks it by: `site.asPerson(p).content.passkeys`. */
 export const collections = {
@@ -16,6 +16,7 @@ export const collections = {
   invites,
   settings,
   redirects,
+  savedViews,
 } as const;
 export type CollectionName = keyof typeof collections;
 type Asking<C extends Collection> = C extends { single: true }
@@ -58,6 +59,14 @@ export const lockedPermissions: readonly { why: string; permissions: readonly Pe
         whose: "own",
         if: true,
       },
+    ],
+  },
+  {
+    why: "Everyone can keep views of the lists they see, and use the ones someone shared with everyone.",
+    permissions: [
+      { can: ["see"], tables: ["savedViews"], fields: ["all"], whose: "own", if: true },
+      { can: ["create", "delete"], tables: ["savedViews"], whose: "own", if: true },
+      { can: ["see"], tables: ["savedViews"], fields: ["all"], whose: "any", if: { shared: true } },
     ],
   },
 ];
@@ -110,7 +119,11 @@ export function asksAlways(
  * Collections only a person may ask, whatever an AI helper, a key or a plugin was allowed. The settings
  * name the accounts the site sends through, even without their passwords.
  */
-const forPeopleOnly: readonly string[] = ["settings"];
+const forPeopleOnly: readonly string[] = ["settings", "savedViews"];
+
+/** A collection's fields, for a permission's conditions about them, such as `{ shared: true }`. */
+export const collectionDef = (on: string): Table | undefined =>
+  (collections as Readonly<Record<string, Collection>>)[on];
 
 /** Whether `p` may never ask this collection, because only a person may. */
 export const isForPeopleOnly = (p: Principal, on: string): boolean =>

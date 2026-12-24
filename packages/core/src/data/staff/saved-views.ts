@@ -25,39 +25,37 @@ export class SavedViews {
   /** The views of a list that a person has: their own, then the ones shared with everyone. */
   find(p: Principal, type: string): SavedView[] {
     if (p.kind !== "user") return [];
-    const rows = this.host.db.ask<{
-      id: string;
-      principalId: string;
-      name: string;
-      query: string;
-      shared: number;
-    }>(
-      "SELECT id, principal_id, name, query, shared FROM saved_views WHERE type = ? AND (principal_id = ? OR shared = 1) ORDER BY shared, id",
-      type,
-      p.id,
-    );
+    // Only these two, though the owner's role could open everyone's: someone's own view is theirs.
+    const rows = this.views(p).find({
+      query: [
+        { type, principalId: p.id },
+        { type, shared: true },
+      ],
+    });
     const manages = this.host.managesPeople(p);
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      query: r.query,
-      shared: r.shared === 1,
-      mine: r.principalId === p.id || manages,
-    }));
+    return rows
+      .sort((a, b) => Number(a.shared) - Number(b.shared) || a.id.localeCompare(b.id))
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        query: r.query,
+        shared: r.shared,
+        mine: r.principalId === p.id || manages,
+      }));
   }
 
   /** Keep a view. One of theirs with the same name is replaced. Opening it never shows more than the list itself would. */
   save(p: Principal, type: string, view: { name: string; query: string; shared: boolean }): void {
     this.host.typeDef(type);
-    this.host.allow(p, { can: "anyone", to: "save a view", person: true });
     this.host.mayList(p, type);
     const name = view.name.replace(/\s+/g, " ").trim().slice(0, 60).trim();
     if (!name) throw new ContentFlurryError("CF-VIEW001");
+    const views = this.views(p);
     this.host.tx(() => {
-      this.host.db.savedViews.find({ type, principalId: p.id, name }).remove();
-      const n = this.host.db.savedViews.find({ type, principalId: p.id }).count();
+      views.remove({ type, principalId: p.id, name });
+      const n = views.find({ query: { type, principalId: p.id } }).length;
       if (n >= mostViews) throw new ContentFlurryError("CF-VIEW002", { most: String(mostViews) });
-      this.host.db.savedViews.add({
+      views.create({
         id: uuidv7(),
         principalId: p.id,
         type,
@@ -68,15 +66,21 @@ export class SavedViews {
     });
   }
 
-  /** Your own, or a shared one if you manage people. One that's gone already is fine. */
+  /** Your own, or a shared one if your role may remove it. One that's gone already is fine. */
   remove(p: Principal, id: string): void {
-    const row = this.host.db.savedViews.find({ id }).first();
-    if (!row) return;
-    if (row.principalId !== p.id) {
-      // Someone else's own view isn't anyone's business.
-      if (!row.shared) return;
-      this.host.allow(p, { can: "write", table: "people", to: "remove a view someone shared" });
-    }
-    this.host.db.savedViews.find({ id }).remove();
+    const views = this.views(p);
+    // Someone else's own view isn't anyone's business, so it's as if it were gone.
+    const row = views.find({
+      query: [
+        { id, principalId: p.id },
+        { id, shared: true },
+      ],
+    })[0];
+    // Named with whose it is, so removing someone else's is refused rather than quietly left.
+    if (row) views.remove({ id, principalId: row.principalId });
+  }
+
+  private views(p: Principal) {
+    return this.host.asPerson(p).content.savedViews;
   }
 }

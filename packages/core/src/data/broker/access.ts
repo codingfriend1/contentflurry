@@ -27,6 +27,7 @@ import {
   askedEachTime,
   asksAlways,
   type Content,
+  collectionDef,
   contentAs,
   isForPeopleOnly,
   lockedPermissions,
@@ -420,13 +421,15 @@ export abstract class Access extends Store {
           },
           fields: (q, op, on, record) =>
             this.everyone(q)
-              .map((r) => fieldsIn(opening(this.withLocked(r), op, on, record, undefined), op))
+              .map((r) =>
+                fieldsIn(opening(this.withLocked(r), op, on, record, collectionDef(on)), op),
+              )
               .reduce(inBoth),
           asks: (q, op, on, record, changed) =>
             !this.approvedFor(q, op, on) &&
             ((q.kind !== "system" && asksAlways(on, op, record, changed)) ||
               this.isSensitive(op, on) ||
-              asksToConfirm(this.withLocked(q), op, on, record, undefined, changed)),
+              asksToConfirm(this.withLocked(q), op, on, record, collectionDef(on), changed)),
           confirm: (q, action) => {
             // Nobody is there to confirm for Claude, a key or a plugin, so it's for people only.
             if (q.kind === "agent" || q.kind === "plugin")
@@ -487,7 +490,7 @@ export abstract class Access extends Store {
 
   private holdsRecord(p: Principal, op: Operation, on: string, record?: Facts): boolean {
     return this.everyone(p).every(
-      (q) => !this.never(q, op, on) && may(this.withLocked(q), op, on, record),
+      (q) => !this.never(q, op, on) && may(this.withLocked(q), op, on, record, collectionDef(on)),
     );
   }
 

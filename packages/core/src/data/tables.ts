@@ -211,18 +211,7 @@ const imports = table({
 });
 
 /** Searches and filters someone kept for a list (D-133). */
-const savedViews = table({
-  about: "nothing",
-  restore: "keep",
-  columns: {
-    id: text().key(),
-    principalId: text().about("savedViews"),
-    type: text(),
-    name: text().about("savedViews"),
-    query: text().about("savedViews"),
-    shared: boolean(),
-  },
-});
+const savedViews = tableOf(site.savedViews);
 
 /** Kinds of content made in the admin (D-165), and what one and several are called. Their fields are in `customFields`. */
 const customTypes = table({
