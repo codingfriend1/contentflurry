@@ -11,6 +11,23 @@ asAnn.find(); // only the notes Ann's permissions open, with only the fields the
 asAnn.update({ id }, { text: "Hi" }); // refused unless she may change `text` in that note
 ```
 
+## Describing fields
+
+`@contentflurry/collections/define` has the fields a collection is described with, and the types that read what a record holds from them:
+
+```ts
+import { f, type HoldsAll } from "@contentflurry/collections/define";
+
+const orders = {
+  email: f.email({ eraseOnRequest: true }),
+  total: f.money({ currency: "USD", required: true }),
+  status: f.choice({ open: "Open", paid: "Paid" }, { default: "open" }),
+};
+type Order = HoldsAll<typeof orders>; // { email: string; total: number; status: "open" | "paid" }
+```
+
+Code that runs in a sandbox loads this file too, so it imports nothing. A number of days can name a setting of the app instead (`settings.…`), which the app looks up each time.
+
 ## What it does
 
 - **`columnsOf(described)`** makes a table's columns from its fields: a field that's required or has a default is never empty, a `choice` is one of its words, `key` and `partOf` work like the query library's. Each record has an `id` unless there's a `key` or only one record (`single: true`). The second argument adds to a column, such as what it keeps about people.

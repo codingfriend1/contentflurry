@@ -17,6 +17,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@contentflurry/collections": "workspace:*",
     "zod": "4.6.7"
   }
 }

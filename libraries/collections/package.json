@@ -5,7 +5,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./define": "./src/define.ts",
+    "./package.json": "./package.json"
   },
   "dependencies": {
     "@contentflurry/authorization": "workspace:*",
