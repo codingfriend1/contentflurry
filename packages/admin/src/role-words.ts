@@ -1,10 +1,12 @@
 import {
+  type AbilityPermission,
   type AccessSummary,
   type Permission as AnyPermission,
   all,
   areas,
   type Can,
   type Condition,
+  capWords,
   conditionOps,
   conditionsOf,
   ifOf,
@@ -14,6 +16,7 @@ import {
   type DataPermission as Permission,
   published,
   type RuleCondition,
+  siteAbilities,
   type Whose,
   within,
 } from "@contentflurry/core";
@@ -82,6 +85,46 @@ export const areaBoxes: readonly (readonly [id: string, words: string, Permissio
 export const boxesIn = (permissions: readonly AnyPermission[]) =>
   areaBoxes.filter(([, , box]) => permissions.some((p) => isData(p) && within(box, p)));
 const isArea = (table: string) => Object.hasOwn(areas, table);
+
+const told = { owner: "the owner", subject: "the person it's about", managers: "the managers" };
+/** A permission for abilities in words: "Back up the site, at most 1 a day for each person." */
+export function abilityWords(p: AbilityPermission): string {
+  const defs = p.abilities.map((name) =>
+    Object.hasOwn(siteAbilities, name)
+      ? siteAbilities[name as keyof typeof siteAbilities]
+      : undefined,
+  );
+  const said = andList(defs.map((def, i) => def?.says ?? p.abilities[i] ?? ""));
+  const { to, most, when, confirm, tell } = p.limits;
+  const named = (list: "any" | readonly string[] | undefined, words: string) =>
+    list && list !== "any" ? `, only ${words} ${andList([...list])}` : "";
+  const parts = [
+    to === "self"
+      ? ", only to themselves"
+      : to && to !== "any"
+        ? `, only to ${andList([...("audience" in to ? to.audience : "record" in to ? to.record : to.addresses)])}`
+        : "",
+    named(p.limits.for, "for"),
+    named(p.limits.carries, "carrying"),
+    most && most !== "any" ? `, at most ${andList(most.map(capWords))}` : "",
+    when && when !== "any"
+      ? `, only ${andList([
+          ...(when.days ? [`on ${andList([...when.days])}`] : []),
+          ...(when.hours ? [`from ${when.hours[0]} to ${when.hours[1]}`] : []),
+          ...(when.from ? [`from ${when.from}`] : []),
+          ...(when.until ? [`until ${when.until}`] : []),
+        ])}`
+      : "",
+    p.limits.if && p.limits.if !== true ? ", only when its record fits the role's conditions" : "",
+    confirm === "passkey"
+      ? ", once they've confirmed it's them with a passkey"
+      : typeof confirm === "object"
+        ? `, once someone else who may do it says yes${confirm.above ? ` above ${confirm.above.amount} ${confirm.above.currency}` : ""}`
+        : "",
+  ];
+  const text = `${said}${parts.join("")}.${tell?.length ? ` It tells ${andList(tell.map((t) => told[t]))}.` : ""}`;
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
 
 const opWords: Record<RuleCondition["op"], string> = {
   filled: "is filled in",
@@ -254,7 +297,7 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
   };
   /** One permission in words: "Write and publish posts and pages they made." */
   const permissionWords = (p: AnyPermission): string => {
-    if (!isData(p)) return `Can ${andList([...p.abilities])}.`;
+    if (!isData(p)) return abilityWords(p);
     if (p.needsApproval)
       return "Ask the person it works for to approve one change to the site's settings at a time.";
     const can = new Set<string>(p.can);

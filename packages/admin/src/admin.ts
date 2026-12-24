@@ -37,6 +37,7 @@ import { claude } from "./pages/staff/claude.ts";
 import { connect } from "./pages/staff/connect.ts";
 import { keys } from "./pages/staff/keys.ts";
 import { peoplePages } from "./pages/staff/people.ts";
+import { abilityPages } from "./pages/staff/role-abilities.ts";
 import { rolePages } from "./pages/staff/roles.ts";
 import { signInRoutes } from "./pages/staff/sign-in.ts";
 import { webhooks } from "./pages/staff/webhooks.ts";
@@ -86,6 +87,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   pages.route("/admin", rulePages);
   pages.route("/admin/plugins", pluginPages);
   pages.route("/admin", themePages);
+  pages.route("/admin/roles/abilities", abilityPages);
   pages.route("/admin/roles", rolePages);
   pages.route("/admin/types", changeType);
   pages.route("/admin/types", typePages);

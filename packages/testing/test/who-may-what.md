@@ -182,6 +182,9 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/review | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/review | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/roles | yes | yes | no | no | no | no | no | sign in |
+| GET /admin/roles/abilities | not there | not there | no | no | no | no | no | sign in |
+| POST /admin/roles/abilities | not there | not there | no | no | no | no | no | sign in |
+| POST /admin/roles/abilities/remove | not there | not there | no | no | no | no | no | sign in |
 | GET /admin/roles/confirm | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/roles/confirm | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/roles/delete | yes | yes | no | no | no | no | no | sign in |

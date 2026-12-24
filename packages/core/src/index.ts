@@ -9,19 +9,24 @@ export { canResize, imageWidths, makeSizes, sizedName } from "@contentflurry/ima
 export { shortIp, visitorAddress } from "@contentflurry/middleware";
 export { isPublicAddress } from "@contentflurry/outbound";
 export { holdsTest, onlyValues } from "@contentflurry/query/compare";
+export { type AbilityName, type SiteAbility, siteAbilities } from "./access/abilities.ts";
 export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
 export {
   type AbilityPermission,
   all,
   areas,
   type Can,
+  type Cap,
   cans,
+  capWords,
   covers,
   type DataPermission,
+  days,
   fieldNameProblem,
   type If,
   isData,
   kindNameProblem,
+  type Limits,
   linkOf,
   listed,
   type Operation,
