@@ -148,7 +148,16 @@ export async function testPlugin(
 ): Promise<TestPlugin> {
   const plugin = await loadPlugin(dir);
   const { name, permissions, widgets, actions, events, schedules } = plugin.info;
-  const clock = options.now ? { clock: () => new Date(options.now as string) } : {};
+  // A view of an earlier day is added with the clock set to that day.
+  let viewedOn: string | undefined;
+  const clock = {
+    clock: () =>
+      viewedOn
+        ? new Date(`${viewedOn}T12:00:00Z`)
+        : options.now
+          ? new Date(options.now)
+          : new Date(),
+  };
   const db = openDatabase(":memory:");
   // Images a plugin saves go in a folder that's thrown away with the system's other temporary files.
   const mediaDir = mkdtempSync(join(tmpdir(), "cf-plugin-test-"));
@@ -362,6 +371,7 @@ export async function testPlugin(
       if (!broker.views.since()) broker.views.turn(owner, true);
       for (const { day, ...view } of views) {
         const id = `test-view-${++added}`;
+        viewedOn = day;
         broker.views.add({
           path: "/",
           documentId: null,
@@ -375,7 +385,7 @@ export async function testPlugin(
           ...view,
           id,
         });
-        if (day) db.views.find({ id }).set({ day });
+        viewedOn = undefined;
       }
       // What a widget shows, which a site works out every ten minutes.
       broker.insights.rank();

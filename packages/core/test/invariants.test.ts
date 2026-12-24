@@ -21,6 +21,18 @@ describe("invariant 1: one path to data", () => {
       .map((f) => relative(root, f));
     expect(importers).toEqual(["packages/core/src/data/database.ts"]);
   });
+
+  it("outside the core, the database is only opened and handed to the broker", () => {
+    // Asking a table directly would skip every check, so only the core's own code does it.
+    const asks = /\bdb\.(?:ask|run|exec|[a-z]\w*\.(?:find|every|add|first|all))\b/;
+    const direct = ["libraries", "packages"]
+      .flatMap((dir) => sourceFiles(join(root, dir)))
+      .map((f) => relative(root, f))
+      .filter((f) => !f.startsWith("packages/core/") && !f.startsWith("libraries/query/"))
+      .filter((f) => !/\/(test|e2e)\//.test(f))
+      .filter((f) => asks.test(readFileSync(join(root, f), "utf8")));
+    expect(direct).toEqual([]);
+  });
 });
 
 describe("libraries know nothing about ContentFlurry", () => {
