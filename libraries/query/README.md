@@ -6,6 +6,8 @@ Describe a table once. Then ask it questions in code, without writing SQL. It ru
 db.sessions.find({ principalId: id }).newest("lastSeenAt").limit(10).all();
 ```
 
+This chain asks one table directly and checks nothing. To hand the rows to someone with what they may do checked first, give `recordsOf(db.sessions)` (below) to the [collections library](../collections/README.md).
+
 ## Describe a table
 
 ```ts
@@ -201,7 +203,7 @@ The column is SQL you write, never something a visitor typed. The value always g
 
 ## The same words as a content API
 
-`recordsOf` gives a table's rows as `find({ query, sort, limit, fields })`, `get`, `create`, `update` and `remove`, the words themes and plugins use for content. It checks nothing: whoever hands it out decides who may ask.
+`recordsOf` gives a table's rows as `find({ query, sort, limit, fields })`, `get`, `create`, `update` and `remove`, the words themes and plugins use for content, and `singleOf` gives settings as `get` and `set`. They check nothing: the [collections library](../collections/README.md) checks each request before it reaches them.
 
 ```ts
 import { recordsOf } from "@contentflurry/query";
