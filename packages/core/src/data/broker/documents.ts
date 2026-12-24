@@ -105,7 +105,7 @@ export abstract class Documents extends Search {
     const clean = this.withSlug(type, locale, given);
     const origin = originOf(p);
     if (options.by && options.by !== origin.createdBy) {
-      this.allow(p, { can: "write", table: "people", to: "make something for someone else" });
+      this.allow(p, "make something for someone else");
       origin.createdBy = this.worker(options.by).id;
     }
     // Only an earlier time: history can't say something was written in the future.
@@ -502,7 +502,7 @@ export abstract class Documents extends Search {
       to: `change this ${this.one(row.type)}`,
       record: row,
     });
-    this.allow(p, { can: "write", table: "people", to: "change who made something" });
+    this.allow(p, "change who made something");
     const person = this.worker(personId);
     if (row.createdBy !== person.id) {
       this.change(() => {
@@ -697,13 +697,13 @@ export abstract class Documents extends Search {
   private checkHtml(p: Principal, before: Data, after: Data): void {
     const had = new Set(htmlBlocksIn(before));
     if (htmlBlocksIn(after).some((html) => !had.has(html))) {
-      this.allow(p, { can: "write", table: "html", to: "add or change an HTML block" });
+      this.allow(p, "add or change an HTML block");
     }
   }
 
   /** Saying when something last changed, other than now, is for who manages people. */
   private mayDate(p: Principal): void {
-    this.allow(p, { can: "write", table: "people", to: "say when something was last changed" });
+    this.allow(p, "say when something was last changed");
   }
 
   private insertVersion(

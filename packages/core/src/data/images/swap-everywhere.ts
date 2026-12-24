@@ -52,7 +52,7 @@ export function swapEverywhere(
 ): ImageSwap {
   const action = to ? "replace an image everywhere" : "remove an image everywhere";
   // Like deleting, this reaches many pages at once, so an agent proposes it to a person instead.
-  host.allow(p, { can: "write", table: "images", to: action, person: true });
+  host.allow(p, action);
   const from = byId(id);
   const next = to ? byId(to) : null;
   if (next && (next.id === from.id || next.deletedAt)) throw new ContentFlurryError("CF-MED004");

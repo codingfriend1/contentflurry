@@ -95,7 +95,7 @@ export class Records {
 
   /** Choose how long the fields about a person are kept, or with null go back to what the plugin starts with. */
   keep(p: Principal, type: string, fields: readonly ErasableField[] | null): void {
-    this.host.allow(p, { can: "write", table: "settings", to: "choose how long details are kept" });
+    this.host.allow(p, "choose how long details are kept");
     const def = this.host.types[type];
     const starts = def && erasableFields(def)?.fields;
     if (!starts)

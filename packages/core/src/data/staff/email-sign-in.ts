@@ -50,12 +50,7 @@ export class EmailSignIn {
 
   /** Ask to sign in with an address. The code sent there shows that it's theirs. */
   askToAdd(p: Principal, typed: string, ip: string): { handle: string; mail: SignInLetter } {
-    this.host.allow(p, {
-      can: "anyone",
-      to: "choose an address to sign in with",
-      person: true,
-      confirm: true,
-    });
+    this.host.allow(p, "start signing in with a new address");
     this.mustBeOn();
     const to = tidy(typed);
     if (!isMailAddress(to)) throw new ContentFlurryError("CF-MAIL004", {});
@@ -65,7 +60,7 @@ export class EmailSignIn {
   }
 
   add(p: Principal, handle: string, code: string, ip: string): void {
-    this.host.allow(p, { can: "anyone", to: "choose an address to sign in with", person: true });
+    this.host.allow(p, "choose an address to sign in with");
     this.mustBeOn();
     const { email, personId } = this.codes.useCode("address", handle, code, ip);
     if (personId !== p.id) throw new ContentFlurryError("CF-MEM002", {});
@@ -83,7 +78,7 @@ export class EmailSignIn {
 
   /** Stop signing in by email. The address is deleted. */
   remove(p: Principal): void {
-    this.host.allow(p, { can: "anyone", to: "stop signing in by email", person: true });
+    this.host.allow(p, "stop signing in by email");
     const email = this.address(p);
     if (!email) return;
     this.host.change(() => {

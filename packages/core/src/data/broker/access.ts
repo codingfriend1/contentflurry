@@ -2,6 +2,7 @@ import { recordsOf, singleOf } from "@contentflurry/query";
 import { type ContentType, isCollection, linksTo, startingData } from "@contentflurry/schema";
 import { type AbilityName, type SiteAbility, siteAbilities } from "../../access/abilities.ts";
 import type { Action } from "../../access/action.ts";
+import { type CheckName, siteChecks } from "../../access/checks.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
   about,
@@ -947,7 +948,8 @@ export abstract class Access extends Store {
     return { ...person, confirmed: true };
   }
 
-  protected allow(p: Principal, action: Action): void {
+  protected allow(p: Principal, asked: Action | CheckName): void {
+    const action: Action = typeof asked === "string" ? { ...siteChecks[asked], to: asked } : asked;
     const person = action.can !== "anyone" && this.approvedFor(p, action.can, action.table);
     if (person) {
       this.allow(person, action);

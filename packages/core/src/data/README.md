@@ -55,7 +55,7 @@ Every method that changes something has the same shape:
 
 ```ts
 update(p: Principal, prefixes: Record<string, string>) {
-  this.host.allow(p, { can: "write", table: "settings", to: "change where pages live" });
+  this.host.allow(p, "change where pages live");
   this.host.change(() => {
     this.host.db.addresses.put({ … });
     this.host.audit(p, "addresses.set", "type:posts", "Moved every post to /articles/…");

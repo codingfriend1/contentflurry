@@ -18,7 +18,7 @@ export class PluginServices {
     p: Principal,
     plugin: string,
   ): { service: string; host: string; hasKey: boolean; hasSigning: boolean }[] {
-    this.host.allow(p, { can: "write", table: "plugins", to: "see plugins" });
+    this.host.allow(p, "see plugins");
     const rows = this.host.db.pluginServices.find({ plugin }).all();
     return rows.map((r) => ({
       service: r.service,
@@ -39,18 +39,8 @@ export class PluginServices {
     service: string,
     input: { host: string; key?: string; signing?: string },
   ): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "plugins",
-      to: "change which services a plugin contacts",
-      confirm: true,
-    });
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "change which services a plugin contacts",
-      person: true,
-    });
+    this.host.allow(p, "change which services a plugin contacts");
+    this.host.allow(p, "let a plugin contact another service");
     if (serviceHost(input.host) !== input.host)
       throw new Error("The address wasn't checked first.");
     const before = this.host.db.pluginServices.find({ plugin, service }).first();
@@ -112,7 +102,7 @@ export class PluginCalls {
 
   /** The latest requests a plugin made, newest first. */
   find(p: Principal, plugin: string, limit = 50): PluginCall[] {
-    this.host.allow(p, { can: "write", table: "plugins", to: "see plugins" });
+    this.host.allow(p, "see plugins");
     return this.host.db.pluginCalls
       .find({ plugin })
       .newest("at")

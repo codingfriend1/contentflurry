@@ -323,12 +323,7 @@ export class Insights {
   }
 
   turnDays(p: Principal, on: boolean): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "change what the site counts",
-      person: true,
-    });
+    this.host.allow(p, "change what the site counts");
     if (on === this.countsDays()) return;
     this.host.change(() => {
       if (on) this.db.dayMarks.save({ since: this.host.now() });
@@ -407,7 +402,7 @@ export class Insights {
    * it again with a higher number adds only the difference.
    */
   bring(p: Principal, { plugin, name }: EventName, documentId: string, count: number): void {
-    this.host.allow(p, { can: "write", table: "plugins", to: "bring over what visitors did" });
+    this.host.allow(p, "bring over what visitors did");
     const row = {
       plugin: `plugin:${plugin}`,
       name,
@@ -423,12 +418,7 @@ export class Insights {
 
   /** Start one of a plugin's events again at nothing, everywhere. */
   clear(p: Principal, { plugin, name }: EventName): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "plugins",
-      to: "clear what visitors did",
-      person: true,
-    });
+    this.host.allow(p, "clear what visitors did");
     const here = { plugin: `plugin:${plugin}`, name };
     this.host.change(() => {
       this.db.events.find(here).remove();
@@ -444,7 +434,7 @@ export class Insights {
 
   /** The live pages with the most of one event, the first one the most, for who looks after plugins. */
   forOwner(p: Principal, { plugin, name }: EventName, limit = 10): EventPage[] {
-    this.host.allow(p, { can: "write", table: "plugins", to: "see what visitors did" });
+    this.host.allow(p, "see what visitors did");
     const rows = this.db.ask<{ id: string; choice: string; part: string; n: number }>(
       `SELECT e.document_id AS id, e.part, e.choice, SUM(e.value) AS n FROM events e
        LEFT JOIN documents d ON d.id = e.document_id AND d.deleted_at IS NULL AND d.audience = 'everyone'

@@ -52,13 +52,13 @@ export class Backups {
 
   /** All of them, newest first. */
   find(p: Principal): BackupInfo[] {
-    this.host.allow(p, { can: "see", table: "backups", to: "see the site's backups" });
+    this.host.allow(p, "see the site's backups");
     return listBackups(this.dirs().backupDir);
   }
 
   /** The disk space they all add, in bytes. */
   space(p: Principal): number {
-    this.host.allow(p, { can: "see", table: "backups", to: "see the site's backups" });
+    this.host.allow(p, "see the site's backups");
     return backupSpace(this.dirs());
   }
 

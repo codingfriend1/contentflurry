@@ -297,7 +297,7 @@ export class PluginJobs {
 
   /** When each schedule of a plugin comes round next. */
   nextRuns(p: Principal, plugin: string): { name: string; at: string }[] {
-    this.host.allow(p, { can: "write", table: "plugins", to: "see plugins" });
+    this.host.allow(p, "see plugins");
     return this.host.db.ask<{ name: string; at: string }>(
       "SELECT name, next_at AS at FROM plugin_schedules WHERE plugin = ? ORDER BY next_at",
       plugin,
@@ -337,7 +337,7 @@ export class PluginJobs {
 
   /** What plugins gave up on, for each plugin. */
   problems(p: Principal): PluginProblem[] {
-    this.host.allow(p, { can: "write", table: "plugins", to: "see plugins" });
+    this.host.allow(p, "see plugins");
     // SQLite takes `problem` from the row with the highest `at`.
     return this.host.db.ask<PluginProblem>(
       "SELECT plugin, count(*) AS count, max(at) AS last, problem FROM plugin_jobs WHERE next_at IS NULL GROUP BY plugin ORDER BY plugin",
@@ -362,7 +362,7 @@ export class PluginJobs {
   }
 
   private settle(p: Principal, plugin: string, did: string, run: () => number): void {
-    this.host.allow(p, { can: "write", table: "plugins", to: "manage plugins" });
+    this.host.allow(p, "manage plugins");
     this.host.change(() => {
       if (run())
         this.host.audit(

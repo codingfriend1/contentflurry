@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { siteChecks } from "../src/access/checks.ts";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -65,5 +66,25 @@ describe("libraries know nothing about ContentFlurry", () => {
       expect(pkg).toMatchObject({ name: `@contentflurry/${name}`, private: true });
       expect(readFileSync(join(root, "libraries", name, "README.md"), "utf8")).toMatch(/```ts/);
     }
+  });
+});
+
+describe("every check outside content is in one list", () => {
+  const code = sourceFiles(join(root, "packages/core/src/data"))
+    .map((f) => readFileSync(f, "utf8"))
+    .join("\n");
+
+  it("names what it checks by its words, never by a permission written in place", () => {
+    // Content's own checks name its type, which isn't known until it's asked.
+    const inPlace = code.match(/allow\(\s*\w+,\s*\{\s*can: "[a-z]+",\s*table: "[a-z]\w*"/g);
+    expect(inPlace).toEqual(null);
+  });
+
+  it("has no check that nothing asks for", () => {
+    // Themes and plugins share words that differ only in which it is.
+    const asked = (name: string) =>
+      code.includes(`"${name}"`) ||
+      code.includes(`\`${name.replace(/\b(theme|plugin)\b/, "$" + "{kind}")}\``);
+    expect(Object.keys(siteChecks).filter((name) => !asked(name))).toEqual([]);
   });
 });

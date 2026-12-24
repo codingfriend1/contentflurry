@@ -73,7 +73,7 @@ export class Activity {
    */
   find(p: Principal, filter: ActivityFilter = {}): { entries: ActivityEntry[]; total: number } {
     // Refused, and noted, rather than answered with nothing, like the rest of the log's questions.
-    this.host.allow(p, { can: "see", table: "activity", to: "read the audit log" });
+    this.host.allow(p, "read the audit log");
     const entries = this.host.asPerson(p).content.activity;
     const query = entriesFitting(filter);
     const found = entries.find({
@@ -93,7 +93,7 @@ export class Activity {
 
   /** Whether anything but the site changed the activity log. */
   check(p: Principal): SealCheck {
-    this.host.allow(p, { can: "see", table: "activity", to: "read the audit log" });
+    this.host.allow(p, "read the audit log");
     return this.host.seal.check();
   }
 

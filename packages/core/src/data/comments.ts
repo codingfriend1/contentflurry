@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Plain, Test } from "@contentflurry/query/compare";
+import type { CheckName } from "../access/checks.ts";
 import type { Principal } from "../access/principal.ts";
 import { part } from "../collections/settings.ts";
 import { typeName } from "../content/type-names.ts";
@@ -675,13 +676,7 @@ export class Comments {
 
   /** Take everything one member wrote off the site, such as after banning a spammer. */
   removeAllBy(p: Principal, memberId: string): number {
-    this.host.allow(p, {
-      can: "write",
-      table: "members",
-      to: "remove a member's comments",
-      person: true,
-      confirm: true,
-    });
+    this.host.allow(p, "remove a member's comments");
     const rows = this.store.find({ memberId, status: { $ne: "removed" } }).all();
     let n = 0;
     this.host.change(() => {
@@ -778,11 +773,7 @@ export class Comments {
 
   /** How many comments still have the address they came with, or were written with this one. */
   withAddress(p: Principal, address?: string): number {
-    this.host.allow(p, {
-      can: "see",
-      table: "members",
-      to: "see how many comments have an address",
-    });
+    this.host.allow(p, "see how many comments have an address");
     return this.store
       .find({ email: address === undefined ? { $exists: true } : address.trim().toLowerCase() })
       .count();
@@ -793,13 +784,7 @@ export class Comments {
    * to be forgotten, so what they wrote goes too. Returns how many comments it was about.
    */
   forgetAddresses(p: Principal, address?: string): number {
-    this.host.allow(p, {
-      can: "write",
-      table: "members",
-      to: "forget the addresses of old comments",
-      person: true,
-      confirm: true,
-    });
+    this.host.allow(p, "forget the addresses of old comments");
     if (address === undefined)
       return this.host.change(() => {
         const n = this.store.find({ email: { $exists: true } }).set({ email: null });
@@ -827,7 +812,7 @@ export class Comments {
   }
 
   countBy(p: Principal, memberId: string): number {
-    this.host.allow(p, { can: "see", table: "members", to: "see a member's comments" });
+    this.host.allow(p, "see a member's comments");
     return this.store.find({ memberId, status: { $ne: "removed" } }).count();
   }
 
@@ -839,12 +824,7 @@ export class Comments {
   setClosed(p: Principal, documentId: string, closed: boolean): void {
     const page = this.page(documentId);
     if (!page) throw new ContentFlurryError("CF-DOC001", { what: "document", id: documentId });
-    this.host.allow(p, {
-      can: "write",
-      table: "comments",
-      to: "choose whether a page takes comments",
-      person: true,
-    });
+    this.host.allow(p, "choose whether a page takes comments");
     if (this.isClosed(documentId) === closed) return;
     this.host.change(() => {
       if (closed) this.db.commentsClosed.add({ documentId });
@@ -933,8 +913,8 @@ export class Comments {
   }
 
   /** A comment `p` looks after. The same answer for one that isn't there and one on a page that's gone. */
-  private mine(p: Principal, id: string, action: string): Row {
-    this.host.allow(p, { can: "anyone", to: action, person: true });
+  private mine(p: Principal, id: string, action: CheckName): Row {
+    this.host.allow(p, action);
     const row = this.byId(id);
     const page = row && this.page(row.documentId);
     if (!row || !page || !this.host.looksAfter(p))
@@ -946,7 +926,7 @@ export class Comments {
     p: Principal,
     id: string,
     status: "shown" | "removed",
-    action: string,
+    action: CheckName,
     summary: string,
   ): void {
     const row = this.mine(p, id, action);

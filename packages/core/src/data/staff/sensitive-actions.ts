@@ -35,7 +35,7 @@ export class SensitiveActions {
 
   /** Every action that can be made to ask, and whether it does. */
   list(p: Principal): { verb: Operation; on: string; asks: boolean }[] {
-    this.host.allow(p, { can: "see", table: "people", to: "see which actions ask for a passkey" });
+    this.host.allow(p, "see which actions ask for a passkey");
     const one = (op: Operation, on: string) => ({ verb: op, on, asks: this.asks(op, on) });
     return [
       ...Object.entries(this.host.types()).flatMap(([type, def]) =>
@@ -52,12 +52,7 @@ export class SensitiveActions {
    * plugins can't confirm, so they leave it to someone who can.
    */
   set(p: Principal, actions: readonly string[]): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "people",
-      to: "choose which actions ask for a passkey",
-      confirm: true,
-    });
+    this.host.allow(p, "choose which actions ask for a passkey");
     const now = this.list(p).map((a) => ({ ...a, action: `${a.verb} ${a.on}` }));
     const unknown = actions.find((a) => !now.some((n) => n.action === a));
     if (unknown) throw new ContentFlurryError("CF-DOC001", { what: "action", id: unknown });

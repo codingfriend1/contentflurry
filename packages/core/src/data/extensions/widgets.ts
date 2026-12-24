@@ -34,7 +34,7 @@ export class Widgets {
     }: { put?: readonly PlacementRow[]; remove?: { plugin: string; id: string } },
     summary: string,
   ): void {
-    this.host.allow(p, { can: "publish", table: "themes", to: "choose where plugins show" });
+    this.host.allow(p, "choose where plugins show");
     this.host.confirmBefore(p, [["publish", "themes"]], "choose where plugins show");
     this.host.change(() => {
       for (const row of put) this.host.db.placedWidgets.put(row);

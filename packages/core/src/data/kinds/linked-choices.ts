@@ -66,7 +66,7 @@ export class LinkedChoices {
     name: string,
     where: string | { add: string },
   ): { to: string; made: number; waiting: number } {
-    this.host.allow(p, { can: "write", table: "settings", to: "change the fields", person: true });
+    this.host.allow(p, "change the fields");
     const field = this.choiceField(type, name);
     if (typeof where === "string" && !this.fits(type).includes(where))
       refuse(`its choices can't become ${this.host.kinds.called(where).many.toLowerCase()}`);

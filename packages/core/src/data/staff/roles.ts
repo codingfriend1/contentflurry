@@ -1,5 +1,6 @@
 import type { ContentType, FieldDef } from "@contentflurry/schema";
 import { siteAbilities } from "../../access/abilities.ts";
+import type { CheckName } from "../../access/checks.ts";
 import type { Principal } from "../../access/principal.ts";
 import {
   all,
@@ -79,7 +80,7 @@ export class Roles {
 
   /** Every role, with who holds each: the Owner and Manager, then the site's own by name. */
   find(p: Principal): SavedRole[] {
-    this.host.allow(p, { can: "see", table: "roles", to: "see the site's roles" });
+    this.host.allow(p, "see the site's roles");
     const rows = this.db.ask<{ role: string; people: number; teams: number }>(
       `SELECT h.role, count(DISTINCT p.id) AS people, count(DISTINCT g.id) AS "teams" FROM role_holders h
          LEFT JOIN "teams" g ON g.id = h.holder LEFT JOIN team_members m ON m.team_id = h.holder
@@ -178,7 +179,7 @@ export class Roles {
    * site sees it too. The site's name, menus, design and images they always see.
    */
   visitors(p: Principal): { everything: boolean; types: string[] } {
-    this.host.allow(p, { can: "see", table: "roles", to: "see what visitors see" });
+    this.host.allow(p, "see what visitors see");
     const tables = this.visitorTables();
     return tables.includes(all)
       ? { everything: true, types: this.published() }
@@ -304,8 +305,8 @@ export class Roles {
   }
 
   /** Asked before anything else, so someone who can't change roles learns nothing about them. */
-  private mayChange(p: Principal, to: string): void {
-    this.host.allow(p, { can: "write", table: "roles", to });
+  private mayChange(p: Principal, to: CheckName): void {
+    this.host.allow(p, to);
   }
 
   /** Words a role can have, cleaned, or an error that says what's wrong. */

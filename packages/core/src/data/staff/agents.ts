@@ -25,12 +25,7 @@ export class Agents {
   }
 
   private setRoles(p: Principal, id: string, roles: readonly string[]): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "people",
-      to: "change what an AI agent can do",
-      confirm: true,
-    });
+    this.host.allow(p, "change what an AI agent can do");
     const agent = this.host.db.principals
       .find({ id, kind: "agent", removedAt: { $exists: false } })
       .first();
@@ -49,7 +44,7 @@ export class Agents {
 
   private setOpensAdmin(p: Principal, id: string, opens: boolean): void {
     const to = opens ? "let an AI agent open the admin" : "stop an AI agent opening the admin";
-    this.host.allow(p, { can: "write", table: "people", to, confirm: opens });
+    this.host.allow(p, to);
     this.host.change(() => {
       const done = this.host.db.principals
         .find({ id, kind: "agent", removedAt: { $exists: false } })
@@ -94,8 +89,7 @@ export class Agents {
 
   private setPaused(p: Principal, principalId: string, paused: boolean): void {
     const action = paused ? "pause an AI agent" : "let an AI agent carry on";
-    if (paused) this.host.allow(p, { can: "write", table: "people", to: action });
-    else this.host.allow(p, { can: "write", table: "people", to: action, confirm: true });
+    this.host.allow(p, action);
     this.host.change(() => {
       const done = this.host.db.principals
         .find({ id: principalId, kind: "agent" })

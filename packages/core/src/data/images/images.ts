@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { imageWidths, sizedName, stripLocation } from "@contentflurry/images";
 import type { Find } from "@contentflurry/query";
+import type { CheckName } from "../../access/checks.ts";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { textOf } from "../../content/search.ts";
@@ -107,7 +108,7 @@ export class Images {
 
   /** An image, or null. What isn't on a live page isn't there for someone who can't see the library. */
   get(p: Principal, id: string): Media | null {
-    this.host.allow(p, { can: "read", table: "images", to: "see images" });
+    this.host.allow(p, "look at images");
     const row = this.host.db.media.find({ id }).first();
     if (!row || (this.seesPublicOnly(p) && !this.host.shown.isPublic(id))) return null;
     return this.asSeenBy(p, toMedia(row));
@@ -149,7 +150,7 @@ export class Images {
 
   /** What a list asks for, as any of these. */
   private matching(p: Principal, { query = {}, search = "" }: AskedImages): MediaFind[] {
-    this.host.allow(p, { can: "read", table: "images", to: "see images" });
+    this.host.allow(p, "look at images");
     // Folders and tags can say what's being prepared, so they're only for who sees the whole library.
     const publicOnly = this.seesPublicOnly(p);
     const all: MediaFind = {
@@ -182,7 +183,7 @@ export class Images {
 
   /** Store an image. The same bytes added twice give the same media item. */
   create(p: Principal, input: NewMedia): Media {
-    this.host.allow(p, { can: "create", table: "images", to: "add images" });
+    this.host.allow(p, "add images");
     const filename = safeFilename(input.filename);
     if (input.bytes.byteLength > maxMediaBytes) {
       throw new ContentFlurryError("CF-MED002", {
@@ -237,11 +238,11 @@ export class Images {
     id: string,
     changes: { alt?: string; caption?: string; focus?: { x: number; y: number }; open?: boolean },
   ): Media {
-    this.host.allow(p, { can: "write", table: "images", to: "change images" });
+    this.host.allow(p, "change images");
     const m = this.known(p, id);
     // Opening an image to everyone is publishing it.
     if (changes.open !== undefined && changes.open !== m.open)
-      this.host.allow(p, { can: "publish", table: "images", to: "choose who can open an image" });
+      this.host.allow(p, "choose who can open an image");
     // A live page shows the new words at once, so an agent needs what it needs to publish that page.
     if (p.kind === "agent")
       for (const item of this.host.shown.showing(id)) {
@@ -294,7 +295,7 @@ export class Images {
     p: Principal,
     id: string,
   ): { id: string; type: string; title: string; live: boolean; opens: boolean }[] {
-    this.host.allow(p, { can: "see", table: "images", to: "see images" });
+    this.host.allow(p, "see images");
     const m = this.byId(id);
     return this.host.shown.showing(m.id).map((item) => {
       const row = this.host.row(item);
@@ -316,7 +317,7 @@ export class Images {
 
   /** The folders images are in, by name, with how many each has. "" is for the ones in none. */
   folders(p: Principal): { name: string; count: number }[] {
-    this.host.allow(p, { can: "see", table: "images", to: "see images" });
+    this.host.allow(p, "see images");
     if (this.seesPublicOnly(p)) return [];
     const rows = this.host.db.ask<{
       name: string;
@@ -334,7 +335,7 @@ export class Images {
    * people who work on the site see folders, so no page changes. Gives the folder's name as it's kept.
    */
   move(p: Principal, ids: readonly string[], to: string): string {
-    this.host.allow(p, { can: "write", table: "images", to: "put images in folders" });
+    this.host.allow(p, "put images in folders");
     const moving = ids.map((id) => this.known(p, id)).filter((m) => !m.deletedAt);
     const folder = this.folderName(to);
     this.host.change(() => {
@@ -354,7 +355,7 @@ export class Images {
 
   /** Give a folder another name. If there's one with that name already, they become one folder. */
   renameFolder(p: Principal, from: string, to: string): string {
-    this.host.allow(p, { can: "write", table: "images", to: "rename a folder" });
+    this.host.allow(p, "rename a folder");
     const folder = this.folderName(to, from);
     if (!from || !folder) throw new ContentFlurryError("CF-MED009");
     this.host.change(() => {
@@ -376,7 +377,7 @@ export class Images {
 
   /** The tags images have, by name, with how many have each. */
   tags(p: Principal): { name: string; count: number }[] {
-    this.host.allow(p, { can: "see", table: "images", to: "see images" });
+    this.host.allow(p, "see images");
     if (this.seesPublicOnly(p)) return [];
     const rows = this.host.db.ask<{ name: string; count: number }>(
       "SELECT value AS name, count(*) AS count FROM media, json_each(media.tags) WHERE deleted_at IS NULL GROUP BY value",
@@ -392,7 +393,7 @@ export class Images {
     ids: readonly string[],
     { add = [], remove = [] }: { add?: readonly string[]; remove?: readonly string[] },
   ): void {
-    this.host.allow(p, { can: "write", table: "images", to: "tag images" });
+    this.host.allow(p, "tag images");
     const images = ids.map((id) => this.known(p, id)).filter((m) => !m.deletedAt);
     const added: string[] = [];
     for (const name of add) {
@@ -415,7 +416,7 @@ export class Images {
 
   /** Give a tag another name. If there's one with that name already, they become one tag. */
   renameTag(p: Principal, from: string, to: string): string {
-    this.host.allow(p, { can: "write", table: "images", to: "rename a tag" });
+    this.host.allow(p, "rename a tag");
     const tag = this.tagName(to, from);
     if (!from || !tag) throw new ContentFlurryError("CF-MED010");
     this.host.change(() => {
@@ -471,9 +472,8 @@ export class Images {
     return { createdBy: row.createdBy };
   }
 
-  private toDelete(p: Principal, id: string, action: string, inTrash: boolean): Media {
-    if (!this.host.may(p, "delete", "images"))
-      this.host.allow(p, { can: "delete", table: "images", to: action });
+  private toDelete(p: Principal, id: string, action: CheckName, inTrash: boolean): Media {
+    if (!this.host.may(p, "delete", "images")) this.host.allow(p, action);
     const m = this.byId(id);
     if (!this.mayTrash(p, id))
       throw new ContentFlurryError("CF-AUTH001", {
@@ -578,7 +578,7 @@ export class Images {
 
   /** Images whose resized copies haven't been tried yet, oldest first. */
   withoutSizes(p: Principal, limit = 50): Media[] {
-    this.host.allow(p, { can: "write", table: "images", to: "make resized copies of images" });
+    this.host.allow(p, "make resized copies of images");
     const rows = this.host.db.media
       .find({ variants: { $exists: false } })
       .oldest("createdAt")
@@ -589,7 +589,7 @@ export class Images {
 
   /** Images with copies made before a width was added to `imageWidths`, which lack that one. */
   missingWidths(p: Principal): Media[] {
-    this.host.allow(p, { can: "write", table: "images", to: "make resized copies of images" });
+    this.host.allow(p, "make resized copies of images");
     return this.host.db.media
       .find({ variants: { $exists: true } })
       .oldest("createdAt")
@@ -610,7 +610,7 @@ export class Images {
     id: string,
     input: { width: number; height: number; sizes: { width: number; bytes: Uint8Array }[] },
   ): Media {
-    this.host.allow(p, { can: "write", table: "images", to: "make resized copies of images" });
+    this.host.allow(p, "make resized copies of images");
     const m = this.byId(id);
     if (!this.host.dir) throw new Error("This site has no media folder configured.");
     const widths: number[] = [];

@@ -36,7 +36,7 @@ export class Invites {
     },
   ): string {
     // Asked before anything else, so someone who can't invite learns nothing from the errors.
-    this.host.allow(p, { can: "create", table: "invites", to: "invite people" });
+    this.host.allow(p, "invite people");
     const name = input.name.trim().slice(0, 100);
     const roles = [...new Set(input.roles ?? [])];
     const teams = [...new Set(input.teams ?? [])];

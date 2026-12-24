@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { increment } from "@contentflurry/query";
+import type { CheckName } from "../access/checks.ts";
 import type { Principal } from "../access/principal.ts";
 import { part } from "../collections/settings.ts";
 import { typeName } from "../content/type-names.ts";
@@ -573,15 +574,10 @@ export class Subscribers {
   }
 
   private maySee(p: Principal): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "see who gets emails from this site",
-      person: true,
-    });
+    this.host.allow(p, "see who gets emails from this site");
   }
 
-  private mayManage(p: Principal, to: string): void {
-    this.host.allow(p, { can: "write", table: "settings", to, person: true });
+  private mayManage(p: Principal, to: CheckName): void {
+    this.host.allow(p, to);
   }
 }

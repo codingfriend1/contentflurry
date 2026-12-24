@@ -54,7 +54,7 @@ export class Staff {
 
   /** Everyone who can sign in to the admin, with their sessions. Needs to manage people. */
   find(p: Principal): Person[] {
-    this.host.allow(p, { can: "see", table: "people", to: "see who can sign in" });
+    this.host.allow(p, "see who can sign in");
     const rows = this.host.db.principals
       .find({ kind: "user", removedAt: { $exists: false } })
       .oldest("createdAt")
@@ -78,7 +78,7 @@ export class Staff {
 
   /** Checked before a form about new people is filled in, so a passkey is asked for first. */
   mayAdd(p: Principal): void {
-    this.host.allow(p, { can: "write", table: "people", to: "add people", confirm: true });
+    this.host.allow(p, "add people");
   }
 
   /**
@@ -113,12 +113,7 @@ export class Staff {
     principalId: string,
     access: { roles?: readonly string[]; teams?: readonly string[]; endsAt?: Date | null },
   ): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "people",
-      to: "change people's roles and teams",
-      confirm: true,
-    });
+    this.host.allow(p, "change people's roles and teams");
     const target = worker(this.host, principalId);
     guardOwner(p, target, target.name);
     if (target.roles.includes("owner"))
@@ -167,8 +162,7 @@ export class Staff {
 
   private setPaused(p: Principal, principalId: string, paused: boolean): void {
     const action = paused ? "pause someone's access" : "open someone's access again";
-    if (paused) this.host.allow(p, { can: "write", table: "people", to: action });
-    else this.host.allow(p, { can: "write", table: "people", to: action, confirm: true });
+    this.host.allow(p, action);
     const target = worker(this.host, principalId);
     guardOwner(p, target, target.name);
     const stop = (reason: string) =>
@@ -192,7 +186,7 @@ export class Staff {
 
   /** Remove someone: they're signed out everywhere and their links stop working. Their work stays. */
   remove(p: Principal, principalId: string): void {
-    this.host.allow(p, { can: "write", table: "people", to: "remove people", confirm: true });
+    this.host.allow(p, "remove people");
     const target = worker(this.host, principalId);
     guardOwner(p, target, target.name);
     if (principalId === p.id)
@@ -272,7 +266,7 @@ export class Staff {
 
   /** Note in the activity log that someone went through who has access. */
   reviewed(p: Principal): void {
-    this.host.allow(p, { can: "see", table: "people", to: "review who has access" });
+    this.host.allow(p, "review who has access");
     this.host.audit(p, "access.review", "", "Reviewed who has access");
   }
 
@@ -294,7 +288,7 @@ export class Staff {
 
   /** Choose your own. Anything goes, also an email address: it's theirs to show. Empty shows none. */
   setPublicName(p: Principal, raw: string): void {
-    this.host.allow(p, { can: "anyone", to: "choose a public name", person: true });
+    this.host.allow(p, "choose a public name");
     const name = plainName(raw);
     if (name.length > commentNameLength)
       throw new ContentFlurryError("CF-COM001", {
@@ -358,14 +352,11 @@ export class Staff {
   }
 
   /** Anyone can see their own; only someone who manages people can see another person's. Never an agent. */
-  private personRow(p: Principal, id: string, action: string) {
-    this.host.allow(p, {
-      ...(p.id === id
-        ? ({ can: "anyone" } as const)
-        : ({ can: "write", table: "people" } as const)),
-      to: action,
-      person: true,
-    });
+  private personRow(p: Principal, id: string) {
+    this.host.allow(
+      p,
+      p.id === id ? "look after your own account" : "look after someone else's account",
+    );
     const row = this.host.db.ask<{
       id: string;
       name: string;
@@ -384,14 +375,8 @@ export class Staff {
 
   /** Everything the site holds about a person, and nothing about anyone else. */
   export(p: Principal, id: string): PersonExport {
-    const row = this.personRow(p, id, "download someone's data");
-    if (id !== p.id)
-      this.host.allow(p, {
-        can: "see",
-        table: "people",
-        to: "download someone's data",
-        confirm: true,
-      });
+    const row = this.personRow(p, id);
+    if (id !== p.id) this.host.allow(p, "download someone's data");
     const all = <T>(sql: string, ...args: string[]) => this.host.db.ask<T>(sql, ...args);
     const activity = all<{
       at: string;
@@ -517,7 +502,7 @@ export class Staff {
 
   /** People who were removed but not yet erased. */
   former(p: Principal): { id: string; name: string; removedAt: string }[] {
-    this.host.allow(p, { can: "see", table: "people", to: "see who was removed" });
+    this.host.allow(p, "see who was removed");
     const rows = this.host.db.ask<{
       id: string;
       name: string;
@@ -529,8 +514,8 @@ export class Staff {
 
   /** What a person made here, for choosing what happens to it. */
   work(p: Principal, id: string): PersonWork {
-    this.host.allow(p, { can: "see", table: "people", to: "see a person's work" });
-    this.personRow(p, id, "see a person's work");
+    this.host.allow(p, "see a person's work");
+    this.personRow(p, id);
     const rows = this.host.db.ask<{
       id: string;
       type: string;
@@ -568,13 +553,8 @@ export class Staff {
     id: string,
     input: { choice: EraseChoice; deleteDocuments?: readonly string[] },
   ): { placeholder: string; documents: number; images: number } {
-    this.host.allow(p, {
-      can: "write",
-      table: "people",
-      to: "erase a person's data",
-      confirm: true,
-    });
-    const row = this.personRow(p, id, "erase a person's data");
+    this.host.allow(p, "erase a person's data");
+    const row = this.personRow(p, id);
     guardOwner(p, row, row.name);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-AUTH005", { name: row.name, reason });

@@ -57,7 +57,7 @@ export class Kinds {
 
   /** The kinds of content this site made. */
   find(p: Principal): string[] {
-    this.host.allow(p, { can: "see", table: "settings", to: "see the content types you made" });
+    this.host.allow(p, "see the content types you made");
     return [...this.host.known.made];
   }
 
@@ -96,12 +96,7 @@ export class Kinds {
    * Only the words change. Code, addresses and the web API still say `categories`.
    */
   call(p: Principal, type: string, to: Called | null): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "rename a content type",
-      person: true,
-    });
+    this.host.allow(p, "rename a content type");
     if (!this.canCall(type)) throw new ContentFlurryError("CF-DOC001", { what: "type", id: type });
     const one = oneLine(to?.one ?? "", 40);
     const many = oneLine(to?.many ?? "", 40);
@@ -156,12 +151,7 @@ export class Kinds {
    * work with it until a role opens it.
    */
   create(p: Principal, called: string, many = ""): string {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "make a content type",
-      person: true,
-    });
+    this.host.allow(p, "make a content type");
     const problem = this.nameProblem(called, many);
     if (problem) refuse(problem);
     if (this.host.known.made.size >= mostTypes) refuse(`${mostTypes} is the most a site can make`);
@@ -187,12 +177,7 @@ export class Kinds {
    *     broker.kinds.rename(p, "childs", "Child", "Children"); // "children"
    */
   rename(p: Principal, type: string, called: string, many = ""): string {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "rename a content type",
-      person: true,
-    });
+    this.host.allow(p, "rename a content type");
     checkMade(this.host.known, type);
     const { type: name, words } = named(called, many);
     const was = this.called(type);
@@ -224,7 +209,7 @@ export class Kinds {
 
   /** What removing a kind this site made would take with it. */
   contents(p: Principal, type: string): TypeContents {
-    this.host.allow(p, { can: "see", table: "settings", to: "see the content types you made" });
+    this.host.allow(p, "see the content types you made");
     checkMade(this.host.known, type);
     const items = this.host.db.documents.find({ type }).all();
     return {
@@ -242,8 +227,7 @@ export class Kinds {
    * trash, it only goes with `everything`: that deletes it all for good, after backing up the site.
    */
   remove(p: Principal, type: string, options: { everything?: boolean } = {}): void {
-    const to = "remove a content type";
-    this.host.allow(p, { can: "write", table: "settings", to, person: true });
+    this.host.allow(p, "remove a content type");
     checkMade(this.host.known, type);
     this.checkFree(type);
     const rows = this.host.db.documents.find({ type }).all();

@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { Device, EmailCodes, PasskeyToCheck, SignIns } from "@contentflurry/authentication";
 import type { AbilityName } from "../access/abilities.ts";
 import type { Action } from "../access/action.ts";
+import type { CheckName } from "../access/checks.ts";
 import type { Principal } from "../access/principal.ts";
-import type { Operation, Told, Use } from "../access/role.ts";
+import type { Told, Use } from "../access/role.ts";
 import { emailCodesFor, signInsFor } from "../accounts/accounts.ts";
 import { askedEachTime, type Content, type SiteRole } from "../collections/asking.ts";
 import { part } from "../collections/settings.ts";
@@ -159,7 +160,8 @@ interface SignedIn {
 export interface BrokerHost {
   db: Database;
   now(): string;
-  allow(p: Principal, action: Action): void;
+  /** One of the site's checks by its words, or content's own (`siteChecks`). */
+  allow(p: Principal, action: Action | CheckName): void;
   /** Whether a role of theirs opens this ability, within its limits (D-254). */
   able(p: Principal, ability: AbilityName, use?: Omit<Use, "at">): { tell: readonly Told[] };
   change<T>(run: () => T): T;
@@ -281,7 +283,7 @@ export class Members {
 
   /** Turn members on, or change how they work. Codes and notices go by email, so email has to be set up. */
   saveSettings(p: Principal, input: MemberSettings): void {
-    this.manage(p, "set up members", true);
+    this.manage(p, "set up members");
     const members = part(this.host.asPerson(p).content.settings, "members");
     members.checkChange();
     const helpAddress = input.helpAddress.trim();
@@ -612,7 +614,7 @@ export class Members {
     p: Principal,
     options: { q?: string; show?: "all" | "help" | "banned"; limit?: number; skip?: number } = {},
   ): { members: Member[]; total: number } {
-    this.manage(p, "see members", false, "see");
+    this.manage(p, "see members");
     const where = ["1 = 1"];
     const params: string[] = [];
     const q = cleanAddress(options.q ?? "");
@@ -638,7 +640,7 @@ export class Members {
 
   /** A member, with how they sign in, or null. */
   get(p: Principal, id: string): (Member & { keys: PasskeyInfo[]; devices: Device[] }) | null {
-    this.manage(p, "see members", false, "see");
+    this.manage(p, "see members");
     const member = this.find(id);
     return member && { ...member, keys: this.passkeys(member), devices: this.signIns.devices(id) };
   }
@@ -650,7 +652,7 @@ export class Members {
 
   /** Let someone in by their address. They're told by email, and forgotten if they never sign in. */
   create(p: Principal, address: string): Member {
-    this.manage(p, "add a member", true, "create");
+    this.manage(p, "add a member");
     this.mustBeOn();
     const email = this.address(address);
     if (this.byEmail(email)) throw refused("there's already a member with that address");
@@ -665,7 +667,7 @@ export class Members {
 
   /** For a member who replied to the email instead of using its link. The same wait applies. */
   startHelp(p: Principal, id: string): void {
-    this.manage(p, "start helping a member back in", true);
+    this.manage(p, "start helping a member back in");
     const member = this.byId(id);
     if (member.byEmail) throw refused("this member can already sign in by email");
     if (member.bannedAt) throw refused("this member is banned. Lift the ban first");
@@ -685,7 +687,7 @@ export class Members {
    * asks: that time is the real owner's only chance to notice and stop it.
    */
   acceptHelp(p: Principal, id: string): void {
-    this.manage(p, "let a member sign in by email again", true);
+    this.manage(p, "let a member sign in by email again");
     const member = this.byId(id);
     if (!member.help) throw new ContentFlurryError("CF-MEM005", {});
     if (member.help.readyAt > this.host.now())
@@ -748,7 +750,7 @@ export class Members {
 
   /** Remove one passkey, or all of them, such as from a stolen phone. Signs them out everywhere too. */
   removePasskeys(p: Principal, id: string, passkeyId?: string): void {
-    this.manage(p, "remove a member's passkeys", true);
+    this.manage(p, "remove a member's passkeys");
     const member = this.byId(id);
     this.host.change(() => {
       this.signIns.removePasskeys(id, passkeyId);
@@ -775,7 +777,7 @@ export class Members {
 
   ban(p: Principal, id: string, banned: boolean): void {
     if (p.kind === "plugin") this.host.users().may(p, "ban", "members");
-    else this.manage(p, banned ? "ban a member" : "lift a member's ban", true);
+    else this.manage(p, banned ? "ban a member" : "lift a member's ban");
     const member = this.byId(id);
     if (Boolean(member.bannedAt) === banned) return;
     this.host.change(() => {
@@ -796,7 +798,7 @@ export class Members {
 
   remove(p: Principal, id: string): void {
     if (p.kind === "plugin") this.host.users().may(p, "remove", "members");
-    else this.manage(p, "delete a member's account", true, "delete");
+    else this.manage(p, "delete a member's account");
     const member = this.byId(id);
     this.host.change(() => {
       this.forget(id);
@@ -806,7 +808,7 @@ export class Members {
   }
 
   exportFor(p: Principal, id: string): MemberExport {
-    this.manage(p, "download a member's data", true, "see");
+    this.manage(p, "download a member's data");
     const data = this.exported(this.byId(id));
     this.host.audit(p, "member.export", memberPrefix + id, "Downloaded a member's data");
     return data;
@@ -867,8 +869,8 @@ export class Members {
   // ---------- inside ----------
 
   /** People only. A plugin goes through `users.may`, with the owner's approval for each thing it does. */
-  private manage(p: Principal, action: string, confirm = false, can: Operation = "write"): void {
-    this.host.allow(p, { can, table: "members", to: action, person: true, confirm });
+  private manage(p: Principal, action: CheckName): void {
+    this.host.allow(p, action);
   }
 
   private mustBeOn(): MemberSettings {

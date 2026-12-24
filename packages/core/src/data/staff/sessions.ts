@@ -109,7 +109,7 @@ export class Sessions {
   /** Sign someone out on every device. Anyone may do it for themselves. */
   endAll(p: Principal, principalId: string): void {
     if (principalId !== p.id) {
-      this.host.allow(p, { can: "write", table: "people", to: "sign other people out" });
+      this.host.allow(p, "sign other people out");
       guardOwner(p, worker(this.host, principalId), principalId);
     }
     this.host.change(() => {

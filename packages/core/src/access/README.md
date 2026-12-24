@@ -82,11 +82,11 @@ An ability can sit on top of a data permission. Deleting something in the trash 
 
 ## Ask before doing something
 
-Every method in the broker starts by saying what's about to happen, in the same words:
+Every method in the broker starts by saying what's about to happen, by its words in [`checks.ts`](checks.ts):
 
 ```ts
 remove(p: Principal, id: string): void {
-  this.host.allow(p, { can: "write", table: "people", to: "delete teams", confirm: true });
+  this.host.allow(p, "delete teams");
   // …
   this.host.change(() => {
     this.db.teams.find({ id }).remove();
@@ -95,11 +95,12 @@ remove(p: Principal, id: string): void {
 }
 ```
 
-`allow` refuses with a message made from `to`, and notes it in the activity log.
+`checks.ts` lists every check outside content, each with what it needs, so reading it is reading every rule about people, settings, plugins and the rest. A test fails if code writes a permission in place, or if the list has a check nothing asks for. Content names its type, so its checks say it where they're made: `{ can: "publish", table: row.type, to: "publish this post", record: row }`.
 
-| Add | When |
+`allow` refuses with a message made from the words, and notes it in the activity log.
+
+| In the list | When |
 | --- | --- |
-| `record: row` | it's about one record, for roles that open only some |
 | `confirm: true` | it's about who has access, what code runs, or can't be taken back. They confirm with their passkey |
 | `person: true` | only people may, never Claude, a key or a plugin |
 | `can: "anyone"` | it's about their own account |

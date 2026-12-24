@@ -92,7 +92,7 @@ export class Moving {
 
   /** Each field of `from` that has something in it, with where in `to` that can go. */
   fields(p: Principal, from: string, to: string): FieldToPlace[] {
-    this.host.allow(p, { can: "write", table: "settings", to: "move content", person: true });
+    this.host.allow(p, "move content");
     if (!this.to(from).includes(to))
       refuse(
         `${this.host.kinds.called(from).many} can't move to ${this.host.kinds.called(to).many}`,

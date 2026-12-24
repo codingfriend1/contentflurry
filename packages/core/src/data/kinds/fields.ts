@@ -51,7 +51,7 @@ export class Fields {
 
   /** The fields this site added, in their order, with the ones that were removed. */
   find(p: Principal): CustomField[] {
-    this.host.allow(p, { can: "see", table: "settings", to: "see the fields you added" });
+    this.host.allow(p, "see the fields you added");
     return savedFields(this.host.db).filter((f) => this.host.known.own.has(f.type));
   }
 
@@ -199,7 +199,7 @@ export class Fields {
   }
 
   private checkMayChange(p: Principal, type: string): void {
-    this.host.allow(p, { can: "write", table: "settings", to: "change the fields", person: true });
+    this.host.allow(p, "change the fields");
     if (!this.host.known.own.has(type))
       throw new ContentFlurryError("CF-DOC005", {
         type,

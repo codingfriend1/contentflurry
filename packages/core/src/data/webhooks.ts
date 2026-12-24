@@ -198,7 +198,7 @@ export class Webhooks {
   }
 
   find(p: Principal): Webhook[] {
-    this.host.allow(p, { can: "see", table: "settings", to: "see webhooks", person: true });
+    this.host.allow(p, "see webhooks");
     const rows = this.host.db.ask<{
       id: string;
       name: string;
@@ -270,13 +270,7 @@ export class Webhooks {
   }
 
   private checkMayChange(p: Principal): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "set up a webhook",
-      person: true,
-      confirm: true,
-    });
+    this.host.allow(p, "set up a webhook");
   }
 
   private check(p: Principal, input: NewWebhook) {

@@ -102,12 +102,7 @@ export class Views {
   }
 
   private mayChange(p: Principal): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "choose whether readers are counted",
-      person: true,
-    });
+    this.host.allow(p, "choose whether readers are counted");
   }
 
   /** Whether this opening of a page is counted already, so what comes is only more about it. */
@@ -183,7 +178,7 @@ export class Views {
    * may not see drafts or private pages. Rows in order for `day` and the two ranges, and the most viewed first otherwise.
    */
   group(p: Principal, q: ViewsQuestion): ViewsRow[] {
-    this.host.allow(p, { can: "see", table: "readers", to: "see how often pages are read" });
+    this.host.allow(p, "see how often pages are read");
     this.checkDays(q);
     if (q.by !== undefined && !(viewGroups as readonly string[]).includes(q.by))
       wrong(`there's no \`by: "${String(q.by)}"\``);
@@ -267,7 +262,7 @@ export class Views {
 
   /** The last `days` days in short, for whoever runs the site. */
   summary(p: Principal, days = 30): ViewSummary {
-    this.host.allow(p, { can: "see", table: "settings", to: "see how often pages are read" });
+    this.host.allow(p, "see a summary of how often pages are read");
     const from = new Date(Date.parse(`${this.host.today()}T00:00:00Z`) - (days - 1) * 86_400_000)
       .toISOString()
       .slice(0, 10);

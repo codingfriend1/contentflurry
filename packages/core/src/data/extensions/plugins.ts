@@ -43,7 +43,7 @@ export class Plugins {
 
   /** State of every plugin the site has seen. Anyone who manages principals can see it. */
   find(p: Principal): PluginState[] {
-    this.host.allow(p, { can: "write", table: "plugins", to: "see plugins" });
+    this.host.allow(p, "see plugins");
     return this.host.db.plugins.oldest("name").all().map(toPluginState);
   }
 
@@ -60,7 +60,7 @@ export class Plugins {
    * would, so the broker checks every call the plugin makes against what the owner approved.
    */
   approve(p: Principal, name: string, permissions: readonly string[]): void {
-    this.host.allow(p, { can: "write", table: "plugins", to: "approve plugins", confirm: true });
+    this.host.allow(p, "approve plugins");
     this.state(name);
     this.host.change(() => {
       this.host.db.plugins.find({ name }).set({
@@ -85,7 +85,7 @@ export class Plugins {
    * and the role allow. Null is all it asked for.
    */
   stayWithin(p: Principal, name: string, role: string | null): void {
-    this.host.allow(p, { can: "write", table: "plugins", to: "approve plugins", confirm: true });
+    this.host.allow(p, "approve plugins");
     this.state(name);
     if (role !== null && !this.host.roleExists(role))
       throw new ContentFlurryError("CF-DOC001", { what: "role", id: role });
@@ -104,8 +104,7 @@ export class Plugins {
   }
 
   turnOff(p: Principal, name: string, reason: string | null = null): void {
-    if (p.kind !== "system")
-      this.host.allow(p, { can: "write", table: "plugins", to: "turn off plugins" });
+    if (p.kind !== "system") this.host.allow(p, "turn off plugins");
     this.state(name);
     this.host.change(() => {
       this.host.db.plugins.find({ name }).set({
@@ -137,7 +136,7 @@ export class Plugins {
    * forgotten, so adding it again asks again. Never asks for a passkey, like turning one off.
    */
   async remove(p: Principal, name: string): Promise<void> {
-    this.host.allow(p, { can: "write", table: "plugins", to: "remove plugins" });
+    this.host.allow(p, "remove plugins");
     this.host.change(() => {
       this.host.db.extensionVersions
         .find({ kind: "plugin", name, status: "active" })
@@ -164,7 +163,7 @@ export class Plugins {
 
   /** Store the owner's choices, checked by the plugin host. They show on the site straight away. */
   saveSettings(p: Principal, name: string, settings: Record<string, unknown>): void {
-    this.host.allow(p, { can: "write", table: "plugins", to: "change a plugin's settings" });
+    this.host.allow(p, "change a plugin's settings");
     this.host.confirmBefore(p, [["publish", "branding"]], "change a plugin's settings");
     const before = this.settings(name);
     const changed = [...new Set([...Object.keys(before), ...Object.keys(settings)])].filter(

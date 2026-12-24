@@ -75,7 +75,7 @@ export class NpmPackages {
 
   /** Take a theme from npm off the Theme page. Its versions and settings stay, so it can come back. */
   removeTheme(p: Principal, name: string): void {
-    this.host.allow(p, { can: "delete", table: "themes", to: "remove a theme" });
+    this.host.allow(p, "remove a theme");
     if (this.host.versions.active("theme")?.source?.package === name)
       throw new ContentFlurryError("CF-THM011", { name });
     this.host.change(() => {

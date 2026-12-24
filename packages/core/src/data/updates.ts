@@ -96,7 +96,7 @@ export class Updates {
 
   /** Whether the site looks for new versions, and what it found last. */
   get(p: Principal): UpdateCheck {
-    this.host.allow(p, { can: "see", table: "settings", to: "see updates", person: true });
+    this.host.allow(p, "see updates");
     const row = this.host.db.updateCheck.get();
     return {
       wanted: row?.wanted ?? null,
@@ -108,12 +108,7 @@ export class Updates {
 
   /** Choose whether to look once a day. */
   update(p: Principal, { wanted }: { wanted: boolean }): UpdateCheck {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "choose whether to check for new versions",
-      person: true,
-    });
+    this.host.allow(p, "choose whether to check for new versions");
     this.host.change(() => {
       this.host.db.updateCheck.save({ ...this.host.db.updateCheck.get(), wanted });
       this.host.audit(
