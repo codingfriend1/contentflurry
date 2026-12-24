@@ -19,8 +19,21 @@ asAnn.update({ id }, { text: "Hi" }); // refused unless she may change `text` in
 - **`check(row, before)`** throws when a record isn't one the collection keeps, such as a role whose permission names a table that isn't there. It runs on what a create, update or `set` would save, after the change is allowed, with the record as it was (`null` for a new one).
 - **Which records a list or a change reaches** comes from `checks.opens`: conditions any of which opens a record, such as `[{ shared: true }, { owner: "ann" }]`, so a limit counts only those. A change reaches exactly the records it checked, never others that fit the query.
 
+## Drafts and versions
+
+**`Drafts`** keeps a record's live version apart from the one being worked on, and every save as a version of its own:
+
+```ts
+const drafts = new Drafts(store, { now, newId, same });
+const first = drafts.start(id, { title: "Hello" }, "ann");
+drafts.publish(id);
+drafts.save(id, { title: "Hello again" }, { base: first, by: "ann" }); // a draft beside what's live
+```
+
+A save from a version someone saved over since throws `Conflict`. Saving the same makes no version, saving what's live again drops the draft, and an autosave adds to the same person's version before while it's fresh, unless `keep` says that version has to stay, such as when it's scheduled. `unpublish` keeps what was live as the draft, and `discard` drops a draft. The `store` is the app's own tables; who may do any of it is checked before.
+
 ## What the app passes in
 
 `checks` is the app's: whether someone may do something (`holds`, usually the authorization library's `may`), the fields they may see or change, whether a change needs them to confirm it's them, the error for a refusal, and the conditions that open records (`opens`). The library has no roles, people or errors of its own.
 
-The code is in [`asking.ts`](src/asking.ts) and [`columns.ts`](src/columns.ts).
+The code is in [`asking.ts`](src/asking.ts), [`columns.ts`](src/columns.ts) and [`drafts.ts`](src/drafts.ts).

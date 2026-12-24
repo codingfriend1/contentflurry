@@ -138,7 +138,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`people`](broker/people.ts) | Everything in [`staff/`](staff/), such as `access`, which checks what someone can do with an item |
 | [`reading`](broker/reading.ts) | Getting, finding and listing content, history, sharing |
 | [`search`](broker/search.ts) | `search`, full-text search of published pages ([`search-index.ts`](search-index.ts)), and telling the rest of the site what a change shows on |
-| [`documents`](broker/documents.ts) | `rules` and `publishing`, which are looked at before something goes live, then drafts, publishing, the trash, and `schedule`, publishing at a set time ([`scheduling.ts`](scheduling.ts)) |
+| [`documents`](broker/documents.ts) | `rules` and `publishing`, which are looked at before something goes live, then drafts and publishing, whose versions the collections library's `Drafts` keeps, the trash, and `schedule`, publishing at a set time ([`scheduling.ts`](scheduling.ts)) |
 | [`subjects`](broker/subjects.ts) | `images`, which changes pages too, and emptying the trash of both; `staff`, which needs what they made here; everything in [`extensions/`](extensions/); `backups`, `offsite`, `updates`, and `fitting`, which brings content in line when its type changes; everything in [`kinds/`](kinds/) |
 
 ## The database

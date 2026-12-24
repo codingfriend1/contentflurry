@@ -1,3 +1,4 @@
+import { type DraftStore, Drafts } from "@contentflurry/collections";
 import { type ContentType, startingData } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
@@ -109,7 +110,6 @@ export abstract class Documents extends Search {
     this.checkHtml(p, {}, given);
     const now = this.now();
     const id = uuidv7();
-    const versionId = uuidv7();
     const locale = options.locale ?? this.defaultLocale;
     const clean = this.withSlug(type, locale, given);
     const origin = originOf(p);
@@ -131,15 +131,13 @@ export abstract class Documents extends Search {
         locale,
         status: "draft",
         slug: this.slugFor(type, locale, clean),
-        draftVersionId: versionId,
         createdBy: origin.createdBy,
         agentId: origin.agentId ?? null,
         createdAt: now,
         updatedAt: now,
       });
-      this.insertVersion(versionId, id, clean, p, now, options.message ?? null, null, {
-        editedAt: editedAt === now ? null : editedAt,
-      });
+      const versionId = this.drafts(type).start(id, clean, p.id, options.message ?? null);
+      if (editedAt !== now) this.db.versions.find({ id: versionId }).set({ editedAt });
       this.audit(p, "content.create", id, `Created ${this.one(type)} draft`);
       if (this.collectedTypes.has(type)) {
         if (p.kind === "plugin") this.notify("form.received", { id, type });
@@ -261,79 +259,37 @@ export abstract class Documents extends Search {
     this.checkHtml(p, current, given);
     const clean = this.withSlug(row.type, row.locale, given, id);
     const now = this.now();
-    // Edited back to exactly what's live: drop the draft, so the page shows as published again.
-    // (The earlier draft stays in the version history.)
-    if (
-      row.publishedVersionId &&
-      head !== row.publishedVersionId &&
-      !this.db.schedules.find({ documentId: id }).any() &&
-      sameData(clean, this.versionData(row.publishedVersionId), fields)
-    ) {
-      this.change(() => {
-        this.db.documents
-          .find({ id })
-          .set({ draftVersionId: null, status: "published", updatedAt: now });
+    if (options.keepEditedAt) this.mayDate(p);
+    const editedAt = options.keepEditedAt && head ? this.versionEditedAt(head) : null;
+    const scheduled = this.db.schedules.find({ documentId: id }).any();
+    this.tx(() => {
+      // A scheduled version stays as it is, so what goes live is what was approved.
+      const saved = this.drafts(row.type).save(id, clean, {
+        base: head,
+        by: p.id,
+        message: options.message ?? null,
+        ...(options.autosave ? { autosave: autosaveMessage } : {}),
+        keep: scheduled,
+      });
+      if (saved.kind === "same") return;
+      if (saved.kind === "live") {
         this.audit(
           p,
           "content.update",
           id,
           `Edited ${this.one(row.type)} back to the live version`,
         );
-      });
-      return this.view(p, this.load(id, "head"));
-    }
-    // Nothing changed: keep the document as it is, so an autosave of the same text doesn't make a
-    // published page look edited.
-    if (head && sameData(clean, this.versionData(head), fields))
-      return this.view(p, this.load(id, "head"));
-    if (
-      options.autosave &&
-      head &&
-      head === row.draftVersionId &&
-      head !== row.publishedVersionId
-    ) {
-      const prev = this.db.versions
-        .find({ id: head })
-        .only("createdBy", "createdAt", "message")
-        .first();
-      const scheduled = this.db.schedules.find({ documentId: id }).any();
-      const fresh = prev && Date.parse(now) - Date.parse(prev.createdAt) < 30 * 60_000;
-      if (fresh && prev.createdBy === p.id && prev.message === autosaveMessage && !scheduled) {
-        this.tx(() => {
-          this.db.versions.find({ id: head }).set({ data: clean });
-          this.db.refs.find({ fromVersionId: head }).remove();
-          this.insertRefs(id, head, clean);
-          this.db.documents
-            .find({ id })
-            .set({ slug: this.slugFor(row.type, row.locale, clean, id), updatedAt: now });
-        });
-        return this.view(p, this.load(id, "head"));
+        return;
       }
-    }
-    const versionId = uuidv7();
-    if (options.keepEditedAt) this.mayDate(p);
-    const editedAt = options.keepEditedAt && head ? this.versionEditedAt(head) : null;
-    this.change(() => {
-      this.insertVersion(
-        versionId,
-        id,
-        clean,
-        p,
-        now,
-        options.autosave ? autosaveMessage : (options.message ?? null),
-        head,
-        { editedAt },
-      );
-      this.db.documents.find({ id }).set({
-        draftVersionId: versionId,
-        status: row.publishedVersionId ? "published_with_changes" : "draft",
-        slug: this.slugFor(row.type, row.locale, clean, id),
-        updatedAt: now,
-      });
+      this.db.documents
+        .find({ id })
+        .set({ slug: this.slugFor(row.type, row.locale, clean, id), updatedAt: now });
+      if (saved.kind === "merged") return;
+      const versionId = saved.version;
+      if (editedAt) this.db.versions.find({ id: versionId }).set({ editedAt });
       this.audit(p, "content.update", id, `Saved ${this.one(row.type)} draft`);
       // A scheduled publish follows edits by someone who could publish them anyway; anyone else's
       // edit (an agent's, by default) cancels it, so nothing goes live that wasn't approved.
-      const scheduled = this.db.schedules.find({ documentId: id }).any();
       if (scheduled) {
         // Nor may it go live on an unconfirmed edit, when publishing asks for a passkey.
         const unconfirmed =
@@ -422,12 +378,7 @@ export abstract class Documents extends Search {
           this.db.redirects.find({ toPath: old.path, locale: row.locale }).set({ toPath: path });
         }
       }
-      this.db.documents.find({ id }).set({
-        publishedVersionId: draft,
-        draftVersionId: null,
-        status: "published",
-        updatedAt: now,
-      });
+      this.drafts(row.type).publish(id);
       this.audit(
         p,
         "content.publish",
@@ -633,13 +584,8 @@ export abstract class Documents extends Search {
     const path = this.livePath(id);
     this.change(() => {
       this.db.routes.find({ documentId: id }).remove();
-      // Keep the last published version as a draft so nothing is lost.
-      this.db.documents.find({ id }).set({
-        draftVersionId: row.draftVersionId ?? row.publishedVersionId,
-        publishedVersionId: null,
-        status: "archived",
-        updatedAt: this.now(),
-      });
+      // What was live stays as the draft, so nothing is lost.
+      this.drafts(row.type).unpublish(id);
       this.audit(p, "content.unpublish", id, `Unpublished ${this.one(row.type)}`);
       if (row.publishedVersionId) this.notifyContent("content.unpublished", row, path);
     });
@@ -665,9 +611,7 @@ export abstract class Documents extends Search {
       this.versionData(row.publishedVersionId),
     );
     this.change(() => {
-      this.db.documents
-        .find({ id })
-        .set({ draftVersionId: null, status: "published", updatedAt: this.now() });
+      this.drafts(row.type).discard(id);
       this.db.schedules.find({ documentId: id }).remove();
       this.audit(p, "content.discard", id, `Discarded ${this.one(row.type)} changes`);
     });
@@ -816,6 +760,67 @@ export abstract class Documents extends Search {
   }
 
   /** Saying when something last changed, other than now, is for who manages people. */
+  /**
+   * An item's drafts and versions, kept in documents and versions (D-253). Saving the same is the
+   * same as the type's fields compare it. Who may do it is checked before.
+   */
+  protected drafts(type: string): Drafts<Data> {
+    const { db } = this;
+    const fields = this.types[type]?.fields ?? {};
+    const store: DraftStore<Data> = {
+      pointers: (id) => {
+        const row = db.documents.find({ id }).first();
+        return row && { live: row.publishedVersionId, draft: row.draftVersionId };
+      },
+      point: (id, to) => {
+        const was = db.documents.find({ id }).first();
+        const status = to.live
+          ? to.draft
+            ? "published_with_changes"
+            : "published"
+          : was?.publishedVersionId
+            ? "archived"
+            : "draft";
+        db.documents.find({ id }).set({
+          publishedVersionId: to.live,
+          draftVersionId: to.draft,
+          status,
+          updatedAt: this.now(),
+        });
+      },
+      version: (id) => {
+        const v = db.versions.find({ id }).first();
+        return (
+          v && { id: v.id, data: v.data, by: v.createdBy, at: v.createdAt, message: v.message }
+        );
+      },
+      add: (record, v) => {
+        db.versions.add({
+          id: v.id,
+          documentId: record,
+          data: v.data,
+          createdBy: v.by,
+          createdAt: v.at,
+          message: v.message,
+          parentVersionId: v.parent,
+        });
+        this.insertRefs(record, v.id, v.data);
+        this.pruneVersions(record);
+      },
+      rewrite: (id, data) => {
+        const record = db.versions.find({ id }).first()?.documentId ?? "";
+        db.versions.find({ id }).set({ data });
+        db.refs.find({ fromVersionId: id }).remove();
+        this.insertRefs(record, id, data);
+      },
+    };
+    return new Drafts(store, {
+      now: () => this.now(),
+      newId: uuidv7,
+      same: (a, b) => sameData(a, b, fields),
+    });
+  }
+
   private mayDate(p: Principal): void {
     this.allow(p, "say when something was last changed");
   }
