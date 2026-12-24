@@ -1,6 +1,6 @@
 import type { FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
-import { all, type Operation } from "../../access/role.ts";
+import { all, isData, type Operation } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { Data, Doc } from "../broker/types.ts";
 import { PublishStopped } from "../plugin-jobs.ts";
@@ -154,6 +154,7 @@ export class LinkedChoices {
       .find(({ permissions }) =>
         permissions.some(
           (may) =>
+            isData(may) &&
             (may.tables.includes(type) || may.tables.includes(all)) &&
             may.if !== true &&
             Object.hasOwn(may.if, name),

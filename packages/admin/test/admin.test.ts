@@ -1743,7 +1743,7 @@ describe("roles page", () => {
     // Anyone's, the ticked team no longer counts.
     const [n = "", was = ""] = /n=(\d)&amp;was=(\w+)/.exec(edit)?.slice(1) ?? [];
     await permit(id, { ...fields, published: "", n, was });
-    expect(named("Team lead")?.permissions[0]?.whose).toBe("any");
+    expect(named("Team lead")?.permissions[0]).toMatchObject({ whose: "any" });
   });
 
   it("shows a condition on what an item links to, and keeps it when the form is saved", async () => {
@@ -1764,7 +1764,9 @@ describe("roles page", () => {
     const edit = /href="(\/admin\/roles\/permission\?[^"]*n=0[^"]*)"/.exec(role)?.[1] ?? "";
     const [n = "", was = ""] = /n=(\d)&amp;was=(\w+)/.exec(edit)?.slice(1) ?? [];
     await permit(id, { table: "pages", can: ["write"], whose: "any", every: "all", n, was });
-    expect(named("Section editor")?.permissions[0]?.if).toEqual({ "parent.slug": "about" });
+    expect(named("Section editor")?.permissions[0]).toMatchObject({
+      if: { "parent.slug": "about" },
+    });
   });
 
   it("lists Claude on the staff, with its roles", async () => {

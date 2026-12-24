@@ -1,6 +1,17 @@
 import type { ContentType, FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
-import { all, type Permission, problem, reserved, withTeam } from "../../access/role.ts";
+import {
+  all,
+  type DataPermission,
+  isData,
+  type Permission,
+  problem,
+  reserved,
+  withTeam,
+} from "../../access/role.ts";
+
+const tablesOf = (p: Permission): readonly string[] => (isData(p) ? p.tables : []);
+
 import { fixedRoles, isFixed, seenByVisitors, visitorsRole } from "../../access/starting-roles.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -28,7 +39,9 @@ export interface RoleHost extends BrokerHost {
 }
 
 /** A line for the activity log. It names the fields compared, never the values, which can be private. */
-function summary({ can, tables, fields, whose, if: conditions }: Permission): string {
+function summary(p: Permission): string {
+  if (!isData(p)) return `do ${p.abilities.join(", ")}`;
+  const { can, tables, fields, whose, if: conditions } = p;
   const who =
     typeof whose === "string"
       ? whose
@@ -223,7 +236,7 @@ export class Roles {
 
   private visitorTables(): readonly string[] {
     const row = this.db.roles.find({ id: visitorsRole }).first();
-    return row?.permissions.flatMap((s) => s.tables) ?? [];
+    return row?.permissions.flatMap(tablesOf) ?? [];
   }
 
   /** The kinds of content a role can open: all of them, except the site's own settings. */
@@ -233,7 +246,7 @@ export class Roles {
 
   /** The kinds of content no role opens, so only the Owner and Managers work with them. */
   unopened(p: Principal): string[] {
-    const named = new Set(this.find(p).flatMap((r) => r.permissions.flatMap((s) => s.tables)));
+    const named = new Set(this.find(p).flatMap((r) => r.permissions.flatMap(tablesOf)));
     return this.types().filter((type) => !named.has(type));
   }
 
@@ -246,9 +259,9 @@ export class Roles {
       for (const role of this.find(p)) {
         if (role.fixed) continue;
         // One about some fields or items of the other kind doesn't say anything about this one.
-        const whole = (s: Permission) => s.if === true && (!s.fields || s.fields.includes(all));
+        const whole = (s: DataPermission) => s.if === true && (!s.fields || s.fields.includes(all));
         rewriteRole(this.host, p, role, (s) =>
-          s.tables.includes(like) && !s.tables.includes(type) && whole(s)
+          isData(s) && s.tables.includes(like) && !s.tables.includes(type) && whole(s)
             ? { ...s, tables: [...s.tables, type] }
             : s,
         );
@@ -302,7 +315,7 @@ export class Roles {
     const world = {
       types: this.host.types(),
       teams: this.db.teams.only("kind", "name").all(),
-      had: before?.permissions.flatMap((s) => s.tables) ?? [],
+      had: before?.permissions.flatMap(tablesOf) ?? [],
       people: { fields: this.host.peopleFields() },
     };
     const wrong = permissions.map((s) => problem(s, world)).find(Boolean);

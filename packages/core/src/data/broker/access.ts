@@ -7,10 +7,12 @@ import {
   all,
   asksToConfirm,
   covers,
+  type DataPermission,
   type Facts,
   type Fields,
   fieldsIn,
   fitsAsker,
+  isData,
   linkOf,
   may,
   type Operation,
@@ -55,7 +57,10 @@ import {
 } from "./types.ts";
 
 /** Says which fields decide what a role covers, so someone knows what to fill in. */
-function conditionFields(permissions: readonly Permission[], def: ContentType | undefined): string {
+function conditionFields(
+  permissions: readonly DataPermission[],
+  def: ContentType | undefined,
+): string {
   const names = [
     ...new Set(permissions.flatMap((s) => Object.keys(s.if)).filter((f) => f !== published)),
   ].map((f) => `“${def?.fields[f]?.label ?? f}”`);
@@ -131,7 +136,7 @@ export abstract class Access extends Store {
   mayAskFor(p: Principal, table: string): boolean {
     if (p.kind !== "agent" || !p.for || p.paused) return false;
     const asks = this.withRoles(p.roles ?? []).permissions.some(
-      (s) => s.needsApproval && s.tables.includes(table),
+      (s) => isData(s) && s.needsApproval && s.tables.includes(table),
     );
     const person = p.within?.find((q) => q.kind === "user");
     return asks && Boolean(person) && this.holds(person as Principal, "write", table);
@@ -233,7 +238,7 @@ export abstract class Access extends Store {
   private who(p: Principal): Who {
     // One that needs approval opens nothing by itself (`mayAskFor`).
     const permissions = (p.permissions ?? this.withRoles(p.roles ?? []).permissions).filter(
-      (s) => !s.needsApproval,
+      (s) => !isData(s) || !s.needsApproval,
     );
     if (!permissions.some((s) => s.asker !== undefined)) return { id: p.id, permissions };
     const row =
@@ -260,6 +265,7 @@ export abstract class Access extends Store {
       published &&
       this.permissionsOf(visitorsRole).some(
         (s) =>
+          isData(s) &&
           (s.can as readonly string[]).includes("see") &&
           (s.tables.includes(all) || s.tables.includes(on)),
       )
@@ -327,7 +333,8 @@ export abstract class Access extends Store {
         const when = live && one.if === true ? { [published]: true } : one.if;
         const look = { ...one, can: ["see"], tables: [type], fields: [field], if: when } as const;
         return this.who(q).permissions.some(
-          (other) => within(look, other) && (!byName || other.fields?.includes(field)),
+          (other) =>
+            isData(other) && within(look, other) && (!byName || other.fields?.includes(field)),
         );
       });
     });
@@ -629,7 +636,7 @@ export abstract class Access extends Store {
   }
 
   /** The permissions of their roles that are about doing this to a kind of content. */
-  protected permissionsAbout(p: Principal, op: Operation, type: string): Permission[] {
+  protected permissionsAbout(p: Principal, op: Operation, type: string): DataPermission[] {
     return about(this.who(p), op, type);
   }
 

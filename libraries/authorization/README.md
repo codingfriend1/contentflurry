@@ -76,3 +76,51 @@ The second argument, `world`, is what the app has, so a permission can't name so
 | `had` | Optional. Tables the role already names that are gone for now, such as a turned-off plugin's, so it can still be saved and works again when they're back |
 
 `opening` lists the permissions that open one record, `fieldsIn` the fields they open, and `within` whether one permission gives no more than another. Lists, single records and fields all ask the same question, so they can't disagree.
+
+## Abilities
+
+Some things to do aren't data, such as sending email, restoring a backup or asking another website something. A role opens one with a permission that says `can: ["do"]`, and its limits say how far:
+
+```ts
+import { decide } from "@contentflurry/authorization";
+
+const abilities = {
+  "mail.send": {
+    says: "send email",
+    takes: ["to", "for", "most", "confirm", "tell"],
+    to: { self: true, audiences: ["subscribers"] },
+    purposes: { signInHelp: "Sign-in help", postNews: "News about a post" },
+  },
+};
+const helper = {
+  can: ["do"],
+  abilities: ["mail.send"],
+  limits: {
+    to: "self",
+    for: ["signInHelp"],
+    most: [{ count: 20, per: "day", each: "person" }],
+    confirm: "none",
+    tell: ["subject"],
+  },
+} as const;
+
+decide({ id: "ann", permissions: [helper] }, "mail.send",
+  { to: { self: true }, for: "signInHelp", at: new Date() },
+  { timeZone: "UTC", used: () => 0 }, abilities);
+// { ok: true, confirm: "none", tell: ["subject"] }
+```
+
+The app describes each ability once: what it lets someone do (`says`, which finishes "may …"), the kinds of limit it takes, and the names its limits can use. `reserved` keeps it to the app's owners. A permission writes out every limit its abilities take, with `"any"` for none on purpose, so `problem` refuses one that leaves a limit out or names a purpose, audience or field that doesn't exist.
+
+| Limit | |
+| --- | --- |
+| `to` | Who or where it reaches: `"self"`, `{ audience: [...] }`, `{ record: [...] }` (the person a record names), `{ addresses: [...] }` (https addresses and what's below them), or `"any"` |
+| `for` | Purposes from the ability's list |
+| `carries` | Kinds of data from the ability's list |
+| `most` | Caps that all have to hold: a `count`, or an `amount` with a `currency`, `per` each, hour, day or month, counted for each `person` or the whole `app` |
+| `when` | `days`, `hours`, `from` and `until`, in the app's time zone |
+| `if` | Conditions on the record it's about (the ability's `about` table), like a data permission's |
+| `confirm` | `"none"`, `"passkey"`, or `{ secondPerson: true, above: { amount, currency } }` |
+| `tell` | Who hears that it happened: `owner`, `subject`, `managers` |
+
+`decide` says whether a use fits a permission they hold, and what it needs first. Roles only add, so of the permissions that fit, the one that asks least wins. The app counts uses, for caps over time, with `used`, and does what `confirm` and `tell` say. What isn't known about the record never fits its conditions.

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Principal } from "../../access/principal.ts";
-import type { Can, Operation, Permission } from "../../access/role.ts";
-import { published } from "../../access/role.ts";
+import type { Can, Operation, DataPermission as Permission } from "../../access/role.ts";
+import { isData, published } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { type ApiKey, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "../api-keys.ts";
 import { uuidv7 } from "../broker/helpers.ts";
@@ -154,6 +154,8 @@ export class Keys {
     return {
       ...whole,
       permissions: whole.permissions.flatMap(({ role, permission }) => {
+        // A key never uses an ability: those are for people.
+        if (!isData(permission)) return [];
         // The ones that stay the same together are still one permission.
         const same = new Map<string, Permission>();
         for (const table of permission.tables) {

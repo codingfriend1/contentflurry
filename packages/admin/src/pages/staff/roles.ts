@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  type Permission as AnyPermission,
   all,
   areas,
   type Can,
@@ -7,12 +8,13 @@ import {
   conditionOps,
   conditionsOf,
   confirmMinutes,
+  isData,
   keyIdPrefix,
   typeName as label,
   linkOf,
   lockedAsking,
   lockedPermissions,
-  type Permission,
+  type DataPermission as Permission,
   permissionProblem,
   published,
   type SavedRole,
@@ -56,9 +58,9 @@ const canWords: readonly (readonly [Can, string, string])[] = [
 /** Roles: a list of permissions in plain words. What none of them opens is closed. */
 export const rolePages = new Hono<AdminEnv>();
 
-const contentOf = (c: Context<AdminEnv>, p: Permission) => {
+const contentOf = (c: Context<AdminEnv>, p: AnyPermission) => {
   const { broker } = c.var;
-  return p.tables.filter((table) => broker.types[table]);
+  return isData(p) ? p.tables.filter((table) => broker.types[table]) : [];
 };
 /** A permission with the other tables it's about, which the page it's changed on doesn't show. */
 const without = (p: Permission | undefined, out: readonly string[]): Permission[] => {
@@ -178,10 +180,12 @@ function rolePage(c: Context<AdminEnv>, role: SavedRole) {
   const permissions = role.permissions.flatMap((p, i) => {
     const tables = contentOf(c, p);
     if (!tables.length) return [];
+    if (!isData(p)) return [];
     const one = { ...p, tables };
     // Of two that are the same, the second is the one that adds nothing.
     const extra = role.permissions.some(
-      (other, j) => j !== i && within(one, other) && (j < i || !within(other, one)),
+      (other, j) =>
+        j !== i && isData(other) && within(one, other) && (j < i || !within(other, one)),
     );
     return [{ i, words: permissionWords(one), mark: markOf(p), extra }];
   });
@@ -249,7 +253,9 @@ rolePages.post("/save", (c) => {
     now.join() === also.join()
       ? role.permissions
       : [
-          ...role.permissions.flatMap((p) => without(p, Object.keys(areas))),
+          ...role.permissions.flatMap((p): AnyPermission[] =>
+            isData(p) ? without(p, Object.keys(areas)) : [p],
+          ),
           ...areaBoxes.flatMap(([id, , box]) => (also.includes(id) ? [box] : [])),
         ];
   broker.roles.update(me, role.id, { ...named, permissions });
@@ -272,7 +278,8 @@ const roleAndPermission = (
   const role = savedRole(c, id ?? "");
   if (!n) return { role, index: -1, permission: undefined };
   const permission = role.permissions[Number(n)];
-  if (!permission || markOf(permission) !== was)
+  // Abilities have a form of their own.
+  if (!permission || !isData(permission) || markOf(permission) !== was)
     throw new ContentFlurryError("CF-AUTH004", {
       name: role.name,
       reason: "it was changed on another page; go back to the role and try again",
@@ -510,7 +517,9 @@ rolePages.get("/type/:type", (c) => {
   const name = typeName(type);
   const lower = name.toLowerCase();
   const about = (r: SavedRole) =>
-    r.permissions.filter((p) => p.tables.includes(type)).map((p) => ({ ...p, tables: [type] }));
+    r.permissions
+      .filter((p) => isData(p) && p.tables.includes(type))
+      .map((p) => ({ ...p, tables: [type] }));
   return page(c, {
     title: `Who works with ${lower}?`,
     back: ["Roles", "/admin/roles"],

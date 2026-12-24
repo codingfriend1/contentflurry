@@ -1,6 +1,6 @@
 import { type ContentType, type FieldDef, fieldToZod } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
-import type { Permission } from "../access/role.ts";
+import { isData, type Permission } from "../access/role.ts";
 import { part } from "../collections/settings.ts";
 import type { Rule } from "../proofreading/rules.ts";
 import type { Database } from "./database.ts";
@@ -126,7 +126,7 @@ export function renameInRules(db: Database, type: string, names: Map<string, str
   rewrite("roles", "id", "permissions", (text) =>
     JSON.stringify(
       (JSON.parse(text) as Permission[]).flatMap((p) => {
-        if (!p.tables.includes(type)) return [p];
+        if (!isData(p) || !p.tables.includes(type)) return [p];
         // The other tables it's about keep the name.
         const others = p.tables.filter((table) => table !== type);
         const renamed = {
@@ -175,11 +175,11 @@ export function renameType(db: Database, from: string, to: string | null): void 
     ...new Set(types.flatMap((type) => (type === from ? (to ?? []) : type))),
   ];
   for (const { id, permissions } of db.roles.all())
-    if (permissions.some((p) => p.tables.includes(from)))
+    if (permissions.some((p) => isData(p) && p.tables.includes(from)))
       db.roles.find({ id }).set({
         permissions: permissions
-          .map((p) => ({ ...p, tables: listed(p.tables) }))
-          .filter((p) => p.tables.length),
+          .map((p) => (isData(p) ? { ...p, tables: listed(p.tables) } : p))
+          .filter((p) => !isData(p) || p.tables.length),
       });
   for (const { id, rule } of db.rules.all())
     if (rule.type === from) {
