@@ -87,7 +87,7 @@ export class Keys {
     this.host.change(() => {
       this.host.db.principals.add({ id, kind: "agent", name, createdAt: this.host.now() });
       this.host.roleAssignments.set(id, agentRoles(this.host, input.roles, name));
-      this.host.db.apiKeys.add({
+      this.host.asPerson(p).content.apiKeys.create({
         id: hashKey(token),
         principalId: id,
         hint: token.slice(-4),
@@ -131,9 +131,9 @@ export class Keys {
     if (!row) return null;
     // Like sessions, noted every few minutes at most, so reading doesn't write on every request.
     if (!row.lastUsedAt || Date.parse(this.host.now()) - Date.parse(row.lastUsedAt) > 5 * 60_000)
-      this.host.db.apiKeys
-        .find({ principalId: row.principalId })
-        .set({ lastUsedAt: this.host.now() });
+      this.host
+        .asRole("sign-in")
+        .content.apiKeys.update({ principalId: row.principalId }, { lastUsedAt: this.host.now() });
     return this.host.principal({ id: row.principalId, kind: "agent", name: "" });
   }
 

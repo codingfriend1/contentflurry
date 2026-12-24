@@ -98,7 +98,10 @@ rolePages.get("/", (c) => {
     html`<span class="grow"><strong>${r.name}</strong><span class="muted">${roleHelpOf(r)}</span></span>
       <span class="muted nowrap">${held(r)}</span>`;
   const fixed = [
-    ...lockedPermissions.map((l) => ({ why: l.why, words: permissionWords(l.permission) })),
+    ...lockedPermissions.map((l) => ({
+      why: l.why,
+      words: l.permissions.map(permissionWords).join(" "),
+    })),
     ...Object.values(lockedAsking).map((l) => ({ why: l.why, words: "" })),
   ];
   return page(c, {

@@ -187,10 +187,7 @@ export abstract class Access extends Store {
   // ---------- keys for outside tools ----------
 
   private keyRow(id: string) {
-    return this.db.apiKeys
-      .find({ principalId: id })
-      .only("madeBy", "expiresAt", "publishes")
-      .first();
+    return this.asRole("sign-in").content.apiKeys.get({ principalId: id });
   }
 
   // ---------- webhooks ----------
@@ -401,6 +398,10 @@ export abstract class Access extends Store {
       content: contentAs(
         {
           holds: (q, op, on, record) => this.holdsRecord(q, op, on, record),
+          fields: (q, op, on, record) =>
+            this.everyone(q)
+              .map((r) => fieldsIn(opening(this.withLocked(r), op, on, record, undefined), op))
+              .reduce(inBoth),
           asks: (q, op, on, record, changed) =>
             (q.kind !== "system" && lockedAsking[on]?.ops.includes(op)) ||
             asksToConfirm(this.withLocked(q), op, on, record, undefined, changed),
@@ -434,7 +435,7 @@ export abstract class Access extends Store {
     if (p.kind !== "user") return who;
     return {
       ...who,
-      permissions: [...who.permissions, ...lockedPermissions.map((l) => l.permission)],
+      permissions: [...who.permissions, ...lockedPermissions.flatMap((l) => l.permissions)],
     };
   }
 

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Principal } from "../../access/principal.ts";
-import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { stoppedPerson } from "./checks.ts";
 import type { StaffHost } from "./host.ts";
 
@@ -125,12 +125,12 @@ export class Connections {
     if (problem) throw wrong(problem);
     const hourAgo = new Date(this.ms() - 3_600_000).toISOString();
     if (
-      this.host.db.oauthClients.find({ createdAt: { $gt: hourAgo } }).count() >=
+      this.signIn().oauthClients.find({ query: { createdAt: { $gt: hourAgo } } }).length >=
       registrationsPerHour
     )
       throw wrong("too many apps registered in the last hour. Try again later");
     const client = { id: randomUUID(), name: plain || "An AI app", redirectUris: uris as string[] };
-    this.host.db.oauthClients.add({ ...client, createdAt: this.host.now(), usedAt: null });
+    this.signIn().oauthClients.create({ ...client, createdAt: this.host.now(), usedAt: null });
     return client;
   }
 
@@ -192,8 +192,8 @@ export class Connections {
 
   /** The app that registered with this id, or null. */
   client(id: string): ConnectionClient | null {
-    const row = this.host.db.oauthClients.find({ id }).first();
-    return row ? { id: row.id, name: row.name, redirectUris: row.redirectUris } : null;
+    const row = this.signIn().oauthClients.get({ id });
+    return row ? { id: row.id, name: row.name, redirectUris: row.redirectUris as string[] } : null;
   }
 
   /**
@@ -246,7 +246,7 @@ export class Connections {
       throw wrong("the person's access is paused or ended");
     const tokens = this.tokens();
     this.host.tx(() => {
-      this.host.db.connections.add({
+      this.signIn().connections.create({
         id: randomUUID(),
         clientId: code.clientId,
         personId: code.personId,
@@ -255,9 +255,10 @@ export class Connections {
         createdAt: this.host.now(),
         usedAt: null,
       });
-      this.host.db.oauthClients.find({ id: code.clientId, usedAt: { $exists: false } }).set({
-        usedAt: this.host.now(),
-      });
+      this.signIn().oauthClients.update(
+        { id: code.clientId, usedAt: { $exists: false } },
+        { usedAt: this.host.now() },
+      );
     });
     return tokens.sent;
   }
@@ -268,9 +269,10 @@ export class Connections {
    */
   renew(ask: { refreshToken: string; clientId: string }): Tokens {
     const hash = hashOf(ask.refreshToken);
-    const stolen = this.host.db.connections.find({ oldRefreshHash: hash }).first();
+    const { connections } = this.signIn();
+    const stolen = connections.get({ oldRefreshHash: hash });
     if (stolen) {
-      this.host.db.connections.find({ id: stolen.id }).remove();
+      connections.remove({ id: stolen.id });
       this.host.record({
         action: "connection.ended",
         principalId: stolen.personId,
@@ -279,24 +281,23 @@ export class Connections {
       });
       throw wrong("that refresh token was used already, so the connection ended");
     }
-    const row = this.host.db.connections
-      .find({ refreshHash: hash, clientId: ask.clientId })
-      .first();
+    const row = connections.get({ refreshHash: hash, clientId: ask.clientId });
     if (!row || row.refreshUntil <= this.host.now() || stoppedPerson(this.host, row.personId))
       throw wrong("that refresh token isn't right or has ended");
     const tokens = this.tokens();
-    this.host.db.connections.find({ id: row.id }).set({ ...tokens.kept, oldRefreshHash: hash });
+    connections.update({ id: row.id }, { ...tokens.kept, oldRefreshHash: hash });
     return tokens.sent;
   }
 
   /** Who a token works for, as the agent `agentId` acting for them, or null. */
   who(accessToken: string, agentId: string): Principal | null {
     if (!accessToken.startsWith(accessPrefix)) return null;
-    const row = this.host.db.connections.find({ accessHash: hashOf(accessToken) }).first();
+    const { connections } = this.signIn();
+    const row = connections.get({ accessHash: hashOf(accessToken) });
     if (!row || row.accessUntil <= this.host.now() || stoppedPerson(this.host, row.personId))
       return null;
     if (!row.usedAt || this.ms() - Date.parse(row.usedAt) > 5 * 60_000)
-      this.host.db.connections.find({ id: row.id }).set({ usedAt: this.host.now() });
+      connections.update({ id: row.id }, { usedAt: this.host.now() });
     const client = this.client(row.clientId);
     return this.host.principal({
       id: agentId,
@@ -309,55 +310,39 @@ export class Connections {
   /** The connections `p` made, or everyone's for someone who looks after people. */
   find(p: Principal): Connection[] {
     this.host.allow(p, { can: "anyone", to: "see AI apps that work for you", person: true });
-    const all = this.mayEndAny(p);
-    const rows = this.host.db.ask<{
-      id: string;
-      name: string;
-      redirectUris: string;
-      personId: string;
-      person: string;
-      createdAt: string;
-      usedAt: string | null;
-    }>(
-      `SELECT c.id, a.name, a.redirect_uris, c.person_id, p.name AS person, c.created_at, c.used_at
-         FROM connections c JOIN oauth_clients a ON a.id = c.client_id JOIN principals p ON p.id = c.person_id
-         WHERE ?1 OR c.person_id = ?2 ORDER BY c.created_at DESC`,
-      all ? 1 : 0,
-      p.id,
-    );
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      host: new URL((JSON.parse(r.redirectUris) as string[])[0] ?? "https://unknown").host,
-      person: { id: r.personId, name: r.person },
-      createdAt: r.createdAt,
-      usedAt: r.usedAt,
-    }));
+    // Their own, or everyone's when their roles open that.
+    const rows = this.host.asPerson(p).content.connections.find({ sort: { createdAt: -1 } });
+    return rows.map((r) => {
+      const client = this.client(r.clientId);
+      const person = this.host.db.principals.find({ id: r.personId }).only("name").first();
+      return {
+        id: r.id,
+        name: client?.name ?? "An AI app",
+        host: new URL(client?.redirectUris[0] ?? "https://unknown").host,
+        person: { id: r.personId, name: person?.name ?? "" },
+        createdAt: r.createdAt,
+        usedAt: r.usedAt,
+      };
+    });
   }
 
   /** End a connection: its tokens stop working at once. */
   end(p: Principal, id: string): void {
-    this.host.allow(p, { can: "anyone", to: "end an AI app's connection", person: true });
-    const row = this.host.db.connections.find({ id }).first();
-    if (!row || (row.personId !== p.id && !this.mayEndAny(p)))
-      throw new ContentFlurryError("CF-DOC001", { what: "connection", id });
-    this.host.db.connections.find({ id }).remove();
+    const { connections } = this.host.asPerson(p).content;
+    const row = connections.get({ id });
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "connection", id });
+    connections.remove({ id });
     this.host.audit(p, "connection.end", row.clientId, "Ended an AI app's connection");
   }
 
   /** Someone is gone, and so is every app that worked for them. */
   forget(personId: string): void {
-    this.host.db.connections.find({ personId }).remove();
+    this.signIn().connections.remove({ personId });
   }
 
-  private mayEndAny(p: Principal): boolean {
-    try {
-      this.host.allow(p, { can: "write", table: "people", to: "end anyone's AI apps" });
-      return true;
-    } catch (err) {
-      if (isContentFlurryError(err, "CF-AUTH001")) return false;
-      throw err;
-    }
+  /** Letting apps in and checking their tokens is part of signing in. */
+  private signIn() {
+    return this.host.asRole("sign-in").content;
   }
 
   private tokens() {
@@ -386,10 +371,9 @@ export class Connections {
     for (const [key, code] of this.codes) if (code.until < now) this.codes.delete(key);
     for (const [id, one] of this.asks) if (one.until < now) this.asks.delete(id);
     const before = new Date(now - unusedClientHours * 3_600_000).toISOString();
-    this.host.db.oauthClients
-      .find({ usedAt: { $exists: false }, createdAt: { $lt: before } })
-      .remove();
-    this.host.db.connections.find({ refreshUntil: { $lt: this.host.now() } }).remove();
+    const { oauthClients, connections } = this.signIn();
+    oauthClients.remove({ usedAt: { $exists: false }, createdAt: { $lt: before } });
+    connections.remove({ refreshUntil: { $lt: this.host.now() } });
   }
 
   private ms(): number {
