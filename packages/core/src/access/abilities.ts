@@ -56,6 +56,12 @@ export const siteAbilities = {
     reserved: true,
     person: true,
   },
+  "trash.purge": {
+    says: "delete something in the trash forever",
+    takes: ["most", "confirm", "tell"],
+    person: true,
+    passkey: true,
+  },
   "npm.search": {
     says: "look for themes and plugins on npm",
     takes: ["most"],

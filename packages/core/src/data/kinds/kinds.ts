@@ -257,12 +257,7 @@ export class Kinds {
         refuse(
           `${ids.length} ${ids.length === 1 ? `${this.called(type).one.toLowerCase()} is` : `${this.called(type).many.toLowerCase()} are`} still here or in the trash`,
         );
-      this.host.allow(p, {
-        can: "anyone",
-        to: "delete these forever",
-        person: true,
-        confirm: true,
-      });
+      this.host.able(p, "trash.purge", { count: ids.length });
       if (this.host.backups.on) this.host.backups.create(p, "before-change");
     }
     this.host.erase(() => {

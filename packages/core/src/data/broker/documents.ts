@@ -627,7 +627,7 @@ export abstract class Documents extends RuleLayer {
     const rows = ids.map((id) => this.trashedRow(p, id, "delete forever"));
     const [first] = rows;
     if (!first) return;
-    this.allow(p, { can: "anyone", to: "delete this forever", person: true, confirm: true });
+    this.able(p, "trash.purge", { count: rows.length });
     this.purgeRows(p, rows);
   }
 

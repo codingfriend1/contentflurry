@@ -9,6 +9,12 @@ const everything = {
 } as const;
 /** Every ability, without limits. */
 const everyAbility = { can: ["do"], abilities: [all], limits: {} } as const;
+/** Deleting forever, for the roles that can delete. Each thing still needs its own delete permission. */
+const purging = {
+  can: ["do"],
+  abilities: ["trash.purge"],
+  limits: { most: "any", confirm: "none", tell: [] },
+} as const;
 
 /** These two are fixed, so a site can't lock everyone out. */
 export const fixedRoles: Readonly<Record<string, RoleDef & { description: string }>> = {
@@ -71,6 +77,7 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
         whose: "any",
         if: true,
       },
+      purging,
     ]),
   },
   writer: {
@@ -92,6 +99,7 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
         if: true,
       },
       { can: ["delete"], tables: ["images"], whose: "own", if: true },
+      purging,
     ]),
   },
   designer: {
@@ -119,6 +127,7 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
         if: true,
       },
       { can: ["delete"], tables: ["images"], whose: "own", if: true },
+      purging,
     ]),
   },
   community: {
@@ -132,6 +141,7 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
         if: true,
       },
       { can: ["write"], tables: ["comments"], fields: ["all"], whose: "any", if: true },
+      purging,
     ]),
   },
   reviewer: {
