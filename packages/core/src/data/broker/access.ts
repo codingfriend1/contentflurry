@@ -593,8 +593,8 @@ export abstract class Access extends Store {
     type: string,
     stage: Stage,
   ): readonly Record<string, unknown>[] | "all" {
-    if (this.never(p, op, type) || this.types[type]?.single) return [];
     if (this.holdsAlone(p, op, type)) return "all";
+    if (this.never(p, op, type) || this.types[type]?.single) return [];
     const def = this.types[type];
     const opens: Record<string, unknown>[] = [];
     for (const { whose, if: conditions } of this.permissionsAbout(p, op, type)) {

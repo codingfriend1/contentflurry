@@ -120,15 +120,15 @@ export function orders(t: Totals): Map<string, number> {
   ]);
 }
 
-/** The same in SQL, for the document `d`. */
-export function orderSql(by: string): string {
+/** SQL for how much of `by` each item has, as `id` and `n`, for those it counted anything for. */
+export function mostSql(by: string): string {
   const event = eventName.test(by);
   if (!event && !(siteNumbers as readonly string[]).includes(by))
     throw new ContentFlurryError("CF-QRY003", { most: by });
   const path = event ? `'$.events."${by}"'` : `'$.${by}'`;
-  return `COALESCE((SELECT CASE json_type(shown, ${path})
+  return `SELECT document_id AS id, CASE json_type(shown, ${path})
     WHEN 'object' THEN (SELECT SUM(value) FROM json_each(shown, ${path}))
-    ELSE json_extract(shown, ${path}) END FROM popularity WHERE document_id = d.id), 0)`;
+    ELSE json_extract(shown, ${path}) END AS n FROM popularity`;
 }
 
 export class Insights {

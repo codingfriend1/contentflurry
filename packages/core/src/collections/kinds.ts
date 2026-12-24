@@ -4,12 +4,14 @@ import {
   type Columns,
   type Connection,
   inSql,
+  number,
   Query,
   type Records,
   recordsOf,
   text,
 } from "@contentflurry/query";
 import type { ContentType } from "@contentflurry/schema";
+import { dateField } from "../data/broker/helpers.ts";
 
 /**
  * Which version of each item a kind's records hold: what's `live` on the site, or the `drafts` people
@@ -32,11 +34,23 @@ const itemColumns = {
   versionId: text(),
   /** Whether some version of it is live. */
   published: boolean(),
+  /** Whether it has changes on top of what's live, or is only a draft. */
+  hasDraft: boolean(),
+  /** Whether it's waiting to go live at a set time. */
+  scheduled: boolean(),
+  /**
+   * Where it stands in the order the site gives all of the kind (D-197). What has no place yet comes
+   * first among posts, so a new post leads until someone places it, and last in everything else, so
+   * a new page joins the end.
+   */
+  place: number(),
+  /** When it went live, or was made if it has no date: what lists go by after its place. */
+  dated: text(),
 };
 export const itemFields = Object.keys(itemColumns);
 
 // A name a field can have, so it can be part of the SQL that reads it.
-const fieldName = /^[a-zA-Z][a-zA-Z0-9]{0,63}$/;
+const fieldName = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
 
 /**
  * A kind's records as columns: what every item has, then a column for each of its fields. A field
@@ -60,6 +74,11 @@ export const viewOf = (type: string, stage: Stage): string =>
  * temporary view, made again when the kind's fields change, so nothing about it is kept on the disk.
  */
 export function viewSql(type: string, def: ContentType, stage: Stage): string {
+  const unplaced = type === "posts" ? -1 : 1e9;
+  const dated =
+    def.fields[dateField]?.kind === "datetime"
+      ? `COALESCE(json_extract(v.data, '$.${dateField}'), d.created_at)`
+      : "d.created_at";
   const version =
     stage === "live"
       ? "d.published_version_id"
@@ -71,7 +90,10 @@ export function viewSql(type: string, def: ContentType, stage: Stage): string {
   return `DROP VIEW IF EXISTS temp.${called};
 CREATE TEMP VIEW ${called} AS SELECT d.rowid AS rowid, d.id, d.locale, d.status, d.slug,
   d.audience, d.for_group, d.created_by, d.agent_id, d.created_at, d.updated_at,
-  v.id AS version_id, d.published_version_id IS NOT NULL AS published${fields.map((f) => `,\n  ${f}`).join("")}
+  v.id AS version_id, d.published_version_id IS NOT NULL AS published,
+  d.draft_version_id IS NOT NULL AS has_draft,
+  d.id IN (SELECT document_id FROM schedules) AS scheduled,
+  COALESCE(d.place, ${unplaced}) AS place, ${dated} AS dated${fields.map((f) => `,\n  ${f}`).join("")}
 FROM documents d JOIN versions v ON v.id = ${version}
 WHERE d.type = '${type.replaceAll("'", "''")}' AND d.deleted_at IS NULL;`;
 }
@@ -91,7 +113,11 @@ export class KindViews {
   records(type: string, def: ContentType, stage: Stage): Records<Record<string, unknown>> {
     const called = viewOf(type, stage);
     const fields = JSON.stringify(def.fields);
-    if (this.made.get(called) !== fields) {
+    // A view made in a change that was then undone is gone again, so it's looked for each time.
+    const there = this.db
+      .prepare("SELECT 1 FROM sqlite_temp_master WHERE type = 'view' AND name = ?")
+      .get(called);
+    if (this.made.get(called) !== fields || !there) {
       this.db.exec(viewSql(type, def, stage));
       this.made.set(called, fields);
     }

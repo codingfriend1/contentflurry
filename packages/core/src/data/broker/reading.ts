@@ -1,4 +1,4 @@
-import { type Comparison, fieldTest } from "@contentflurry/query";
+import { type Find, type Records, searching } from "@contentflurry/query";
 import { isTest } from "@contentflurry/query/compare";
 import { type ContentType, linksTo } from "@contentflurry/schema";
 import type { Query } from "@contentflurry/schema/content";
@@ -11,7 +11,7 @@ import { didYouMean } from "../../errors/did-you-mean.ts";
 import { testsOf } from "../../query/asked.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { Images } from "../images/images.ts";
-import { orderSql } from "../insights.ts";
+import { mostSql } from "../insights.ts";
 import { PlainKinds } from "../plain-kinds.ts";
 import { dateField, originOf, siteOrder, trashDays } from "./helpers.ts";
 import { People } from "./people.ts";
@@ -28,12 +28,12 @@ import type {
 
 /** What each state means for a query with `d`. */
 
-const states: Record<State, string> = {
-  draft: "d.published_version_id IS NULL AND d.id NOT IN (SELECT document_id FROM schedules)",
-  scheduled: "d.id IN (SELECT document_id FROM schedules)",
-  live: "d.published_version_id IS NOT NULL AND d.draft_version_id IS NULL",
-  changes: "d.published_version_id IS NOT NULL AND d.draft_version_id IS NOT NULL",
-  unpublished: "d.status = 'archived'",
+const states: Record<State, Record<string, unknown>> = {
+  draft: { published: false, scheduled: false },
+  scheduled: { scheduled: true },
+  live: { published: true, hasDraft: false },
+  changes: { published: true, hasDraft: true },
+  unpublished: { status: "archived" },
 };
 
 /** Reading content: one item, lists, what waits for review, and what lives at an address. */
@@ -242,212 +242,163 @@ export abstract class Reading extends People {
     // None of a kind that's never published is live.
     if (this.plain.has(type))
       return this.plainOr(options, 0, () => this.plain.count(p, type, options));
-    const { version, clauses, params } = this.matching(p, type, options);
-    const [row] = this.db.ask<{ n: number }>(
-      `SELECT count(*) AS n FROM documents d JOIN versions v ON v.id = ${version} WHERE ${clauses.join(" AND ")}`,
-      ...params,
-    );
-    return row?.n ?? 0;
+    const asked = this.asked(p, type, options);
+    return asked ? asked.records.count(asked.query) : 0;
   }
 
   find(p: Principal, type: string, options: FindOptions = {}): Doc[] {
     if (this.plain.has(type))
       return this.plainOr(options, [], () => this.plain.find(p, type, options));
-    const def = this.typeDef(type);
-    const { version, clauses, params } = this.matching(p, type, options);
-    let order = "d.created_at DESC";
-    const [[field, direction] = []] = Object.entries(options.sort ?? {});
-    const way = direction === 1 ? "ASC" : "DESC";
-    if (options.most) {
-      const newest =
-        def.fields[dateField]?.kind === "datetime"
-          ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
-          : "d.created_at";
-      order = `${orderSql(options.most)} DESC, ${newest} DESC, d.id DESC`;
-    } else if (this.ordersBySite(type, field) && options.after === undefined) {
-      // The order the site gives all of a type (D-197). What has no place yet comes first and newest
-      // first among posts, so a new post leads until someone places it, and last and oldest first
-      // in everything else, so a new page joins the end.
-      const posts = type === "posts";
-      const back = way === "ASC" ? "DESC" : "ASC";
-      const date = def.fields[dateField]
-        ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
-        : "d.created_at";
-      order = posts
-        ? `COALESCE(d.place, -1) ${way}, ${date} ${back}, d.id ${back}`
-        : `COALESCE(d.place, 1e9) ${way}, ${date} ${way}, d.id ${way}`;
-    } else if (field && options.after === undefined && this.sees(p, type, field, !options.drafts)) {
-      // Not fields, so a list of drafts can go by them too. A plugin names the title of its own types,
-      // so only letters, digits and _ of that get into the query.
-      const title = this.titleOf(type);
-      const own: Record<string, string> = options.drafts
-        ? {
-            ...(def.fields.createdAt ? {} : { createdAt: "d.created_at" }),
-            ...(def.fields.updatedAt ? {} : { updatedAt: "d.updated_at" }),
-            [title]: `lower(json_extract(v.data, '$.${title.replace(/\W/g, "")}'))`,
-          }
-        : {};
-      // Something that went live before dates were filled in goes by when it was made.
-      const column = (name: string) =>
-        own[name] ??
-        (name === dateField
-          ? `COALESCE(${this.indexedColumn(def, type, name)}, d.created_at)`
-          : this.indexedColumn(def, type, name));
-      order = `${column(field)} ${way}, d.id ${way}`;
-    }
-    if (options.after !== undefined) {
-      // Ids are in the order they were made, to the millisecond, and never change, so nothing is skipped or repeated
-      // when items are added or edited between two steps.
-      order = "d.id DESC";
-      if (options.after) {
-        clauses.push("d.id < ?");
-        params.push(options.after);
-      }
-    }
+    const asked = this.asked(p, type, options);
+    if (!asked) return [];
+    const { records, query } = asked;
     const limit = Math.min(
       Math.max(Math.trunc(options.limit ?? 50) || 1, 1),
       p.kind === "user" ? 1000 : 500,
     );
     const skip = Math.max(Math.trunc(options.skip ?? 0) || 0, 0);
+    const which = { id: true, versionId: true, dated: true } as const;
+    let rows: Record<string, unknown>[];
+    if (options.most) {
+      // What's counted about each is kept apart from its versions, so they're put in order here.
+      const most = new Map(
+        this.db
+          .ask<{ id: string; n: number | null }>(mostSql(options.most))
+          .map((r) => [r.id, r.n ?? 0]),
+      );
+      rows = records
+        .find({ query, fields: which })
+        .sort(
+          (a, b) =>
+            (most.get(String(b.id)) ?? 0) - (most.get(String(a.id)) ?? 0) ||
+            String(b.dated).localeCompare(String(a.dated)) ||
+            String(b.id).localeCompare(String(a.id)),
+        )
+        .slice(skip, skip + limit);
+    } else
+      rows = records.find({
+        query,
+        sort: this.sortOf(p, type, options),
+        limit,
+        skip,
+        fields: which,
+      });
+    const versionIds = rows.map((r) => String(r.versionId));
     // With `fields`, SQLite picks those out, so a list of titles doesn't read every body into memory.
     const data = options.fields
       ? `(SELECT json_group_object(key, CASE type WHEN 'true' THEN json('true') WHEN 'false' THEN json('false') ELSE value END)
            FROM json_each(v.data) WHERE key IN (SELECT value FROM json_each(?)))`
       : "v.data";
-    const rows = this.db.ask<{ id: string; versionId: string }>(
-      `SELECT d.id, v.id AS version_id FROM documents d JOIN versions v ON v.id = ${version}
-         WHERE ${clauses.join(" AND ")} ORDER BY ${order} LIMIT ${limit} OFFSET ${skip}`,
-      ...params,
-    );
-    // Read apart from the sorting, which would otherwise carry every text along.
     const texts = new Map(
       this.db
         .ask<{ id: string; data: string; createdAt: string }>(
           `SELECT id, ${data} AS data, COALESCE(edited_at, created_at) AS created_at FROM versions v WHERE id IN (SELECT value FROM json_each(?))`,
           ...(options.fields ? [JSON.stringify(options.fields)] : []),
-          JSON.stringify(rows.map((r) => r.versionId)),
+          JSON.stringify(versionIds),
         )
         .map((v) => [v.id, v]),
     );
     const found = new Map(
       this.db.documents
-        .find({ id: { $in: rows.map((r) => r.id) } })
+        .find({ id: { $in: rows.map((r) => String(r.id)) } })
         .all()
         .map((row) => [row.id, row]),
     );
     return rows.map((r) => {
-      const row = found.get(r.id) ?? this.row(r.id);
-      const version = texts.get(r.versionId);
+      const id = String(r.id);
+      const row = found.get(id) ?? this.row(id);
+      const version = texts.get(String(r.versionId));
       const data = JSON.parse(version?.data ?? "{}") as Data;
-      return this.view(p, this.asDoc(row, r.versionId, data, version?.createdAt ?? ""), row);
+      return this.view(
+        p,
+        this.asDoc(row, String(r.versionId), data, version?.createdAt ?? ""),
+        row,
+      );
     });
   }
 
-  /** Whether `sort: { [field]: 1 }` on `type` follows the order the site gives all of it. */
-  private ordersBySite(type: string, field: string | undefined): boolean {
-    return field === siteOrder && !this.typeDef(type).fields[siteOrder];
+  /** The order a list goes in, as columns of the kind's records. */
+  private sortOf(p: Principal, type: string, options: FindOptions): Record<string, 1 | -1> {
+    // Ids are in the order they were made, to the millisecond, and never change, so nothing is skipped
+    // or repeated when items are added or edited between two steps.
+    if (options.after !== undefined) return { id: -1 };
+    const def = this.typeDef(type);
+    const [[field, direction] = []] = Object.entries(options.sort ?? {});
+    const way = direction === 1 ? 1 : -1;
+    if (field === siteOrder && !def.fields[siteOrder]) {
+      // Posts it doesn't place yet go newest first, anything else oldest first.
+      const back = type === "posts" ? (-way as 1 | -1) : way;
+      return { place: way, dated: back, id: back };
+    }
+    if (!field || !this.sees(p, type, field, !options.drafts)) return { createdAt: -1 };
+    const own =
+      options.drafts &&
+      (field === "createdAt" || field === "updatedAt" || field === this.titleOf(type));
+    if (!own) this.indexedColumn(def, type, field);
+    // Something that went live before dates were filled in goes by when it was made.
+    return { [field === dateField ? "dated" : field]: way, id: way };
   }
 
-  /** The items of a type that `p` can open and that have what `query` says, for a query with `d` and `v`. */
-  private matching(p: Principal, type: string, options: FindOptions) {
+  /**
+   * What a list asks of a kind's records: the records `p` may read at its stage, each checked by
+   * the same permissions as the rest of the broker, and what they have to hold. Nothing, when it
+   * filters by a field `p` can't see.
+   */
+  private asked(
+    p: Principal,
+    type: string,
+    options: FindOptions,
+  ): { records: Records<Record<string, unknown>>; query: Find<Record<string, unknown>>[] } | null {
     const def = this.typeDef(type);
-    const scope = options.drafts ? this.requireDrafts(p, type) : this.liveScope(p, type);
-    if (!scope) this.allow(p, { can: "read", table: type, to: `read ${this.one(type)}` });
-    const version = options.drafts
-      ? "COALESCE(d.draft_version_id, d.published_version_id)"
-      : "d.published_version_id";
-    const params: (string | number)[] = [type, options.locale ?? this.defaultLocale];
-    const clauses = [
-      "d.type = ?",
-      "d.locale = ?",
-      "d.deleted_at IS NULL",
-      `${version} IS NOT NULL`,
-    ];
-    if (scope) {
-      clauses.push(scope.sql);
-      params.push(...scope.params);
-    }
-    if (!options.drafts) {
-      const seen = this.seenSql(p, type);
-      clauses.push(seen.sql);
-      params.push(...seen.params);
-    }
-    const search = options.search?.trim();
-    if (search) {
-      const like = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-      clauses.push("(json_extract(v.data, ?) LIKE ? ESCAPE '\\' OR d.slug LIKE ? ESCAPE '\\')");
-      params.push(`$.${this.titleOf(type)}`, like, like);
-    }
-    if (options.author) {
-      clauses.push("d.created_by = ?");
-      params.push(options.author);
-    }
-    if (options.state) clauses.push(states[options.state]);
+    const records = this.asKind(p, type, options.drafts ? "drafts" : "live");
+    const query: Record<string, unknown> = { locale: options.locale ?? this.defaultLocale };
+    if (options.author) query.createdBy = options.author;
+    if (options.state) Object.assign(query, states[options.state]);
+    if (options.after) query.id = { $lt: options.after };
     for (const [name, value] of Object.entries(options.query ?? {})) {
       const field = Object.hasOwn(def.fields, name) ? def.fields[name] : undefined;
-      if (field?.kind === "reference") {
-        // One of them is enough, such as a post in this category and others.
-        const links = (to: string, not = "") => {
-          clauses.push(
-            `${not}EXISTS (SELECT 1 FROM refs r WHERE ${to}r.from_version_id = v.id AND r.field_path = ?)`,
-          );
-          params.push(name);
-        };
-        if (isTest(value))
-          for (const [test, than] of testsOf(value, name, type)) {
-            if (test === "$exists") {
-              links("", than ? "" : "NOT ");
-              continue;
-            }
-            if (test !== "$in" && test !== "$ne")
-              throw new ContentFlurryError("CF-QRY005", { test, field: name, type });
-            params.push(JSON.stringify([than].flat()));
-            const listed = "r.to_id IN (SELECT value FROM json_each(?)) AND ";
-            links(listed, test === "$ne" ? "NOT " : "");
-          }
-        else if (typeof value === "object" && value) {
-          const [only, ...more] = linksTo(field);
-          if (more.length)
-            throw new ContentFlurryError("CF-QRY006", {
-              type,
-              verb: "find",
-              reason: `\`${name}\` links to more than one type, so ask for its ids with $in instead of what they hold`,
-            });
-          const linked = this.matching(p, only ?? "", {
-            // Not a comparison, so what the linked item holds.
-            query: value as Query,
-            ...(options.drafts ? { drafts: true } : {}),
-            ...(options.locale ? { locale: options.locale } : {}),
+      if (field?.kind === "reference" && typeof value === "object" && value && !isTest(value)) {
+        // Not a comparison, so what the linked item holds.
+        const [only, ...more] = linksTo(field);
+        if (more.length)
+          throw new ContentFlurryError("CF-QRY006", {
+            type,
+            verb: "find",
+            reason: `\`${name}\` links to more than one type, so ask for its ids with $in instead of what they hold`,
           });
-          params.push(...linked.params);
-          links(
-            `r.to_id IN (SELECT d.id FROM documents d JOIN versions v ON v.id = ${linked.version} WHERE ${linked.clauses.join(" AND ")}) AND `,
-          );
-        } else {
-          params.push(String(value));
-          links("r.to_id = ? AND ");
-        }
+        const linked = this.asked(p, only ?? "", {
+          query: value as Query,
+          ...(options.drafts ? { drafts: true } : {}),
+          ...(options.locale ? { locale: options.locale } : {}),
+        });
+        const ids = linked
+          ? linked.records.find({ query: linked.query, fields: { id: true } })
+          : [];
+        query[name] = { $in: ids.map((one) => String(one.id)) };
       } else {
-        // Only what's asked for with its drafts says which of them it is.
-        const own = name === "id" ? "d.id" : name === "status" && options.drafts ? "d.status" : "";
-        const column = own || this.indexedColumn(def, type, name);
-        const many = field?.kind === "choice" && field.many;
-        const compared = { kind: own ? "text" : (field?.kind ?? "text"), many };
-        const add = (test: Comparison, than: unknown) => {
-          if (many && !["is", "$in", "$ne", "$exists"].includes(test))
-            throw new ContentFlurryError("CF-QRY005", { test, field: name, type });
-          const { sql, values } = fieldTest(column, compared, test, than);
-          clauses.push(sql);
-          params.push(...values);
-        };
-        if (typeof value !== "object") add("is", value);
-        else if (!isTest(value)) throw new ContentFlurryError("CF-QRY002", { field: name, type });
-        else for (const [sign, than] of testsOf(value, name, type)) add(sign, than);
-        if (own) continue;
+        if (name === "id" || (name === "status" && options.drafts)) {
+          if (typeof value === "object" && value && !isTest(value))
+            throw new ContentFlurryError("CF-QRY002", { field: name, type });
+          query[name] = value;
+          continue;
+        }
+        if (field?.kind !== "reference") this.indexedColumn(def, type, name);
+        if (typeof value === "object" && value && !isTest(value))
+          throw new ContentFlurryError("CF-QRY002", { field: name, type });
+        if (isTest(value)) {
+          const many = (field?.kind === "choice" || field?.kind === "reference") && field.many;
+          for (const [test] of testsOf(value, name, type))
+            if (many && !["$in", "$ne", "$exists"].includes(test))
+              throw new ContentFlurryError("CF-QRY005", { test, field: name, type });
+        }
+        query[name] = value;
       }
-      if (!this.sees(p, type, name, !options.drafts)) clauses.push("0");
+      if (!this.sees(p, type, name, !options.drafts)) return null;
     }
-    return { version, clauses, params };
+    const search = options.search?.trim();
+    const wanted = query as Find<Record<string, unknown>>;
+    const all = search ? searching(search, [this.titleOf(type), "slug"], wanted) : [wanted];
+    return { records, query: all };
   }
 
   /** The types a query looks at: its own, and those it looks through. A page is drawn again when one changes. */

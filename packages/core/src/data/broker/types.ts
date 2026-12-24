@@ -201,11 +201,9 @@ export interface FindOptions {
   /** Go through everything in steps, newest first: the last id of the step before, or "" to start. */
   after?: string;
   /**
-   * By an indexed field, or by a field that `query` gives an id for, such as `categories`: then in the
-   * order its posts were put in, and in their dates' order where nobody did. By `order`, the order the
-   * site gives all of a type, unless it has a field of that name: posts it doesn't place yet go first,
-   * newest first, and anything else last, oldest first. With
-   * `drafts`, the title, `createdAt` and `updatedAt` work too.
+   * By an indexed field. By `order`, the order the site gives all of a type, unless it has a field of
+   * that name: posts it doesn't place yet go first, newest first, and anything else last, oldest
+   * first. With `drafts`, the title, `createdAt` and `updatedAt` work too.
    */
   sort?: Record<string, 1 | -1>;
   /** What has the most of something first, such as `reads` (see `orders`). Those with the same go newest first. */
