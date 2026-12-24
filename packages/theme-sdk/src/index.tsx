@@ -4,7 +4,7 @@ import type { Insights } from "@contentflurry/schema/insights";
 import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/schema/video";
 
 /** An amount from a money field for people to read: `formatMoney(1250, "USD")` → `$12.50`. */
-export { formatMoney } from "@contentflurry/collections/money";
+export { formatMoney } from "@contentflurry/collections/formats";
 export type { Content, ContentOf, FindOptions, Item } from "@contentflurry/schema/content";
 export type { Insights } from "@contentflurry/schema/insights";
 

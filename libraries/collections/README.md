@@ -11,12 +11,24 @@ asAnn.find(); // only the notes Ann's permissions open, with only the fields the
 asAnn.update({ id }, { text: "Hi" }); // refused unless she may change `text` in that note
 ```
 
+## Where things are
+
+| Folder | What's there | Imported as |
+| --- | --- | --- |
+| `schema/` | The fields a collection is described with, and the table columns made from them | `@contentflurry/collections/schema`, and `columnsOf` from the library |
+| `validation/` | Whether values are what their fields say, with a sentence about each that isn't | `@contentflurry/collections/validation` |
+| `formats/` | Values shown to people, such as amounts of money | `@contentflurry/collections/formats` |
+| `drafts/` | Drafts, versions, publishing and the trash | the library |
+| `query/` | Asking a collection as someone: each request checked before it reaches the table | the library |
+
+The library never opens a database. The app passes in how to read and save rows, and checks who may do what before any of them runs.
+
 ## Describing fields
 
-`@contentflurry/collections/define` has the fields a collection is described with, and the types that read what a record holds from them:
+`@contentflurry/collections/schema` has the fields a collection is described with, and the types that read what a record holds from them:
 
 ```ts
-import { f, type HoldsAll } from "@contentflurry/collections/define";
+import { f, type HoldsAll } from "@contentflurry/collections/schema";
 
 const orders = {
   email: f.email({ eraseOnRequest: true }),
@@ -30,14 +42,14 @@ Code that runs in a sandbox loads this file too, so it imports nothing. A number
 
 ## Checking values
 
-`@contentflurry/collections/validate` checks values against their fields. Each problem is a sentence about the field, for whoever filled it in:
+`@contentflurry/collections/validation` checks values against their fields. Each problem is a sentence about the field, for whoever filled it in:
 
 ```ts
 check({ total: f.money({ currency: "USD", min: 100 }) }, { total: 50 });
 // { values: {}, problems: [{ field: "total", problem: "“total” has to be 1.00 or more." }] }
 ```
 
-`{ partial: true }` checks only the fields given, such as for a draft. `fieldToZod(field)` gives the same check as a Zod schema, and `plainFieldSchema(field)` gives it as JSON Schema for an API. Amounts of money are whole numbers of the currency's smallest unit; `@contentflurry/collections/money` reads and writes them for people.
+`{ partial: true }` checks only the fields given, such as for a draft. `fieldToZod(field)` gives the same check as a Zod schema, and `plainFieldSchema(field)` gives it as JSON Schema for an API. Amounts of money are whole numbers of the currency's smallest unit; `@contentflurry/collections/formats` reads and writes them for people.
 
 ## What it does
 

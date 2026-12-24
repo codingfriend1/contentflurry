@@ -136,9 +136,9 @@ export function compileTheme(
     "insights.ts",
     "insights.js",
   ]);
-  modules["@contentflurry/collections/money"] = shared("@contentflurry/collections", [
-    "money.ts",
-    "money.js",
+  modules["@contentflurry/collections/formats"] = shared("@contentflurry/collections", [
+    "formats/money.ts",
+    "formats/money.js",
   ]);
   const says = (what: RegExp) =>
     Object.entries(sources).some(([file, text]) => /\.[jt]sx?$/.test(file) && what.test(text));

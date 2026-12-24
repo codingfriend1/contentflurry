@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currencyProblem, formatMoney, moneyFromText, moneyText } from "../src/money.ts";
+import { currencyProblem, formatMoney, moneyFromText, moneyText } from "../src/formats/money.ts";
 
 describe("money", () => {
   it("reads what people type, in the currency's smallest unit", () => {

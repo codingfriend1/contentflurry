@@ -1,4 +1,4 @@
-import { moneyText } from "@contentflurry/collections/money";
+import { moneyText } from "@contentflurry/collections/formats";
 import {
   contrastRatio,
   type Doc,

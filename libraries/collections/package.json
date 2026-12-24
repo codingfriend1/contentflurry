@@ -6,9 +6,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./define": "./src/define.ts",
-    "./money": "./src/money.ts",
-    "./validate": "./src/validate.ts",
+    "./schema": "./src/schema/define.ts",
+    "./validation": "./src/validation/validate.ts",
+    "./formats": "./src/formats/money.ts",
     "./package.json": "./package.json"
   },
   "dependencies": {

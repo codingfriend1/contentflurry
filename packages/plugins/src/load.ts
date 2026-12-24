@@ -61,7 +61,7 @@ function sdkModules(): Record<string, string> {
   sdk ??= {
     "@contentflurry/plugin-sdk": read("@contentflurry/plugin-sdk", "index"),
     "preact/jsx-runtime": read("@contentflurry/plugin-sdk", "jsx-runtime"),
-    "@contentflurry/collections/define": read("@contentflurry/collections", "define"),
+    "@contentflurry/collections/schema": read("@contentflurry/collections", "schema/define"),
     "@contentflurry/schema/f": read("@contentflurry/schema", "f"),
     "@contentflurry/schema/content": read("@contentflurry/schema", "content"),
     "@contentflurry/schema/insights": read("@contentflurry/schema", "insights"),

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { type FieldDef, f } from "../src/define.ts";
-import { check } from "../src/validate.ts";
+import { type FieldDef, f } from "../src/schema/define.ts";
+import { check } from "../src/validation/validate.ts";
 
 const every: [FieldDef, ...unknown[]][] = [
   [f.text({ required: true, maxLength: 3 }), "", null, 5, "long one"],

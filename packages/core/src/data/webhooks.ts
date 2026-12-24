@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
-import { check as checkFields } from "@contentflurry/collections/validate";
+import { check as checkFields } from "@contentflurry/collections/validation";
 import { isPublicAddress } from "@contentflurry/outbound";
 import { f, type HoldsAll } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";

@@ -1,4 +1,4 @@
-import { moneyFromText } from "@contentflurry/collections/money";
+import { moneyFromText } from "@contentflurry/collections/formats";
 import {
   type Data,
   inTheText,

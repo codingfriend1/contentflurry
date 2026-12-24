@@ -1,5 +1,3 @@
-export { type Askable, type AskedSingle, askedEachTime, asking, type Checks } from "./asking.ts";
-export { columnOf, columnsOf, type Described, type FieldLike } from "./columns.ts";
 export {
   Conflict,
   type DraftOptions,
@@ -9,4 +7,12 @@ export {
   type Pointers,
   type Saved,
   type Version,
-} from "./drafts.ts";
+} from "./drafts/drafts.ts";
+export {
+  type Askable,
+  type AskedSingle,
+  askedEachTime,
+  asking,
+  type Checks,
+} from "./query/asking.ts";
+export { columnOf, columnsOf, type Described, type FieldLike } from "./schema/columns.ts";

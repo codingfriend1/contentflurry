@@ -1,4 +1,4 @@
-import { check, type Problem } from "@contentflurry/collections/validate";
+import { check, type Problem } from "@contentflurry/collections/validation";
 import type { FieldDef, HoldsAll } from "@contentflurry/schema";
 import type { Context, MiddlewareHandler } from "hono";
 import { validator } from "hono/validator";
