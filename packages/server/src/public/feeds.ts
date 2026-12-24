@@ -1,10 +1,11 @@
 import { logoIcon } from "@contentflurry/core";
 import { feedUrl, llmsTxt, rssFeed, sitemap } from "@contentflurry/render";
-import type { Hono } from "hono";
+import { Hono } from "hono";
 import type { Answering } from "../middleware/answers.ts";
 
 /** What programs read: feeds, the sitemap, `robots.txt`, `llms.txt` and the site's icon. */
-export function siteFeeds(app: Hono, { renderer, answers }: Answering): void {
+export function siteFeeds({ renderer, answers }: Answering): Hono {
+  const app = new Hono();
   app.get("/robots.txt", (c) =>
     c.text(
       `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /_preview/\nDisallow: /_p/\nDisallow: /_hook/\nDisallow: /api/\n\nSitemap: ${answers.origin(c)}/sitemap.xml\n`,
@@ -55,4 +56,5 @@ export function siteFeeds(app: Hono, { renderer, answers }: Answering): void {
     if (!sections) return next();
     return c.text(answers.withOrigin(llmsTxt(renderer.site.words(), sections), c));
   });
+  return app;
 }

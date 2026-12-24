@@ -1,5 +1,5 @@
 import { type Broker, sign, verify } from "@contentflurry/core";
-import type { Context, Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import { type Html, plainPage } from "./plain-page.ts";
 
@@ -17,10 +17,12 @@ export const stopMailLink = (secret: string, siteUrl: string, plugin: string, pe
  * Stopping a plugin's emails to members or to people of its own kind (D-221). It works without signing
  * in. Opening the link changes nothing, because mail scanners open every one.
  */
-export function stopMailPages(
-  app: Hono,
-  options: { broker: Broker; secret: string; siteName: () => string },
-): void {
+export function stopMailPages(options: {
+  broker: Broker;
+  secret: string;
+  siteName: () => string;
+}): Hono {
+  const app = new Hono();
   const { users } = options.broker;
   const page = (c: Context, title: string, body: Html, status = 200) =>
     plainPage(c, {
@@ -69,4 +71,5 @@ export function stopMailPages(
           html`<p>One that was already on its way can still arrive. Pressed it by mistake?</p>${form("Send them again", "1")}`,
         );
   });
+  return app;
 }

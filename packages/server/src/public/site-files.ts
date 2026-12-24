@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { checkToken, type Principal } from "@contentflurry/core";
 import type { PluginHost } from "@contentflurry/plugins";
-import type { Hono } from "hono";
+import { Hono } from "hono";
 import { etag } from "hono/etag";
 import type { Answering } from "../middleware/answers.ts";
 
@@ -14,13 +14,13 @@ const mediaPrincipal: Principal = {
 
 /** The theme's styles, fonts and scripts, what plugins' interactive parts need, and images. */
 export function siteFiles(
-  app: Hono,
   site: Answering & {
     plugins: PluginHost;
     /** The owner's design settings, as CSS. */
     design: () => string;
   },
-): void {
+): Hono {
+  const app = new Hono();
   const { broker, renderer, secret, who, answers, plugins } = site;
   // Browsers ask again before each use, and a fingerprint lets the site answer "unchanged" in a few bytes.
   app.use("/_theme/styles.css", etag());
@@ -114,4 +114,5 @@ export function siteFiles(
       "Content-Security-Policy": "default-src 'none'; sandbox",
     });
   });
+  return app;
 }

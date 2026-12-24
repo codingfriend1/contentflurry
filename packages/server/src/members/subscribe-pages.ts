@@ -9,7 +9,7 @@ import {
   verify,
 } from "@contentflurry/core";
 import { Limit } from "@contentflurry/limits";
-import type { Context, Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import type { Letter } from "../background/mail.ts";
 import { sendProblem } from "../middleware/errors.ts";
@@ -63,19 +63,17 @@ const fields = (id: string, hidden: string, email = "", wrong = false) =>
  * link in an email changes nothing, because mail scanners open every one: the page it leads to has
  * the button that does.
  */
-export function subscribePages(
-  app: Hono,
-  options: {
-    broker: Broker;
-    secret: string;
-    siteName: () => string;
-    css: () => string;
-    /** Send what waits without holding up the page. */
-    flush: () => void;
-    /** Whether the site has a page of its own at this address. It then goes first. */
-    hasPage: (path: string) => boolean;
-  },
-): void {
+export function subscribePages(options: {
+  broker: Broker;
+  secret: string;
+  siteName: () => string;
+  css: () => string;
+  /** Send what waits without holding up the page. */
+  flush: () => void;
+  /** Whether the site has a page of its own at this address. It then goes first. */
+  hasPage: (path: string) => boolean;
+}): Hono {
+  const app = new Hono();
   const { secret } = options;
   const { subscribers } = options.broker;
   // Each sign-up sends an email to whoever was typed in, so there's a limit for each visitor and for all.
@@ -205,4 +203,5 @@ export function subscribePages(
     subscribers.stop(id);
     return gone(c);
   });
+  return app;
 }

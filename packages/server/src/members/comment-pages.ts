@@ -10,7 +10,7 @@ import {
   type MemberSession,
   signedToken,
 } from "@contentflurry/core";
-import type { Context, Hono, Next } from "hono";
+import { type Context, Hono, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 
@@ -47,35 +47,33 @@ const commentAddress = (on: string, to = "") =>
  * their email address first, and what they wrote waits in memory, never in the database: until then
  * nobody has said that they want it kept.
  */
-export function commentPages(
-  app: Hono,
-  tools: {
-    broker: Broker;
-    secret: string;
-    siteName: () => string;
-    page: (
-      c: Context,
-      title: string,
-      body: Html | Html[],
-      extra?: { status?: number; wide?: boolean },
-    ) => Answer;
-    oops: (err: unknown) => Html;
-    on: (handler: (c: Context) => Answer) => Wrapped;
-    form: (handler: (c: Context, body: Record<string, string>) => Answer) => Wrapped;
-    change: (
-      at: string,
-      handler: (c: Context, s: MemberSession, body: Record<string, string>) => Answer,
-      sure?: boolean,
-    ) => Wrapped;
-    hidden: (s: MemberSession) => Html;
-    mine: (handler: (c: Context, s: MemberSession) => Answer) => Wrapped;
-    sessionOf: (c: Context) => MemberSession | null;
-    tokenOf: (c: Context) => string;
-    toSignIn: (c: Context, next: string) => Response;
-    cookie: (maxAge: number, path?: string) => Parameters<typeof setCookie>[3];
-    flush: () => void;
-  },
-): void {
+export function commentPages(tools: {
+  broker: Broker;
+  secret: string;
+  siteName: () => string;
+  page: (
+    c: Context,
+    title: string,
+    body: Html | Html[],
+    extra?: { status?: number; wide?: boolean },
+  ) => Answer;
+  oops: (err: unknown) => Html;
+  on: (handler: (c: Context) => Answer) => Wrapped;
+  form: (handler: (c: Context, body: Record<string, string>) => Answer) => Wrapped;
+  change: (
+    at: string,
+    handler: (c: Context, s: MemberSession, body: Record<string, string>) => Answer,
+    sure?: boolean,
+  ) => Wrapped;
+  hidden: (s: MemberSession) => Html;
+  mine: (handler: (c: Context, s: MemberSession) => Answer) => Wrapped;
+  sessionOf: (c: Context) => MemberSession | null;
+  tokenOf: (c: Context) => string;
+  toSignIn: (c: Context, next: string) => Response;
+  cookie: (maxAge: number, path?: string) => Parameters<typeof setCookie>[3];
+  flush: () => void;
+}): Hono {
+  const app = new Hono();
   const { broker, page, oops, on, form, change, hidden, mine, sessionOf, tokenOf, toSignIn } =
     tools;
   const comments = broker.comments;
@@ -395,4 +393,5 @@ export function commentPages(
       false,
     ),
   );
+  return app;
 }

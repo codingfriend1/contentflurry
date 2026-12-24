@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Broker, Doc, Principal } from "@contentflurry/core";
-import type { Hono } from "hono";
+import { Hono } from "hono";
 import { html as page } from "hono/html";
 import { cdnSeconds } from "../background/cdn.ts";
 import { plainPage } from "../members/plain-page.ts";
@@ -28,7 +28,8 @@ function lookAt(broker: Broker, person: Principal, path: string): Doc | null {
 }
 
 /** Search, and every page of the site. Last, since it answers whatever is left. */
-export function sitePages(app: Hono, { broker, renderer, who, answers }: Answering): void {
+export function sitePages({ broker, renderer, who, answers }: Answering): Hono {
+  const app = new Hono();
   app.get("/search", async (c) => {
     const member = who.groups(c);
     const result = await renderer.renderSearch(
@@ -133,4 +134,5 @@ export function sitePages(app: Hono, { broker, renderer, who, answers }: Answeri
       return c.body(null, 304, headers);
     return c.body(html, 200, headers);
   });
+  return app;
 }

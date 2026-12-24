@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { problemFor } from "@contentflurry/core";
 import { Limit } from "@contentflurry/limits";
 import type { PluginHost, Visitor, Voter } from "@contentflurry/plugins";
-import type { Context, Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { sendProblem } from "../middleware/errors.ts";
 import { visitorOf } from "../middleware/visitors.ts";
@@ -15,20 +15,18 @@ import { visitorOf } from "../middleware/visitors.ts";
  * A form in a widget that answers (D-167) says which widget and page it's from. Our own script asks for
  * JSON and puts the answer in the page. Without it, the answer is a page of its own.
  */
-export function pluginForms(
-  app: Hono,
-  options: {
-    plugins: PluginHost;
-    /** The page a visitor finds at a path, as the one who sent the form. */
-    pageAt: (path: string, c: Context) => { id: string; type: string } | null;
-    visitor: (c: Context) => Visitor;
-    /** The member who's signed in, for plugins that keep things about people (D-211). */
-    member?: (c: Context) => { id: string; email: string } | null;
-    secure: boolean;
-    /** What every page is sent with. */
-    headers: Record<string, string>;
-  },
-): void {
+export function pluginForms(options: {
+  plugins: PluginHost;
+  /** The page a visitor finds at a path, as the one who sent the form. */
+  pageAt: (path: string, c: Context) => { id: string; type: string } | null;
+  visitor: (c: Context) => Visitor;
+  /** The member who's signed in, for plugins that keep things about people (D-211). */
+  member?: (c: Context) => { id: string; email: string } | null;
+  secure: boolean;
+  /** What every page is sent with. */
+  headers: Record<string, string>;
+}): Hono {
+  const app = new Hono();
   const { plugins } = options;
   const sent = new Limit({ most: 10 });
   const asked = new Limit({ most: 60 });
@@ -125,6 +123,7 @@ export function pluginForms(
     const back = [answer.back, at.path, came].find(isPath) ?? "/";
     return c.html(answerPage(message, back, html), 200, options.headers);
   });
+  return app;
 }
 
 /** The number a browser keeps once its visitor has pressed something (see Insights in core). */

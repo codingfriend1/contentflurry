@@ -8,7 +8,7 @@ import {
 } from "@contentflurry/core";
 import { Limit } from "@contentflurry/limits";
 import type { Renderer } from "@contentflurry/render";
-import type { Context, Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { visitorOf } from "../middleware/visitors.ts";
 
 /**
@@ -16,16 +16,14 @@ import { visitorOf } from "../middleware/visitors.ts";
  * itself and where it came from becomes a few words here, and goes no further. The answer is always the
  * same, so nobody learns whether they were counted.
  */
-export function readingCounts(
-  app: Hono,
-  options: {
-    broker: Broker;
-    renderer: Renderer;
-    isMember: (c: Context) => false | readonly string[];
-    /** Someone signed in to the admin, who doesn't count as a reader. */
-    isTeam: (c: Context) => boolean;
-  },
-): void {
+export function readingCounts(options: {
+  broker: Broker;
+  renderer: Renderer;
+  isMember: (c: Context) => false | readonly string[];
+  /** Someone signed in to the admin, who doesn't count as a reader. */
+  isTeam: (c: Context) => boolean;
+}): Hono {
+  const app = new Hono();
   const { broker, renderer } = options;
   // By address, in memory only. Many people can share one, such as at a school or on a phone network.
   const reports = new Limit({ most: 300, minutes: 60 });
@@ -78,6 +76,7 @@ export function readingCounts(
     });
     return done;
   });
+  return app;
 }
 
 /** For more about a view that's counted already: the rest of it stays as it was. */

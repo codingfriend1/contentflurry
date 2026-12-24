@@ -116,7 +116,7 @@ export function answerRequests(site: OpenSite): Hono {
   handleErrors(app, log, showErrors, (c, err) => (isApi(c) ? apiProblem(err) : undefined));
   const answers = new Answers({ broker, secret, who, publicUrl, cdn, showErrors });
   const answering = { broker, renderer, secret, who, answers };
-  previewPages(app, answering);
+  app.route("/", previewPages(answering));
   mountAdmin(app, {
     broker,
     secret,
@@ -169,27 +169,33 @@ export function answerRequests(site: OpenSite): Hono {
     },
     publicUrl,
   });
-  if (mail) stopMailPages(app, { broker, secret, siteName });
+  if (mail) app.route("/", stopMailPages({ broker, secret, siteName }));
   if (mail)
-    subscribePages(app, {
-      broker,
-      secret,
-      siteName,
-      css: () => memberCss(renderer.theme.css, chosenDesign()),
-      flush: () => void mail.flush(),
-      hasPage: (path) => renderer.pages.at(path, true) !== null,
-    });
+    app.route(
+      "/",
+      subscribePages({
+        broker,
+        secret,
+        siteName,
+        css: () => memberCss(renderer.theme.css, chosenDesign()),
+        flush: () => void mail.flush(),
+        hasPage: (path) => renderer.pages.at(path, true) !== null,
+      }),
+    );
   if (mail)
-    memberPages(app, {
-      broker,
-      secret,
-      publicUrl,
-      siteName,
-      css: () => memberCss(renderer.theme.css, chosenDesign()),
-      send: (letter) => mail.send(letter),
-      letter: letterTo,
-      flush: () => void mail.flush(),
-    });
+    app.route(
+      "/",
+      memberPages({
+        broker,
+        secret,
+        publicUrl,
+        siteName,
+        css: () => memberCss(renderer.theme.css, chosenDesign()),
+        send: (letter) => mail.send(letter),
+        letter: letterTo,
+        flush: () => void mail.flush(),
+      }),
+    );
   const gate = keyGate(broker, publicUrl, {
     agentId: desktopAgentId,
     resourceMetadata: (c) => `${answers.origin(c)}/.well-known/oauth-protected-resource/mcp`,
@@ -210,23 +216,29 @@ export function answerRequests(site: OpenSite): Hono {
         blocks: () => renderer.theme.blocks,
       }),
     );
-  readingCounts(app, {
-    broker,
-    renderer,
-    isMember: (c) => who.groups(c),
-    isTeam: (c) => who.team(c) !== null,
-  });
-  pluginHooks(app, plugins);
-  pluginForms(app, {
-    plugins,
-    pageAt: (path, c) => renderer.pages.at(path, who.groups(c)),
-    visitor: (c) => who.visitor(c),
-    member: (c) => who.member(c),
-    secure: publicUrl?.startsWith("https:") ?? false,
-    headers: publicHeaders,
-  });
-  siteFiles(app, { ...answering, plugins, design: chosenDesign });
-  siteFeeds(app, answering);
-  sitePages(app, answering);
+  app.route(
+    "/",
+    readingCounts({
+      broker,
+      renderer,
+      isMember: (c) => who.groups(c),
+      isTeam: (c) => who.team(c) !== null,
+    }),
+  );
+  app.route("/", pluginHooks(plugins));
+  app.route(
+    "/",
+    pluginForms({
+      plugins,
+      pageAt: (path, c) => renderer.pages.at(path, who.groups(c)),
+      visitor: (c) => who.visitor(c),
+      member: (c) => who.member(c),
+      secure: publicUrl?.startsWith("https:") ?? false,
+      headers: publicHeaders,
+    }),
+  );
+  app.route("/", siteFiles({ ...answering, plugins, design: chosenDesign }));
+  app.route("/", siteFeeds(answering));
+  app.route("/", sitePages(answering));
   return app;
 }
