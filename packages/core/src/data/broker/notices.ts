@@ -116,12 +116,16 @@ export abstract class Notices extends Access {
 
   /** The time zone the owner chose, or the server's. */
   protected zone(): string {
-    const site = this.db.ask<{ zone: unknown }>(
-      "SELECT json_extract(v.data, '$.timezone') AS zone FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.type = 'branding' AND d.deleted_at IS NULL LIMIT 1",
-    )[0];
-    return isTimeZone(site?.zone)
-      ? site.zone
-      : (Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
+    const branding = this.db.documents
+      .find({
+        type: "branding",
+        deletedAt: { $exists: false },
+        publishedVersionId: { $exists: true },
+      })
+      .first();
+    const zone =
+      branding?.publishedVersionId && this.versionData(branding.publishedVersionId).timezone;
+    return isTimeZone(zone) ? zone : (Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
   }
 
   /** Whether what they write waits for someone else, as `needsReview` lists it. */

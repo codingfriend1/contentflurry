@@ -46,11 +46,9 @@ export abstract class Reading extends People {
 
   /** The title of a live page, or of its draft when it isn't live. */
   protected liveTitle(id: string): string {
-    const row = this.db.ask<{ type: string; data: string }>(
-      "SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.published_version_id, d.draft_version_id) WHERE d.id = ?",
-      id,
-    )[0];
-    const title = row && (JSON.parse(row.data) as Data)[this.titleOf(row.type) ?? "title"];
+    const row = this.db.documents.find({ id }).first();
+    const version = row?.publishedVersionId ?? row?.draftVersionId;
+    const title = row && version && this.versionData(version)[this.titleOf(row.type) ?? "title"];
     return typeof title === "string" && title ? title : "A page without a title";
   }
 

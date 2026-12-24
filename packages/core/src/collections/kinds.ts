@@ -62,7 +62,7 @@ const fieldName = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
  * A kind's records as columns: what every item has, then a column for each of its fields. A field
  * may be empty in an item made before it was added, so each can be.
  */
-export function kindColumns(def: ContentType): Columns {
+function kindColumns(def: ContentType): Columns {
   const fields = Object.entries(def.fields).flatMap(([name, field]) => {
     if (Object.hasOwn(itemColumns, name)) return [];
     if (!fieldName.test(name)) throw new Error(`A field can't be called ${name}.`);
@@ -79,7 +79,7 @@ export const viewOf = (type: string, stage: Stage): string =>
  * A view of a kind's items at a stage, with a column for each field read from its version. It's a
  * temporary view, made again when the kind's fields change, so nothing about it is kept on the disk.
  */
-export function viewSql(type: string, def: ContentType, stage: Stage): string {
+function viewSql(type: string, def: ContentType, stage: Stage): string {
   const unplaced = type === "posts" ? -1 : 1e9;
   const dated =
     def.fields[dateField]?.kind === "datetime"
