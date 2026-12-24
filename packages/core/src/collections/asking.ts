@@ -1,4 +1,4 @@
-import type { Asked, Find, Records } from "@contentflurry/query";
+import type { Asked, Find, Records, Single } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
 import {
   covers,
@@ -15,9 +15,10 @@ import * as signIns from "./sign-ins.ts";
 /** Every collection, by the name code asks it by: `site.asPerson(p).content.passkeys`. */
 export const collections = { ...signIns, teams, roles, invites } as const;
 export type CollectionName = keyof typeof collections;
-export type Content = {
-  readonly [K in CollectionName]: Records<RecordOf<(typeof collections)[K]>>;
-};
+type Asking<C extends Collection> = C extends { single: true }
+  ? Single<RecordOf<C>>
+  : Records<RecordOf<C>>;
+export type Content = { readonly [K in CollectionName]: Asking<(typeof collections)[K]> };
 
 /**
  * Permissions every person who works here has, whatever their roles. Nobody can change them, and the
@@ -132,6 +133,8 @@ export interface AskingHost {
   confirm(p: Principal, action: string): void;
   /** The table a collection is kept in. */
   rows(name: CollectionName): Records<Record<string, unknown>>;
+  /** What a collection there's only one of keeps. */
+  single(name: CollectionName): Single<Record<string, unknown>>;
 }
 
 const verbs: Record<Operation, string> = {
@@ -159,8 +162,7 @@ function checked(
   p: Principal,
   name: CollectionName,
   described: Collection,
-): Records<Record<string, unknown>> {
-  const rows = host.rows(name);
+): Records<Record<string, unknown>> | Single<Record<string, unknown>> {
   const { whose } = described;
   const facts = (row: Record<string, unknown>): Facts => ({
     by: whose ? [String(row[whose])] : [],
@@ -193,11 +195,6 @@ function checked(
     if (!theirs || (whose in query && query[whose] !== p.id)) throw refuse(op);
     return { ...query, [whose]: p.id };
   };
-  const matching = (op: Operation, query: Find<Record<string, unknown>>) => {
-    const found = rows.find({ query: scope(op, query) });
-    for (const row of found) check(op, row);
-    return found;
-  };
   // Only the fields their roles open come back, and always the id.
   const visible = (row: Record<string, unknown>) => {
     const open = host.fields(p, "see", name, facts(row));
@@ -206,6 +203,28 @@ function checked(
       : Object.fromEntries(
           Object.entries(row).filter(([key]) => key === "id" || open.includes(key)),
         );
+  };
+  if (described.single) {
+    const saved = host.single(name);
+    return {
+      get() {
+        const now = saved.get();
+        if (now) check("read", now);
+        return now && visible(now);
+      },
+      set(change) {
+        const now = saved.get();
+        if (now) check("write", { ...now, ...change }, Object.keys(change));
+        else check("create", change, Object.keys(change));
+        saved.set(change);
+      },
+    };
+  }
+  const rows = host.rows(name);
+  const matching = (op: Operation, query: Find<Record<string, unknown>>) => {
+    const found = rows.find({ query: scope(op, query) });
+    for (const row of found) check(op, row);
+    return found;
   };
   return {
     find(asked: Asked<Record<string, unknown>> = {}) {

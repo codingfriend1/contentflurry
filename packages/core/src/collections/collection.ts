@@ -1,4 +1,4 @@
-import type { Column, Columns, Row } from "@contentflurry/query";
+import type { Column, Columns, Row, Settings } from "@contentflurry/query";
 import type { FieldDef, Holds, KeptOf } from "@contentflurry/schema";
 import type { Purpose } from "../data/personal-data.ts";
 import {
@@ -7,13 +7,14 @@ import {
   number,
   oneOf,
   type Restore,
+  settings,
   siteTable,
   type Table,
   text,
 } from "../query/table.ts";
 
 /**
- * Something the site keeps, described with the same fields as content (D-253). Without `versions` or
+ * Something the site keeps, described with the same fields as content (D-253). Without `drafts` or
  * `languages` it's kept as a plain table: one current value per record, nothing else.
  */
 export interface Collection {
@@ -22,13 +23,22 @@ export interface Collection {
   fields: Readonly<Record<string, FieldDef>>;
   /** The field that names the person a record belongs to, so a role can open “their own”. */
   whose?: string;
-  /** Left out of the admin. It says nothing about who may read it: only roles do. */
-  admin?: { hidden?: boolean };
+  /**
+   * Who looks after it: people in the admin, with a form made from its fields (the default), a
+   * plugin's own pages, or only the site's own code, so the admin never lists it. It says nothing
+   * about who may read it: only roles do.
+   */
+  managedBy?: "admin" | "plugin" | "site";
+  /** There's only one, such as settings, asked with `get()` and `set()`. */
+  single?: true;
   /** What it keeps about people, from the list on the Privacy page, or `nothing`. */
   about: Purpose;
   restore: Restore;
-  /** Fields that say nothing about anyone, such as when a code runs out, for the Privacy page. */
-  notAboutPeople?: readonly string[];
+  /**
+   * Fields that keep something else about people than the rest, for the Privacy page: `nothing` for
+   * one that says nothing about anyone, such as when a code runs out.
+   */
+  fieldsAbout?: Readonly<Record<string, Purpose>>;
   /** Fields to find records by quickly. */
   index?: readonly string[];
   /**
@@ -79,29 +89,35 @@ type ColumnFor<F> =
     : KeptOf<F> extends "required"
       ? Column<Holds<F>, true>
       : Column<Holds<F> | null, false>;
-export type ColumnsOf<C extends Collection> = (C extends { key: readonly string[] }
-  ? unknown
-  : { id: Column<string, true> }) & {
+type FieldColumns<C extends Collection> = {
   -readonly [K in keyof C["fields"]]: ColumnFor<C["fields"][K]>;
 };
+export type ColumnsOf<C extends Collection> = (C extends
+  | { key: readonly string[] }
+  | { single: true }
+  ? unknown
+  : { id: Column<string, true> }) &
+  FieldColumns<C>;
 /** What a record of the collection holds. */
 export type RecordOf<C extends Collection> = Row<ColumnsOf<C>>;
+/** The table a collection is kept in: settings for one there's only one of. */
+export type TableOf<C extends Collection> = C extends { single: true }
+  ? Settings<FieldColumns<C>> & Table<FieldColumns<C>>
+  : Table<ColumnsOf<C>>;
 
 /** The table a collection is kept in: an `id` unless it has a `key`, then a column for each field. */
-export function tableOf<C extends Collection>(described: C): Table<ColumnsOf<C>> {
-  const { key, partOf = {}, notAboutPeople = [] } = described;
-  const columns = Object.fromEntries([
-    ...(key ? [] : [["id", text().key()]]),
-    ...Object.entries(described.fields).map(([name, field]) => {
-      let column = columnOf(name, field);
-      if (key?.includes(name)) column = column.key();
-      const owner = partOf[name];
-      if (owner) column = column.partOf(owner);
-      return [name, notAboutPeople.includes(name) ? column.about("nothing") : column];
-    }),
-  ]) as unknown as ColumnsOf<C>;
-  return siteTable(
-    { columns, index: described.index ?? [] },
-    { about: described.about, restore: described.restore },
-  );
+export function tableOf<C extends Collection>(described: C): TableOf<C> {
+  const { key, partOf = {}, fieldsAbout = {}, about, restore } = described;
+  const fields = Object.entries(described.fields).map(([name, field]) => {
+    let column = columnOf(name, field);
+    if (key?.includes(name)) column = column.key();
+    const owner = partOf[name];
+    if (owner) column = column.partOf(owner);
+    const purpose = fieldsAbout[name];
+    return [name, purpose ? column.about(purpose) : column];
+  });
+  if (described.single)
+    return settings({ columns: Object.fromEntries(fields), about, restore }) as never;
+  const columns = Object.fromEntries([...(key ? [] : [["id", text().key()]]), ...fields]);
+  return siteTable({ columns, index: described.index ?? [] }, { about, restore }) as never;
 }

@@ -1,4 +1,4 @@
-import { ask, type Bound, bind, increment, schemaOf } from "@contentflurry/query";
+import { ask, type Bound, bind, increment, schemaOf, singleOf } from "@contentflurry/query";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Database, openDatabase } from "../src/data/database.ts";
 import { onlyValues } from "../src/query/compare.ts";
@@ -251,6 +251,15 @@ describe("settings", () => {
     expect(db.look.get()).toEqual({ color: "blue", dark: true, problem: "too bright" });
     db.look.remove();
     expect(db.look.get()).toBeNull();
+  });
+
+  it("are asked with get and set, which saves them the first time and changes them after", () => {
+    const look = singleOf(db.look);
+    expect(look.get()).toBeNull();
+    look.set({ color: "red" });
+    expect(look.get()).toEqual({ color: "red", dark: false, problem: null });
+    look.set({ dark: true });
+    expect(look.get()).toEqual({ color: "red", dark: true, problem: null });
   });
 
   it("forget what isn't named when they're saved again", () => {

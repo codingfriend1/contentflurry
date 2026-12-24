@@ -1,4 +1,4 @@
-import type { Change, Find, Query } from "./query.ts";
+import type { Change, Find, Query, Saved } from "./query.ts";
 import type { Columns, NewRow, Row } from "./table.ts";
 
 /** What to find, in the words a content API uses: `{ query, sort, limit, fields }`. */
@@ -50,5 +50,24 @@ export function recordsOf<C extends Columns>(rows: Query<C>): Records<Row<C>> {
     create: (row) => rows.add(row as NewRow<C>),
     update: (query, change) => fitting(query).set(change as Change<Row<C>>),
     remove: (query) => fitting(query).remove(),
+  };
+}
+
+/** Something there's only one of, such as settings, asked with `get` and `set`. */
+export interface Single<R> {
+  /** What was saved, or null when nothing was. */
+  get(): R | null;
+  /** Change some of it. The first time, what's left out has its default. */
+  set(change: Change<R>): void;
+}
+
+/** Settings as a `Single`. */
+export function singleOf<C extends Columns>(saved: Saved<C>): Single<Row<C>> {
+  return {
+    get: () => saved.get(),
+    set(change) {
+      if (saved.get()) saved.set(change);
+      else saved.save(change as NewRow<C>);
+    },
   };
 }

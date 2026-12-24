@@ -7,7 +7,7 @@ export const passkeys = collection({
   one: "Passkey",
   label: "Passkeys",
   whose: "personId",
-  admin: { hidden: true },
+  managedBy: "site",
   about: "passkeys",
   restore: "keep",
   index: ["personId"],
@@ -24,12 +24,16 @@ broker.asRole("sign-in").content.passkeys.update({ id }, { counter });
 
 - **`find({ query, sort, limit, fields })`, `get`, `create`, `update` and `remove`** are the same words themes and plugins use for content. Each request is checked with the asker's roles before it reaches the table (`asking.ts`): which records, which fields come back, and which fields a change may touch. Creating a record takes all its fields.
 - **`whose`** names the field that says whose a record is, so a role can open “their own”. It's not a permission.
-- **`admin.hidden`** leaves it out of the admin. It says nothing about who may read it: only roles do.
-- **Without `versions` or `languages`** a collection is a plain table, made by `tableOf` from its fields. The SQL is what the query library writes, so a collection that moves here needs no upgrade when its columns stay the same.
+- **`managedBy`** says who looks after it: `admin` (the default) gives it a form made from its fields, `plugin` leaves it to a plugin's own pages, and `site` to the site's own code, so the admin never lists it. It says nothing about who may read it: only roles do.
+- **`single: true`** is for something there's only one of, such as settings. It's asked with `get()` and `set()`, checked like the rest: `set` the first time is adding it, after that changing it.
+- **`fieldsAbout`** names fields that keep something else about people than the collection's `about`, such as `nothing`, for the Privacy page.
+- **Without `drafts` or `languages`** a collection is a plain table, made by `tableOf` from its fields. The SQL is what the query library writes, so a collection that moves here needs no upgrade when its columns stay the same.
 - **`asPerson(p)`** asks as someone, with their roles and the locked permissions every person has. **`asRole(name)`** asks as one of the site's own jobs, such as `sign-in`, which can do only what its role in `siteRoles` opens. No code can do everything.
 - **Locked permissions** (`lockedPermissions`) and **what always asks for a passkey** (`lockedAsking`) are data, each with a `why`, so the Roles page can show what's fixed instead of it being only in code.
 
-Sign-ins, passkeys, codes by email, keys for outside tools and AI apps, for the team and for members, are in [`sign-ins.ts`](sign-ins.ts). People, invites, roles, teams and shares are described in [`people.ts`](people.ts), and their tables are made from them; teams, roles and invites are asked through roles, and the others move there one at a time.
+Sign-ins, passkeys, codes by email, keys for outside tools and AI apps, for the team and for members, are in [`sign-ins.ts`](sign-ins.ts).
+
+People, invites, roles, teams and shares are described in [`people.ts`](people.ts), and their tables are made from them; teams, roles and invites are asked through roles, and the others move there one at a time.
 
 A collection without an `id` names the fields that find a record together with `key`, such as a team and a person in it. The authentication library reads them through `asRole("sign-in")` and `asRole("members")`.
 
