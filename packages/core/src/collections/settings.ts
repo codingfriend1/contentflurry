@@ -77,7 +77,7 @@ export const settings = collection({
   one: "Settings",
   label: "Settings",
   single: true,
-  managedBy: "site",
+  managedBy: "internal",
   about: "nothing",
   restore: false,
   fields: {

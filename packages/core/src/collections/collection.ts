@@ -28,7 +28,7 @@ export interface Collection {
    * plugin's own pages, or only the site's own code, so the admin never lists it. It says nothing
    * about who may read it: only roles do.
    */
-  managedBy?: "admin" | "plugin" | "site";
+  managedBy?: "admin" | "plugin" | "internal";
   /** There's only one, such as settings, asked with `get()` and `set()`. */
   single?: true;
   /** What it keeps about people, from the list on the Privacy page, or `nothing`. */
