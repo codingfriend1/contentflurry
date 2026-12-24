@@ -55,15 +55,14 @@ const codesOf = (people: string, about: Purpose) =>
     managedBy: "internal",
     about,
     restore: "never",
-    fieldsAbout: { purpose: "nothing", tries: "nothing", expiresAt: "nothing" },
     fields: {
       link: f.text({ required: true, unique: true }),
-      purpose: f.text({ required: true }),
+      purpose: f.text({ required: true, about: "nothing" }),
       email: f.text({ required: true }),
       personId: f.reference(people),
       code: f.text({ required: true }),
-      tries: f.int({ required: true }),
-      expiresAt: f.datetime({ required: true }),
+      tries: f.int({ required: true, about: "nothing" }),
+      expiresAt: f.datetime({ required: true, about: "nothing" }),
     },
   });
 

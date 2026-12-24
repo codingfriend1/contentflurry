@@ -25,12 +25,11 @@ export const savedViews = collection({
   managedBy: "internal",
   about: "nothing",
   restore: "keep",
-  fieldsAbout: { principalId: "savedViews", name: "savedViews", query: "savedViews" },
   fields: {
-    principalId: f.text({ required: true }),
+    principalId: f.text({ required: true, about: "savedViews" }),
     type: f.text({ required: true }),
-    name: f.text({ required: true }),
-    query: f.text({ required: true }),
+    name: f.text({ required: true, about: "savedViews" }),
+    query: f.text({ required: true, about: "savedViews" }),
     shared: f.boolean({ required: true }),
   },
 });
@@ -47,7 +46,6 @@ export const activity = collection({
   about: "activity",
   restore: true,
   index: ["at", ["principalId", "at"]],
-  fieldsAbout: { seal: "nothing" },
   fields: {
     at: f.datetime({ required: true }),
     principalId: f.text({ required: true }),
@@ -58,6 +56,6 @@ export const activity = collection({
     summary: f.text({ required: true }),
     /** Where a sign-in or refused request came from, shortened (see shortIp). */
     ip: f.text(),
-    seal: f.text({ required: true }),
+    seal: f.text({ required: true, about: "nothing" }),
   },
 });

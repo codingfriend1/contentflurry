@@ -1,7 +1,7 @@
 import { columnsOf } from "@contentflurry/collections";
 import type { Column, Row, Settings } from "@contentflurry/query";
 import type { FieldDef, Holds, KeptOf } from "@contentflurry/schema";
-import type { Purpose } from "../data/personal-data.ts";
+import { isPurpose, type Purpose } from "../data/personal-data.ts";
 import { type Restore, settings, siteTable, type Table } from "../query/table.ts";
 
 /**
@@ -29,17 +29,6 @@ export interface Collection {
    * now. The site's own tables also say `never` or `members` (see `Restore`).
    */
   restore: Restore | boolean;
-  /**
-   * Fields of one-of-a-kind collections that a restore treats otherwise than the rest, such as
-   * `{ approved: true }` in one that's otherwise left as it is. The site's own also say `never` or
-   * `members`.
-   */
-  fieldsRestore?: Readonly<Record<string, Restore | boolean>>;
-  /**
-   * Fields that keep something else about people than the rest, for the Privacy page: `nothing` for
-   * one that says nothing about anyone, such as when a code runs out.
-   */
-  fieldsAbout?: Readonly<Record<string, Purpose>>;
   /** Fields to find records by quickly, alone or several together, such as `["principalId", "at"]`. */
   index?: readonly (string | readonly string[])[];
   /** The table it's kept in, when that's called something else, such as `auditLog` for `activity`. */
@@ -58,9 +47,14 @@ export const collection = <C extends Collection>(described: C): C => described;
 const restoring = (way: Restore | boolean): Restore =>
   way === true ? "replace" : way === false ? "keep" : way;
 
-/** How a restore treats each field that it treats otherwise than the rest, or a mistake. */
+/**
+ * How a restore treats each field that says `restore` (`f.json({ restore: true })`), or a mistake. Only
+ * a one-of-a-kind collection can treat a field otherwise than the rest.
+ */
 function restoreFieldsOf(described: Collection): Record<string, Restore> | undefined {
-  const given = Object.entries(described.fieldsRestore ?? {});
+  const given = Object.entries(described.fields).flatMap(([name, field]) =>
+    field.restore === undefined ? [] : [[name, field.restore] as const],
+  );
   if (!given.length) return undefined;
   const whole = restoring(described.restore);
   if (!described.single || (whole !== "replace" && whole !== "keep"))
@@ -69,8 +63,7 @@ function restoreFieldsOf(described: Collection): Record<string, Restore> | undef
     );
   return Object.fromEntries(
     given.map(([name, way]) => {
-      const field = described.fields[name];
-      if (!field) throw new Error(`There's no field called ${name} to restore apart.`);
+      const field = described.fields[name] as FieldDef;
       // A new server empties it, so it can't be one that's always there.
       if (way === "never" && (field.required || "default" in field))
         throw new Error(
@@ -104,11 +97,15 @@ type TableOf<C extends Collection> = C extends { single: true }
 
 /** The table a collection is kept in: an `id` unless it has a `key`, then a column for each field. */
 export function tableOf<C extends Collection>(described: C): TableOf<C> {
-  const { fieldsAbout = {}, about } = described;
+  const { about } = described;
   const restore = restoring(described.restore);
   const restoreFields = restoreFieldsOf(described);
   const columns = columnsOf(described, (name, column) => {
-    const purpose = fieldsAbout[name];
+    const purpose = described.fields[name]?.about;
+    if (purpose !== undefined && !isPurpose(purpose))
+      throw new Error(
+        `${name} keeps something about people that isn't on the Privacy page: ${purpose}.`,
+      );
     return purpose ? column.about(purpose) : column;
   });
   if (described.single)

@@ -25,7 +25,7 @@ Add it to `tables` in [`data/tables.ts`](../data/tables.ts), and it's `db.sessio
 | `"members"` | stays, unless the site never had members | comes along |
 | `"never"` | stays as it is now | starts empty |
 
-A collection can say `restore: true` for `"replace"` and `false` for `"keep"`. The fields of settings can each be restored otherwise than the rest, with the same words in `restoreFields` (from a collection's `fieldsRestore`): a restore keeps those fields aside and puts them back, or brings only those back from the backup.
+A collection can say `restore: true` for `"replace"` and `false` for `"keep"`. The fields of settings can each be restored otherwise than the rest, with the same words in `restoreFields` (from the `restore` of a collection's fields): a restore keeps those fields aside and puts them back, or brings only those back from the backup.
 
 `onlyValues` keeps a visitor from bringing a comparison where a value belongs: the web API, AI agents and passkey sign-in use it.
 

@@ -84,23 +84,16 @@ export const settings = collection({
   about: "nothing",
   restore: false,
   fields: {
-    members: f.json<Parts["members"]>(),
-    records: f.json<Parts["records"]>(),
-    comments: f.json<Parts["comments"]>(),
-    subscribers: f.json<Parts["subscribers"]>(),
-    mail: f.json<Parts["mail"]>(),
-    cdn: f.json<Parts["cdn"]>(),
-    offsite: f.json<Parts["offsite"]>(),
-  },
-  fieldsAbout: { mail: "mailSettings", cdn: "cdnToken", offsite: "offsite" },
-  fieldsRestore: {
-    // The business's records come back with the content they're about.
-    records: true,
     // Like members themselves: a restore can't undo who may join, unless the site never had members.
-    members: "members",
-    comments: "members",
+    members: f.json<Parts["members"]>({ restore: "members" }),
+    // The business's records come back with the content they're about.
+    records: f.json<Parts["records"]>({ restore: true }),
+    comments: f.json<Parts["comments"]>({ restore: "members" }),
+    subscribers: f.json<Parts["subscribers"]>(),
+    mail: f.json<Parts["mail"]>({ about: "mailSettings" }),
+    cdn: f.json<Parts["cdn"]>({ about: "cdnToken" }),
     // Its keys are locked with this server's secret, so a new server couldn't open them.
-    offsite: "never",
+    offsite: f.json<Parts["offsite"]>({ about: "offsite", restore: "never" }),
   },
 });
 

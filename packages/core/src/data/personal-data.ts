@@ -172,3 +172,6 @@ export const personalData = {
 } satisfies Record<string, PersonalData>;
 
 export type Purpose = keyof typeof personalData | "nothing";
+
+export const isPurpose = (name: string): name is Purpose =>
+  name === "nothing" || Object.hasOwn(personalData, name);
