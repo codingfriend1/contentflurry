@@ -57,10 +57,13 @@ export const lockedAsking: Readonly<Record<string, { ops: readonly Operation[]; 
  * everything (D-253).
  */
 export const siteRoles = {
-  "sign-in": [
-    { can: ["see", "write"], tables: ["passkeys"], fields: ["all"], whose: "any", if: true },
-  ],
-} as const satisfies Record<string, readonly Permission[]>;
+  "sign-in": {
+    why: "Signing in checks a passkey and keeps its counter, so a copied one stops working.",
+    permissions: [
+      { can: ["see", "write"], tables: ["passkeys"], fields: ["all"], whose: "any", if: true },
+    ],
+  },
+} as const satisfies Record<string, { why: string; permissions: readonly Permission[] }>;
 export type SiteRole = keyof typeof siteRoles;
 
 /** What `asPerson` and `asRole` need from the broker. */
@@ -172,5 +175,5 @@ export const siteJob = (role: SiteRole): Principal => ({
   id: `system:${role}`,
   kind: "system",
   name: role,
-  permissions: siteRoles[role],
+  permissions: siteRoles[role].permissions,
 });

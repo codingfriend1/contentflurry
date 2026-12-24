@@ -29,6 +29,7 @@ export {
   within,
 } from "./access/role.ts";
 export { fixedRoles, isFixed, startingRoles } from "./access/starting-roles.ts";
+export { lockedAsking, lockedPermissions, siteRoles } from "./collections/asking.ts";
 export type { ContentFlurryConfig, ContentFlurryConfigInput } from "./config/config-schema.ts";
 export { configSchema, defineConfig } from "./config/config-schema.ts";
 export type { Env } from "./config/env.ts";
