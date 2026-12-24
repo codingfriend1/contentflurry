@@ -9,9 +9,8 @@ export const principals = collection({
   managedBy: "internal",
   about: "accounts",
   restore: "keep",
-  fieldsAbout: { kind: "nothing" },
   fields: {
-    kind: f.choice(["user", "agent", "plugin", "system"], { required: true }),
+    kind: f.choice(["user", "agent", "plugin", "system"], { required: true, about: "nothing" }),
     name: f.text({ required: true }),
     /** The name shown on the site, when they chose one (D-138). */
     publicName: f.text(),

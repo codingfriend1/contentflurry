@@ -392,11 +392,11 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
         const choices = Object.entries(field.choices);
         if (field.many) {
           const picked: unknown[] = Array.isArray(value) ? value : [];
-          const about = field.about ?? {};
+          const about = field.explained ?? {};
           const box = ([id, words]: [string, string]) =>
             html`<label class="check"><input type="checkbox" name="${name}" value="${id}" ${picked.includes(id) ? "checked" : ""} /> ${about[id] ? html`<span><strong>${words}</strong>${about[id].help ? html` <span class="muted">${about[id].help}</span>` : ""}</span>` : words}</label>`;
           const groups = Map.groupBy(choices, ([id]) => about[id]?.group ?? "");
-          return html`<fieldset class="field checks ${field.about ? "described" : ""}"><legend>${title}</legend>${help}<input type="hidden" name="${name}" value="" />${[...groups].map(([group, some]) => html`${group ? html`<h3>${group}</h3>` : ""}${some.map(box)}`)}</fieldset>`;
+          return html`<fieldset class="field checks ${field.explained ? "described" : ""}"><legend>${title}</legend>${help}<input type="hidden" name="${name}" value="" />${[...groups].map(([group, some]) => html`${group ? html`<h3>${group}</h3>` : ""}${some.map(box)}`)}</fieldset>`;
         }
         // A few are shown side by side, when one of them is always chosen.
         if (

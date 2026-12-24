@@ -50,6 +50,16 @@ interface Common {
   requiredPreservationDays?: number | TaxRecordDays;
   /** It's also emptied this many days after the item last changed, when nobody asks. */
   autoEraseAfterDays?: number;
+  /**
+   * What restoring a backup does with this field, when that's otherwise than with the rest: `true`
+   * brings it back, `false` leaves it as it is now. The site's own also say `never` or `members`.
+   */
+  restore?: boolean | "members" | "never";
+  /**
+   * What it keeps about people, from the list on the Privacy page, when that's otherwise than the
+   * rest: `nothing` for one that says nothing about anyone, such as when a code runs out.
+   */
+  about?: string;
   // The days are what the site starts with. The owner can change them (D-236).
   /** A heading the admin shows this field under, with others of the same group. */
   group?: string;
@@ -91,7 +101,7 @@ export type FieldDef =
       /** Each value, with the words people see. */
       choices: Readonly<Record<string, string>>;
       /** More about some of them: a sentence under it, and the heading it's listed under. */
-      about?: Readonly<Record<string, { help?: string; group?: string }>>;
+      explained?: Readonly<Record<string, { help?: string; group?: string }>>;
       many?: boolean;
       default?: string | readonly string[];
     } & Common)
@@ -156,7 +166,7 @@ function choice(
   return {
     kind: "choice",
     choices: named,
-    ...(about.length ? { about: Object.fromEntries(about) } : {}),
+    ...(about.length ? { explained: Object.fromEntries(about) } : {}),
     ...o,
   };
 }
