@@ -1,5 +1,5 @@
+import { currencyProblem, formatMoney } from "@contentflurry/collections/money";
 import { isContentFlurryError, isRecord, type Principal, storageTag } from "@contentflurry/core";
-import { currencyProblem, formatMoney } from "@contentflurry/schema";
 import type { LoadedPlugin } from "../definition.ts";
 import type { RequestBudget, Services } from "../services.ts";
 import { ContentAsks } from "./content.ts";

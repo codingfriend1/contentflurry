@@ -1,11 +1,6 @@
+import { check } from "@contentflurry/collections/validate";
 import { shortIp } from "@contentflurry/middleware";
-import {
-  type ContentType,
-  check,
-  type FieldDef,
-  isCollection,
-  typeToZod,
-} from "@contentflurry/schema";
+import { type ContentType, type FieldDef, isCollection, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
 import {

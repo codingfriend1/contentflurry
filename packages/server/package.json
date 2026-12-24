@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@contentflurry/admin": "workspace:*",
+    "@contentflurry/collections": "workspace:*",
     "@contentflurry/core": "workspace:*",
     "@contentflurry/jobs": "workspace:*",
     "@contentflurry/limits": "workspace:*",

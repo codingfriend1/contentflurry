@@ -9,6 +9,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@contentflurry/collections": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "preact": "11.3.0"
   }

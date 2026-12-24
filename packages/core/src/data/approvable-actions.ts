@@ -1,4 +1,4 @@
-import { check } from "@contentflurry/schema";
+import { check } from "@contentflurry/collections/validate";
 import type { Approvable } from "./approvals.ts";
 import type { NewOffsiteSettings, Offsite } from "./offsite.ts";
 import { checkStorage } from "./storage-providers.ts";

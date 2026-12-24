@@ -1,3 +1,4 @@
+import { moneyText } from "@contentflurry/collections/money";
 import {
   contrastRatio,
   type Doc,
@@ -13,7 +14,7 @@ import {
   zoneOffset,
 } from "@contentflurry/core";
 import { textWidgetName } from "@contentflurry/plugins";
-import { type FieldDef, linksTo, moneyText } from "@contentflurry/schema";
+import { type FieldDef, linksTo } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { shortDate, siteZone, when } from "./dates.ts";
 import { type Html, typeWords } from "./html.ts";

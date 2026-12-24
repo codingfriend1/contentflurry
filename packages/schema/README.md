@@ -62,7 +62,6 @@ intro: f.text({ renamedFrom: "excerpt" }),
 | `typeToZod(type)` | Checks an item. A draft can leave required fields empty; publishing can't |
 | `startingData(type)` | What a new item starts with |
 | `plainFieldSchema(field)` | JSON Schema for the web API |
-| `check(fields, values)` | What's wrong, in a plain sentence for each field |
 
 It knows how to describe a kind, and nothing about which kinds a site has. Pages, posts, categories, tags, menus, design and the site's settings are in core, in [`built-in-types.ts`](../core/src/content/built-in-types.ts).
 

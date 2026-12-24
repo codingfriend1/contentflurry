@@ -1,3 +1,4 @@
+import { moneyFromText } from "@contentflurry/collections/money";
 import {
   type Data,
   inTheText,
@@ -10,7 +11,6 @@ import {
   type ThemeOption,
   themeSettingsFor,
 } from "@contentflurry/core";
-import { moneyFromText } from "@contentflurry/schema";
 import type { Context } from "hono";
 import { html } from "hono/html";
 import { andList } from "./role-words.ts";

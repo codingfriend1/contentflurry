@@ -28,6 +28,17 @@ type Order = HoldsAll<typeof orders>; // { email: string; total: number; status:
 
 Code that runs in a sandbox loads this file too, so it imports nothing. A number of days can name a setting of the app instead (`settings.…`), which the app looks up each time.
 
+## Checking values
+
+`@contentflurry/collections/validate` checks values against their fields. Each problem is a sentence about the field, for whoever filled it in:
+
+```ts
+check({ total: f.money({ currency: "USD", min: 100 }) }, { total: 50 });
+// { values: {}, problems: [{ field: "total", problem: "“total” has to be 1.00 or more." }] }
+```
+
+`{ partial: true }` checks only the fields given, such as for a draft. `fieldToZod(field)` gives the same check as a Zod schema, and `plainFieldSchema(field)` gives it as JSON Schema for an API. Amounts of money are whole numbers of the currency's smallest unit; `@contentflurry/collections/money` reads and writes them for people.
+
 ## What it does
 
 - **`columnsOf(described)`** makes a table's columns from its fields: a field that's required or has a default is never empty, a `choice` is one of its words, `key` and `partOf` work like the query library's. Each record has an `id` unless there's a `key` or only one record (`single: true`). The second argument adds to a column, such as what it keeps about people.

@@ -1,5 +1,6 @@
+import { currencyProblem } from "@contentflurry/collections/money";
 import type { FieldDef } from "@contentflurry/schema";
-import { currencyProblem, isCollection } from "@contentflurry/schema";
+import { isCollection } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { fieldNameProblem } from "../../access/role.ts";
 import type { Called } from "../../content/type-names.ts";

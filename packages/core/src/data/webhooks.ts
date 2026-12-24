@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
+import { check as checkFields } from "@contentflurry/collections/validate";
 import { isPublicAddress } from "@contentflurry/outbound";
-import { check as checkFields, f, type HoldsAll } from "@contentflurry/schema";
+import { f, type HoldsAll } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { uuidv7 } from "./broker/helpers.ts";
