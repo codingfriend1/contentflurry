@@ -9,6 +9,7 @@ export { canResize, imageWidths, makeSizes, sizedName } from "@contentflurry/ima
 export { shortIp, visitorAddress } from "@contentflurry/middleware";
 export { isPublicAddress } from "@contentflurry/outbound";
 export { holdsTest, onlyValues } from "@contentflurry/query/compare";
+export type { AdminItem } from "@contentflurry/schema/admin";
 export { type AbilityName, type SiteAbility, siteAbilities } from "./access/abilities.ts";
 export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
 export {
@@ -407,7 +408,12 @@ export {
   verify,
 } from "./security/signing.ts";
 export { isRecord } from "./services/ask.ts";
-export { ContentService, type ContentServiceOptions, siteContent } from "./services/content.ts";
+export {
+  ContentService,
+  type ContentServiceOptions,
+  fieldsOf,
+  siteContent,
+} from "./services/content.ts";
 export { GroupService } from "./services/groups.ts";
 export { InsightsService, type InsightsServiceOptions } from "./services/insights.ts";
 export { PeopleService, type PeopleServiceOptions } from "./services/people.ts";
