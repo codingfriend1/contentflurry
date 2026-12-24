@@ -19,9 +19,9 @@ const posts = await content.posts.find({ sort: { publishedAt: -1 }, limit: 10 })
 |---|---|
 | `content.posts.get(which, options)` | The item, or null |
 | `content.posts.create(data, { locale })` | A new draft |
-| `content.posts.update(which, data)` | The item, with only those fields changed |
+| `content.posts.update(which, data, { version })` | The item, with only those fields changed. `version` is the one you read, and is needed in a kind that keeps versions |
 | `content.posts.upsert({ query }, data, { locale })` | The item with those fields changed, or [a new draft](/docs/reading-and-writing#change-it-or-make-it) when there's none |
-| `content.posts.publish(which)` | The item, now live |
+| `content.posts.publish(which, { version })` | The item, now live. With `version`, only if that's what would go live |
 | `content.posts.remove(which)` | The item, now in the trash for 30 days |
 | `content.posts.versions(which)` | Every saved version, newest first: `id`, `createdAt`, `published`, `current` |
 | `content.posts.revert(which, version)` | The item, with that version as its draft |
@@ -85,6 +85,7 @@ Its fields are right on it. These are on every one:
 | `item.slug`, `item.url` | The last part of its address, and the whole path. Null in a type without pages |
 | `item.status` | `published`, `draft` and so on |
 | `item.editedAt` | When it last said something else |
+| `item.version` | Which saved version it is, in a kind that keeps versions |
 | `item.related("categories", options)` | What's linked to it |
 | `item.comments(options)` | Its comments, newest first |
 | `item.authors()` | Who it's by: `[{ name: "Ada" }]` |

@@ -31,7 +31,8 @@ export default definePlugin({
     look: async ({ content }) => {
       // Nobody can tell from reading this what it asks for, so only what it says is approved.
       const posts = content[hidden("posts")];
-      const id = (await posts.get({ query: { slug: "ann" } })).id;
+      const ann = await posts.get({ query: { slug: "ann" } });
+      const { id } = ann;
       const asks = {
         all: () => posts.find(),
         get: () => posts.get(id),
@@ -42,7 +43,7 @@ export default definePlugin({
         linked: () => posts.find({ query: { friend: { phone: "555-0199" } } }),
         through: () => posts.find({ query: { categories: { slug: "news" } } }),
         brought: () => posts.find({ with: { friend: { fields: { phone: true } } } }),
-        write: () => posts.update(id, { phone: "000" }),
+        write: () => posts.update(id, { phone: "000" }, { version: ann.version }),
         own: async () => {
           const made = await content.plugins.spy.case.create({ title: "One", secret: "mine" });
           return content.plugins.spy.case.find({ query: { secret: "mine" }, drafts: true });

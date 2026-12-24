@@ -582,7 +582,7 @@ const changeInList = async (
   d: AdminItem,
   data: Data,
   message: string,
-  version = d.saved.version,
+  version = String(d.version),
 ) => {
   const { broker, content, me } = c.var;
   const live = goesLive(c, d);
@@ -627,7 +627,7 @@ const quickRow = (c: Context<AdminEnv>, d: AdminItem, columns: number, back: str
   const live = goesLive(c, d);
   return html`<tr class="quick"><td colspan="${columns}">
     <div class="quick-fields">${Object.entries(quickFields(c, d)?.fields ?? {}).map(([name, f]) => fieldInput(name, f, d[name]))}</div>
-    <input type="hidden" name="_version" value="${d.saved.version}" />
+    <input type="hidden" name="_version" value="${String(d.version)}" />
     <div class="actions">
       <button class="primary">${live ? "Save and publish" : "Save"}</button>
       <a class="button" data-swap href="${back}">Cancel</a>

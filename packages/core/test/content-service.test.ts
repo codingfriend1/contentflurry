@@ -194,7 +194,7 @@ describe("content", () => {
     const query = { slug: "soup" };
     const of = async (options: object) =>
       Object.keys((await posts?.get({ query, ...options })) ?? {});
-    const site = ["id", "type", "slug", "url", "status", "editedAt"];
+    const site = ["id", "type", "slug", "url", "status", "editedAt", "version"];
     expect(await of({ fields: { title: true } })).toEqual(["title", ...site]);
     expect(await of({ fields: { title: true, body: false } })).toEqual(["title", ...site]);
     const all = await of({});
@@ -241,7 +241,12 @@ describe("content", () => {
   it("works out words, a summary and embeds without giving the text", async () => {
     const { posts } = content();
     const text = { type: "paragraph", content: [{ type: "text", text: "Hot lentil soup." }] };
-    await posts?.update({ query: { slug: "soup" } }, { body: { type: "doc", content: [text] } });
+    const read = await posts?.get({ query: { slug: "soup" } }, { drafts: true });
+    await posts?.update(
+      { query: { slug: "soup" } },
+      { body: { type: "doc", content: [text] } },
+      { version: read?.version },
+    );
     const [soup] =
       (await posts?.find({
         query: { slug: "soup" },
@@ -263,7 +268,12 @@ describe("content", () => {
 
   it("changes one, or everything that matches", async () => {
     const { posts } = content();
-    const soup = await posts?.update({ query: { slug: "soup" } }, { title: "Broth" });
+    const read = await posts?.get({ query: { slug: "soup" } }, { drafts: true });
+    const soup = await posts?.update(
+      { query: { slug: "soup" } },
+      { title: "Broth" },
+      { version: read?.version },
+    );
     expect(soup).toMatchObject({ title: "Broth", status: "published_with_changes" });
     expect(await content(visitor).posts?.get(soup?.id ?? "")).toMatchObject({
       title: "Soup",
@@ -286,7 +296,12 @@ describe("content", () => {
   it("goes back to an earlier version, which waits to be published", async () => {
     const { posts } = content();
     const soup = await posts?.get({ query: { slug: "soup" } });
-    await posts?.publish((await posts.update(soup?.id ?? "", { title: "Soup, again" })).id);
+    const again = await posts?.update(
+      soup?.id ?? "",
+      { title: "Soup, again" },
+      { version: soup?.version },
+    );
+    await posts?.publish(again?.id ?? "");
     const [now, before] = (await posts?.versions(soup?.id ?? "")) ?? [];
     expect(now?.published).toBe(true);
     const draft = await posts?.revert({ query: { slug: "soup" } }, before?.id ?? "");

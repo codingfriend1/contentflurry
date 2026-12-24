@@ -742,6 +742,11 @@ export abstract class Reading extends People {
     return !def?.route && !def?.drafts && !Object.hasOwn(builtInTypes, type);
   }
 
+  /** A kind whose items keep their versions: every kind but those that are never published (D-255). */
+  keepsVersions(type: string): boolean {
+    return Object.hasOwn(this.types, type) && !this.plain.has(type);
+  }
+
   /** The ids of what has this slug, in any language and live or not, for a permission that names one. */
   idsAt(type: string, slug: string): string[] {
     return this.db.documents

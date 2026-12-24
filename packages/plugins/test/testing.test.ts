@@ -148,7 +148,8 @@ export default definePlugin({
       return { message: id };
     },
     rename: async ({ req, content: { plugins: { probe: { video } } } }: any) => {
-      const { id } = await video.update(req.form().id, { title: "New" });
+      const read = await video.get(req.form().id, { drafts: true });
+      const { id } = await video.update(read.id, { title: "New" }, { version: read.version });
       await video.publish(id);
     },
     drop: async ({ req, content }: any) => { await content.plugins.probe.video.remove(req.form().id); },

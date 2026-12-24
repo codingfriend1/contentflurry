@@ -790,10 +790,10 @@ export default defineTheme({
         `async ({ content }) => <p>{(await content.posts.find({ fields: { title: true, nothing: true } })).map((p) => Object.keys(p) + p.title + p.url)}</p>`,
       ),
     });
-    expect(await inside(r)).toBe("title,id,type,slug,url,status,editedAtSoup/blog/soup");
+    expect(await inside(r)).toBe("title,id,type,slug,url,status,editedAt,versionSoup/blog/soup");
     broker.updateDraft(owner, post.id, { title: "Stew" }, { baseVersionId: post.versionId });
     broker.publish(owner, post.id);
-    expect(await inside(r)).toBe("title,id,type,slug,url,status,editedAtStew/blog/soup");
+    expect(await inside(r)).toBe("title,id,type,slug,url,status,editedAt,versionStew/blog/soup");
   });
 
   it("finds content by its name, never a draft, and draws the page again when it changes", async () => {

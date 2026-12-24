@@ -15,16 +15,18 @@ export const whole = (
 ): number => (Number.isInteger(n) ? Math.min(Math.max(n as number, least), most) : usual);
 
 /** What can be asked with a list. `with` and `fields` work for one item too. */
-const optionNames = ["query", "sort", "limit", "skip", "fields", "with", "drafts", "locale"];
-const adminOptionNames = [
-  ...optionNames,
-  "search",
-  "author",
-  "state",
-  "message",
-  "heed",
+const optionNames = [
+  "query",
+  "sort",
+  "limit",
+  "skip",
+  "fields",
+  "with",
+  "drafts",
+  "locale",
   "version",
 ];
+const adminOptionNames = [...optionNames, "search", "author", "state", "message", "heed"];
 
 /**
  * An option that isn't one is a mistake, and leaving it out would ask for everything:

@@ -554,7 +554,10 @@ describe("a plugin that only needs some of a kind", () => {
 
 describe("a plugin that lists nothing", () => {
   it.each([
-    ["changes a live item", 'await content.posts.update(id, { excerpt: "New" });'],
+    [
+      "changes a live item",
+      'const { version } = await content.posts.get(id); await content.posts.update(id, { excerpt: "New" }, { version });',
+    ],
     [
       "changes those it finds",
       'await content.posts.find({ query: { slug: "a" } }).update({ excerpt: "New" });',

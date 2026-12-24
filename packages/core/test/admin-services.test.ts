@@ -58,7 +58,12 @@ describe("content", () => {
       { message: "Created in the admin" },
     );
     expect((await posts.publish(post.id, { heed: true })).status).toBe("published");
-    await posts.update(post.id, { title: "Stew" }, { message: "Edited in the list" });
+    const live = await posts.get(post.id, { drafts: true });
+    await posts.update(
+      post.id,
+      { title: "Stew" },
+      { message: "Edited in the list", version: live?.version },
+    );
     expect(await posts.versions(post.id)).toMatchObject([
       { message: "Edited in the list", current: true, published: false },
       { message: "Created in the admin", current: false, published: true },
@@ -117,9 +122,12 @@ describe("content", () => {
       { message: "Nothing to see here" },
     );
     const version = broker.history(owner, id)[0]?.id ?? "";
-    await posts.update(id, { title: "Stew" }, { message: "By the owner" });
-    // An old version isn't a way around what someone saved since: it's the newest that's changed.
-    await posts.update(id, { title: "Broth" }, { version });
+    const stew = await posts.update(id, { title: "Stew" }, { message: "By the owner", version });
+    // What someone saved since the version it read is never overwritten.
+    await expect(posts.update(id, { title: "Broth" }, { version })).rejects.toEqual(
+      code("CF-DOC003"),
+    );
+    await posts.update(id, { title: "Broth" }, { version: stew.version });
     await posts.publish(id);
     await expect(posts.unpublish(id)).rejects.toThrow(/only the admin/);
     // Its history is open to it, with the words it can't choose.
