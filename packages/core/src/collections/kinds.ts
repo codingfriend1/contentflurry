@@ -66,7 +66,7 @@ export function viewSql(type: string, def: ContentType, stage: Stage): string {
       : "COALESCE(d.draft_version_id, d.published_version_id)";
   const fields = Object.keys(kindColumns(def))
     .filter((name) => !Object.hasOwn(itemColumns, name))
-    .map((name) => `json_extract(v.data, '$.${name}') AS ${inSql(name)}`);
+    .map((name) => `json_extract(v.data, '$.${name}') AS "${inSql(name)}"`);
   const called = viewOf(type, stage);
   return `DROP VIEW IF EXISTS temp.${called};
 CREATE TEMP VIEW ${called} AS SELECT d.rowid AS rowid, d.id, d.locale, d.status, d.slug,

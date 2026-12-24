@@ -1,4 +1,4 @@
-import { type Comparison, fieldTest } from "@contentflurry/query";
+import { type Comparison, type Find as FindIn, fieldTest } from "@contentflurry/query";
 import { isTest } from "@contentflurry/query/compare";
 import { type ContentType, linksTo } from "@contentflurry/schema";
 import type { Query } from "@contentflurry/schema/content";
@@ -26,6 +26,10 @@ import type {
 } from "./types.ts";
 
 /** What each state means for a query with `d`. */
+type Find = FindIn<Record<string, unknown>>;
+/** What finds nothing, for a question that can't find anything but still has to be asked. */
+const nothing = { id: { $in: [] } };
+
 const states: Record<State, string> = {
   draft: "d.published_version_id IS NULL AND d.id NOT IN (SELECT document_id FROM schedules)",
   scheduled: "d.id IN (SELECT document_id FROM schedules)",
@@ -214,6 +218,9 @@ export abstract class Reading extends People {
 
   /** How many match, however many `query` would give at once. */
   count(p: Principal, type: string, options: Omit<FindOptions, "limit" | "skip"> = {}): number {
+    const asked = this.askedAsKind(p, type, options);
+    // Asked even when it can find nothing, so someone who may see none of them is refused.
+    if (asked) return this.asKind(p, type, "drafts").count((asked.query ?? nothing) as Find);
     const { version, clauses, params } = this.matching(p, type, options);
     const [row] = this.db.ask<{ n: number }>(
       `SELECT count(*) AS n FROM documents d JOIN versions v ON v.id = ${version} WHERE ${clauses.join(" AND ")}`,
@@ -223,6 +230,8 @@ export abstract class Reading extends People {
   }
 
   find(p: Principal, type: string, options: FindOptions = {}): Doc[] {
+    const asked = this.askedAsKind(p, type, options);
+    if (asked) return this.foundAsKind(p, type, options, asked);
     const def = this.typeDef(type);
     const { version, clauses, params } = this.matching(p, type, options);
     let order = "d.created_at DESC";
@@ -321,6 +330,90 @@ export abstract class Reading extends People {
       const version = texts.get(r.versionId);
       const data = JSON.parse(version?.data ?? "{}") as Data;
       return this.view(p, this.asDoc(row, r.versionId, data, version?.createdAt ?? ""), row);
+    });
+  }
+
+  /**
+   * What's asked of a kind that's never published, such as a form's messages, as a question for its
+   * collection (D-253), or null for what only the SQL below answers yet. A query on a field they can't
+   * see finds nothing, as it does there, and a sort by one is left out.
+   */
+  private askedAsKind(
+    p: Principal,
+    type: string,
+    options: FindOptions,
+  ): { query: Record<string, unknown> | null; sort: Record<string, 1 | -1> } | null {
+    const def = this.typeDef(type);
+    const { query = {}, sort = {}, locale = this.defaultLocale } = options;
+    if (!options.drafts || !this.isPrivateType(type)) return null;
+    if (options.most || options.after !== undefined) return null;
+    if (options.search || options.author || options.state) return null;
+    const [[by, way] = []] = Object.entries(sort);
+    const indexed = (name: string) =>
+      Boolean(def.fields[name]?.indexed || def.fields[name]?.unique);
+    if (
+      by &&
+      !["createdAt", "updatedAt"].includes(by) &&
+      (!indexed(by) || def.fields[by]?.kind === "reference")
+    )
+      return null;
+    let hidden = false;
+    const listed: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(query)) {
+      if (name === "id" || name === "status") continue;
+      const field = def.fields[name];
+      if (!field || !indexed(name)) return null;
+      if (field.kind === "reference") {
+        if (
+          isTest(value)
+            ? Object.keys(value).some((t) => !["$in", "$ne", "$exists"].includes(t))
+            : typeof value !== "string"
+        )
+          return null;
+      }
+      if (!this.sees(p, type, name)) hidden = true;
+      // One of several: a plain value is one the list holds. Anything else, the SQL below answers.
+      if (field && "many" in field && field.many) {
+        if (isTest(value)) return null;
+        listed[name] = { $has: value };
+      }
+    }
+    const sees = by && (["createdAt", "updatedAt"].includes(by) || this.sees(p, type, by));
+    return {
+      query: hidden ? null : { ...query, ...listed, locale },
+      sort: sees && by && way ? { [by]: way } : { createdAt: -1 },
+    };
+  }
+
+  /** The items its collection finds, read like every other: their fields as saved, and only those `p` may read. */
+  private foundAsKind(
+    p: Principal,
+    type: string,
+    options: FindOptions,
+    asked: { query: Record<string, unknown> | null; sort: Record<string, 1 | -1> },
+  ): Doc[] {
+    const limit = Math.min(
+      Math.max(Math.trunc(options.limit ?? 50) || 1, 1),
+      p.kind === "user" ? 1000 : 500,
+    );
+    const skip = Math.max(Math.trunc(options.skip ?? 0) || 0, 0);
+    const kind = this.asKind(p, type, "drafts");
+    const rows = kind.find({
+      query: (asked.query ?? nothing) as Find,
+      sort: asked.sort,
+      limit,
+      skip,
+    });
+    return rows.map((r) => {
+      const row = this.row(String(r.id));
+      const versionId = String(r.versionId);
+      const data = this.versionData(versionId);
+      const picked = options.fields
+        ? Object.fromEntries(
+            Object.entries(data).filter(([name]) => options.fields?.includes(name)),
+          )
+        : data;
+      return this.view(p, this.asDoc(row, versionId, picked, this.versionEditedAt(versionId)), row);
     });
   }
 

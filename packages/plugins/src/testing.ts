@@ -361,7 +361,7 @@ export async function testPlugin(
     stored: (kind) => {
       const own = pluginKind(name, kind);
       const type = Object.hasOwn(plugin.info.types, own) ? own : kind;
-      return broker.find(owner, type, { drafts: true, limit: 200 }).map((d) => d.data);
+      return broker.find(owner, type, { drafts: true, limit: 1000 }).map((d) => d.data);
     },
     emails: () =>
       host.outbox
