@@ -3,7 +3,8 @@ import type { Columns, NewRow, Row } from "./table.ts";
 
 /** What to find, in the words a content API uses: `{ query, sort, limit, fields }`. */
 export interface Asked<R> {
-  query?: Find<R>;
+  /** What to find. Several are any of them: `[{ shared: true }, { owner: "ann" }]`. */
+  query?: Find<R> | readonly Find<R>[];
   /** One column: `{ createdAt: 1 }` is oldest first, `-1` newest first. */
   sort?: Partial<Record<keyof R & string, 1 | -1>>;
   limit?: number;
@@ -21,16 +22,22 @@ export interface Records<R> {
   /** The one row that fits, or null. */
   get(query: Find<R>): R | null;
   create(row: Partial<R>): void;
-  /** Changes every row that fits, and says how many. A number can be added to: `increment(1)`. */
-  update(query: Find<R>, change: Change<R>): number;
-  /** Removes every row that fits, and says how many. */
-  remove(query: Find<R>): number;
+  /** Changes every row that fits any of them, and says how many. A number can be added to: `increment(1)`. */
+  update(query: Find<R> | readonly Find<R>[], change: Change<R>): number;
+  /** Removes every row that fits any of them, and says how many. */
+  remove(query: Find<R> | readonly Find<R>[]): number;
 }
 
 /** A table's rows as `Records`. */
 export function recordsOf<C extends Columns>(rows: Query<C>): Records<Row<C>> {
-  const fitting = (query: Find<Row<C>> = {}) =>
-    Object.keys(query).length ? rows.find(query) : rows.every();
+  const fitting = (query: Find<Row<C>> | readonly Find<Row<C>>[] = {}) => {
+    const any = Array.isArray(query) ? query : [query];
+    // Something empty fits every row, so any of several does too.
+    if (!any.length) throw new Error("Find any of at least one.");
+    return any.some((one) => !Object.keys(one).length)
+      ? rows.every()
+      : rows.find(...(any as [Find<Row<C>>, ...Find<Row<C>>[]]));
+  };
   return {
     find({ query, sort, limit, fields } = {}) {
       let found = fitting(query);

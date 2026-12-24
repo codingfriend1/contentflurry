@@ -434,6 +434,7 @@ export abstract class Access extends Store {
             this.confirmed(q, action);
           },
           denied: (q, op, on, action) => this.denied(q, op, on, action),
+          opens: (q, op, on, whose) => this.openFor(q, op, on, whose),
           rows: (name) => recordsOf(this.db[name] as never),
           single: (name) => singleOf(this.db[name] as never),
         },
@@ -445,6 +446,43 @@ export abstract class Access extends Store {
   /** The site's collections, asked as one of its own jobs, which can do only what that job's role opens. */
   asRole(role: SiteRole): { content: Content } {
     return this.asPerson(siteJob(role));
+  }
+
+  /**
+   * Which records `p` may ask about, as conditions the database can check, so a list's limit counts
+   * only those. A permission that can't be said that way, such as one about a team, opens them all
+   * here: each record found is still checked, so that's only slower.
+   */
+  private openFor(
+    p: Principal,
+    op: Operation,
+    on: string,
+    whose: string | undefined,
+  ): readonly Record<string, unknown>[] | "all" {
+    const asker = this.approvedFor(p, op, on) ?? p;
+    if (isForPeopleOnly(asker, on) || this.never(asker, op, on)) return [];
+    const opening: Record<string, unknown>[] = [];
+    for (const permission of about(this.withLocked(asker), op, on)) {
+      const theirs =
+        permission.whose === "any"
+          ? {}
+          : permission.whose === "own" && whose
+            ? { [whose]: asker.id }
+            : null;
+      const plain =
+        permission.if === true ||
+        Object.entries(permission.if).every(
+          ([field, value]) =>
+            field !== "published" &&
+            !field.includes(".") &&
+            (value === null || typeof value !== "object"),
+        );
+      if (!theirs || !plain) return "all";
+      const open = { ...(permission.if === true ? {} : permission.if), ...theirs };
+      if (!Object.keys(open).length) return "all";
+      opening.push(open);
+    }
+    return opening;
   }
 
   private holdsRecord(p: Principal, op: Operation, on: string, record?: Facts): boolean {
