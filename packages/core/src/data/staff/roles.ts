@@ -1,4 +1,5 @@
 import type { ContentType, FieldDef } from "@contentflurry/schema";
+import { siteAbilities } from "../../access/abilities.ts";
 import type { Principal } from "../../access/principal.ts";
 import {
   all,
@@ -317,6 +318,7 @@ export class Roles {
       teams: this.db.teams.only("kind", "name").all(),
       had: before?.permissions.flatMap(tablesOf) ?? [],
       people: { fields: this.host.peopleFields() },
+      abilities: siteAbilities,
     };
     const wrong = permissions.map((s) => problem(s, world)).find(Boolean);
     if (wrong) throw refused(name, wrong);

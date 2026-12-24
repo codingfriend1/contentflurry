@@ -111,12 +111,7 @@ export class Activity {
   /** The owner has seen that something in the log doesn't fit. From here on it's checked as it is now. */
   accept(p: Principal): void {
     checkOwner(this.host, p, "accept a changed activity log");
-    this.host.allow(p, {
-      can: "see",
-      table: "activity",
-      to: "accept a changed log",
-      confirm: true,
-    });
+    this.host.able(p, "activity.accept");
     const { broken } = this.host.seal.check();
     if (!broken) return;
     this.host.change(() => {

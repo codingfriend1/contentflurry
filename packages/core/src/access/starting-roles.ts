@@ -7,16 +7,18 @@ const everything = {
   whose: "any",
   if: true,
 } as const;
+/** Every ability, without limits. */
+const everyAbility = { can: ["do"], abilities: [all], limits: {} } as const;
 
 /** These two are fixed, so a site can't lock everyone out. */
 export const fixedRoles: Readonly<Record<string, RoleDef & { description: string }>> = {
   owner: {
     description: "Everything, including who owns the site",
-    ...role("Owner", [everything]),
+    ...role("Owner", [everything, everyAbility]),
   },
   manager: {
     description: "Everything except the owner's account",
-    ...role("Manager", [everything]),
+    ...role("Manager", [everything, everyAbility]),
   },
 };
 export const isFixed = (role: string): boolean => Object.hasOwn(fixedRoles, role);

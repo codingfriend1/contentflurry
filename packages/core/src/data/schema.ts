@@ -56,6 +56,18 @@ export const upgrades: readonly (string | ((db: Bare) => void))[] = [
         JSON.stringify((JSON.parse(had) as unknown[]).map(rename)),
       );
   },
+  // 0.34.0: uses of an ability that a role caps over time (D-254).
+  `CREATE TABLE IF NOT EXISTS ability_uses (
+  id TEXT NOT NULL,
+  ability TEXT NOT NULL,
+  principal_id TEXT NOT NULL,
+  at TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  amount INTEGER,
+  currency TEXT,
+  PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS ability_uses_by_ability_at ON ability_uses (ability, at);`,
   // 0.34.0: the settings that were each a table are parts of one record, copied before they go.
   (db) => {
     db.exec(`CREATE TABLE IF NOT EXISTS settings (

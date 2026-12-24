@@ -1,13 +1,16 @@
 import { recordsOf, singleOf } from "@contentflurry/query";
 import { type ContentType, isCollection, linksTo, startingData } from "@contentflurry/schema";
+import { type AbilityName, type SiteAbility, siteAbilities } from "../../access/abilities.ts";
 import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
   about,
   all,
   asksToConfirm,
+  type Cap,
   covers,
   type DataPermission,
+  decide,
   type Facts,
   type Fields,
   fieldsIn,
@@ -20,6 +23,9 @@ import {
   type Permission,
   published,
   reserved,
+  type Table,
+  type Told,
+  type Use,
   type Who,
   within,
 } from "../../access/role.ts";
@@ -97,6 +103,7 @@ export abstract class Access extends Store {
       db: this.db,
       now: () => this.now(),
       allow: (p, action) => this.allow(p, action),
+      able: (p, ability, use) => this.able(p, ability, use),
       change: (run) => this.change(run),
       tx: (fn) => this.tx(fn),
       audit: (...line) => this.audit(...line),
@@ -942,6 +949,82 @@ export abstract class Access extends Store {
       });
     if (action.confirm) this.confirmed(p, action.to);
   }
+
+  /**
+   * The one check for an ability (D-254): whether a role of theirs opens it, within its limits. Each
+   * refusal is in the activity log, and each use a cap counts is kept. `use` says what this one is.
+   */
+  protected able(
+    p: Principal,
+    ability: AbilityName,
+    use: Omit<Use, "at"> = {},
+  ): { tell: readonly Told[] } {
+    const def: SiteAbility = siteAbilities[ability];
+    const refuse = (reason: string) => {
+      this.recordSecurity({
+        action: "request.denied",
+        principalId: p.id,
+        forId: p.for?.id,
+        target: `do ${ability}`,
+        summary: `Not allowed to ${def.says}`,
+      });
+      return new ContentFlurryError("CF-AUTH017", { action: def.says, reason });
+    };
+    if (p.kind === "system") return { tell: [] };
+    if (def.person && p.kind !== "user") throw refuse("only a person can, from their own account");
+    const now = new Date(this.now());
+    const decided = decide(
+      this.who(p),
+      ability,
+      { ...use, at: now },
+      {
+        timeZone: this.zone(),
+        used: (name, cap) => this.used(p, name, cap, now),
+        table: (name) => this.types[name] as Table | undefined,
+      },
+      siteAbilities,
+    );
+    if (!decided.ok) throw refuse(decided.why);
+    if (decided.confirm === "secondPerson")
+      throw refuse(
+        "someone else who may do it has to say yes first, which the site can't ask for yet",
+      );
+    if (decided.confirm === "passkey" || def.person) this.confirmed(p, def.says);
+    if (!decided.counted) return { tell: decided.tell };
+    this.db.abilityUses.add({
+      id: crypto.randomUUID(),
+      ability,
+      principalId: p.id,
+      at: now.toISOString(),
+      count: use.count ?? 1,
+      amount: use.amount ? Math.round(use.amount.amount * 100) : null,
+      currency: use.amount?.currency ?? null,
+    });
+    // A month is the longest a cap counts.
+    this.db.abilityUses
+      .find({ at: { $lt: new Date(now.getTime() - 31 * 86_400_000).toISOString() } })
+      .remove();
+    return { tell: decided.tell };
+  }
+
+  private used(p: Principal, ability: string, cap: Cap, now: Date): number {
+    const hours = { hour: 1, day: 24, month: 24 * 30, each: 0 }[cap.per];
+    const since = new Date(now.getTime() - hours * 3_600_000).toISOString();
+    const uses = this.db.abilityUses
+      .find({
+        ability,
+        at: { $gte: since },
+        ...(cap.each === "person" ? { principalId: p.id } : {}),
+      })
+      .all();
+    return cap.count !== undefined
+      ? uses.reduce((sum, u) => sum + u.count, 0)
+      : uses
+          .filter((u) => u.currency === cap.currency)
+          .reduce((sum, u) => sum + (u.amount ?? 0) / 100, 0);
+  }
+
+  protected abstract zone(): string;
 
   private opened(p: Principal, asked: Exclude<Action, { can: "anyone" }>): void {
     const { can: verb, table: on, to: action, record: doc } = asked;

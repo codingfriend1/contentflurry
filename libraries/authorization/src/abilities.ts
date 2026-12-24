@@ -1,5 +1,5 @@
 import type { Conditions, Facts, Table, Who, World } from "./role.ts";
-import { conditionsProblem, fitsAsker, matches } from "./role.ts";
+import { all, conditionsProblem, fitsAsker, matches } from "./role.ts";
 
 /**
  * Something to do that isn't data, such as sending email or restoring a backup, opened like a table
@@ -146,7 +146,13 @@ export interface Deciding {
 }
 
 export type Decision =
-  | { ok: true; confirm: "none" | "passkey" | "secondPerson"; tell: readonly Told[] }
+  | {
+      ok: true;
+      confirm: "none" | "passkey" | "secondPerson";
+      tell: readonly Told[];
+      /** Whether a cap over time counts this use, so the app has to keep it. */
+      counted: boolean;
+    }
   | { ok: false; why: string };
 
 export const isAbility = (p: { can: readonly string[] }): p is AbilityPermission =>
@@ -169,7 +175,9 @@ export function decide(
   if (!def) return { ok: false, why: `there's no ability called ${ability}` };
   const grants = who.permissions.filter(
     (p): p is AbilityPermission =>
-      isAbility(p) && p.abilities.includes(ability) && fitsAsker(p as never, who),
+      isAbility(p) &&
+      (p.abilities.includes(ability) || p.abilities.includes(all)) &&
+      fitsAsker(p as never, who),
   );
   if (!grants.length) return { ok: false, why: `no role lets them ${def.says}` };
   let best: Decision | undefined;
@@ -182,7 +190,13 @@ export function decide(
     }
     const confirm = needs(grant.limits.confirm, use);
     if (!best || (best.ok && rank[confirm] < rank[best.confirm]))
-      best = { ok: true, confirm, tell: grant.limits.tell ?? [] };
+      best = {
+        ok: true,
+        confirm,
+        tell: grant.limits.tell ?? [],
+        counted:
+          Array.isArray(grant.limits.most) && grant.limits.most.some((cap) => cap.per !== "each"),
+      };
   }
   return best ?? { ok: false, why: firstWhy };
 }
@@ -327,6 +341,7 @@ export function abilityProblem(
   if (!Array.isArray(p.abilities) || !p.abilities.length) return "it has to say which abilities";
   const defs: Ability[] = [];
   for (const name of p.abilities) {
+    if (name === all) return "only the Owner and Manager can do everything";
     const def = Object.hasOwn(described, name) ? described[name] : undefined;
     if (!def) return `there's no ability called ${name}`;
     if (def.reserved) return `only the Owner and Manager can ${def.says}`;

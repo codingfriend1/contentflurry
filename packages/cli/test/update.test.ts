@@ -159,7 +159,7 @@ describe("updating ContentFlurry from the admin", () => {
       roles: ["claude"],
     } as const;
     expect(() => site.broker.updates.start(claude, "0.9.0", "0.3.0")).toThrow(
-      /not allowed|role doesn't open/,
+      /Not allowed to update ContentFlurry: only a person can/,
     );
   });
 });

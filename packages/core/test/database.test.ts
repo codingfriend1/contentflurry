@@ -90,7 +90,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"107 10de25b66eed"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"108 0bdb7380a31a"`);
 });
 
 it("removes the table comments were in before they were items, and keeps the items", () => {
