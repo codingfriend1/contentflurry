@@ -13,6 +13,8 @@ const sessions = table({
 
 Add it to `tables` in [`data/tables.ts`](../data/tables.ts), and it's `db.sessions`.
 
+`db.sessions` checks nothing, so it's only for the broker's own steps, such as sending what's queued. Code acting for someone asks the [collections](../collections/README.md) instead: `site.asPerson(p).content.sessions`, which their roles check, or `site.asRole("sign-in")` for one of the site's own jobs (D-253).
+
 - `about` says what it keeps about people. It's one of the entries in [`personal-data.ts`](../data/personal-data.ts), which fill the Privacy page, or `"nothing"`. A column that differs from the rest says so itself: `name: text().about("accounts")`.
 - `restore` says what restoring a backup does with it.
 
