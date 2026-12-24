@@ -416,7 +416,7 @@ describe("checking before something is published", () => {
 
   it("waits for approval, never covers settings, and can be tested", async () => {
     const { broker, post } = await site(await rule(`return "No.";`, "publish:*"));
-    broker.publish(owner, broker.createDraft(owner, "site", { title: "S" }).id);
+    broker.publish(owner, broker.createDraft(owner, "branding", { title: "S" }).id);
     const doc = post("one");
     expect(() => broker.publish(owner, doc.id, { heed: true })).toThrow(stopped);
     broker.plugins.approve(owner, "rule", []);
@@ -485,7 +485,7 @@ describe("running on a schedule", () => {
 
   it("runs at that time on the site's clock, and catches up once after the site was off", async () => {
     const { broker, work, later, notes } = await site(await daily());
-    const settings = broker.createDraft(owner, "site", {
+    const settings = broker.createDraft(owner, "branding", {
       title: "S",
       timezone: "America/New_York",
     });

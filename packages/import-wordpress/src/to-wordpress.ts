@@ -95,7 +95,7 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
     }
   };
   const notes: string[] = [];
-  const site = broker.find(me, "site", { limit: 1 })[0]?.data ?? {};
+  const site = broker.find(me, "branding", { limit: 1 })[0]?.data ?? {};
   const zone = text(site.timezone) || "UTC";
   const clock = (at: number) => new Date(at).toISOString().slice(0, 19).replace("T", " ");
   const dates = (iso: string) => {

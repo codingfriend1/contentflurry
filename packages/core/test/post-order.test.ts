@@ -78,7 +78,7 @@ describe("the order of all posts", () => {
     const { broker, post } = site();
     const settings = broker.publish(
       owner,
-      broker.createDraft(owner, "site", { title: "Bakery" }).id,
+      broker.createDraft(owner, "branding", { title: "Bakery" }).id,
     );
     const list = (way: 1 | -1 = 1) =>
       broker.find(owner, "posts", { sort: { order: way } }).map((d) => d.slug);
@@ -113,7 +113,7 @@ describe("the order of all posts", () => {
 
   it("says that such a list also changes with the site's settings", () => {
     const { broker } = blog();
-    expect(broker.typesIn("posts", {}, { order: 1 })).toEqual(["posts", "site"]);
+    expect(broker.typesIn("posts", {}, { order: 1 })).toEqual(["posts", "branding"]);
   });
 });
 
@@ -130,7 +130,7 @@ describe("the order the site gives any type", () => {
     });
     const settings = broker.publish(
       owner,
-      broker.createDraft(owner, "site", { title: "Bakery" }).id,
+      broker.createDraft(owner, "branding", { title: "Bakery" }).id,
     );
     const page = (slug: string) =>
       broker.publish(owner, broker.createDraft(owner, "pages", { title: slug, slug }).id).id;
@@ -210,6 +210,6 @@ describe("the order the site gives any type", () => {
 
   it("says that such a list also changes with the site's settings", () => {
     const { broker } = pages();
-    expect(broker.typesIn("pages", {}, { order: 1 })).toEqual(["pages", "site"]);
+    expect(broker.typesIn("pages", {}, { order: 1 })).toEqual(["pages", "branding"]);
   });
 });

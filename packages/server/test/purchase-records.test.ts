@@ -13,7 +13,7 @@ export default definePlugin({
   name: "shop", version: "1.0.0", description: "Sells things.",
   content: { order: { titleField: "item", fields: { item: f.text(),
     email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 3650 }),
-    company: f.text({ eraseOnRequest: true, requiredPreservationDays: settings.site.taxRecordPreservationDays, autoEraseAfterDays: 3650 }) } } },
+    company: f.text({ eraseOnRequest: true, requiredPreservationDays: settings.taxRecordPreservationDays, autoEraseAfterDays: 3650 }) } } },
   actions: { order: async ({ req, content }) => { const { item, email, company } = req.form(); await content.plugins.shop.order.create({ item, email, company }); } },
 });
 `;
@@ -117,7 +117,7 @@ it("lets the owner change the days a plugin starts with, and refuses ones that c
       changed: false,
       fields: [
         {},
-        { name: "company", requiredPreservationDays: settings.site.taxRecordPreservationDays },
+        { name: "company", requiredPreservationDays: settings.taxRecordPreservationDays },
       ],
     },
   ]);

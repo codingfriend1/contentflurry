@@ -90,11 +90,9 @@ export interface PluginContext<
   };
   /** What the owner chose in the plugin's settings, or your defaults. */
   options: Readonly<S>;
-  settings: {
-    /** The site's own, such as `settings.site.title`. */
-    // biome-ignore lint/suspicious/noExplicitAny: each field has a type of its own
-    site: Readonly<{ title?: string; tagline?: string; logo?: string; [field: string]: any }>;
-  };
+  /** What visitors see about the site, such as `branding.title`. */
+  // biome-ignore lint/suspicious/noExplicitAny: each field has a type of its own
+  branding: Readonly<{ title?: string; tagline?: string; logo?: string; [field: string]: any }>;
   /** Whoever is using the site right now. */
   user: {
     /**

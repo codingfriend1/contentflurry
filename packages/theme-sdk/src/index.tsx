@@ -59,8 +59,8 @@ export interface EmailProps extends PageContext {
   stopUrl: string;
 }
 
-/** What the owner wrote about the site. A plugin or the settings file can add to it. */
-export interface SiteSettings {
+/** What visitors see about the site: its name, tagline, logo and the rest of Branding in the admin. */
+export interface Branding {
   title?: string;
   tagline?: string;
   /** The id of an image, for `media.get`. */
@@ -82,9 +82,8 @@ export interface PageContext {
   };
   /** The owner's choices for the options this theme declares in theme.json, or their defaults. */
   options: Readonly<Record<string, string | number | boolean | string[]>>;
-  settings: {
-    site: Readonly<SiteSettings>;
-  };
+  /** What visitors see about the site, such as `branding.title`. */
+  branding: Readonly<Branding>;
   user: {
     /**
      * Whether the visitor is signed in as a member, never who they are. Null when the site has no
@@ -730,8 +729,8 @@ export function Comments({
 }): VNode | null {
   const all = doc ? commentsOf(doc) : null;
   if (!doc || !all || (!all.open && !all.count)) return null;
-  const { settings, user } = page().ctx;
-  const site = settings.site.title || "This site";
+  const { branding, user } = page().ctx;
+  const site = branding.title || "This site";
   const one = (c: CommentData, replies: CommentData[] = []): VNode => {
     const name = c.name || (c.staff ? site : "Reader");
     return (

@@ -15,7 +15,7 @@ describe("fields that are erased when someone asks", () => {
     const fields = {
       name: f.text(days(30, 30)),
       item: f.text(),
-      company: f.text(days(30, settings.site.taxRecordPreservationDays)),
+      company: f.text(days(30, settings.taxRecordPreservationDays)),
       email: f.email(days(90)),
     };
     expect(erasableProblem(fields)).toBeNull();
@@ -27,7 +27,7 @@ describe("fields that are erased when someone asks", () => {
         {
           name: "company",
           autoEraseAfterDays: 30,
-          requiredPreservationDays: settings.site.taxRecordPreservationDays,
+          requiredPreservationDays: settings.taxRecordPreservationDays,
         },
       ],
     });

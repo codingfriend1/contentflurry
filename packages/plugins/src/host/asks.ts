@@ -76,11 +76,11 @@ export class Asks {
     string,
     (by: Pick<Asking, "p" | "tags">, args: unknown) => unknown
   > = {
-    site: ({ tags }) => {
-      tags?.add("type:site");
+    branding: ({ tags }) => {
+      tags?.add("type:branding");
       const { broker } = this.host;
       const ask = { limit: 1, locale: broker.defaultLocale };
-      return broker.find(systemPrincipal, "site", ask)[0]?.data ?? {};
+      return broker.find(systemPrincipal, "branding", ask)[0]?.data ?? {};
     },
     media: ({ p, tags }, args) => {
       const id = text(given(args).id);

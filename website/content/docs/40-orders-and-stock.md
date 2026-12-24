@@ -66,7 +66,7 @@ content: {
       name: f.text({ eraseOnRequest: true, autoEraseAfterDays: 3650 }),
       company: f.text({
         eraseOnRequest: true,
-        requiredPreservationDays: settings.site.taxRecordPreservationDays,
+        requiredPreservationDays: settings.taxRecordPreservationDays,
         autoEraseAfterDays: 3650,
       }),
       total: f.money({ currency: "USD" }),

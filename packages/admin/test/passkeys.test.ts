@@ -493,7 +493,7 @@ describe("passkeys", () => {
       timezone: "Europe/Paris",
     });
     expect(named.headers.get("location")).toBe("/admin/welcome?step=4");
-    const site = broker.find(ownerPrincipal, "site", { limit: 1 })[0];
+    const site = broker.find(ownerPrincipal, "branding", { limit: 1 })[0];
     expect(site?.data).toMatchObject({ title: "Bread & Co", timezone: "Europe/Paris" });
     expect(await (await get("/admin/welcome?step=4")).text()).toContain("Write your first post");
     expect(await (await get("/admin")).text()).not.toContain("Finish setting up your site");
@@ -503,14 +503,14 @@ describe("passkeys", () => {
 
   it("keeps what's already set when the welcome step saves the site again", async () => {
     await signInWithLink();
-    const site = broker.createDraft(ownerPrincipal, "site", {
+    const site = broker.createDraft(ownerPrincipal, "branding", {
       title: "Old",
       homeTitle: "Kept",
       dateStyle: "31 Dec 2026",
     });
     broker.publish(ownerPrincipal, site.id);
     await send("/admin/welcome", { _csrf: await csrf(), title: "New" });
-    expect(broker.find(ownerPrincipal, "site", { limit: 1 })[0]?.data).toMatchObject({
+    expect(broker.find(ownerPrincipal, "branding", { limit: 1 })[0]?.data).toMatchObject({
       title: "New",
       homeTitle: "Kept",
       dateStyle: "31 Dec 2026",

@@ -348,7 +348,7 @@ describe("WordPress import", () => {
     expect(body).toContain(`"src":"${cover?.url}"`);
     expect(body).toMatch(/"src":"\/media\/[0-9a-f-]{36}\/extra\.png"/);
 
-    expect(broker.find(owner, "site", { limit: 1 })[0]?.data).toEqual({
+    expect(broker.find(owner, "branding", { limit: 1 })[0]?.data).toEqual({
       title: "Old & Gold",
       tagline: "A blog",
       timezone: "America/Chicago",

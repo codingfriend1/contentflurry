@@ -22,8 +22,8 @@ export default defineTheme({
   blocks: {
     "key-points": ({ children }) => <aside class="key-points">{children}</aside>,
   },
-  title: ({ doc, search, settings }) => {
-    const { title: site = "My site", tagline } = settings.site;
+  title: ({ doc, search, branding }) => {
+    const { title: site = "My site", tagline } = branding;
     if (search) return search.query ? `Search: ${search.query} | ${site}` : `Search | ${site}`;
     const own = doc?.title ?? doc?.name;
     if (own) return `${own} | ${site}`;

@@ -9,12 +9,12 @@ import {
 } from "@contentflurry/theme-sdk";
 import { type Find, PostList } from "../components/PostList.tsx";
 
-export async function Home({ content, settings, options, media }: LayoutProps) {
+export async function Home({ content, branding, options, media }: LayoutProps) {
   // In the order the owner put them on the Posts page, with new ones first.
   const find: Find = (how) => content.posts.find({ ...how, sort: { order: 1 } });
   return (
     <section>
-      <h1 class="visually-hidden">{settings.site.title ?? "My site"}</h1>
+      <h1 class="visually-hidden">{branding.title ?? "My site"}</h1>
       {(await content.posts.find({ limit: 1 }).count()) ? (
         <PostList find={find} options={options} media={media} />
       ) : (

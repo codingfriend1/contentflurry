@@ -32,7 +32,7 @@ beforeAll(() => {
 beforeEach(() => {
   broker = new Broker({ db: openDatabase(":memory:"), clock });
   renderer = new Renderer({ broker, theme, clock });
-  const site = broker.createDraft(owner, "site", { title: "Test Site", tagline: "Words" });
+  const site = broker.createDraft(owner, "branding", { title: "Test Site", tagline: "Words" });
   broker.publish(owner, site.id);
 });
 
@@ -48,7 +48,7 @@ describe("Renderer with the starter theme", () => {
     const there = new Broker({ db: openDatabase(file), clock });
     const server = new Renderer({ broker: here, theme, clock });
     expect((await server.render("/")).html).not.toContain("Elsewhere");
-    const site = there.createDraft(owner, "site", { title: "Elsewhere" });
+    const site = there.createDraft(owner, "branding", { title: "Elsewhere" });
     there.publish(owner, site.id);
     expect((await server.render("/")).html).toContain("Elsewhere");
   });
@@ -518,7 +518,7 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
   });
 
   it("previews a document without a page of its own on the home page, using the draft", async () => {
-    const siteDoc = publish("site", { title: "Live name" });
+    const siteDoc = publish("branding", { title: "Live name" });
     const menu = publish("pages", { title: "Menu page", slug: "menu-page" });
     const d = broker.updateDraft(
       owner,
@@ -736,7 +736,7 @@ ${rest}
 export default defineTheme({
   Document: async ({ title, doc, children }) => <html><head><title>{title}</title></head><body>{children}</body></html>,
   layouts: { home: ${home}, notFound: () => <p>Nothing here</p>, posts: async ({ doc }) => <p>{doc.title} by {(await doc.authors()).map((a) => a.name)}, {(await doc.related("categories")).map((c) => c.name)}, {(await doc.comments()).length}</p> },
-  title: async ({ doc, settings }) => doc?.title ?? settings.site.title ?? "Home",
+  title: async ({ doc, branding }) => doc?.title ?? branding.title ?? "Home",
 });`,
   });
 

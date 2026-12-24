@@ -75,9 +75,9 @@ describe("the address AI agents connect to", () => {
     const { call } = await connect(key({ publish: true }));
     const info = JSON.parse((await call("site_get")).text) as { types: object };
     expect(Object.keys(info.types)).toContain("posts");
-    expect(Object.keys(info.types)).not.toContain("site");
-    expect((await call("content_find", { type: "site" })).isError).toBe(true);
-    const doc = site.broker.createDraft(owner, "site", { title: "Mine" });
+    expect(Object.keys(info.types)).not.toContain("branding");
+    expect((await call("content_find", { type: "branding" })).isError).toBe(true);
+    const doc = site.broker.createDraft(owner, "branding", { title: "Mine" });
     expect((await call("content_get", { id: doc.id })).isError).toBe(true);
     expect(
       (await call("content_update", { id: doc.id, version: doc.versionId, fields: {} })).isError,

@@ -86,7 +86,7 @@ function seed(site) {
       }).id,
     ]),
   );
-  publish("site", {
+  publish("branding", {
     title: "Fieldnotes",
     tagline: "A sample site running on ContentFlurry",
     timezone: "UTC",

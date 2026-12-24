@@ -340,7 +340,7 @@ describe("saving a role", () => {
       /Owner and Manager/,
     ],
     [
-      { can: ["see"], tables: ["site"], fields: ["all"], whose: "any", if: true },
+      { can: ["see"], tables: ["branding"], fields: ["all"], whose: "any", if: true },
       /Owner and Manager/,
     ],
     [{ can: ["see"], tables: ["images"], fields: ["all"], whose: "own", if: true }, /as a whole/],

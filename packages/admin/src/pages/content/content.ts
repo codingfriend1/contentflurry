@@ -188,9 +188,10 @@ contentPages.post("/views/remove/:type", (c) => {
 // and undone with them (D-197). Themes ask for it with `sort: { order: 1 }`.
 const arrangingAll = async (c: Context<AdminEnv>, type: string): Promise<AdminItem | null> => {
   const { broker, content, contentTypes, me } = c.var;
-  if (!contentTypes().some(([t]) => t === type) || !broker.types.site?.fields.orders) return null;
+  if (!contentTypes().some(([t]) => t === type) || !broker.types.branding?.fields.orders)
+    return null;
   try {
-    const site = await content.site.get({ query: {}, drafts: true });
+    const site = await content.branding.get({ query: {}, drafts: true });
     return site &&
       covers(broker.fieldAccess(me, { id: site.id }).edit, "orders") &&
       broker.may(me, "publish", { id: site.id })
@@ -233,7 +234,7 @@ contentPages.post("/content/:type/order", async (c) => {
   const order = readPostOrder(body);
   // Every other type keeps its order. One that's gone keeps it too, should it come back.
   const { [type]: _, ...others } = ordersOf(site);
-  await content.site.update(
+  await content.branding.update(
     site.id,
     { orders: order ? { ...others, [type]: order } : Object.keys(others).length ? others : null },
     {
@@ -241,7 +242,7 @@ contentPages.post("/content/:type/order", async (c) => {
       message: `Put the ${typeWords(broker).plural(type).toLowerCase()} in order`,
     },
   );
-  await content.site.publish(site.id);
+  await content.branding.publish(site.id);
   return c.redirect(`/admin/content/${type}/order?done=updated`, 303);
 });
 

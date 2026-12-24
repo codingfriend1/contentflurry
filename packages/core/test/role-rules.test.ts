@@ -261,7 +261,7 @@ describe("a role's rules", () => {
       broker.roles.create(owner, { name: "Good", permissions: lines }).id;
     const refused = expect.objectContaining({ code: "CF-AUTH004" });
     expect(() =>
-      save({ can: ["see"], tables: ["site"], fields: ["all"], whose: "any", if: true }),
+      save({ can: ["see"], tables: ["branding"], fields: ["all"], whose: "any", if: true }),
     ).toThrow(refused);
     expect(() => save(...rule({ see: ["nope"] }))).toThrow(refused);
     expect(() => save(...rule({ if: { stage: "gone" }, see: "all" }))).toThrow(refused);

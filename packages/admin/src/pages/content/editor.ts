@@ -421,7 +421,7 @@ function editor(
   const settings = type === "design" ? declaredOptions() : {};
   // The order of all of each type is put on that type's page.
   const fields = Object.entries(def.fields).filter(
-    ([n]) => covers(access.read, n) && !(type === "site" && n === "orders"),
+    ([n]) => covers(access.read, n) && !(type === "branding" && n === "orders"),
   );
   const render = ([name, field]: [string, FieldDef]) =>
     !covers(access.edit, name)
@@ -442,7 +442,7 @@ function editor(
   const title =
     type === "design"
       ? `Customize ${currentThemeName}`
-      : type === "site"
+      : type === "branding"
         ? "Site settings"
         : doc
           ? String(doc.data.title ?? doc.data.name ?? label(type))

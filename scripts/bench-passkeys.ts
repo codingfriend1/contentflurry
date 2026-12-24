@@ -7,7 +7,7 @@ const { site, owner, close } = await testSite();
 const { broker } = site;
 const publish = (type: string, data: Record<string, unknown>) =>
   broker.publish(owner, broker.createDraft(owner, type, data).id);
-publish("site", { title: "Bench", timezone: "UTC" });
+publish("branding", { title: "Bench", timezone: "UTC" });
 for (let i = 0; i < 200; i++) publish("posts", { title: `Post ${i}`, slug: `post-${i}` });
 for (let i = 0; i < 3; i++)
   broker.passkeys.create(owner, { id: `key-${i}`, publicKey: "pk", counter: 0, name: `Key ${i}` });

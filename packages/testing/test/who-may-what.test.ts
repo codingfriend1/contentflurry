@@ -152,7 +152,7 @@ function address({ path }: Route): string {
     [/^\/admin\/plugins\/versions\//, ids.plugin],
   ].find(([where]) => (where as RegExp).test(path))?.[1] as string | undefined;
   const type = path.startsWith("/admin/singleton")
-    ? "site"
+    ? "branding"
     : path.startsWith("/admin/collected")
       ? "plugins.contact.message"
       : "posts";

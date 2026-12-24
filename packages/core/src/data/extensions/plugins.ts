@@ -165,7 +165,7 @@ export class Plugins {
   /** Store the owner's choices, checked by the plugin host. They show on the site straight away. */
   saveSettings(p: Principal, name: string, settings: Record<string, unknown>): void {
     this.host.allow(p, { can: "write", table: "plugins", to: "change a plugin's settings" });
-    this.host.confirmBefore(p, [["publish", "site"]], "change a plugin's settings");
+    this.host.confirmBefore(p, [["publish", "branding"]], "change a plugin's settings");
     const before = this.settings(name);
     const changed = [...new Set([...Object.keys(before), ...Object.keys(settings)])].filter(
       (key) => JSON.stringify(before[key]) !== JSON.stringify(settings[key]),

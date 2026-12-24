@@ -26,7 +26,7 @@ export function Post({ doc }: LayoutProps) {
 | `content` | [The site's content](/docs/content-api), to read what's live |
 | `media.get(id)` | `url`, `alt`, `width`, `height`, `mime` and `srcset`, or null |
 | `options` | What the owner chose in your theme's settings. |
-| `settings.site` | The site's own: `title`, `tagline`, `logo` |
+| `branding` | What visitors see about the site: `title`, `tagline`, `logo` |
 | `user.isSignedIn` | True or false. Null on a site without members |
 | `insights.get(doc.id)` | `views`, `visits`, `reads`, `likes` and what plugins count, as of the last ten minutes |
 | `search` | On the search page: `query`, `results`, `close` and `more` |
@@ -51,7 +51,7 @@ export default defineTheme({
 |---|---|
 | `Document` | The whole HTML page around a layout |
 | `layouts` | One for each content type, and `home`, `notFound`, `list`, `search` and `default` |
-| `title` | `({ doc, settings }) => "…"`, for the browser's tab |
+| `title` | `({ doc, branding }) => "…"`, for the browser's tab |
 | `blocks` | [How your own blocks are drawn](/docs/blocks-and-places#make-a-block) |
 
 ## Components

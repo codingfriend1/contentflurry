@@ -144,7 +144,7 @@ home.get("/", async (c) => {
         <div><strong>You have no passkey yet.</strong> <span class="muted">Without one you need a new sign-in link each time.</span></div>
         <a class="button" href="/admin/account">Add a passkey</a></li>`,
     );
-  if (isOwner(p) && !(await content.site.get({ query: {} })))
+  if (isOwner(p) && !(await content.branding.get({ query: {} })))
     todo.unshift(
       html`<li>
         <div><strong>Finish setting up your site.</strong> <span class="muted">Bring in a WordPress site, or name a new one.</span></div>

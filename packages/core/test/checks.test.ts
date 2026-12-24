@@ -71,7 +71,7 @@ describe("checks before publishing", () => {
     expect(check("[x](/old)")).toEqual([]);
     expect(check("[x](/blog)")).toHaveLength(1);
     const home = publish("pages", { title: "Home", slug: "home" });
-    publish("site", { title: "Garden", homePage: home.id });
+    publish("branding", { title: "Garden", homePage: home.id });
     expect(check("[x](/blog)")).toEqual([]);
   });
 

@@ -3,7 +3,7 @@
 // makes one, then gets posts, comments, plugins they approved, a plugin and a theme of their own, and
 // a reaction. `node scripts/check-update.ts 0.24.0` starts from another version.
 import { spawn } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -207,6 +207,24 @@ async function look(cookie: string) {
   };
 }
 
+/** The release notes' "what to write now" for this version, as changes to a theme's files. */
+const changes: [RegExp, string][] = [
+  [/settings\.site\b/g, "branding"],
+  [/\{ doc, search, settings \}/g, "{ doc, search, branding }"],
+  [/\{ doc, settings \}/g, "{ doc, branding }"],
+  [/\{ content, settings, options, media \}/g, "{ content, branding, options, media }"],
+  [/^ {2}settings,$/gm, "  branding,"],
+];
+function writeNow(dir: string) {
+  for (const file of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
+    if (!/\.(tsx?|jsx?)$/.test(file)) continue;
+    const path = join(dir, file);
+    const was = readFileSync(path, "utf8");
+    const now = changes.reduce((text, [from, to]) => text.replace(from, to), was);
+    if (now !== was) writeFileSync(path, now);
+  }
+}
+
 try {
   await must("npx", ["--yes", `create-contentflurry@${old}`, "my-site", "--no-start"], home);
   writeFileSync(join(home, "npm.mjs"), pretendNpm);
@@ -253,6 +271,8 @@ export default {
       `Plugins aren't on: ${JSON.stringify({ on: before.on, waiting: before.waiting })}`,
     );
 
+  // What the release notes say to write now, done to their theme as they'd do it before updating.
+  writeNow(join(site, "theme"));
   await send("/admin/updates", "/admin/updates/now", cookie);
   await send("/admin/updates", "/admin/updates/install", cookie);
   const from = Date.now();

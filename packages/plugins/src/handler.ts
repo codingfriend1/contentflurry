@@ -88,7 +88,7 @@ const value = await run(Object.freeze({
       later("saveImage", "media.create", { service: from, path, options }),
   }),
   options,
-  settings: Object.freeze({ get site() { return call("site"); } }),
+  get branding() { return call("branding"); },
   user: Object.freeze({
     isSignedIn: signedIn ?? null,
     get me() { return call("member"); },

@@ -72,7 +72,7 @@ export const systemPrincipal: Principal = {
   name: "Plugin host",
   permissions: [
     { can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true },
-    { can: ["see"], tables: ["site"], fields: ["all"], whose: "any", if: { published: true } },
+    { can: ["see"], tables: ["branding"], fields: ["all"], whose: "any", if: { published: true } },
   ],
 };
 

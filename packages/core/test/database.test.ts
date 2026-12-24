@@ -90,7 +90,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"105 a4243256663d"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"106 a4243256663d"`);
 });
 
 it("removes the table comments were in before they were items, and keeps the items", () => {
@@ -111,5 +111,32 @@ it("removes the table comments were in before they were items, and keeps the ite
   expect(now.prepare("SELECT id FROM documents WHERE type = 'comments'").all()).toEqual([
     { id: "c1" },
   ]);
+  now.close();
+});
+
+it("calls the site's own settings branding, also in the roles that open them", () => {
+  const path = file();
+  const old = openDatabase(path);
+  const at = "2026-01-01T00:00:00.000Z";
+  const opens = JSON.stringify([{ can: ["see"], tables: ["posts", "site"], fields: ["all"] }]);
+  old.exec(`
+    INSERT INTO documents (id, type, locale, status, created_by, created_at, updated_at)
+      VALUES ('s1', 'site', 'en', 'published', 'system', '${at}', '${at}');
+    INSERT INTO roles (id, name, description, permissions, created_at, updated_at)
+      VALUES ('r1', 'Writers', '', '${opens}', '${at}', '${at}');
+    INSERT INTO erase_rules (type, field, auto_erase_after_days, required_preservation_days)
+      VALUES ('orders', 'email', 30, 'settings.site.taxRecordPreservationDays');
+    PRAGMA user_version = ${firstVersion + 1};
+  `);
+  old.close();
+  const now = openDatabase(path);
+  expect(now.prepare("SELECT type FROM documents WHERE id = 's1'").get()).toEqual({
+    type: "branding",
+  });
+  const role = now.prepare("SELECT permissions FROM roles").get() as { permissions: string };
+  expect(JSON.parse(role.permissions)[0].tables).toEqual(["posts", "branding"]);
+  expect(now.prepare("SELECT required_preservation_days AS d FROM erase_rules").get()).toEqual({
+    d: "settings.taxRecordPreservationDays",
+  });
   now.close();
 });

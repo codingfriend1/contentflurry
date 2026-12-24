@@ -514,10 +514,10 @@ export default definePlugin({
   version: "1.0.0",
   description: "For tests.",
   permissions: [],
-  widgets: { today: { render: ({ today, settings }: any) => today + " " + settings.site.title } },
+  widgets: { today: { render: ({ today, branding }: any) => today + " " + branding.title } },
 });`,
   });
   const t = await testPlugin(dir, { now: "2026-03-02T01:00:00Z" });
-  t.add("site", { title: "Away", timezone: "America/Chicago" });
+  t.add("branding", { title: "Away", timezone: "America/Chicago" });
   expect(await t.widget("today")).toContain("2026-03-01 Away");
 });

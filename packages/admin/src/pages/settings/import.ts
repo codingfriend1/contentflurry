@@ -252,7 +252,7 @@ importPages.get("/welcome", async (c) => {
   const { hidden, me, page, broker, content, fieldInput, options } = c.var;
   const p = me;
   if (!isOwner(p)) return c.redirect("/admin");
-  const site = await content.site.get({ query: {} }, { drafts: true });
+  const site = await content.branding.get({ query: {} }, { drafts: true });
   const hasKey = broker.passkeys.find(p).length > 0;
   // Someone coming back to a site that's set up, such as after losing a passkey, goes straight there.
   if (!c.req.query("step") && site)
@@ -282,7 +282,7 @@ importPages.get("/welcome", async (c) => {
     );
   if (step === 2) return moveIn(c);
   if (step === 3) {
-    const field = (name: string) => broker.types.site?.fields[name] as FieldDef;
+    const field = (name: string) => broker.types.branding?.fields[name] as FieldDef;
     return welcomePage(
       c,
       3,
@@ -329,16 +329,18 @@ importPages.get("/welcome", async (c) => {
 importPages.post("/welcome", async (c) => {
   const { me, broker, content, options } = c.var;
   const p = me;
-  const def = broker.types.site;
+  const def = broker.types.branding;
   if (!def) return c.notFound();
   const body = formData(c);
   const all = readFields(def, body);
   const data = Object.fromEntries(
     ["title", "tagline", "timezone", "hideFromSearch"].map((n) => [n, all[n]]),
   );
-  const now = await content.site.get({ query: {} }, { drafts: true });
-  const saved = now ? await content.site.update(now.id, data) : await content.site.create(data);
-  if (saved.status !== "published") await content.site.publish(saved.id);
+  const now = await content.branding.get({ query: {} }, { drafts: true });
+  const saved = now
+    ? await content.branding.update(now.id, data)
+    : await content.branding.create(data);
+  if (saved.status !== "published") await content.branding.publish(saved.id);
   if (options.updates && body.updatesAsked === "1") {
     broker.updates.update(p, { wanted: body.updates === "1" });
     if (body.updates === "1") void options.updates.check();
@@ -476,7 +478,8 @@ function leftToDo(c: Context<AdminEnv>, report: ImportReport, welcome: boolean):
     ]),
     ...report.steps.flatMap(({ about, says, plugin = "" }): [string, string, string][] => {
       // The next page of the welcome asks for it.
-      if (about === "timezone") return welcome ? [] : [[says, "/admin/singleton/site", "Check it"]];
+      if (about === "timezone")
+        return welcome ? [] : [[says, "/admin/singleton/branding", "Check it"]];
       if (about === "comments") return [[says, "/admin/comments", "Open comments"]];
       const waits = waiting(c).some(({ name }) => name === plugin);
       return waits || options.plugins?.isActive(plugin)

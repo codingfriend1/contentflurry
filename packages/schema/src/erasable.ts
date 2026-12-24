@@ -53,12 +53,12 @@ export function erasableProblem(fields: Fields): { field: string; message: strin
       };
     if (
       least !== undefined &&
-      least !== settings.site.taxRecordPreservationDays &&
+      least !== settings.taxRecordPreservationDays &&
       !(least === 0 || someDays(least))
     )
       return {
         field,
-        message: `\`requiredPreservationDays\` is up to ${mostDays} days, or \`settings.site.taxRecordPreservationDays\`. Leave it out to erase the field as soon as they ask`,
+        message: `\`requiredPreservationDays\` is up to ${mostDays} days, or \`settings.taxRecordPreservationDays\`. Leave it out to erase the field as soon as they ask`,
       };
     if (!someDays(most))
       return {

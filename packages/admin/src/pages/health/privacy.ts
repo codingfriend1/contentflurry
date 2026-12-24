@@ -72,7 +72,7 @@ privacy.post("/keep", (c) => {
             name,
             autoEraseAfterDays: Number(form[`most:${name}`]),
             requiredPreservationDays: form[`tax:${name}`]
-              ? settings.site.taxRecordPreservationDays
+              ? settings.taxRecordPreservationDays
               : Number(form[`least:${name}`] ?? 0),
           })),
     );
@@ -146,7 +146,7 @@ const recordsCard = (c: Context<AdminEnv>) => {
         <form method="post" action="/admin/privacy/keep">${hidden(c)}
           <input type="hidden" name="type" value="${type}" />
           ${fields.map(({ name, autoEraseAfterDays, requiredPreservationDays }) => {
-            const tax = requiredPreservationDays === settings.site.taxRecordPreservationDays;
+            const tax = requiredPreservationDays === settings.taxRecordPreservationDays;
             const id = `keep-${type}-${name}`;
             return html`<fieldset><legend>${broker.types[type]?.fields[name]?.label ?? label(name)}</legend>
               <label class="field" for="${id}-least">Keep at least this many days, even when they ask
@@ -181,7 +181,7 @@ const canStartNotice = (c: Context<AdminEnv>) => {
 privacy.post("/notice", async (c) => {
   const { broker, content, me, pluginLabel } = c.var;
   if (!canStartNotice(c)) return c.notFound();
-  const site = await content.site.get({ query: {} });
+  const site = await content.branding.get({ query: {} });
   const draft = await content.pages.create(
     {
       title: "Privacy",

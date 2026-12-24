@@ -266,10 +266,10 @@ export function adminAreas(admin: Session) {
       pages: [
         {
           label: "Site",
-          href: "/admin/singleton/site",
+          href: "/admin/singleton/branding",
           blurb: "Name, time zone, home page and how search engines see your site.",
         },
-        ...(broker.may(me(), "create", "redirects") && broker.may(me(), "publish", "site")
+        ...(broker.may(me(), "create", "redirects") && broker.may(me(), "publish", "branding")
           ? [
               {
                 label: "Addresses",
