@@ -1,5 +1,6 @@
 import { type ContentType, startingData } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
+import type { Operation } from "../../access/role.ts";
 import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { slugify } from "../../content/slugify.ts";
 import { wordsFor } from "../../content/type-names.ts";
@@ -9,10 +10,12 @@ import { isGroupName } from "../groups.ts";
 import { oneLine } from "../mail.ts";
 import { buildPath, freeSlug } from "../paths.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
+import { Publishing } from "../rules/publishing.ts";
+import { Rules } from "../rules/rules.ts";
 import { Scheduling } from "../scheduling.ts";
 import { announce } from "../subscribers.ts";
 import { dateField, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
-import { RuleLayer } from "./rules.ts";
+import { Search } from "./search.ts";
 import type { Audience, Data, Doc, DocRow } from "./types.ts";
 
 /** The message on versions the admin saves on its own while someone writes. */
@@ -26,7 +29,39 @@ function slugOf(def: ContentType, data: Data): string | null {
 const emptySlugOut = ({ slug, ...rest }: Data): Data => (slug ? { ...rest, slug } : rest);
 
 /** Writing content: drafts, versions, publishing now or later, who can open it, and the trash. */
-export abstract class Documents extends RuleLayer {
+export abstract class Documents extends Search {
+  /** What has to be right first (D-155). */
+  readonly rules = new Rules({
+    ...this.context(),
+    ...this.forPublishing(),
+    types: this.types,
+    siteUrl: this.siteUrl,
+    roles: this.roles,
+    reading: this,
+    withoutSensitive: (type, data) => this.withoutSensitive(type, data),
+  });
+
+  /** What plugins say about it (D-113), and what didn't go as planned. */
+  readonly publishing = new Publishing({
+    ...this.context(),
+    ...this.forPublishing(),
+    ownerMail: this.ownerMail,
+    pluginJobs: this.pluginJobs,
+    isCollected: (type) => this.collectedTypes.has(type),
+  });
+
+  private forPublishing() {
+    return {
+      holds: (p: Principal, op: Operation, table: string, record?: DocRow) =>
+        this.holds(p, op, table, record),
+      row: (id: string) => this.row(id),
+      versionData: (id: string) => this.versionData(id),
+      titleOf: (type: string) => this.titleOf(type),
+      one: (type: string) => this.one(type),
+      typeDef: (type: string) => this.typeDef(type),
+    };
+  }
+
   /** Publishing a draft at a set time. */
   readonly schedule = new Scheduling({
     ...this.context(),
