@@ -16,7 +16,7 @@ import { Scheduling } from "../scheduling.ts";
 import { announce } from "../subscribers.ts";
 import { dateField, minutes, originOf, sameData, scheduler, siteOrder, uuidv7 } from "./helpers.ts";
 import { Search } from "./search.ts";
-import type { Audience, Data, Doc, DocRow } from "./types.ts";
+import type { Audience, Data, Doc, DocRow, VersionInfo } from "./types.ts";
 
 /** The message on versions the admin saves on its own while someone writes. */
 export const autosaveMessage = "Autosaved";
@@ -618,6 +618,27 @@ export abstract class Documents extends Search {
     return this.view(p, this.load(id, "published"));
   }
 
+  history(p: Principal, id: string): VersionInfo[] {
+    this.notPlain(id, "history");
+    const row = this.row(id);
+    this.allow(p, {
+      can: "see",
+      table: row.type,
+      to: `see the history of this ${this.one(row.type)}`,
+      record: row,
+    });
+    return this.drafts(row.type)
+      .history(id)
+      .map((v) => ({
+        id: v.id,
+        createdBy: v.by,
+        createdAt: v.at,
+        message: v.message,
+        published: v.live,
+        current: v.current,
+      }));
+  }
+
   /** Go back to an earlier version: it becomes the new draft. Publish to make it live. */
   revert(p: Principal, id: string, versionId: string): Doc {
     this.notPlain(id, "versions");
@@ -794,6 +815,13 @@ export abstract class Documents extends Search {
           v && { id: v.id, data: v.data, by: v.createdBy, at: v.createdAt, message: v.message }
         );
       },
+      versions: (record) =>
+        db
+          .ask<{ id: string; createdBy: string; createdAt: string; message: string | null }>(
+            "SELECT id, created_by, created_at, message FROM versions WHERE document_id = ? ORDER BY rowid DESC",
+            record,
+          )
+          .map((v) => ({ id: v.id, by: v.createdBy, at: v.createdAt, message: v.message })),
       add: (record, v) => {
         db.versions.add({
           id: v.id,
