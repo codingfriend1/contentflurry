@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@contentflurry/authentication": "workspace:*",
+    "@contentflurry/collections": "workspace:*",
     "@contentflurry/core": "workspace:*",
     "@contentflurry/import-wordpress": "workspace:*",
     "@contentflurry/limits": "workspace:*",

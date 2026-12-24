@@ -1,5 +1,5 @@
+import { currencyProblem } from "@contentflurry/collections/money";
 import type { FieldDef } from "@contentflurry/schema";
-import { currencyProblem } from "@contentflurry/schema";
 import { z } from "zod";
 
 /*

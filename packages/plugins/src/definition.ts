@@ -1,3 +1,4 @@
+import { currencyProblem } from "@contentflurry/collections/money";
 import {
   type CountedEvent,
   eventPeople,
@@ -25,7 +26,6 @@ import {
 import { freshSeconds, type InteractiveParts } from "@contentflurry/render";
 import {
   type ContentType,
-  currencyProblem,
   erasableProblem,
   explicitProblem,
   rateLimitProblem,

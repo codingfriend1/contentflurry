@@ -1,3 +1,4 @@
+import { moneyFromText } from "@contentflurry/collections/money";
 import {
   ContentFlurryError,
   type Data,
@@ -6,7 +7,7 @@ import {
   slugify,
   toZoned,
 } from "@contentflurry/core";
-import { type ContentType, moneyFromText } from "@contentflurry/schema";
+import type { ContentType } from "@contentflurry/schema";
 import { normalizeDoc } from "../editor/normalize.ts";
 import { siteZone } from "./dates.ts";
 

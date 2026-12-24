@@ -1,6 +1,6 @@
+import { currencyProblem } from "@contentflurry/collections/money";
 import {
   type ContentType,
-  currencyProblem,
   erasableProblem,
   explicitProblem,
   type FieldDef,

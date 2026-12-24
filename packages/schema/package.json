@@ -12,7 +12,6 @@
     "./f": "./src/f.ts",
     "./insights": "./src/insights.ts",
     "./people": "./src/people.ts",
-    "./money": "./src/money.ts",
     "./video": "./src/video.ts",
     "./package.json": "./package.json"
   },

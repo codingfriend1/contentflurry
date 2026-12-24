@@ -1,5 +1,6 @@
+import { fieldToZod } from "@contentflurry/collections/validate";
 import { describe, expect, it } from "vitest";
-import { f, fieldToZod, routeParams, type, typeToZod } from "../src/index.ts";
+import { f, routeParams, type, typeToZod } from "../src/index.ts";
 
 describe("schema DSL", () => {
   it("reads route parameters", () => {

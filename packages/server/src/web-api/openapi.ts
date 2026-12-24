@@ -1,6 +1,7 @@
 import type { ApiDescription } from "@contentflurry/admin";
+import { plainFieldSchema } from "@contentflurry/collections/validate";
 import type { Broker, Principal } from "@contentflurry/core";
-import { isCollection, plainFieldSchema } from "@contentflurry/schema";
+import { isCollection } from "@contentflurry/schema";
 
 type Json = Record<string, unknown>;
 

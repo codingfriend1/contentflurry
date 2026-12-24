@@ -262,6 +262,9 @@ importers:
       '@contentflurry/query':
         specifier: workspace:*
         version: link:../query
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   libraries/errors:
     dependencies:
@@ -341,6 +344,9 @@ importers:
       '@contentflurry/authentication':
         specifier: workspace:*
         version: link:../../libraries/authentication
+      '@contentflurry/collections':
+        specifier: workspace:*
+        version: link:../../libraries/collections
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
@@ -563,6 +569,9 @@ importers:
       '@contentflurry/cache':
         specifier: workspace:*
         version: link:../../libraries/cache
+      '@contentflurry/collections':
+        specifier: workspace:*
+        version: link:../../libraries/collections
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
@@ -599,6 +608,9 @@ importers:
       '@contentflurry/admin':
         specifier: workspace:*
         version: link:../admin
+      '@contentflurry/collections':
+        specifier: workspace:*
+        version: link:../../libraries/collections
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
@@ -691,6 +703,9 @@ importers:
 
   packages/theme-sdk:
     dependencies:
+      '@contentflurry/collections':
+        specifier: workspace:*
+        version: link:../../libraries/collections
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema

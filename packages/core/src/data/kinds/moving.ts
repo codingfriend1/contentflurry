@@ -1,6 +1,6 @@
+import { fieldToZod } from "@contentflurry/collections/validate";
 import {
   type FieldDef,
-  fieldToZod,
   isCollection,
   linksTo,
   routeParams,

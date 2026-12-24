@@ -1,6 +1,6 @@
+import { fieldToZod } from "@contentflurry/collections/validate";
 import { z } from "zod";
 import type { FieldDef } from "./f.ts";
-import { fieldToZod } from "./fields.ts";
 
 /**
  * A kind of content, as a site's settings file or a plugin describes it, under the name code uses

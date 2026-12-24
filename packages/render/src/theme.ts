@@ -136,7 +136,7 @@ export function compileTheme(
     "insights.ts",
     "insights.js",
   ]);
-  modules["@contentflurry/schema/money"] = shared("@contentflurry/schema", [
+  modules["@contentflurry/collections/money"] = shared("@contentflurry/collections", [
     "money.ts",
     "money.js",
   ]);
