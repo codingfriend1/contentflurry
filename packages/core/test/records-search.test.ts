@@ -69,3 +69,10 @@ it("looks inside a list, and leaves out what's listed", () => {
   expect(ids(db.media.find({ tags: { $hasContaining: "UMM" } }).all())).toEqual(["b"]);
   expect(ids(db.media.find({ id: { $nin: ["a", "b"] } }).all())).toEqual(["c"]);
 });
+
+it("sorts by several columns, the first first", () => {
+  const rows = views();
+  rows.update({ id: "3" }, { shared: true });
+  const order = rows.find({ sort: { shared: -1, name: 1 } }).map((v) => v.id);
+  expect(order).toEqual(["3", "1", "2"]);
+});
