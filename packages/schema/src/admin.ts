@@ -94,6 +94,7 @@ type Which = string | Parameters<ContentOf["update"]>[0];
 
 /** What the site keeps about an item beside its fields. */
 export interface Saved {
+  locale: string;
   /** Who made it: the id of a person, Claude or a plugin. */
   createdBy: string;
   createdAt: string;
@@ -120,6 +121,8 @@ export interface AdminFindOptions extends FindOptions {
   author?: string;
   /** Where it stands. `changes` are live with something newer that isn't. */
   state?: "draft" | "scheduled" | "live" | "changes" | "unpublished";
+  /** After the item with this id, for the next step of a long list. */
+  after?: string;
 }
 
 interface AdminFound extends Omit<Found, "then"> {
@@ -140,14 +143,17 @@ export interface AdminContentOf
   create(
     data: Record<string, unknown>,
     options?: { locale?: string; message?: string },
-  ): Promise<Item>;
+  ): Promise<AdminItem>;
   update(
     which: Which,
     data: Record<string, unknown>,
     options?: { message?: string; version?: string | undefined },
-  ): Promise<Item>;
+  ): Promise<AdminItem>;
   /** With `heed`, a plugin's advice stops it too, so they can read that first. */
-  publish(which: Which, options?: { heed?: boolean; version?: string | undefined }): Promise<Item>;
+  publish(
+    which: Which,
+    options?: { heed?: boolean; version?: string | undefined },
+  ): Promise<AdminItem>;
   /** Off the site. It's kept as a draft. */
   unpublish(which: Which): Promise<Item>;
 }

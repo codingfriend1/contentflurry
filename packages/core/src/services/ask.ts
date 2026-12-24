@@ -26,7 +26,7 @@ const optionNames = [
   "locale",
   "version",
 ];
-const adminOptionNames = [...optionNames, "search", "author", "state", "message", "heed"];
+const adminOptionNames = [...optionNames, "search", "author", "state", "message", "heed", "after"];
 
 /**
  * An option that isn't one is a mistake, and leaving it out would ask for everything:

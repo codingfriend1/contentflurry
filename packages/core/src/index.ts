@@ -407,7 +407,7 @@ export {
   verify,
 } from "./security/signing.ts";
 export { isRecord } from "./services/ask.ts";
-export { ContentService, type ContentServiceOptions } from "./services/content.ts";
+export { ContentService, type ContentServiceOptions, siteContent } from "./services/content.ts";
 export { GroupService } from "./services/groups.ts";
 export { InsightsService, type InsightsServiceOptions } from "./services/insights.ts";
 export { PeopleService, type PeopleServiceOptions } from "./services/people.ts";

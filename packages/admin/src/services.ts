@@ -1,5 +1,5 @@
-import { ContentService, GroupService, PeopleService, TeamService } from "@contentflurry/core";
-import { adminContentFor, adminPeopleFor, teamsFor } from "@contentflurry/schema/admin";
+import { GroupService, PeopleService, siteContent, TeamService } from "@contentflurry/core";
+import { adminPeopleFor, teamsFor } from "@contentflurry/schema/admin";
 import { groupsFor } from "@contentflurry/schema/people";
 import type { Session } from "./tools.ts";
 
@@ -9,9 +9,7 @@ import type { Session } from "./tools.ts";
  */
 export function adminServices({ broker, me }: Pick<Session, "broker" | "me">) {
   return {
-    content: adminContentFor((type, verb, ask) =>
-      new ContentService(broker, me(), { admin: true }).call(type, verb, ask),
-    ),
+    content: siteContent(broker, me),
     people: adminPeopleFor((kind, verb, ask) =>
       new PeopleService(broker, me()).call(kind, verb, ask),
     ),
