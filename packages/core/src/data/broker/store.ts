@@ -213,14 +213,14 @@ export abstract class Store {
 
   /** A type whose address the owner can change. Others come back as they are. */
   protected addressed(type: string, def: ContentType): ContentType {
-    const usual = isCollection(def) && type !== "pages" ? prefixOf(def.url) : null;
+    const usual = isCollection(def) && type !== "pages" ? prefixOf(def.route) : null;
     if (usual === null) {
       this.usualPrefixes.delete(type);
       return def;
     }
     this.usualPrefixes.set(type, usual);
     // Read through, so every part of the site follows the owner's choice as soon as it's made.
-    return Object.defineProperty({ ...def }, "url", {
+    return Object.defineProperty({ ...def }, "route", {
       enumerable: true,
       get: () => routeUnder(this.chosenPrefixes().get(type) ?? usual),
     });

@@ -223,7 +223,7 @@ export async function importWordPress(
     return typeFor(choice, label);
   }
   function typeFor(choice: KindChoice, label: string): string | null {
-    if ("into" in choice) return broker.types[choice.into]?.url ? choice.into : null;
+    if ("into" in choice) return broker.types[choice.into]?.route ? choice.into : null;
     const same = Object.keys(broker.types).find(
       (t) =>
         canHold(broker, t) &&
@@ -338,7 +338,7 @@ export async function importWordPress(
     }
   };
   const newPath = (type: string, data: Data) => {
-    const pattern = broker.types[type]?.url;
+    const pattern = broker.types[type]?.route;
     if (!pattern) return null;
     return routeParams(pattern).reduce(
       (path, param) => path.replace(`:${param}`, encodeURIComponent(String(data[param] ?? ""))),
@@ -1051,7 +1051,7 @@ export async function importWordPress(
 
 /** Whether old content can go in this type: it has pages, and isn't for sorting others. */
 export const canHold = (broker: Broker, type: string): boolean =>
-  Boolean(broker.types[type]?.url) &&
+  Boolean(broker.types[type]?.route) &&
   type !== "categories" &&
   type !== "tags" &&
   !broker.isCollected(type);

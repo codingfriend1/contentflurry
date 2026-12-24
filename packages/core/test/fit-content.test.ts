@@ -9,7 +9,7 @@ const owner = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] 
 
 const event = (fields: ContentType["fields"]) => ({
   event: type.collection({
-    url: "/events/:slug",
+    route: "/events/:slug",
     titleField: "title",
     fields: { title: f.text({ required: true }), slug: f.slug(), ...fields },
   }),

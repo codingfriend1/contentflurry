@@ -317,7 +317,7 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
       const status = live ? (open ? "publish" : "private") : goesLive && open ? "future" : "draft";
       const number = numberOf(doc.id);
       const slug = doc.slug ?? text(data.slug);
-      const path = def.url ? prefixOf(broker, me, type, def) : key;
+      const path = def.route ? prefixOf(broker, me, type, def) : key;
       const { utc, here, at } = dates(
         (!live && goesLive) || text(data.publishedAt) || doc.createdAt,
       );
@@ -448,8 +448,8 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
           others.map(([type, { key, def }]) => ({
             key,
             ...broker.kinds.called(type),
-            open: Boolean(def.url),
-            path: def.url ? prefixOf(broker, me, type, def) : "",
+            open: Boolean(def.route),
+            path: def.route ? prefixOf(broker, me, type, def) : "",
           })),
         )
       : null,
@@ -483,7 +483,7 @@ const own = (name: string, { kind }: FieldDef): boolean =>
 /** The part of an address before the slug, such as `blog`, or "" at the top. */
 function prefixOf(broker: Broker, me: Principal, type: string, def?: ContentType): string {
   const chosen = broker.addresses.find(me).find((one) => one.type === type)?.prefix;
-  return (chosen ?? def?.url?.replace(/:slug$/, "") ?? "").replace(/^\/+|\/+$/g, "");
+  return (chosen ?? def?.route?.replace(/:slug$/, "") ?? "").replace(/^\/+|\/+$/g, "");
 }
 
 const php = (value: string): string => `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;

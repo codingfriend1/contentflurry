@@ -47,7 +47,7 @@ Say what your site holds, and you get an editor, pages and an API for it:
 ```ts
 // contentflurry.config.ts
 recipes: {
-  url: "/recipes/:slug",
+  route: "/recipes/:slug",
   titleField: "title",
   fields: {
     title: f.text({ required: true }),

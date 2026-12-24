@@ -41,10 +41,10 @@ export class PluginKinds {
     for (const [name, def] of Object.entries(types)) this.host.checkNames(name, def);
     for (const [name, def] of Object.entries(types)) {
       this.fromBefore(name);
-      const opening = Boolean(def.url || def.public);
+      const opening = Boolean(def.route || def.public);
       const open = opening && this.opens(name);
       if (opening && !open) kept.push(name);
-      const { url: _, public: __, ...hidden } = def;
+      const { route: _, public: __, ...hidden } = def;
       this.host.known.plugin.set(name, def);
       // A copy, since a site can add fields to one with pages.
       const own = this.host.addressed(name, { ...(open ? def : hidden) });

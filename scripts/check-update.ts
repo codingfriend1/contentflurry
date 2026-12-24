@@ -222,7 +222,7 @@ export default {
   plugins: ["./plugins/guestbook"],
   content: {
     recipes: {
-      url: "/recipes/:slug",
+      route: "/recipes/:slug",
       titleField: "title",
       fields: {
         title: f.text({ required: true }),

@@ -235,7 +235,7 @@ export const manifestSchema = z.strictObject({
             field,
           ),
           /** Gives each item a page anyone can read, such as `/books/:slug`. Without it, the type is private. */
-          url: z
+          route: z
             .string()
             .regex(/^\/[^:]+\/:slug$/, 'end it with "/:slug", like "/books/:slug"')
             .refine((r) => !prefixProblem(r.slice(1, -"/:slug".length)), {

@@ -24,7 +24,7 @@ const nothing = async () => {
 const books = {
   label: "Books",
   one: "Book",
-  url: "/books/:slug",
+  route: "/books/:slug",
   titleField: "title",
   fields: {
     title: f.text({ required: true }),

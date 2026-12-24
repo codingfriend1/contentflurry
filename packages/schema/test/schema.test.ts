@@ -16,7 +16,7 @@ describe("schema DSL", () => {
   it("builds strict validators for a kind", () => {
     const post = typeToZod(
       type.collection({
-        url: "/blog/:slug",
+        route: "/blog/:slug",
         fields: {
           title: f.text({ required: true }),
           slug: f.slug({ from: "title", required: true }),

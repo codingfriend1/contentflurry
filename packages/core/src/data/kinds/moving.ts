@@ -190,7 +190,7 @@ export class Moving {
         moveRoutes(
           this.host.db,
           live.map(({ path, locale, documentId: id, version }) => {
-            const now = buildPath(target.url ?? "", this.host.versionData(version));
+            const now = buildPath(target.route ?? "", this.host.versionData(version));
             return { id, locale, from: path, to: now };
           }),
         );
@@ -219,7 +219,7 @@ export class Moving {
     return (
       isCollection(def) &&
       !this.host.known.collected.has(type) &&
-      routeParams(def?.url ?? "").join() === "slug"
+      routeParams(def?.route ?? "").join() === "slug"
     );
   }
 
@@ -285,7 +285,7 @@ export class Moving {
         slugs.get(had) ??
         freeSlug(
           this.host.db,
-          { type: to, locale: row.locale, route: target.url, id: row.id },
+          { type: to, locale: row.locale, route: target.route, id: row.id },
           had,
         );
       slugs.set(had, String(next.slug));
@@ -307,7 +307,7 @@ export class Moving {
 
   /** The address that lists all of this kind, such as `/books`. */
   private listAt(type: string): string | null {
-    return this.host.known.types[type]?.url?.replace(/\/:slug$/, "") || null;
+    return this.host.known.types[type]?.route?.replace(/\/:slug$/, "") || null;
   }
 }
 

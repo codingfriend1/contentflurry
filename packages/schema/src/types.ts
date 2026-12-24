@@ -6,7 +6,7 @@ import { fieldToZod } from "./fields.ts";
  * A kind of content, as a site's settings file or a plugin describes it, under the name code uses
  * for several of them, such as `products`.
  *
- *     products: { label: "Products", one: "Product", url: "/shop/:slug", fields: { … } }
+ *     products: { label: "Products", one: "Product", route: "/shop/:slug", fields: { … } }
  */
 export interface ContentType {
   /** What the admin calls several of them, such as "Products". Default: made from the key. */
@@ -18,8 +18,8 @@ export interface ContentType {
   /** Anyone can read the live ones, and themes can show them, though they have no pages. */
   public?: boolean;
   /** Each one has a page at this address, such as `/shop/:slug`, so they're public too. */
-  url?: string;
-  /** There's only one, such as the site's settings. It has no `url`. */
+  route?: string;
+  /** There's only one, such as the site's settings. It has no `route`. */
   single?: boolean;
   /**
    * How many one person can add in a while, such as `{ most: 5, minutes: 10 }`, for what strangers
@@ -60,7 +60,10 @@ export const isCollection = (def: ContentType | undefined): boolean =>
 
 export const type = {
   collection: (def: Omit<ContentType, "single">): ContentType => def,
-  singleton: (def: Omit<ContentType, "single" | "url">): ContentType => ({ single: true, ...def }),
+  singleton: (def: Omit<ContentType, "single" | "route">): ContentType => ({
+    single: true,
+    ...def,
+  }),
 };
 
 export function typeToZod(def: ContentType): z.ZodObject {

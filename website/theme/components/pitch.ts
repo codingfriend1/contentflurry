@@ -11,7 +11,7 @@ export const code = [
     says: "Say what your site holds. You get an editor, pages and an API for it.",
     language: "ts",
     text: `recipes: {
-  url: "/recipes/:slug",
+  route: "/recipes/:slug",
   titleField: "title",
   fields: {
     title: f.text({ required: true }),

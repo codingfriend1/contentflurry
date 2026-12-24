@@ -750,11 +750,11 @@ describe("content types in an export file", () => {
     });
     broker.pluginKinds.set({
       shop_genre: type.collection({
-        url: "/genres/:slug",
+        route: "/genres/:slug",
         titleField: "title",
         fields: bare({ about: f.text({ multiline: true }) }),
       }),
-      shop_book: type.collection({ url: "/shop/:slug", titleField: "title", fields: bare() }),
+      shop_book: type.collection({ route: "/shop/:slug", titleField: "title", fields: bare() }),
     });
     const old = file(
       [

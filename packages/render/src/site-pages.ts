@@ -22,7 +22,7 @@ export class SitePages {
 
   /** Where an item is. Null when its type has no pages. */
   urlOf(doc: Doc): string | null {
-    const pattern = this.broker.types[doc.type]?.url;
+    const pattern = this.broker.types[doc.type]?.route;
     if (!pattern) return null;
     let url = pattern;
     for (const param of routeParams(pattern)) {
@@ -45,13 +45,13 @@ export class SitePages {
 
   /** Where posts are listed when the home page is one of the owner's own pages, such as `/blog`. */
   postsPath(viewer: Principal, locale?: string): string | null {
-    const under = this.broker.types.posts?.url?.replace(/\/:slug$/, "");
+    const under = this.broker.types.posts?.route?.replace(/\/:slug$/, "");
     return under && !under.includes(":") && this.home(viewer, locale) ? under : null;
   }
 
   /** Where everything of a kind is listed, such as `/books`. Posts have a place of their own. */
   listOf(type: string): string | null {
-    const route = this.broker.types[type]?.url ?? "";
+    const route = this.broker.types[type]?.route ?? "";
     // Categories and tags have no list of their own: each one's page is a list itself.
     const sorts = this.postsBy(type) && !this.broker.kinds.isMade(type);
     if (type === "posts" || sorts || !route.endsWith("/:slug")) return null;

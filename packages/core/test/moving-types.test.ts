@@ -10,7 +10,7 @@ const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["edit
 const visitor: Principal = { id: "system:public", kind: "system", name: "Visitor", roles: [] };
 
 const film = type.collection({
-  url: "/films/:slug",
+  route: "/films/:slug",
   titleField: "name",
   fields: {
     name: f.text({ required: true }),
@@ -211,7 +211,7 @@ describe("moving everything to another content type", () => {
   it("moves to a type at the same address without sending visitors in circles", () => {
     const { broker, one } = site();
     broker.pluginKinds.set({
-      shop_book: type.collection({ ...film, url: "/books/:slug" }),
+      shop_book: type.collection({ ...film, route: "/books/:slug" }),
     });
     const { printed: _, ...rest } = places;
     broker.moving.move(owner, "books", "shop_book", { ...rest, printed: null }, { remove: true });

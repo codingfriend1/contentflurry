@@ -51,7 +51,7 @@ const waiting = (c: Context<AdminEnv>) => {
     if (state.status === "disabled" || (state.status === "active" && !unapproved.length)) return [];
     const brings = [
       ...Object.keys(info.types)
-        .filter((type) => info.types[type]?.url)
+        .filter((type) => info.types[type]?.route)
         .map((type) => wordsFor(type, info.types[type]).many.toLowerCase()),
       ...pressed(info.insights).map(([, { label }]) => label.toLowerCase()),
     ];

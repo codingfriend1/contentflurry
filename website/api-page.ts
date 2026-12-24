@@ -14,7 +14,7 @@ type Json = any;
 export async function exampleApi(): Promise<Json> {
   const dir = mkdtempSync(join(tmpdir(), "cf-website-api-"));
   const events = {
-    ...{ one: "Event", url: "/events/:slug", titleField: "title" },
+    ...{ one: "Event", route: "/events/:slug", titleField: "title" },
     fields: {
       title: { kind: "text", required: true },
       slug: { kind: "slug", indexed: true, unique: true, required: true },

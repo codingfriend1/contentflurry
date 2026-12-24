@@ -136,12 +136,12 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     const blank = { label: "", url: "", level: 0 };
     const all = [...rows, blank, blank, blank];
     const targets = Object.entries(broker.types).flatMap(([t, d]) =>
-      d.url && !broker.isCollected(t)
+      d.route && !broker.isCollected(t)
         ? broker
             .find(me(), t, { limit: 500 })
             .filter((doc) => doc.slug)
             .map((doc) => ({
-              url: d.url?.replace(":slug", String(doc.slug)) ?? "",
+              url: d.route?.replace(":slug", String(doc.slug)) ?? "",
               title: `${String(doc.data[d.titleField ?? "title"] ?? doc.slug)} (${singular(t).toLowerCase()})`,
             }))
         : [],

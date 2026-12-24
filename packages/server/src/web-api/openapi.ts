@@ -322,7 +322,7 @@ export function describeApi(
   }
 
   const close = { type: "boolean", description: "Whether no page had every word." };
-  if (types.some((t) => broker.types[t]?.url))
+  if (types.some((t) => broker.types[t]?.route))
     add("/search", "get", {
       operationId: "search",
       summary: "Find live pages with these words, best first",

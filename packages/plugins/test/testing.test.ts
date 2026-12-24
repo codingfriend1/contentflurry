@@ -44,14 +44,14 @@ export default definePlugin({ name: "shelf", version: "1.0.0", description: "For
   it("is described as in the settings file", async () => {
     const { info } = await loadPlugin(
       of(`content: {
-        shelf: { label: "Books", one: "Book", url: "/books/:slug", titleField: "title", fields: { ${slug} } },
+        shelf: { label: "Books", one: "Book", route: "/books/:slug", titleField: "title", fields: { ${slug} } },
         quote: { public: true, fields: { text: f.text() } },
       }`),
     );
     expect(info.types["plugins.shelf.shelf"]).toMatchObject({
       label: "Books",
       one: "Book",
-      url: "/books/:slug",
+      route: "/books/:slug",
       titleField: "title",
     });
     expect(info.types["plugins.shelf.quote"]).toMatchObject({ public: true });
@@ -59,13 +59,13 @@ export default definePlugin({ name: "shelf", version: "1.0.0", description: "For
 
   it("says what a page needs", async () => {
     await expect(
-      loadPlugin(of('content: { shelf: { url: "/books/:slug", fields: { title: f.text() } } }')),
-    ).rejects.toThrow(/has a `url`, so it needs slug/);
+      loadPlugin(of('content: { shelf: { route: "/books/:slug", fields: { title: f.text() } } }')),
+    ).rejects.toThrow(/has a `route`, so it needs slug/);
   });
 
   it("can be tested beside other content", async () => {
     const site = await testPlugin(of(""), {
-      content: { recipes: { url: "/recipes/:slug", titleField: "title", fields: {} } },
+      content: { recipes: { route: "/recipes/:slug", titleField: "title", fields: {} } },
     });
     expect(site).toBeTruthy();
   });

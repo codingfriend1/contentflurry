@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [],
   content: {
     sermons: {
-      url: "/sermons/:slug",
+      route: "/sermons/:slug",
       titleField: "title",
       fields: {
         title: f.text({ required: true }),

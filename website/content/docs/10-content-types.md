@@ -17,7 +17,7 @@ export default {
     events: {
       label: "Events",
       one: "Event",
-      url: "/events/:slug",
+      route: "/events/:slug",
       titleField: "title",
       fields: {
         title: f.text({ required: true }),
@@ -42,7 +42,7 @@ One line decides it:
 
 | Write | And you get |
 |---|---|
-| `url: "/events/:slug"` | A page for each one, which everyone can read |
+| `route: "/events/:slug"` | A page for each one, which everyone can read |
 | `public: true` | No pages, but themes can show them, such as testimonials |
 | *neither* | Private: only people who manage the site, such as messages from a form |
 | `single: true` | Only one of it, such as a footer |

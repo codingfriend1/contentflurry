@@ -133,14 +133,14 @@ export abstract class Documents extends RuleLayer {
 
   /** Without a slug, it gets one from its title that nothing else has. */
   private withSlug(type: string, locale: string, data: Data, id?: string): Data {
-    const { url, one, fields } = this.typeDef(type);
+    const { route, one, fields } = this.typeDef(type);
     const field = fields.slug;
     if (field?.kind !== "slug" || data.slug) return data;
     const title = String(data[field.from ?? this.titleOf(type)] ?? "").trim();
     if (!title) return data;
     // Letters that don't go in a slug, such as Japanese ones, leave nothing of the title.
     const wanted = slugify(title) || slugify(one ?? type) || "item";
-    return { ...data, slug: freeSlug(this.db, { type, locale, route: url, id }, wanted) };
+    return { ...data, slug: freeSlug(this.db, { type, locale, route, id }, wanted) };
   }
 
   /** Its slug, when no other item of its type has it. */
@@ -151,7 +151,7 @@ export abstract class Documents extends RuleLayer {
       slug && this.db.documents.find({ type, locale, slug, deletedAt: { $exists: false } }).first();
     if (other && other.id !== id)
       throw new ContentFlurryError("CF-DOC004", {
-        path: def.url ? buildPath(def.url, data) : slug,
+        path: def.route ? buildPath(def.route, data) : slug,
       });
     return slug;
   }
@@ -339,7 +339,7 @@ export abstract class Documents extends RuleLayer {
         ? this.firstLive(row, now)
         : null;
     if (dated) data[dateField] = dated;
-    const path = def.url ? buildPath(def.url, data) : null;
+    const path = def.route ? buildPath(def.route, data) : null;
     const said = this.publishing.ask(row, data, path);
     const verdicts = said.filter((s) => s.reasons.length);
     const title = oneLine(String(data[this.titleOf(row.type)] ?? ""), 80) || "Untitled";
@@ -429,7 +429,7 @@ export abstract class Documents extends RuleLayer {
       throw new ContentFlurryError("CF-MEM009", {
         reason: "only people can choose who can open a page",
       });
-    if (!this.typeDef(row.type).url)
+    if (!this.typeDef(row.type).route)
       throw new ContentFlurryError("CF-MEM009", {
         reason: `a ${this.one(row.type)} has no page of its own to open`,
       });
@@ -590,7 +590,7 @@ export abstract class Documents extends RuleLayer {
       throw new ContentFlurryError("CF-DOC011", { type: row.type });
     const head = (row.draftVersionId ?? row.publishedVersionId) as string;
     const { type, locale } = row;
-    const slug = row.slug && freeSlug(this.db, { type, locale, route: def.url, id }, row.slug);
+    const slug = row.slug && freeSlug(this.db, { type, locale, route: def.route, id }, row.slug);
     const moved = slug !== row.slug;
     const now = this.now();
     this.change(() => {
