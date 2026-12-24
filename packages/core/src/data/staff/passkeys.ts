@@ -51,16 +51,8 @@ export class Passkeys {
     const passkeys = this.host.asPerson(p).content.passkeys;
     const row = passkeys.get({ id });
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
-    if (row.personId !== p.id) {
-      // Roles can't say these two yet: a passkey before removing someone else's, and never the owner's.
-      this.host.allow(p, {
-        can: "write",
-        table: "people",
-        to: "remove other people's passkeys",
-        confirm: true,
-      });
-      guardOwner(p, worker(this.host, row.personId), row.personId);
-    }
+    // Roles can't say this one yet: nobody but the owner removes the owner's.
+    if (row.personId !== p.id) guardOwner(p, worker(this.host, row.personId), row.personId);
     this.host.change(() => {
       passkeys.remove({ id });
       this.host.audit(

@@ -33,6 +33,11 @@ export type Permission = {
    * person approves, change by change. Only for the tables in `World.approvable`.
    */
   needsApproval?: true;
+  /**
+   * Ask for a passkey used in the last few minutes first: before anything it opens (`true`), or before
+   * changing these fields.
+   */
+  confirm?: true | readonly string[];
 } & (
   | { can: readonly Exclude<Can, "see" | "write">[]; fields?: never }
   /** Which fields to see or write: some by name, or `all`. `published` always has to be named. */
@@ -270,6 +275,29 @@ export const opening = (
 ): Permission[] =>
   about(who, op, table).filter((p) => made(p.whose, who, record) && fits(p.if, op, record, def));
 
+/**
+ * Whether doing this needs a passkey used in the last few minutes: every permission that opens it asks.
+ * One that opens it without asking is enough, as roles only add.
+ */
+export function asksToConfirm(
+  who: Who,
+  op: Operation,
+  table: string,
+  record: Facts,
+  def: Table | undefined,
+  changed: readonly string[] = [],
+): boolean {
+  const open = opening(who, op, table, record, def);
+  return (
+    open.length > 0 &&
+    open.every(
+      ({ confirm }) =>
+        confirm === true ||
+        (confirm !== undefined && changed.some((name) => confirm.includes(name))),
+    )
+  );
+}
+
 /** Whether they can do this to the record. Without one, to every record there is. */
 export const may = (
   who: Who,
@@ -303,7 +331,7 @@ export function fieldsIn(
   return [...new Set([...open, ...names])].filter((name) => name !== published && name !== all);
 }
 
-const parts = ["can", "tables", "fields", "whose", "if", "asker", "needsApproval"];
+const parts = ["can", "tables", "fields", "whose", "if", "asker", "needsApproval", "confirm"];
 
 /** What a permission is checked against. */
 export interface World {
@@ -357,6 +385,13 @@ export function problem(
   if (who) return who;
   const asker = askerProblem(p.asker, people);
   if (asker) return asker;
+  if (p.confirm !== undefined && p.confirm !== true) {
+    if (!Array.isArray(p.confirm) || !p.confirm.length)
+      return "asking for a passkey is yes, or a list of fields";
+    if (!can.includes("write")) return "asking for a passkey before changing a field needs “write”";
+    const unopened = p.confirm.find((name) => !fields?.includes(name) && !fields?.includes(all));
+    if (unopened) return `it asks for a passkey before changing ${unopened}, which it doesn't open`;
+  }
   for (const table of tables) {
     if (table === all || reserved.includes(table))
       return `only the Owner and Manager can have ${table}`;

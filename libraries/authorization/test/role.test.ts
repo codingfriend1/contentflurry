@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { may, problem, role, type Table } from "../src/index.ts";
+import { asksToConfirm, may, problem, role, type Table } from "../src/index.ts";
 
 const posts: Table = { fields: { title: { kind: "text" }, size: { kind: "number" } } };
 const types = { posts };
@@ -106,5 +106,38 @@ describe("a role", () => {
     expect(asks({ height: 2 })).toMatch(/no field called height/);
     expect(asks({ plan: "gold" })).toMatch(/fits the field/);
     expect(asks({})).toMatch(/at least one field/);
+  });
+
+  it("asks for a passkey only when every permission that opens it does", () => {
+    const sizes = role("Sizes", [
+      {
+        can: ["write"],
+        tables: ["posts"],
+        fields: ["all"],
+        whose: "own",
+        if: true,
+        confirm: ["size"],
+      },
+    ]);
+    const asker = { id: "ann", permissions: sizes.permissions };
+    const mine = { by: ["ann"] };
+    expect(asksToConfirm(asker, "write", "posts", mine, posts, ["size"])).toBe(true);
+    expect(asksToConfirm(asker, "write", "posts", mine, posts, ["title"])).toBe(false);
+    const both = { id: "ann", permissions: [...sizes.permissions, ...writer.permissions] };
+    expect(asksToConfirm(both, "write", "posts", mine, posts, ["size"])).toBe(false);
+    const world = { types, teams: [], had: [] };
+    expect(
+      problem(
+        {
+          can: ["write"],
+          tables: ["posts"],
+          fields: ["title"],
+          whose: "own",
+          if: true,
+          confirm: ["size"],
+        },
+        world,
+      ),
+    ).toMatch(/doesn't open/);
   });
 });

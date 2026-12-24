@@ -4,6 +4,7 @@ import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
   about,
+  asksToConfirm,
   covers,
   type Facts,
   type Fields,
@@ -24,7 +25,8 @@ import { signInsFor } from "../../accounts/accounts.ts";
 import {
   type Content,
   contentAs,
-  ownAccount,
+  lockedAsking,
+  lockedPermissions,
   type SiteRole,
   siteJob,
 } from "../../collections/asking.ts";
@@ -407,6 +409,15 @@ export abstract class Access extends Store {
       content: contentAs(
         {
           holds: (q, op, on, record) => this.holdsRecord(q, op, on, record),
+          asks: (q, op, on, record, changed) =>
+            (q.kind !== "system" && lockedAsking[on]?.ops.includes(op)) ||
+            asksToConfirm(this.withLocked(q), op, on, record, undefined, changed),
+          confirm: (q, action) => {
+            // Nobody is there to confirm for Claude, a key or a plugin, so it's for people only.
+            if (q.kind === "agent" || q.kind === "plugin")
+              throw new ContentFlurryError("CF-AUTH009", { principal: q.name, action });
+            this.confirmed(q, action);
+          },
           rows: (name) => recordsOf(this.db[name] as never),
         },
         p,
@@ -420,12 +431,19 @@ export abstract class Access extends Store {
   }
 
   private holdsRecord(p: Principal, op: Operation, on: string, record?: Facts): boolean {
-    return this.everyone(p).every((q) => {
-      if (this.never(q, op, on)) return false;
-      const who = this.who(q);
-      const permissions = q.kind === "user" ? [...who.permissions, ownAccount] : who.permissions;
-      return may({ ...who, permissions }, op, on, record);
-    });
+    return this.everyone(p).every(
+      (q) => !this.never(q, op, on) && may(this.withLocked(q), op, on, record),
+    );
+  }
+
+  /** Their permissions, with the locked ones every person has. */
+  private withLocked(p: Principal): Who {
+    const who = this.who(p);
+    if (p.kind !== "user") return who;
+    return {
+      ...who,
+      permissions: [...who.permissions, ...lockedPermissions.map((l) => l.permission)],
+    };
   }
 
   /** `p`, and everyone whose access it has to stay within. */

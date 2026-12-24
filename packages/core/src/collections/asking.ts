@@ -16,15 +16,40 @@ interface RowOf {
 }
 export type Content = { readonly [K in CollectionName]: Records<RowOf[K]> };
 
-/** What every person who works here may do with records that are theirs, such as their passkeys. */
-export const ownAccount: Permission = {
-  can: ["see", "create", "write", "delete"],
-  tables: Object.entries(collections)
-    .filter(([, c]) => (c as Collection).whose)
-    .map(([name]) => name),
-  fields: ["all"],
-  whose: "own",
-  if: true,
+const theirs = Object.entries(collections)
+  .filter(([, c]) => (c as Collection).whose)
+  .map(([name]) => name);
+
+/**
+ * Permissions every person who works here has, whatever their roles. Nobody can change them, and the
+ * Roles page shows them with why, so what's fixed is never only in the code (D-253).
+ */
+export const lockedPermissions: readonly { why: string; permission: Permission }[] = [
+  {
+    why: "Everyone can look after what's theirs, such as their passkeys.",
+    permission: { can: ["see", "write"], tables: theirs, fields: ["all"], whose: "own", if: true },
+  },
+  {
+    why: "Everyone can add and remove their own passkeys, once they've confirmed it's them.",
+    permission: {
+      can: ["create", "delete"],
+      tables: theirs,
+      whose: "own",
+      if: true,
+      confirm: true,
+    },
+  },
+];
+
+/**
+ * What always asks for a passkey, in every role that opens it. The Roles page shows it ticked and
+ * locked, so a role made carelessly can't turn it off.
+ */
+export const lockedAsking: Readonly<Record<string, { ops: readonly Operation[]; why: string }>> = {
+  passkeys: {
+    ops: ["create", "delete"],
+    why: "Adding or removing a passkey always asks for one, so a stolen sign-in can't swap them.",
+  },
 };
 
 /**
@@ -42,6 +67,10 @@ export type SiteRole = keyof typeof siteRoles;
 export interface AskingHost {
   /** Whether `p`, and everyone it has to stay within, may do this to the record, or to some records. */
   holds(p: Principal, op: Operation, on: string, record?: Facts): boolean;
+  /** Whether doing this to the record needs a passkey used in the last few minutes. */
+  asks(p: Principal, op: Operation, on: string, record: Facts, changed: readonly string[]): boolean;
+  /** Stop unless they've just confirmed it's them. */
+  confirm(p: Principal, action: string): void;
   /** The table a collection is kept in. */
   rows(name: CollectionName): Records<Record<string, unknown>>;
 }
@@ -87,8 +116,10 @@ function checked(
       action: `${verbs[op]} ${described.label.toLowerCase()}`,
       permission: `${op} ${name}`,
     });
-  const check = (op: Operation, row: Record<string, unknown>) => {
+  const check = (op: Operation, row: Record<string, unknown>, changed: readonly string[] = []) => {
     if (!host.holds(p, op, name, facts(row))) throw refuse(op);
+    if (op !== "read" && host.asks(p, op, name, facts(row), changed))
+      host.confirm(p, `${verbs[op]} ${described.label.toLowerCase()}`);
   };
   // Which records they may ask about at all, as a condition the database checks, so a limit counts
   // only those. Each one found is checked again.
@@ -120,12 +151,13 @@ function checked(
       return row;
     },
     create(row) {
-      check("create", row);
+      check("create", row, Object.keys(row));
       rows.create(row);
     },
     update(query, change) {
       // Checked as it is and as it would be, so nobody can hand a record to someone else.
-      for (const row of matching("write", query)) check("write", { ...row, ...change });
+      for (const row of matching("write", query))
+        check("write", { ...row, ...change }, Object.keys(change));
       return rows.update(query, change);
     },
     remove(query) {
