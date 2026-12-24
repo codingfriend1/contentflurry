@@ -130,7 +130,7 @@ describe("putting another image in one's place", () => {
     expect(() => broker.images.swap(agent, a.id, b.id)).toThrow(/not allowed/);
     expect(() => broker.images.trash(agent, b.id)).toThrow(/not allowed/);
     expect(() => broker.images.swap(owner, a.id, a.id)).toThrow(/can't take this one's place/);
-    broker.setSensitiveActions(owner, ["publish posts"]);
+    broker.sensitiveActions.set(owner, ["publish posts"]);
     const draft = broker.createDraft(owner, "posts", { title: "D", slug: "d", cover: a.id });
     expect(() => broker.images.swap({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
@@ -143,7 +143,7 @@ describe("putting another image in one's place", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
     const doc = broker.createDraft(owner, "posts", { title: "Soon", slug: "soon", cover: a.id });
     broker.schedule.publishAt(owner, doc.id, new Date("2026-12-20T10:00:00Z"));
-    broker.setSensitiveActions(owner, ["publish posts"]);
+    broker.sensitiveActions.set(owner, ["publish posts"]);
     expect(() => broker.images.swap({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );

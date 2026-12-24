@@ -85,7 +85,7 @@ rolePages.get("/", (c) => {
   if (edit) return rolePage(c, savedRole(c, edit));
   if (c.req.query("new") !== undefined) return newRole(c);
   const closed = broker.roles.unopened(me);
-  const chosen = broker.sensitiveActions(me).filter((x) => x.asks).length;
+  const chosen = broker.sensitiveActions.list(me).filter((x) => x.asks).length;
   const countKeys = (r: SavedRole) => r.agents.filter((a) => a.id.startsWith(keyIdPrefix)).length;
   const held = (r: SavedRole) =>
     [
@@ -620,7 +620,9 @@ rolePages.post("/visitors", (c) => {
 
 rolePages.get("/confirm", (c) => {
   const { broker, me, page, hidden, roleTypes } = c.var;
-  const actions = new Map(broker.sensitiveActions(me).map((x) => [`${x.verb} ${x.on}`, x.asks]));
+  const actions = new Map(
+    broker.sensitiveActions.list(me).map((x) => [`${x.verb} ${x.on}`, x.asks]),
+  );
   const box = (action: string, text: string, where = "") =>
     actions.has(action)
       ? html`<label class="check"><input type="checkbox" name="ask" value="${action}" ${actions.get(action) ? "checked" : ""} ${where ? html`aria-label="${text} ${where}"` : ""} /> ${text}</label>`
@@ -667,6 +669,6 @@ rolePages.get("/confirm", (c) => {
 });
 rolePages.post("/confirm", (c) => {
   const { broker, me } = c.var;
-  broker.setSensitiveActions(me, listOf(formData(c).ask));
+  broker.sensitiveActions.set(me, listOf(formData(c).ask));
   return c.redirect("/admin/roles?done=updated");
 });

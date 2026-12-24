@@ -50,6 +50,7 @@ import type { BrokerHost } from "../members.ts";
 import { stopped, stoppedPerson } from "../staff/checks.ts";
 import { RoleAssignments } from "../staff/role-assignments.ts";
 import { type RoleHost, Roles } from "../staff/roles.ts";
+import { SensitiveActions } from "../staff/sensitive-actions.ts";
 import { originOf, type Where } from "./helpers.ts";
 import { Store } from "./store.ts";
 import {
@@ -111,6 +112,14 @@ export abstract class Access extends Store {
       asRole: (role) => this.asRole(role),
     };
   }
+
+  /** The actions someone who runs the site chose to ask for a passkey before. */
+  readonly sensitiveActions = new SensitiveActions({
+    ...this.context(),
+    types: () => this.types,
+    isCollected: (type) => this.isCollected(type),
+    confirmed: (p, action) => this.confirmed(p, action),
+  });
 
   protected roleHost(): RoleHost {
     return {
@@ -1077,75 +1086,16 @@ export abstract class Access extends Store {
 
   /** Whether someone who runs the site chose to ask for a passkey before this. */
   protected isSensitive(op: Operation, on: string): boolean {
-    if (op !== "publish" && op !== "delete") return false;
-    // Removing a theme is as big a step as choosing one.
-    const action = on === "themes" ? "publish themes" : `${op} ${on}`;
-    return this.db.sensitiveActions.find({ action }).any();
+    return this.sensitiveActions.asks(op, on);
   }
 
-  /**
-   * The actions that can be made to ask for a passkey, such as `publish post`: publishing and
-   * trashing each kind of content, changing the design or site settings, and switching the theme.
-   * Changes to people, roles, plugins, Claude and backups always ask, and aren't here, so nobody can
-   * turn that off.
-   */
-  sensitiveActions(p: Principal): { verb: Operation; on: string; asks: boolean }[] {
-    this.allow(p, { can: "see", table: "people", to: "see which actions ask for a passkey" });
-    const one = (op: Operation, on: string) => ({ verb: op, on, asks: this.isSensitive(op, on) });
-    return [
-      ...Object.entries(this.types).flatMap(([type, def]) =>
-        this.isCollected(type)
-          ? []
-          : [one("publish", type), ...(isCollection(def) ? [one("delete", type)] : [])],
-      ),
-      one("publish", "themes"),
-    ];
-  }
-
-  /**
-   * Choose which of those ask for a passkey. An action that does is for people only: Claude and
-   * plugins can't confirm, so they leave it to someone who can.
-   */
-  setSensitiveActions(p: Principal, actions: readonly string[]): void {
-    this.allow(p, {
-      can: "write",
-      table: "people",
-      to: "choose which actions ask for a passkey",
-      confirm: true,
-    });
-    const now = this.sensitiveActions(p).map((a) => ({ ...a, action: `${a.verb} ${a.on}` }));
-    const unknown = actions.find((a) => !now.some((n) => n.action === a));
-    if (unknown) throw new ContentFlurryError("CF-DOC001", { what: "action", id: unknown });
-    const on = now.filter((n) => !n.asks && actions.includes(n.action)).map((n) => n.action);
-    const off = now.filter((n) => n.asks && !actions.includes(n.action)).map((n) => n.action);
-    if (!on.length && !off.length) return;
-    this.change(() => {
-      for (const a of on) this.db.sensitiveActions.add({ action: a, decidedAt: this.now() });
-      for (const a of off) this.db.sensitiveActions.find({ action: a }).remove();
-      this.audit(
-        p,
-        "roles.sensitive",
-        "sensitive-actions",
-        [
-          on.length && `Ask for a passkey before ${on.join(", ")}`,
-          off.length && `No longer ask before ${off.join(", ")}`,
-        ]
-          .filter(Boolean)
-          .join(". "),
-      );
-    });
-  }
-
-  /**
-   * Stop now if any of these would ask for a passkey partway through, for work done in several
-   * steps. Without it, the first steps would be saved and the last one refused.
-   */
+  /** See `SensitiveActions.before`. */
   confirmBefore(
     p: Principal,
     steps: readonly (readonly [Operation, string])[],
     action: string,
   ): void {
-    if (steps.some(([verb, on]) => this.isSensitive(verb, on))) this.confirmed(p, action);
+    this.sensitiveActions.before(p, steps, action);
   }
 
   protected load(id: string, which: "head" | "published"): Doc {

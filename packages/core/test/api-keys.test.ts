@@ -228,7 +228,7 @@ describe("a key for an outside tool", () => {
       ],
     ]);
     // Publishing that asks for a passkey is for people only.
-    broker.setSensitiveActions(owner, ["publish posts"]);
+    broker.sensitiveActions.set(owner, ["publish posts"]);
     expect(summary(true)).toEqual(draft);
   });
 });
