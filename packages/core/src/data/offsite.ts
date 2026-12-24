@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
+import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { type AgeKeys, newAgeKeys, recipientOf } from "../security/age.ts";
 import { openPassword, sealPassword } from "../security/sealed-password.ts";
@@ -143,7 +144,7 @@ export class Offsite {
     const sealed = sealPassword(siteSecret, next.secretKey, "offsite-key");
     this.host.change(() => {
       if (samePlace)
-        this.host.db.offsiteSettings.set({
+        part(this.host.db, "offsite").set({
           region: next.region,
           accessKey: next.accessKey,
           secretKey: sealed,
@@ -151,7 +152,7 @@ export class Offsite {
         });
       else {
         this.host.db.offsiteFiles.every().remove();
-        this.host.db.offsiteSettings.save({
+        part(this.host.db, "offsite").save({
           endpoint: next.endpoint,
           region: next.region,
           bucket: next.bucket,
@@ -179,7 +180,7 @@ export class Offsite {
     if (!this.row())
       throw new ContentFlurryError("CF-BAK001", { reason: "choose where they go first" });
     const keys: AgeKeys = await newAgeKeys();
-    this.host.db.offsiteSettings.set({ pendingRecipient: keys.recipient });
+    part(this.host.db, "offsite").set({ pendingRecipient: keys.recipient });
     return keys.identity;
   }
 
@@ -203,12 +204,12 @@ export class Offsite {
       });
     // The key in use already: nothing has to be sent again.
     if (recipient === row.recipient) {
-      this.host.db.offsiteSettings.set({ pendingRecipient: null });
+      part(this.host.db, "offsite").set({ pendingRecipient: null });
       return;
     }
     this.host.change(() => {
       this.host.db.offsiteFiles.every().remove();
-      this.host.db.offsiteSettings.set({
+      part(this.host.db, "offsite").set({
         recipient,
         pendingRecipient: null,
         folder: row.recipient ? newOffsiteFolder(label) : row.folder,
@@ -229,7 +230,7 @@ export class Offsite {
   remove(p: Principal): void {
     this.checkMayChange(p);
     this.host.change(() => {
-      this.host.db.offsiteSettings.remove();
+      part(this.host.db, "offsite").remove();
       this.host.db.offsiteFiles.every().remove();
       this.host.audit(p, "offsite.remove", "offsite", "Stopped sending backups off the server");
     });
@@ -277,7 +278,7 @@ export class Offsite {
     if (this.row()?.folder !== folder) return;
     this.host.tx(() => {
       this.host.db.offsiteFiles.find({ path: { $in: [...paths] } }).set({ lastIn: name });
-      this.host.db.offsiteSettings.set({ sentName: name, sentAt: this.host.now(), problem: null });
+      part(this.host.db, "offsite").set({ sentName: name, sentAt: this.host.now(), problem: null });
     });
   }
 
@@ -285,7 +286,7 @@ export class Offsite {
   failed(problem: string): void {
     const row = this.row();
     if (!row) return;
-    this.host.db.offsiteSettings.set({ problem });
+    part(this.host.db, "offsite").set({ problem });
     if (row.problem || !row.recipient) return;
     this.host.failing(problem);
   }
@@ -320,6 +321,6 @@ export class Offsite {
   }
 
   private row() {
-    return this.host.db.offsiteSettings.get();
+    return part(this.host.db, "offsite").get();
   }
 }

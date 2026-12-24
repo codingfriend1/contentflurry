@@ -5,6 +5,7 @@ import type { Principal } from "../access/principal.ts";
 import type { Operation } from "../access/role.ts";
 import { emailCodesFor, signInsFor } from "../accounts/accounts.ts";
 import { askedEachTime, type Content, type SiteRole } from "../collections/asking.ts";
+import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { KeptAbout } from "./about-people.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
@@ -265,7 +266,7 @@ export class Members {
 
   /** How members work on this site, or null while they're off. */
   settings(): MemberSettings | null {
-    const row = this.db.memberSettings.get();
+    const row = part(this.db, "members").get();
     return row
       ? {
           join: row.joinBy === "anyone" ? "anyone" : "added",
@@ -288,7 +289,7 @@ export class Members {
       throw refused("choose one of the waiting times listed");
     const before = this.settings();
     this.host.change(() => {
-      this.db.memberSettings.save({
+      part(this.db, "members").save({
         joinBy: input.join,
         helpAddress,
         waitDays: input.waitDays,
@@ -308,7 +309,7 @@ export class Members {
     this.manage(p, "turn members off");
     this.host.allow(p, { can: "write", table: "settings", to: "turn members off" });
     this.host.change(() => {
-      this.db.memberSettings.remove();
+      part(this.db, "members").remove();
       const { memberSessions, memberCodes } = this.host.asRole("members").content;
       memberSessions.remove({});
       memberCodes.remove({});

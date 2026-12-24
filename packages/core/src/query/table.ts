@@ -25,6 +25,10 @@ interface Kept {
   /** What it keeps about people, from the list on the Privacy page, or `nothing`. */
   about: Purpose;
   restore: Restore;
+  /**
+   * Fields of settings that a restore treats otherwise than the rest, in the same words as `restore`.
+   */
+  restoreFields?: Readonly<Record<string, Restore>>;
 }
 
 /** A table of the site's: a query library table that says what it keeps and how it's restored. */
@@ -46,6 +50,7 @@ export const settings = <C extends Columns>(
   ...plainSettings(described),
   about: described.about,
   restore: described.restore,
+  ...(described.restoreFields ? { restoreFields: described.restoreFields } : {}),
 });
 
 export const queue = <C extends Columns>(described: Omit<Waiting<C>, "sql"> & Kept) => ({

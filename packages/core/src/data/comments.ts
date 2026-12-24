@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
+import { part } from "../collections/settings.ts";
 import { typeName } from "../content/type-names.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { testsOf } from "../query/asked.ts";
@@ -252,7 +253,7 @@ export class Comments {
 
   /** How comments work here, or null while they're off. */
   settings(): CommentSettings | null {
-    return this.db.commentSettings.get();
+    return part(this.db, "comments").get();
   }
 
   /** Turn comments on, or change how they work. People sign in to comment, so members have to be on. */
@@ -268,7 +269,7 @@ export class Comments {
     const approve = input.approve === "every" ? "every" : "first";
     const before = this.settings();
     this.host.change(() => {
-      this.db.commentSettings.save({ types, approve });
+      part(this.db, "comments").save({ types, approve });
       if (!before) this.host.hearAbout();
       this.host.audit(
         p,
@@ -284,7 +285,7 @@ export class Comments {
   turnOff(p: Principal): void {
     this.host.allow(p, { can: "write", table: "settings", to: "turn comments off", person: true });
     this.host.change(() => {
-      this.db.commentSettings.remove();
+      part(this.db, "comments").remove();
       this.host.audit(p, "comment.settings", "comments", "Turned comments off");
     });
     this.host.changed(["comments"]);

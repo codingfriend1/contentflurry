@@ -2,6 +2,7 @@ import { forADay } from "@contentflurry/query";
 import type { FieldDef } from "@contentflurry/schema";
 import { tableOf } from "../collections/collection.ts";
 import * as people from "../collections/people.ts";
+import * as siteSettings from "../collections/settings.ts";
 import * as signIns from "../collections/sign-ins.ts";
 import { visitDevices, visitSources } from "../net/visit.ts";
 import { type Rule, ruleLevels } from "../proofreading/rules.ts";
@@ -593,15 +594,6 @@ const popularity = table({
  * Visitors with an account on the public site, apart from the people who run it (D-087). Codes and
  * sign-ins are stored as hashes.
  */
-const memberSettings = settings({
-  about: "nothing",
-  restore: "members",
-  columns: {
-    joinBy: oneOf("anyone", "added"),
-    helpAddress: text(),
-    waitDays: number(),
-  },
-});
 
 const members = table({
   about: "members",
@@ -694,16 +686,6 @@ const eraseRules = table({
   },
 });
 
-/** Where the business keeps its records, and for how many years, counted from the end of the year. */
-const recordSettings = settings({
-  about: "nothing",
-  restore: "replace",
-  columns: {
-    place: text(),
-    years: number(),
-  },
-});
-
 const memberPasskeys = tableOf(signIns.memberPasskeys);
 
 const memberSessions = tableOf(signIns.memberSessions);
@@ -728,12 +710,6 @@ const memberMail = queue({
   },
 });
 
-const commentSettings = settings({
-  about: "nothing",
-  restore: "members",
-  columns: { types: json<string[]>(), approve: oneOf("first", "every") },
-});
-
 const commentsClosed = table({
   about: "nothing",
   restore: "members",
@@ -741,26 +717,6 @@ const commentsClosed = table({
 });
 
 // Subscribers ----------------------------------------------------------------------------------------
-
-/** How emails about new pages work (D-183). */
-const subscriberSettings = settings({
-  about: "nothing",
-  restore: "keep",
-  columns: {
-    types: json<string[]>(),
-    place: text(),
-    perDay: number(),
-    heading: text(),
-    intro: text(),
-    /** The time of day they go out, such as `08:00`, or "" for a while after each page. */
-    sendAt: text(),
-    opening: text(),
-    footer: text(),
-    color: text(),
-    logo: boolean(),
-    pictures: boolean(),
-  },
-});
 
 /** People who get an email about new pages. Until they confirm, only their own request is sent to them. */
 const subscribers = table({
@@ -833,26 +789,6 @@ const webhookDeliveries = queue({
   columns: { webhookId: text(), event: text(), data: json<Record<string, unknown>>() },
 });
 
-/** The account the site sends email through, its password locked. */
-const mailSettings = settings({
-  about: "nothing",
-  restore: "keep",
-  columns: {
-    host: text(),
-    port: number(),
-    username: text().about("mailSettings"),
-    password: text().about("mailSettings"),
-    fromAddress: text().about("mailSettings"),
-    fromName: text().about("mailSettings"),
-    notifyTo: text().about("mailSettings"),
-    topics: json<string[]>(),
-    /** Whether people who run the site can sign in by email. */
-    signIn: boolean().default(false),
-    problem: text().optional(),
-    sentAt: time().optional(),
-  },
-});
-
 /** Emails plugins send people who gave them their address, such as receipts (D-209). */
 const pluginMail = queue({
   about: "nothing",
@@ -891,36 +827,6 @@ const mailWaiting = queue({
     subject: text().about("mailWaiting"),
     text: text().about("mailWaiting"),
     path: text(),
-  },
-});
-
-/** The content delivery network in front of the site (D-129), its token locked. */
-const cdnSettings = settings({
-  about: "nothing",
-  restore: "keep",
-  columns: {
-    zone: text(),
-    token: text().about("cdnToken"),
-    problem: text().optional(),
-  },
-});
-
-/** Backups kept off the server: where they go, and the key that locks them, never the one that opens them. */
-const offsiteSettings = settings({
-  about: "nothing",
-  restore: "never",
-  columns: {
-    endpoint: text(),
-    region: text(),
-    bucket: text(),
-    accessKey: text().about("offsite"),
-    secretKey: text().about("offsite"),
-    folder: text(),
-    recipient: text().optional(),
-    pendingRecipient: text().optional(),
-    sentName: text().optional(),
-    sentAt: time().optional(),
-    problem: text().optional(),
   },
 });
 
@@ -1002,38 +908,32 @@ export const tables = {
   viewsLeftOut,
   popularity,
   eventMarks,
-  memberSettings,
   members,
   users,
   groups,
   groupMembers,
   eraseRequests,
   eraseRules,
-  recordSettings,
   memberPasskeys,
   memberSessions,
   memberCodes,
   memberHelp,
   memberMail,
-  commentSettings,
   commentsClosed,
   oauthClients,
   connections,
-  subscriberSettings,
   subscribers,
   mailings,
   subscriberMail,
   subscriberHours,
   webhooks,
   webhookDeliveries,
-  mailSettings,
   mailWaiting,
   pluginMail,
   mailStops,
-  cdnSettings,
-  offsiteSettings,
   offsiteFiles,
   updateCheck,
+  settings: tableOf(siteSettings.settings),
 } satisfies Record<string, Table>;
 
 /** A row of a table: `RowOf<"members">`. */

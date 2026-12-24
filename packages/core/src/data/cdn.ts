@@ -1,4 +1,5 @@
 import type { Principal } from "../access/principal.ts";
+import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { openPassword, sealPassword } from "../security/sealed-password.ts";
 import type { CdnAccount } from "./broker/types.ts";
@@ -58,7 +59,7 @@ export class Cdn {
     const { zone, token } = this.toTry(p, siteSecret, input);
     const before = this.row();
     this.host.change(() => {
-      this.host.db.cdnSettings.save({
+      part(this.host.db, "cdn").save({
         zone,
         token: sealPassword(siteSecret, token, "cdn-token"),
       });
@@ -79,7 +80,7 @@ export class Cdn {
       person: true,
     });
     this.host.change(() => {
-      this.host.db.cdnSettings.remove();
+      part(this.host.db, "cdn").remove();
       this.host.audit(p, "cdn.remove", "cdn", "Stopped letting Cloudflare keep copies of pages");
     });
   }
@@ -104,10 +105,10 @@ export class Cdn {
 
   /** Why Cloudflare couldn't be told about a change, or null once it was. */
   record(problem: string | null): void {
-    if (this.row()?.problem !== problem) this.host.db.cdnSettings.set({ problem });
+    if (this.row()?.problem !== problem) part(this.host.db, "cdn").set({ problem });
   }
 
   private row() {
-    return this.host.db.cdnSettings.get();
+    return part(this.host.db, "cdn").get();
   }
 }

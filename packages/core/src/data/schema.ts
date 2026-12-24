@@ -40,11 +40,70 @@ export const upgrades: readonly (string | ((db: Bare) => void))[] = [
       );
       db.prepare("UPDATE roles SET permissions = ? WHERE id = ?").run(JSON.stringify(changed), id);
     }
-    const types = db.prepare("SELECT types FROM comment_settings").all() as { types: string }[];
+    const comments = db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'comment_settings'")
+      .get();
+    const types = (comments ? db.prepare("SELECT types FROM comment_settings").all() : []) as {
+      types: string;
+    }[];
     for (const { types: had } of types)
       db.prepare("UPDATE comment_settings SET types = ?").run(
         JSON.stringify((JSON.parse(had) as unknown[]).map(rename)),
       );
+  },
+  // 0.34.0: the settings that were each a table are parts of one record, copied before they go.
+  (db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS settings (
+      id INTEGER NOT NULL,
+      members TEXT,
+      records TEXT,
+      comments TEXT,
+      subscribers TEXT,
+      mail TEXT,
+      cdn TEXT,
+      offsite TEXT,
+      PRIMARY KEY (id)
+    );`);
+    const camel = (name: string) => name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+    const lists = ["types", "topics"];
+    const yesNo = ["logo", "pictures", "sign_in"];
+    const parts = {
+      members: "member_settings",
+      records: "record_settings",
+      comments: "comment_settings",
+      subscribers: "subscriber_settings",
+      mail: "mail_settings",
+      cdn: "cdn_settings",
+      offsite: "offsite_settings",
+    };
+    const row: Record<string, string | null> = {};
+    const there = (table: string) =>
+      db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+    for (const [part, table] of Object.entries(parts)) {
+      const had = there(table)
+        ? (db.prepare(`SELECT * FROM ${table}`).get() as Record<string, unknown> | undefined)
+        : undefined;
+      if (!had) {
+        row[part] = null;
+        continue;
+      }
+      const { id: _, ...values } = had;
+      const value = Object.fromEntries(
+        Object.entries(values).map(([name, v]) => [
+          camel(name),
+          lists.includes(name) && typeof v === "string"
+            ? JSON.parse(v)
+            : yesNo.includes(name)
+              ? v === 1
+              : v,
+        ]),
+      );
+      row[part] = JSON.stringify(value);
+    }
+    db.prepare(
+      "INSERT OR IGNORE INTO settings (id, members, records, comments, subscribers, mail, cdn, offsite) VALUES (1, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(...Object.keys(parts).map((part) => row[part] ?? null));
+    for (const table of Object.values(parts)) db.exec(`DROP TABLE IF EXISTS ${table}`);
   },
 ];
 

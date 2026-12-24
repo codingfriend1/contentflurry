@@ -82,6 +82,43 @@ describe("backups", () => {
     expect(broker.get(owner, a.id).data.title).toBe("Changed");
   });
 
+  it("brings back the parts of the settings that come back, and leaves the rest as they are now", async () => {
+    const { dir, broker } = site();
+    broker.records.save(owner, "us", 7);
+    const db = openDatabase(join(dir, "site.db"));
+    const cdn = { zone: "z1", token: "locked-before", problem: null };
+    db.prepare("UPDATE settings SET cdn = ?").run(JSON.stringify(cdn));
+    const backup = broker.backups.create(owner);
+    broker.records.save(owner, "us", 10);
+    db.prepare("UPDATE settings SET cdn = ?").run(JSON.stringify({ ...cdn, token: "locked-now" }));
+    await broker.backups.restore(owner, backup.name);
+    expect(broker.records.get().years).toBe(7);
+    const now = db.prepare("SELECT cdn FROM settings").get() as { cdn: string };
+    expect(JSON.parse(now.cdn).token).toBe("locked-now");
+    db.close();
+  });
+
+  it("leaves the keys for backups off the server behind on a new server", async () => {
+    const { dir, broker } = site();
+    broker.records.save(owner, "us", 7);
+    const db = openDatabase(join(dir, "site.db"));
+    db.prepare("UPDATE settings SET offsite = ?").run(
+      JSON.stringify({ bucket: "b", secretKey: "x" }),
+    );
+    db.close();
+    const { name } = broker.backups.create(owner);
+    const fresh = mkdtempSync(join(tmpdir(), "cf-recover-"));
+    await recoverSite(fresh, join(dir, "backups", name), "a new secret");
+    const back = openDatabase(join(fresh, "site.db"));
+    const row = back.prepare("SELECT offsite, records FROM settings").get() as Record<
+      string,
+      string
+    >;
+    expect(row.offsite).toBeNull();
+    expect(JSON.parse(row.records as string)).toEqual({ place: "us", years: 7 });
+    back.close();
+  });
+
   it("is never available to AI agents, and refuses names that aren't backups", async () => {
     const { broker } = site();
     await expect(broker.backups.restore(agent, "x")).rejects.toThrow(ContentFlurryError);
