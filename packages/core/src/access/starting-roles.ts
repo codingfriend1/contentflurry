@@ -62,7 +62,13 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
         if: true,
       },
       { can: ["write"], tables: ["comments"], fields: ["all"], whose: "any", if: true },
-      { can: ["see", "create"], tables: ["redirects"], fields: ["all"], whose: "any", if: true },
+      {
+        can: ["see", "create", "write"],
+        tables: ["redirects"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
     ]),
   },
   writer: {

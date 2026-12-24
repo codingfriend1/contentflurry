@@ -19,7 +19,7 @@ export const areas = {
   // Approving, answering and removing them.
   comments: ["write"],
   members: ["see", "create", "write", "delete"],
-  redirects: ["see", "create"],
+  redirects: ["see", "create", "write"],
   // Creating one is suggesting it. Publishing is choosing which one the site uses.
   themes: ["see", "create", "publish", "delete"],
   plugins: ["see", "create"],

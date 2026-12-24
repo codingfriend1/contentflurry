@@ -28,16 +28,21 @@ export const upgrades: readonly (string | ((db: Bare) => void))[] = [
       `UPDATE erase_rules SET required_preservation_days = ${tax[1]} WHERE required_preservation_days = ${tax[0]}`,
     );
     db.exec(`UPDATE custom_fields SET field = replace(field, ${tax[0]}, ${tax[1]})`);
-    // Roles name what they open, so one that opened the site's settings opens branding.
+    // Roles name what they open, so one that opened the site's settings opens branding. Replacing a
+    // redirect is changing it, so a role that could add them can change them too, as it always could.
     const roles = db.prepare("SELECT id, permissions FROM roles").all() as {
       id: string;
       permissions: string;
     }[];
     const rename = (t: unknown) => (t === "site" ? "branding" : t);
     for (const { id, permissions } of roles) {
-      const changed = (JSON.parse(permissions) as { tables?: unknown[] }[]).map((p) =>
-        Array.isArray(p.tables) ? { ...p, tables: p.tables.map(rename) } : p,
-      );
+      const changed = (JSON.parse(permissions) as { tables?: unknown[]; can?: unknown[] }[])
+        .map((p) => (Array.isArray(p.tables) ? { ...p, tables: p.tables.map(rename) } : p))
+        .map((p) =>
+          p.tables?.includes("redirects") && p.can?.includes("create") && !p.can.includes("write")
+            ? { ...p, can: [...p.can, "write"] }
+            : p,
+        );
       db.prepare("UPDATE roles SET permissions = ? WHERE id = ?").run(JSON.stringify(changed), id);
     }
     const comments = db

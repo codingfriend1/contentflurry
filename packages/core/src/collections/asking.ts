@@ -6,9 +6,17 @@ import type { Collection, RecordOf } from "./collection.ts";
 import { invites, roles, teams } from "./people.ts";
 import { settings } from "./settings.ts";
 import * as signIns from "./sign-ins.ts";
+import { redirects } from "./site.ts";
 
 /** Every collection, by the name code asks it by: `site.asPerson(p).content.passkeys`. */
-export const collections = { ...signIns, teams, roles, invites, settings } as const;
+export const collections = {
+  ...signIns,
+  teams,
+  roles,
+  invites,
+  settings,
+  redirects,
+} as const;
 export type CollectionName = keyof typeof collections;
 type Asking<C extends Collection> = C extends { single: true }
   ? AskedSingle<RecordOf<C>>
