@@ -7,12 +7,17 @@ function setUp() {
   let clock = Date.parse("2027-01-01T10:00:00Z");
   let n = 0;
   const pointers = new Map<string, Pointers>();
-  const versions = new Map<string, Version<Data> & { parent: string | null }>();
+  const versions = new Map<string, Version<Data> & { parent: string | null; record: string }>();
   const store: DraftStore<Data> = {
     pointers: (id) => pointers.get(id) ?? null,
     point: (id, to) => void pointers.set(id, to),
     version: (id) => versions.get(id) ?? null,
-    add: (_, version) => void versions.set(version.id, version),
+    add: (record, version) => void versions.set(version.id, { ...version, record }),
+    versions: (record) =>
+      [...versions.values()]
+        .filter((v) => v.record === record)
+        .reverse()
+        .map(({ id, by, at, message }) => ({ id, by, at, message })),
     rewrite: (id, data) => {
       const v = versions.get(id);
       if (v) versions.set(id, { ...v, data });
@@ -93,4 +98,15 @@ it("takes a record off the site with what was live as its draft, and discards a 
   drafts.unpublish("a");
   expect(pointers.get("a")).toEqual({ live: null, draft: first });
   expect(() => drafts.discard("a")).toThrow();
+});
+
+it("lists a record's versions, newest first, with which is live and which it's at", () => {
+  const { drafts } = setUp();
+  const first = drafts.start("a", { title: "One" }, "ann");
+  drafts.publish("a");
+  drafts.save("a", { title: "Two" }, { base: first, by: "bob", message: "Better" });
+  expect(drafts.history("a").map(({ id, by, live, current }) => [id, by, live, current])).toEqual([
+    ["v2", "bob", false, true],
+    ["v1", "ann", true, false],
+  ]);
 });

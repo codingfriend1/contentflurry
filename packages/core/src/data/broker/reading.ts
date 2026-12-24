@@ -24,7 +24,6 @@ import type {
   PathMatch,
   State,
   TrashedItem,
-  VersionInfo,
 } from "./types.ts";
 
 /** What each state means for a query with `d`. */
@@ -206,35 +205,6 @@ export abstract class Reading extends People {
     if (!row.publishedVersionId || !this.opens(p, row) || !this.holds(p, "read", row.type, row))
       throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
     return this.view(p, this.load(id, "published"));
-  }
-
-  history(p: Principal, id: string): VersionInfo[] {
-    this.notPlain(id, "history");
-    const row = this.row(id);
-    this.allow(p, {
-      can: "see",
-      table: row.type,
-      to: `see the history of this ${this.one(row.type)}`,
-      record: row,
-    });
-    const head = row.draftVersionId ?? row.publishedVersionId;
-    const rows = this.db.ask<{
-      id: string;
-      createdBy: string;
-      createdAt: string;
-      message: string | null;
-    }>(
-      "SELECT id, created_by, created_at, message FROM versions WHERE document_id = ? ORDER BY rowid DESC",
-      id,
-    );
-    return rows.map((v) => ({
-      id: v.id,
-      createdBy: v.createdBy,
-      createdAt: v.createdAt,
-      message: v.message,
-      published: v.id === row.publishedVersionId,
-      current: v.id === head,
-    }));
   }
 
   /** One version's fields, for comparing versions. Needs the same permission as the history. */

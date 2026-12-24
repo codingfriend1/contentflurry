@@ -30,6 +30,8 @@ export interface DraftStore<D> {
   pointers(id: string): Pointers | null;
   point(id: string, to: Pointers): void;
   version(id: string): Version<D> | null;
+  /** A record's versions, newest first, without what they say. */
+  versions(record: string): Omit<Version<D>, "data">[];
   add(record: string, version: Version<D> & { parent: string | null }): void;
   /** Change what a version says, when an autosave adds to the one before. */
   rewrite(id: string, data: D): void;
@@ -123,6 +125,15 @@ export class Drafts<D> {
     this.store.add(record, { id, data, by: how.by, at: this.options.now(), message, parent: at });
     this.store.point(record, { live: to.live, draft: id });
     return { kind: "new", version: id };
+  }
+
+  /** A record's versions, newest first, and which is live and which it's at. */
+  history(record: string): (Omit<Version<D>, "data"> & { live: boolean; current: boolean })[] {
+    const to = this.pointers(record);
+    const at = head(to);
+    return this.store
+      .versions(record)
+      .map((v) => ({ ...v, live: v.id === to.live, current: v.id === at }));
   }
 
   /** Make the draft live. Says the version that's live now. */
