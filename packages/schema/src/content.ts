@@ -201,6 +201,8 @@ export interface ContentOf<K extends Kind = AnyKind> {
   remove(which: Which<K>): Promise<Item<K>>;
   /** Every version of it that was saved, newest first. */
   versions(which: Which<K>): Promise<Version[]>;
+  /** What one of its versions said: its fields then, such as to compare two. */
+  version(which: Which<K>, version: string): Promise<Partial<K["fields"]>>;
   /**
    * Go back to an earlier version: it becomes the draft, and what's live stays as it is until you
    * publish. Nothing is lost, since going back is saved as a version too.
@@ -357,6 +359,8 @@ export function contentFor(call: ContentCall): Content {
     publish: async (which, options) => item(call(type, "publish", { which, options })),
     remove: async (which) => item(call(type, "remove", { which })),
     versions: async (which) => call(type, "versions", { which }) as Version[],
+    version: async (which, version) =>
+      call(type, "version", { which, version }) as Partial<AnyKind["fields"]>,
     revert: async (which, version) => item(call(type, "revert", { which, version })),
     order: async () => call(type, "order", {}) as string[],
     reorder: async (ids) => {

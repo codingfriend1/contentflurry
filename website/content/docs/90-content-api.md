@@ -24,6 +24,7 @@ const posts = await content.posts.find({ sort: { publishedAt: -1 }, limit: 10 })
 | `content.posts.publish(which, { version })` | The item, now live. With `version`, only if that's what would go live |
 | `content.posts.remove(which)` | The item, now in the trash for 30 days |
 | `content.posts.versions(which)` | Every saved version, newest first: `id`, `createdAt`, `published`, `current` |
+| `content.posts.version(which, version)` | What that version's fields said, such as to compare two |
 | `content.posts.revert(which, version)` | The item, with that version as its draft |
 | `content.posts.order()` | The ids [in the order the owner put them](/docs/lists#the-owner-s-own-order) |
 | `content.posts.reorder(ids)` | Nothing: that order is live at once |

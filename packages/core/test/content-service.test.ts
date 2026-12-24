@@ -304,6 +304,8 @@ describe("content", () => {
     await posts?.publish(again?.id ?? "");
     const [now, before] = (await posts?.versions(soup?.id ?? "")) ?? [];
     expect(now?.published).toBe(true);
+    expect(await posts?.version(soup?.id ?? "", before?.id ?? "")).toMatchObject({ title: "Soup" });
+    await expect(posts?.version(soup?.id ?? "", "")).rejects.toThrow(/which version/);
     const draft = await posts?.revert({ query: { slug: "soup" } }, before?.id ?? "");
     expect(draft?.title).toBe("Soup");
     // What's live stays until it's published.
