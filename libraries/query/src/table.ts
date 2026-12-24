@@ -145,6 +145,33 @@ export const inCode = (name: string): string => {
   return named;
 };
 
+/**
+ * The statements that bring a table to these columns: all of it when there's none yet, and otherwise
+ * each column it doesn't have. A column that's added can be empty in the rows already there, and a
+ * unique one is an index, since SQLite adds neither a required nor a unique column to a table with
+ * rows. Columns it has and these don't stay, with what they hold.
+ */
+export function fitSql(name: string, described: Table, has: readonly string[]): string {
+  if (!has.length) return createSql(name, described);
+  const called = inSql(name);
+  const statements = Object.entries(described.columns).flatMap(([key, column]) => {
+    const named = inSql(key);
+    if (has.includes(named)) return [];
+    if (column.isKey) throw new Error(`A key can't be added to ${called}, which has rows already.`);
+    const unique = column.extra.includes(" UNIQUE");
+    const extra = column.extra.replace(" UNIQUE", "").replace("@", named);
+    return [
+      `ALTER TABLE ${called} ADD COLUMN ${named} ${column.kind}${extra}`,
+      ...(unique ? [`CREATE UNIQUE INDEX ${called}_unique_${named} ON ${called} (${named})`] : []),
+    ];
+  });
+  const indexes = (described.index ?? []).map((entry) => {
+    const on = [entry].flat().map((key) => inSql(String(key)));
+    return `CREATE INDEX IF NOT EXISTS ${called}_by_${on.join("_")} ON ${called} (${on.join(", ")})`;
+  });
+  return [...statements, ...indexes].map((statement) => `${statement};\n`).join("");
+}
+
 /** The statements that make a table. */
 export function createSql(name: string, { columns, index = [], sql = [] }: Table): string {
   const called = inSql(name);
