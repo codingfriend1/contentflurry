@@ -22,6 +22,7 @@ const types = {
     fields: { ...builtInTypes.pages?.fields, open: f.boolean() },
   }),
   notes: type.collection({
+    drafts: true,
     fields: { title: f.text(), about: f.reference(["posts", "pages"]) },
   }),
 };
@@ -29,6 +30,8 @@ const types = {
 const setUp = () => {
   const broker = new Broker({ db: openDatabase(":memory:"), types, confirmChanges: false });
   broker.principal(owner);
+  // Notes are published, and only for who a role opens them to.
+  broker.roles.setVisitors(owner, ["posts", "pages"]);
   const live = (type: string, data: Record<string, unknown>) => {
     const { id } = broker.createDraft(owner, type, data);
     broker.publish(owner, id);

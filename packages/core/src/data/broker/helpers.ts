@@ -106,3 +106,9 @@ export interface Where {
   sql: string;
   params: string[];
 }
+
+/** A wait as words, at least a minute: "1 minute", "3 minutes". */
+export const minutes = (ms: number): string => {
+  const n = Math.max(1, Math.ceil(ms / 60_000));
+  return n === 1 ? "1 minute" : `${n} minutes`;
+};

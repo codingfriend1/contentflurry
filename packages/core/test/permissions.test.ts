@@ -15,6 +15,7 @@ import {
 const types = {
   ...builtInTypes,
   book: type.collection({
+    drafts: true,
     titleField: "title",
     fields: {
       title: f.text({ required: true }),

@@ -149,44 +149,63 @@ export const inCode = (name: string): string => {
  * The statements that bring a table to these columns: all of it when there's none yet, and otherwise
  * each column it doesn't have. A column that's added can be empty in the rows already there, and a
  * unique one is an index, since SQLite adds neither a required nor a unique column to a table with
- * rows. Columns it has and these don't stay, with what they hold.
+ * rows. Columns it has and these don't stay, with what they hold. Its columns are quoted, so a field
+ * can be called a word SQL has, such as `order`.
  */
 export function fitSql(name: string, described: Table, has: readonly string[]): string {
-  if (!has.length) return createSql(name, described);
+  if (!has.length) return createSql(name, described, quoted);
   const called = inSql(name);
   const statements = Object.entries(described.columns).flatMap(([key, column]) => {
     const named = inSql(key);
     if (has.includes(named)) return [];
     if (column.isKey) throw new Error(`A key can't be added to ${called}, which has rows already.`);
     const unique = column.extra.includes(" UNIQUE");
-    const extra = column.extra.replace(" UNIQUE", "").replace("@", named);
+    const extra = column.extra.replace(" UNIQUE", "").replace("@", quoted(key));
     return [
-      `ALTER TABLE ${called} ADD COLUMN ${named} ${column.kind}${extra}`,
-      ...(unique ? [`CREATE UNIQUE INDEX ${called}_unique_${named} ON ${called} (${named})`] : []),
+      `ALTER TABLE ${called} ADD COLUMN ${quoted(key)} ${column.kind}${extra}`,
+      ...(unique
+        ? [`CREATE UNIQUE INDEX ${called}_unique_${named} ON ${called} (${quoted(key)})`]
+        : []),
     ];
   });
-  const indexes = (described.index ?? []).map((entry) => {
-    const on = [entry].flat().map((key) => inSql(String(key)));
-    return `CREATE INDEX IF NOT EXISTS ${called}_by_${on.join("_")} ON ${called} (${on.join(", ")})`;
-  });
-  return [...statements, ...indexes].map((statement) => `${statement};\n`).join("");
+  const indexes = (described.index ?? []).map((entry) => indexSql(called, entry, quoted, true));
+  return [...statements, ...indexes]
+    .map(
+      (statement) => `${statement};
+`,
+    )
+    .join("");
 }
 
-/** The statements that make a table. */
-export function createSql(name: string, { columns, index = [], sql = [] }: Table): string {
+const quoted = (key: string) => `"${inSql(key)}"`;
+
+function indexSql(
+  called: string,
+  entry: string | readonly string[],
+  column: (key: string) => string,
+  unlessThere = false,
+): string {
+  const keys = [entry].flat().map(String);
+  const named = keys.map(inSql).join("_");
+  return `CREATE INDEX ${unlessThere ? "IF NOT EXISTS " : ""}${called}_by_${named} ON ${called} (${keys.map(column).join(", ")})`;
+}
+
+/** The statements that make a table. `column` writes a column's name in them. */
+export function createSql(
+  name: string,
+  { columns, index = [], sql = [] }: Table,
+  column: (key: string) => string = inSql,
+): string {
   const called = inSql(name);
-  const lines = Object.entries(columns).map(([key, column]) => {
-    const extra = column.extra.replace("@", inSql(key));
-    return `${inSql(key)} ${column.kind}${column.isOptional ? "" : " NOT NULL"}${extra}`;
+  const lines = Object.entries(columns).map(([key, described]) => {
+    const extra = described.extra.replace("@", column(key));
+    return `${column(key)} ${described.kind}${described.isOptional ? "" : " NOT NULL"}${extra}`;
   });
   const keys = Object.keys(columns).filter((key) => columns[key]?.isKey);
-  if (keys.length) lines.push(`PRIMARY KEY (${keys.map(inSql).join(", ")})`);
+  if (keys.length) lines.push(`PRIMARY KEY (${keys.map(column).join(", ")})`);
   return [
     `CREATE TABLE ${called} (\n  ${lines.join(",\n  ")}\n)`,
-    ...index.map((entry) => {
-      const on = [entry].flat().map((key) => inSql(String(key)));
-      return `CREATE INDEX ${called}_by_${on.join("_")} ON ${called} (${on.join(", ")})`;
-    }),
+    ...index.map((entry) => indexSql(called, entry, column)),
     ...sql,
   ]
     .map((statement) => `${statement};\n`)

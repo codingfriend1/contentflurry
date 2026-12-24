@@ -2,6 +2,7 @@ import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { isPluginKind, pluralOf } from "../../content/type-names.ts";
 import { renameType } from "../fit-content.ts";
+import { plainTableOf } from "../plain-kinds.ts";
 import type { Fields } from "./fields.ts";
 import type { Kinds } from "./kinds.ts";
 import { type KindHost, relink } from "./known.ts";
@@ -24,9 +25,7 @@ export class PluginKinds {
 
   /** Whether anything of a type is stored, even when nothing on the site knows the type any more. */
   holdsAny(type: string): boolean {
-    return [type, ...this.oldNames(type)].some((t) =>
-      this.host.db.documents.find({ type: t }).any(),
-    );
+    return [type, ...this.oldNames(type)].some((t) => this.host.holdsAny(t));
   }
 
   /**
@@ -106,13 +105,22 @@ export class PluginKinds {
       .flatMap((p) => p.approved);
     const old = this.oldNames(type).find(
       (was) =>
-        db.documents.find({ type: was }).any() ||
+        this.host.holdsAny(was) ||
         db.openPluginTypes.find({ type: was }).any() ||
         allowed.some((text) => text.search(named(was)) >= 0),
     );
-    if (!old || db.documents.find({ type }).any()) return;
+    if (!old || this.host.holdsAny(type)) return;
     this.host.change(() => {
       db.documents.find({ type: old }).set({ type });
+      if (db.ask("SELECT 1 FROM sqlite_master WHERE name = ?", plainTableOf(old)).length) {
+        db.exec(`ALTER TABLE ${plainTableOf(old)} RENAME TO ${plainTableOf(type)}`);
+        // Its indexes keep their old names, so they're made again under the new one.
+        for (const { name } of db.ask<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL",
+          plainTableOf(type),
+        ))
+          db.exec(`DROP INDEX "${name}"`);
+      }
       db.customFields.find({ type: old }).set({ type });
       relink(db, old, type);
       for (const table of ["addresses", "open_plugin_types", "erase_rules", "search"])

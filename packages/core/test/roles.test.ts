@@ -327,6 +327,7 @@ describe("custom roles", () => {
 
 describe("a new kind of content", () => {
   const book = {
+    drafts: true,
     titleField: "title",
     fields: { title: { kind: "text" as const, required: true }, slug: { kind: "slug" as const } },
   };

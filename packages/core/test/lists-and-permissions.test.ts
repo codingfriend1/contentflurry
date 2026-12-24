@@ -77,8 +77,11 @@ it("finds exactly what a permission with the same words opens", () => {
 it("opens what a linked item allows, as that item is live, in lists and one at a time", () => {
   const types = {
     ...builtInTypes,
-    books: type.collection({ fields: { title: f.text(), open: f.boolean() } }),
-    chapters: type.collection({ fields: { title: f.text(), book: f.reference("books") } }),
+    books: type.collection({ drafts: true, fields: { title: f.text(), open: f.boolean() } }),
+    chapters: type.collection({
+      drafts: true,
+      fields: { title: f.text(), book: f.reference("books") },
+    }),
   };
   const broker = new Broker({ db: openDatabase(":memory:"), types, confirmChanges: false });
   broker.principal(owner);

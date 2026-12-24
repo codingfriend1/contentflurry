@@ -143,7 +143,8 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
       if (v !== undefined) data[name] = v;
     }
     const doc = broker.createDraft(owner, type, data);
-    return broker.publish(owner, doc.id);
+    // A kind that's never published is there as soon as it's made.
+    return broker.plain.has(type) ? doc : broker.publish(owner, doc.id);
   };
   const add = (type: string) => {
     const before = made.get(type);

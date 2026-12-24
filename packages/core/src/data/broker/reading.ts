@@ -1,16 +1,18 @@
-import { type Comparison, type Find as FindIn, fieldTest } from "@contentflurry/query";
+import { type Comparison, fieldTest } from "@contentflurry/query";
 import { isTest } from "@contentflurry/query/compare";
 import { type ContentType, linksTo } from "@contentflurry/schema";
 import type { Query } from "@contentflurry/schema/content";
 import type { Principal } from "../../access/principal.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
 import { textOf } from "../../content/search.ts";
-import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { wordsFor } from "../../content/type-names.ts";
+import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { didYouMean } from "../../errors/did-you-mean.ts";
 import { testsOf } from "../../query/asked.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { Images } from "../images/images.ts";
 import { orderSql } from "../insights.ts";
+import { PlainKinds } from "../plain-kinds.ts";
 import { dateField, originOf, siteOrder, trashDays } from "./helpers.ts";
 import { People } from "./people.ts";
 import type {
@@ -26,9 +28,6 @@ import type {
 } from "./types.ts";
 
 /** What each state means for a query with `d`. */
-type Find = FindIn<Record<string, unknown>>;
-/** What finds nothing, for a question that can't find anything but still has to be asked. */
-const nothing = { id: { $in: [] } };
 
 const states: Record<State, string> = {
   draft: "d.published_version_id IS NULL AND d.id NOT IN (SELECT document_id FROM schedules)",
@@ -56,7 +55,16 @@ export abstract class Reading extends People {
   /** What's in the trash that `p` could have put there, last deleted first. */
   trashed(p: Principal): TrashedItem[] {
     return Object.keys(this.types)
-      .flatMap((type) => {
+      .flatMap((type): TrashedItem[] => {
+        if (this.plain.has(type))
+          return this.plain.trashed(p, type).map((item) => ({
+            id: item.id,
+            type,
+            title: textOf(item.data[this.titleOf(type)] ?? item.data.name),
+            wasLive: false,
+            deletedAt: item.deletedAt,
+            goesAt: new Date(Date.parse(item.deletedAt) + trashDays * 86_400_000).toISOString(),
+          }));
         const scope = this.draftScope(p, type);
         if (!scope) return [];
         const rows = this.db.ask<
@@ -129,12 +137,53 @@ export abstract class Reading extends People {
     return p.for ? `${p.id}+${p.for.id}` : p.id;
   }
 
+  /** The kinds that are never published, each kept in a table of its own (D-255). */
+  readonly plain = new PlainKinds({
+    db: this.db,
+    defaultLocale: this.defaultLocale,
+    now: () => this.now(),
+    plainTypes: () => Object.keys(this.types).filter((type) => this.isPrivateType(type)),
+    knownTypes: () => Object.keys(this.types),
+    typeDef: (type) => this.typeDef(type),
+    one: (type) => this.one(type),
+    many: (type) => wordsFor(type, this.types[type]).many.toLowerCase(),
+    titleOf: (type) => this.titleOf(type),
+    checks: (type) => this.plainChecks(type),
+    sees: (p, type, field) => this.sees(p, type, field),
+    mayDo: (p, op, item, data) => this.holds(p, op, item.type, item, { data }),
+    permit: (p, op, item, data, to) => {
+      if (!this.holds(p, op, item.type, item, { data }))
+        throw this.denied(p, op, item.type, to, item);
+    },
+    mayAny: (p, op, type, to) => {
+      if (!this.may(p, op, type)) this.allow(p, { can: op, table: type, to });
+    },
+    checkCreate: (p, type, data) => this.checkCreate(p, type, data),
+    checkEdit: (p, item, before, after, sent) => this.checkEdit(p, item, before, after, sent),
+    checkHtml: (p, before, after) => this.checkHtml(p, before, after),
+    validate: (type, data, mode) => this.validate(type, data, mode),
+    manages: (p) => this.may(p, "write", "settings"),
+    change: (run) => this.change(run),
+    changed: (tags) => this.emitTags(tags),
+    audit: (p, action, target, summary) => this.audit(p, action, target, summary),
+    received: (p, type, id) => {
+      if (p.kind === "plugin" && this.collectedTypes.has(type))
+        this.notify("form.received", { id, type });
+    },
+  });
+
   /** Whether the owner has a plugin turned on, for telling whoever writes. Says nothing else about it. */
   pluginIsOn(name: string): boolean {
     return this.db.plugins.find({ name, status: "active" }).any();
   }
 
   get(p: Principal, id: string, options: { drafts?: boolean } = {}): Doc {
+    const plain = this.plainTypeOf(id);
+    if (plain) {
+      // Never live, so only a draft is there to read.
+      if (!options.drafts) throw new ContentFlurryError("CF-DOC001", { what: plain, id });
+      return this.plain.get(p, plain, id);
+    }
     const row = this.row(id);
     if (options.drafts) {
       this.allow(p, {
@@ -160,6 +209,7 @@ export abstract class Reading extends People {
   }
 
   history(p: Principal, id: string): VersionInfo[] {
+    this.notPlain(id, "history");
     const row = this.row(id);
     this.allow(p, {
       can: "see",
@@ -189,6 +239,7 @@ export abstract class Reading extends People {
 
   /** One version's fields, for comparing versions. Needs the same permission as the history. */
   versionContent(p: Principal, id: string, versionId: string): Data {
+    this.notPlain(id, "versions");
     const row = this.row(id);
     this.allow(p, {
       can: "see",
@@ -218,9 +269,9 @@ export abstract class Reading extends People {
 
   /** How many match, however many `query` would give at once. */
   count(p: Principal, type: string, options: Omit<FindOptions, "limit" | "skip"> = {}): number {
-    const asked = this.askedAsKind(p, type, options);
-    // Asked even when it can find nothing, so someone who may see none of them is refused.
-    if (asked) return this.asKind(p, type, "drafts").count((asked.query ?? nothing) as Find);
+    // None of a kind that's never published is live.
+    if (this.plain.has(type))
+      return this.plainOr(options, 0, () => this.plain.count(p, type, options));
     const { version, clauses, params } = this.matching(p, type, options);
     const [row] = this.db.ask<{ n: number }>(
       `SELECT count(*) AS n FROM documents d JOIN versions v ON v.id = ${version} WHERE ${clauses.join(" AND ")}`,
@@ -230,8 +281,8 @@ export abstract class Reading extends People {
   }
 
   find(p: Principal, type: string, options: FindOptions = {}): Doc[] {
-    const asked = this.askedAsKind(p, type, options);
-    if (asked) return this.foundAsKind(p, type, options, asked);
+    if (this.plain.has(type))
+      return this.plainOr(options, [], () => this.plain.find(p, type, options));
     const def = this.typeDef(type);
     const { version, clauses, params } = this.matching(p, type, options);
     let order = "d.created_at DESC";
@@ -319,90 +370,6 @@ export abstract class Reading extends People {
       const version = texts.get(r.versionId);
       const data = JSON.parse(version?.data ?? "{}") as Data;
       return this.view(p, this.asDoc(row, r.versionId, data, version?.createdAt ?? ""), row);
-    });
-  }
-
-  /**
-   * What's asked of a kind that's never published, such as a form's messages, as a question for its
-   * collection (D-253), or null for what only the SQL below answers yet. A query on a field they can't
-   * see finds nothing, as it does there, and a sort by one is left out.
-   */
-  private askedAsKind(
-    p: Principal,
-    type: string,
-    options: FindOptions,
-  ): { query: Record<string, unknown> | null; sort: Record<string, 1 | -1> } | null {
-    const def = this.typeDef(type);
-    const { query = {}, sort = {}, locale = this.defaultLocale } = options;
-    if (!options.drafts || !this.isPrivateType(type)) return null;
-    if (options.most || options.after !== undefined) return null;
-    if (options.search || options.author || options.state) return null;
-    const [[by, way] = []] = Object.entries(sort);
-    const indexed = (name: string) =>
-      Boolean(def.fields[name]?.indexed || def.fields[name]?.unique);
-    if (
-      by &&
-      !["createdAt", "updatedAt"].includes(by) &&
-      (!indexed(by) || def.fields[by]?.kind === "reference")
-    )
-      return null;
-    let hidden = false;
-    const listed: Record<string, unknown> = {};
-    for (const [name, value] of Object.entries(query)) {
-      if (name === "id" || name === "status") continue;
-      const field = def.fields[name];
-      if (!field || !indexed(name)) return null;
-      if (field.kind === "reference") {
-        if (
-          isTest(value)
-            ? Object.keys(value).some((t) => !["$in", "$ne", "$exists"].includes(t))
-            : typeof value !== "string"
-        )
-          return null;
-      }
-      if (!this.sees(p, type, name)) hidden = true;
-      // One of several: a plain value is one the list holds. Anything else, the SQL below answers.
-      if (field && "many" in field && field.many) {
-        if (isTest(value)) return null;
-        listed[name] = { $has: value };
-      }
-    }
-    const sees = by && (["createdAt", "updatedAt"].includes(by) || this.sees(p, type, by));
-    return {
-      query: hidden ? null : { ...query, ...listed, locale },
-      sort: sees && by && way ? { [by]: way } : { createdAt: -1 },
-    };
-  }
-
-  /** The items its collection finds, read like every other: their fields as saved, and only those `p` may read. */
-  private foundAsKind(
-    p: Principal,
-    type: string,
-    options: FindOptions,
-    asked: { query: Record<string, unknown> | null; sort: Record<string, 1 | -1> },
-  ): Doc[] {
-    const limit = Math.min(
-      Math.max(Math.trunc(options.limit ?? 50) || 1, 1),
-      p.kind === "user" ? 1000 : 500,
-    );
-    const skip = Math.max(Math.trunc(options.skip ?? 0) || 0, 0);
-    const kind = this.asKind(p, type, "drafts");
-    const rows = kind.find({
-      query: (asked.query ?? nothing) as Find,
-      sort: asked.sort,
-      limit,
-      skip,
-    });
-    return rows.map((r) => {
-      const row = this.row(String(r.id));
-      const versionId = String(r.versionId);
-      const data = this.versionData(versionId);
-      const picked = options.fields
-        ? Object.fromEntries(
-            Object.entries(data).filter(([name]) => options.fields?.includes(name)),
-          )
-        : data;
-      return this.view(p, this.asDoc(row, versionId, picked, this.versionEditedAt(versionId)), row);
     });
   }
 
@@ -674,6 +641,9 @@ export abstract class Reading extends People {
 
   /** The fields of an item, or of a new one of a type, that `p` can see and change. */
   fieldAccess(p: Principal, on: string | { id: string }): FieldAccess {
+    const plain = typeof on === "string" ? null : this.plainTypeOf(on.id);
+    const kept = plain && typeof on !== "string" ? this.plain.kept(plain, on.id) : null;
+    if (kept) return this.fieldsOf(p, kept.item, kept.data);
     return this.fieldsOf(
       p,
       typeof on === "string" ? { type: on, ...originOf(p) } : this.row(on.id),
@@ -755,7 +725,40 @@ export abstract class Reading extends People {
 
   /** What kind of content an item is. */
   typeOf(id: string): string {
-    return this.row(id).type;
+    return this.plainTypeOf(id) ?? this.row(id).type;
+  }
+
+  /** Stops for an item of a kind that's never published, which has no history or publishing. */
+  /**
+   * Items of a kind that's never published: none is a draft waiting to go live, so a list of what's
+   * live has them all. Someone who may see none of them finds nothing there, as with a kind that has
+   * nothing live, and is refused only when they ask for drafts.
+   */
+  private plainOr<T>(options: { drafts?: boolean }, none: T, find: () => T): T {
+    if (options.drafts) return find();
+    try {
+      return find();
+    } catch (err) {
+      if (isContentFlurryError(err) && err.code === "CF-AUTH001") return none;
+      throw err;
+    }
+  }
+
+  protected notPlain(id: string, what: string): void {
+    const plain = this.plainTypeOf(id);
+    if (plain) this.noHistory(plain, what);
+  }
+
+  protected noHistory(type: string, what: string): never {
+    throw new ContentFlurryError("CF-DOC019", {
+      things: wordsFor(type, this.types[type]).many,
+      what,
+    });
+  }
+
+  /** The kind of an item kept in the table of a kind that's never published, or null for any other. */
+  protected plainTypeOf(id: string): string | null {
+    return this.db.documents.find({ id }).any() ? null : this.plain.typeOf(id);
   }
 
   /** Whether `p` can see drafts of this kind, so a list for them can hold some. */

@@ -135,7 +135,7 @@ export class Kinds {
     if (type in this.host.known.types) return `there is already one called “${words.many}”`;
     const problem = prefixProblem(prefixFor(type));
     if (problem) return `it can't be called “${words.many}”, because ${problem}`;
-    return this.host.db.documents.find({ type }).any()
+    return this.host.holdsAny(type)
       ? `something a plugin kept is already called “${words.many}”`
       : null;
   }

@@ -12,6 +12,7 @@ import {
 const types = {
   ...builtInTypes,
   book: type.collection({
+    drafts: true,
     titleField: "title",
     fields: {
       title: f.text({ required: true }),
@@ -34,6 +35,8 @@ let n = 0;
 beforeEach(() => {
   broker = new Broker({ db: openDatabase(":memory:"), types });
   broker.principal(owner);
+  // Books are published, and only for who a role opens them to.
+  broker.roles.setVisitors(owner, ["posts", "pages"]);
   n = 0;
 });
 

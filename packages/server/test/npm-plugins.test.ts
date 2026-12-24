@@ -184,8 +184,26 @@ describe("plugins from npm", () => {
     const db = openDatabase(join(s.dir, "data/site.db"));
     const owner = s.broker.principal(ownerPrincipal);
     const { id } = s.broker.createDraft(owner, "plugins.waves.note", { text: "private" });
-    // As a site has it that comes from 0.23.0.
-    db.documents.find({ id }).set({ type: "waves_note" });
+    // As a site has it that comes from 0.23.0, as content with versions.
+    db.exec("DROP TABLE kind_plugins__waves__note");
+    const at = new Date().toISOString();
+    db.documents.add({
+      id,
+      type: "waves_note",
+      locale: "en",
+      status: "draft",
+      draftVersionId: id,
+      createdBy: owner.id,
+      createdAt: at,
+      updatedAt: at,
+    });
+    db.versions.add({
+      id,
+      documentId: id,
+      data: { text: "private" },
+      createdBy: owner.id,
+      createdAt: at,
+    });
     const old = source().replace("content: { note:", "types: { waves_note:");
     db.extensionVersions.find({ name: "waves" }).set({ files: { "plugin.ts": old } });
     await s.post("/admin/plugins/waves/remove", {});

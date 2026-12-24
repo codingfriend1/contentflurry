@@ -53,8 +53,7 @@ notes: {
       const answer = await services.dictionary.get(`/words/${term}`);
       if (!answer.ok) throw new Error(`The dictionary answered ${answer.status}.`);
       const { meaning } = answer.json();
-      const word = await content.plugins.terms.word.create({ title: term, slug: term, meaning });
-      await content.plugins.terms.word.publish(word.id);
+      await content.plugins.terms.word.create({ title: term, slug: term, meaning });
     }
   },
 },

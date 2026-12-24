@@ -141,18 +141,11 @@ describe("what a webhook is told", () => {
           whose: "any",
           if: true,
         },
-        { can: ["write"], tables: ["subscriber"], fields: ["published"], whose: "any", if: true },
-        {
-          can: ["see"],
-          tables: ["subscriber"],
-          fields: ["all"],
-          whose: "any",
-          if: { published: true },
-        },
+        { can: ["see"], tables: ["subscriber"], fields: ["all"], whose: "any", if: true },
       ],
     };
     const doc = broker.createDraft(plugin, "subscriber", { email: "someone@example.com" });
-    broker.publish(plugin, doc.id);
+    broker.updateDraft(plugin, doc.id, { email: "someone@example.org" }, { baseVersionId: "" });
     expect(names(id)).toEqual(["form.received"]);
     expect(JSON.stringify(broker.webhooks.take(id))).not.toContain("someone@");
   });

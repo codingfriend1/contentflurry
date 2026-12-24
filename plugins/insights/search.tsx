@@ -98,7 +98,7 @@ async function storedDays(
 
 const store = async (ctx: Ctx, property: string, day: Day) => {
   const days = ctx.content.plugins.insights.search_day;
-  const { id } = await days.create({
+  await days.create({
     title: day.day,
     slug: `${day.day}-${property.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
       .slice(0, 80)
@@ -107,7 +107,6 @@ const store = async (ctx: Ctx, property: string, day: Day) => {
     month: monthOf(day.day),
     ...day,
   });
-  await days.publish(id);
 };
 
 /** Copy days that aren't stored yet, the newest first and some at a time. */

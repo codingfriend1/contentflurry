@@ -179,6 +179,7 @@ describe("the order the site gives any type", () => {
     const types = {
       ...builtInTypes,
       steps: type.collection({
+        drafts: true,
         titleField: "name",
         fields: { name: f.text(), order: f.int({ indexed: true }) },
       }),

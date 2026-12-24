@@ -1,7 +1,6 @@
 import { type ContentType, startingData } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
-import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { slugify } from "../../content/slugify.ts";
 import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -14,7 +13,7 @@ import { Publishing } from "../rules/publishing.ts";
 import { Rules } from "../rules/rules.ts";
 import { Scheduling } from "../scheduling.ts";
 import { announce } from "../subscribers.ts";
-import { dateField, originOf, sameData, scheduler, siteOrder, uuidv7 } from "./helpers.ts";
+import { dateField, minutes, originOf, sameData, scheduler, siteOrder, uuidv7 } from "./helpers.ts";
 import { Search } from "./search.ts";
 import type { Audience, Data, Doc, DocRow } from "./types.ts";
 
@@ -92,6 +91,13 @@ export abstract class Documents extends Search {
      */
     options: { locale?: string; message?: string; by?: string; editedAt?: string } = {},
   ): Doc {
+    if (this.plain.has(type)) {
+      // Made by whoever makes it, now: it has no history to say otherwise.
+      if (options.by || options.editedAt) this.noHistory(type, "earlier dates or other authors");
+      return this.plain.create(p, type, data, {
+        ...(options.locale ? { locale: options.locale } : {}),
+      });
+    }
     const def = this.typeDef(type);
     // Which of them it fits is checked below, once it's known what's in it.
     const can = this.makes(type);
@@ -215,6 +221,11 @@ export abstract class Documents extends Search {
       keepEditedAt?: boolean;
     },
   ): Doc {
+    const plain = this.plainTypeOf(id);
+    if (plain) {
+      if (options.keepEditedAt) this.noHistory(plain, "earlier dates");
+      return this.plain.update(p, plain, id, patch);
+    }
     const row = this.row(id);
     this.allow(p, {
       can: "write",
@@ -359,6 +370,7 @@ export abstract class Documents extends Search {
    * a warning is thrown first, so a person can read it and decide. Otherwise it's published and noted.
    */
   publish(p: Principal, id: string, options: { heed?: boolean } = {}): Doc {
+    this.notPlain(id, "publishing");
     const row = this.row(id);
     this.allow(p, {
       can: "publish",
@@ -610,6 +622,7 @@ export abstract class Documents extends Search {
   }
 
   unpublish(p: Principal, id: string): Doc {
+    this.notPlain(id, "publishing");
     const row = this.row(id);
     this.allow(p, {
       can: "publish",
@@ -663,6 +676,7 @@ export abstract class Documents extends Search {
 
   /** Go back to an earlier version: it becomes the new draft. Publish to make it live. */
   revert(p: Principal, id: string, versionId: string): Doc {
+    this.notPlain(id, "versions");
     const row = this.row(id);
     this.allow(p, {
       can: "write",
@@ -681,7 +695,13 @@ export abstract class Documents extends Search {
     });
   }
 
+  /** Move an item to the trash. One of a kind that's never published has none, and goes for good. */
   trash(p: Principal, id: string): void {
+    const plain = this.plainTypeOf(id);
+    if (plain) {
+      this.plain.trash(p, plain, id);
+      return;
+    }
     const row = this.row(id);
     this.allow(p, {
       can: "delete",
@@ -707,6 +727,8 @@ export abstract class Documents extends Search {
    * in front of visitors is always its own step. If its address was taken meanwhile, it gets the next free one.
    */
   untrash(p: Principal, id: string): { type: string; slug: string | null; moved: boolean } {
+    const plain = this.plainTypeOf(id);
+    if (plain) return { ...this.plain.untrash(p, plain, id), moved: false };
     const row = this.trashedRow(p, id, "bring back");
     const def = this.typeDef(row.type);
     if (
@@ -752,11 +774,18 @@ export abstract class Documents extends Search {
    * passkey, because it can't be taken back.
    */
   purge(p: Principal, ids: readonly string[]): void {
-    const rows = ids.map((id) => this.trashedRow(p, id, "delete forever"));
-    const [first] = rows;
-    if (!first) return;
-    this.able(p, "trash.purge", { count: rows.length });
-    this.purgeRows(p, rows);
+    const plain = new Map<string, string[]>();
+    const docs: string[] = [];
+    for (const id of ids) {
+      const type = this.plainTypeOf(id);
+      if (type) plain.set(type, [...(plain.get(type) ?? []), id]);
+      else docs.push(id);
+    }
+    const rows = docs.map((id) => this.trashedRow(p, id, "delete forever"));
+    if (!ids.length) return;
+    this.able(p, "trash.purge", { count: ids.length });
+    for (const [type, some] of plain) this.plain.purge(p, type, some);
+    if (rows.length) this.purgeRows(p, rows);
   }
 
   protected purgeRows(p: Principal, rows: readonly DocRow[]): void {
@@ -783,14 +812,6 @@ export abstract class Documents extends Search {
       this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     } finally {
       this.db.exec("PRAGMA secure_delete = OFF");
-    }
-  }
-
-  /** HTML blocks already in a document may stay or go; adding or changing one takes a permission. */
-  private checkHtml(p: Principal, before: Data, after: Data): void {
-    const had = new Set(htmlBlocksIn(before));
-    if (htmlBlocksIn(after).some((html) => !had.has(html))) {
-      this.allow(p, "add or change an HTML block");
     }
   }
 
@@ -871,9 +892,3 @@ export abstract class Documents extends Search {
     return before - this.db.versions.count();
   }
 }
-
-/** A wait as words, at least a minute: "1 minute", "3 minutes". */
-const minutes = (ms: number): string => {
-  const n = Math.max(1, Math.ceil(ms / 60_000));
-  return n === 1 ? "1 minute" : `${n} minutes`;
-};
