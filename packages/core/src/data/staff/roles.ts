@@ -4,6 +4,7 @@ import type { CheckName } from "../../access/checks.ts";
 import type { Principal } from "../../access/principal.ts";
 import {
   all,
+  beyond,
   type DataPermission,
   isData,
   type Permission,
@@ -38,6 +39,8 @@ export interface RoleHost extends BrokerHost {
   changed(tags: string[]): void;
   /** The fields people have, for a permission's `asker`. */
   peopleFields(): Readonly<Record<string, FieldDef>>;
+  /** What `p`'s roles open now, looked up each time. Null for the site's own code, which holds everything. */
+  held(p: Principal): readonly Permission[] | null;
 }
 
 /** A line for the activity log. It names the fields compared, never the values, which can be private. */
@@ -304,6 +307,22 @@ export class Roles {
     return role;
   }
 
+  /** What a role opens, or nothing for one that isn't there. */
+  opened(id: string): readonly Permission[] {
+    if (isFixed(id)) return fixedRoles[id]?.permissions ?? [];
+    return this.db.roles.find({ id }).first()?.permissions ?? [];
+  }
+
+  /**
+   * What of `given` `p` doesn't hold themselves, in words, or null. Nobody gives or saves a role that
+   * opens more than they have.
+   */
+  more(p: Principal, given: readonly Permission[]): string | null {
+    const held = this.host.held(p);
+    const extra = held && beyond(held, given);
+    return extra ? `it opens more than you have: ${summary(extra)}` : null;
+  }
+
   /** Asked before anything else, so someone who can't change roles learns nothing about them. */
   private mayChange(p: Principal, to: CheckName): void {
     this.host.allow(p, to);
@@ -349,6 +368,8 @@ export class Roles {
     if (!name) throw refused(name, "it needs a name");
     // Checked here too, before anything else is changed for it, as the collection checks it again.
     this.check({ name, permissions }, before ? { ...before } : null);
+    const more = this.more(p, permissions);
+    if (more) throw refused(name, more);
     const clash = this.find(p).some(
       (r) => r.id !== before?.id && r.name.toLowerCase() === name.toLowerCase(),
     );

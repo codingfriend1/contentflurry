@@ -81,7 +81,7 @@ export class Keys {
     const token = `${keyPrefix}${randomBytes(32).toString("base64url")}`;
     this.host.change(() => {
       this.host.db.principals.add({ id, kind: "agent", name, createdAt: this.host.now() });
-      this.host.roleAssignments.set(id, agentRoles(this.host, input.roles, name));
+      this.host.roleAssignments.set(id, agentRoles(this.host, p, input.roles, name));
       this.host.asPerson(p).content.apiKeys.create({
         id: hashKey(token),
         principalId: id,
