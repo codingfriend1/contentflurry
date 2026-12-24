@@ -192,13 +192,13 @@ export interface ContentOf<K extends Kind = AnyKind> {
    * publish. Nothing is lost, since going back is saved as a version too.
    */
   revert(which: Which<K>, version: string): Promise<Item<K>>;
+  /** The ids in the order someone put them in by hand, as `sort: { order: 1 }` lists them. */
+  order(): Promise<string[]>;
   /**
-   * The ids in the order someone put them in by hand: all of them, as `sort: { order: 1 }` lists them, or
-   * with `within`, what's filed under one item, such as `{ categories: book.id }`.
+   * Put them all in this order, live at once. What isn't in `ids` comes after, as if it had no place,
+   * and `[]` goes by date again. A category's posts follow the same order.
    */
-  order(within?: Record<string, string>): Promise<string[]>;
-  /** Put them in this order, live at once. What isn't in `ids` comes after, as if it had no place. */
-  reorder(ids: readonly string[], within?: Record<string, string>): Promise<void>;
+  reorder(ids: readonly string[]): Promise<void>;
   /** What's linked to one: the items in one of its fields, or those that link to it, such as a category's `posts`. */
   related(id: string, to: string, options?: FindOptions): Promise<Item[]>;
 }
@@ -343,9 +343,9 @@ export function contentFor(call: ContentCall): Content {
     remove: async (which) => item(call(type, "remove", { which })),
     versions: async (which) => call(type, "versions", { which }) as Version[],
     revert: async (which, version) => item(call(type, "revert", { which, version })),
-    order: async (within) => call(type, "order", { within }) as string[],
-    reorder: async (ids, within) => {
-      call(type, "reorder", { ids, within });
+    order: async () => call(type, "order", {}) as string[],
+    reorder: async (ids) => {
+      call(type, "reorder", { ids });
     },
     related: async (id, to, options) => item(call(type, "related", { id, to, options })),
   });

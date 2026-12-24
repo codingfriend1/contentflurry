@@ -18,26 +18,15 @@ Tick a few items. Then publish them, add a category or tag, or move them to the 
 
 For just one, choose **Quick edit** beside its title. If the item is live, visitors see the change at once.
 
-## Put a series in order
-
-Posts in a category go by date. For the parts of a course or a book, choose your own order:
-
-1. Under **Content → Posts**, show only that category or tag.
-2. Choose **Put these in order**.
-3. Drag each post to its place. With a keyboard, use the arrow keys on its handle.
-4. Choose **Save**. It's live at once.
-
-A post you add later goes at the end. To go by date again, turn off **Use my own order**.
-
 ## Put all your posts in order
 
-This is the order on your home page:
+This is the order on your home page, and in each category or tag, such as the parts of a course or a book:
 
 1. Under **Content → Posts**, choose **Put all posts in order**.
-2. Drag each post to its place.
+2. Drag each post to its place. With a keyboard, use the arrow keys on its handle.
 3. Choose **Save**. It's live at once.
 
-A post you add later comes first, until you give it a place.
+A post you add later comes first, until you give it a place. To go by date again, turn off **Use my own order**. Editors can put posts in order too, without publishing anything.
 
 ## Put pages or anything else in order
 

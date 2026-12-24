@@ -10,76 +10,62 @@ function site() {
   const live = (type: string, data: Record<string, unknown>) =>
     broker.publish(owner, broker.createDraft(owner, type, data).id);
   const book = live("categories", { name: "Bread", slug: "bread" });
-  const post = (slug: string, day: number) =>
-    live("posts", {
-      title: slug,
-      slug,
-      categories: [book.id],
-      publishedAt: `2026-01-0${day}T00:00:00.000Z`,
-    }).id;
-  const list = (way: 1 | -1) =>
+  const post = (slug: string, day: number, categories = [book.id]) =>
+    live("posts", { title: slug, slug, categories, publishedAt: `2026-01-0${day}T00:00:00.000Z` })
+      .id;
+  const list = (way: 1 | -1 = 1) =>
     broker
-      .find(owner, "posts", { query: { categories: book.id }, sort: { categories: way } })
+      .find(owner, "posts", { query: { categories: book.id }, sort: { order: way } })
       .map((d) => d.slug);
-  const arrange = (ids: string[]) => broker.reorder(owner, "posts", ids, { categories: book.id });
+  const arrange = (ids: string[]) => broker.reorder(owner, "posts", ids);
   return { broker, book, post, list, arrange };
 }
 
-it("lists a category's posts in the order someone gave them, and the reverse", () => {
+it("lists a category's posts in the order of all posts", () => {
   const { post, list, arrange } = site();
   const [knead, bake, mix] = [post("knead", 1), post("bake", 2), post("mix", 3)];
-  expect(list(1)).toEqual(["knead", "bake", "mix"]);
-  arrange([mix, knead, bake]);
-  expect(list(1)).toEqual(["mix", "knead", "bake"]);
+  const other = post("other", 4, []);
+  expect(list()).toEqual(["mix", "bake", "knead"]);
+  arrange([other, mix, knead, bake]);
+  expect(list()).toEqual(["mix", "knead", "bake"]);
   expect(list(-1)).toEqual(["bake", "knead", "mix"]);
-});
-
-it("puts what has no place yet at the end, oldest first", () => {
-  const { post, list, arrange } = site();
-  post("eat", 4);
-  post("cool", 2);
-  arrange([post("mix", 5), post("bake", 1)]);
-  expect(list(1)).toEqual(["mix", "bake", "cool", "eat"]);
-  expect(list(-1)).toEqual(["eat", "cool", "bake", "mix"]);
 });
 
 it("goes by date again without an order, and says what it can't put in order", () => {
   const { broker, book, post, list, arrange } = site();
   const second = post("second", 2);
   const first = post("first", 1);
-  arrange([second, first]);
-  expect(list(1)).toEqual(["second", "first"]);
-  expect(broker.order(owner, "posts", { categories: book.id })).toEqual([second, first]);
+  arrange([first, second]);
+  expect(list()).toEqual(["first", "second"]);
+  expect(broker.order(owner, "posts")).toEqual([first, second]);
   arrange([]);
-  expect(list(1)).toEqual(["first", "second"]);
+  expect(list()).toEqual(["second", "first"]);
+  expect(broker.order(owner, "posts")).toEqual([]);
   const refused = expect.objectContaining({ code: "CF-DOC018" });
   for (const odd of [[first, first], [book.id], ["x"]]) expect(() => arrange(odd)).toThrow(refused);
-  expect(() => broker.reorder(owner, "posts", [], { title: book.id })).toThrow(refused);
 });
 
-it("lets only who may change the category put its posts in order", () => {
-  const { broker, book, post } = site();
-  const reader: Principal = { id: "user:r", kind: "user", name: "Reader", roles: ["contributor"] };
+it("is live at once, without a new version of anything", () => {
+  const { broker, post, arrange } = site();
+  const [one, two] = [post("one", 1), post("two", 2)];
+  const versions = () => broker.history(owner, one).length;
+  const before = versions();
+  arrange([one, two]);
+  expect(versions()).toBe(before);
+  expect(broker.get(owner, one).status).toBe("published");
+});
+
+it("is for who may change the order of any post, without publishing", () => {
+  const { broker, post } = site();
   const id = post("one", 1);
-  expect(() => broker.reorder(reader, "posts", [id], { categories: book.id })).toThrow(
+  const writer: Principal = { id: "user:w", kind: "user", name: "Writer", roles: ["contributor"] };
+  expect(broker.mayReorder(writer, "posts")).toBe(false);
+  expect(() => broker.reorder(writer, "posts", [id])).toThrow(
     expect.objectContaining({ code: "CF-AUTH001" }),
   );
-  expect(() => broker.reorder(reader, "posts", [id])).toThrow(
-    expect.objectContaining({ code: "CF-AUTH001" }),
-  );
-});
-
-it("needs to know which one's order to follow", () => {
-  const { broker } = site();
-  expect(() => broker.find(owner, "posts", { sort: { categories: 1 } })).toThrow(
-    expect.objectContaining({ code: "CF-QRY004" }),
-  );
-});
-
-it("says that a list in such an order changes with its posts", () => {
-  const { broker } = site();
-  expect(broker.typesIn("posts", { categories: "x" }, { categories: 1 })).toEqual(["posts"]);
-  expect(broker.typesIn("posts", {}, { publishedAt: 1 })).toEqual(["posts"]);
+  const editor: Principal = { id: "user:e", kind: "user", name: "Editor", roles: ["editor"] };
+  broker.reorder(editor, "posts", [id]);
+  expect(broker.order(owner, "posts")).toEqual([id]);
 });
 
 describe("the order of all posts", () => {

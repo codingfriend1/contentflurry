@@ -89,22 +89,21 @@ Each has `views`, `visits`, `reads` and `likes`. What a plugin counts has its na
 
 ## The owner's own order
 
-The owner can put [all posts](/guides/find-and-order#put-all-your-posts-in-order), [all of any other type](/guides/find-and-order#put-pages-or-anything-else-in-order) or [the posts of a category](/guides/find-and-order#put-a-series-in-order) in order by hand. Follow it like this:
+The owner can put [all posts](/guides/find-and-order#put-all-your-posts-in-order) or [all of any other type](/guides/find-and-order#put-pages-or-anything-else-in-order) in order by hand. A category's posts follow the same order. Follow it like this:
 
 ```ts
 await content.posts.find({ sort: { order: 1 } });
 await content.pages.find({ sort: { order: 1 } });
-await content.posts.find({ query: { categories: doc.id }, sort: { categories: 1 } });
+await content.posts.find({ query: { categories: doc.id }, sort: { order: 1 } });
 ```
 
 What the owner hasn't placed yet comes first and newest first among posts, and last and oldest first in everything else. A type with a field of its own called `order` is sorted by that field instead.
 
-A plugin can put a list in order too, and read the order back as ids. It needs to be allowed to publish that type, or to change the category:
+A plugin can put all of a type in order too, and read the order back as ids. It needs to be allowed to change the `order` field of any of them:
 
 ```ts
 await content.posts.reorder([first.id, second.id]);
-await content.posts.reorder([first.id, second.id], { categories: book.id });
-const ids = await content.posts.order({ categories: book.id }); // [] when they go by date
+const ids = await content.posts.order(); // [] when they go by date
 ```
 
-What isn't in the list comes after, as if it had no place, and `reorder([])` goes by date again. It's live at once.
+What isn't in the list comes after, as if it had no place, and `reorder([])` goes by date again. It's live at once, and isn't a new version.

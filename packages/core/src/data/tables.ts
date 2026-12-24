@@ -138,21 +138,11 @@ const documents = table({
     deletedAt: time().optional(),
     /** With `audience: "members"`: only members in this group open it, such as `donations:supporters` (D-212). */
     forGroup: text().optional(),
-  },
-});
-
-/**
- * The order someone put a list in by hand (`content.posts.reorder(ids)`): all of a kind, or what's filed
- * under one item, such as a book's chapters. It isn't part of a version: a new order is live at once.
- */
-const orders = table({
-  about: "nothing",
-  restore: "replace",
-  columns: {
-    /** `posts`, or `posts categories <id>` for the posts filed under one category. */
-    list: text().key(),
-    item: text().key(),
-    place: number(),
+    /**
+     * Where it is in the order of all of its type that someone put by hand (`reorder`). It isn't part of a
+     * version, so a new order is live at once. Null for what has no place yet.
+     */
+    place: number().optional(),
   },
 });
 
@@ -874,7 +864,6 @@ export const tables = {
   activityEnd,
   documents,
   versions,
-  orders,
   refs,
   schedules,
   routes,

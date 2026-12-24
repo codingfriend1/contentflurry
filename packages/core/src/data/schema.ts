@@ -141,27 +141,39 @@ CREATE INDEX IF NOT EXISTS ability_uses_by_ability_at ON ability_uses (ability, 
         id,
       );
     }
-    // The orders people put lists in by hand are a table of their own (`reorder`), taken from the
-    // site's settings and from each category or tag as they're live. The old fields stay in their versions.
-    db.exec(`CREATE TABLE IF NOT EXISTS orders (list TEXT NOT NULL, item TEXT NOT NULL, place INTEGER NOT NULL,
-      PRIMARY KEY (list, item))`);
-    const add = db.prepare("INSERT OR IGNORE INTO orders (list, item, place) VALUES (?, ?, ?)");
+    // Each kind has one order, kept as each item's place (`reorder`), taken from the site's settings. A
+    // category's or tag's own order of its posts is folded into that of all posts, keeping each one's posts
+    // in their order relative to each other. The old fields stay in their versions.
+    const columns = db.prepare("PRAGMA table_info(documents)").all() as { name: string }[];
+    if (!columns.some((c) => c.name === "place"))
+      db.exec("ALTER TABLE documents ADD COLUMN place INTEGER");
     const live = db
       .prepare(
-        `SELECT d.id, d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id
-          WHERE d.deleted_at IS NULL AND d.type IN ('branding', 'categories', 'tags')`,
+        `SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id
+          WHERE d.deleted_at IS NULL AND d.type IN ('branding', 'categories', 'tags') ORDER BY d.created_at`,
       )
-      .all() as { id: string; type: string; data: string }[];
+      .all() as { type: string; data: string }[];
     const ids = (list: unknown) =>
       Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
-    for (const { id, type, data } of live) {
+    const lists = new Map<string, string[]>();
+    const series: string[][] = [];
+    for (const { type, data } of live) {
       const { orders, postOrder } = JSON.parse(data) as { orders?: unknown; postOrder?: unknown };
       if (type === "branding" && orders && typeof orders === "object")
-        for (const [kind, list] of Object.entries(orders))
-          for (const [place, item] of ids(list).entries()) add.run(kind, item, place);
-      for (const [place, item] of ids(postOrder).entries())
-        add.run(`posts ${type} ${id}`, item, place);
+        for (const [kind, list] of Object.entries(orders)) lists.set(kind, [...new Set(ids(list))]);
+      if (ids(postOrder).length) series.push([...new Set(ids(postOrder))]);
     }
+    const posts = lists.get("posts") ?? [];
+    for (const one of series) {
+      // Its posts take the places its posts had, in its order, and any it adds go at the end.
+      const slots = one.filter((id) => posts.includes(id)).map((id) => posts.indexOf(id));
+      slots.sort((a, b) => a - b);
+      for (const id of one) if (!posts.includes(id)) slots.push(posts.push(id) - 1);
+      for (const [n, id] of one.entries()) posts[slots[n] as number] = id;
+    }
+    if (posts.length) lists.set("posts", posts);
+    const place = db.prepare("UPDATE documents SET place = ? WHERE id = ? AND type = ?");
+    for (const [kind, list] of lists) for (const [n, id] of list.entries()) place.run(n, id, kind);
   },
 ];
 

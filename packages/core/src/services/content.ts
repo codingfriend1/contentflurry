@@ -147,16 +147,12 @@ export class ContentService {
       }
       case "order":
       case "reorder": {
-        const { within } = ask;
-        if (within !== undefined && !isRecord(within))
-          return wrong("`within` is what they're filed under, such as { categories: id }");
-        const under = within as Record<string, string> | undefined;
         if (verb === "order") {
           this.options.onRead?.(`type:${type}`);
-          return this.broker.order(this.p, type, under);
+          return this.broker.order(this.p, type);
         }
         if (!Array.isArray(ask.ids)) return wrong("give the ids in the order you want");
-        return this.broker.reorder(this.p, type, ask.ids as string[], under);
+        return this.broker.reorder(this.p, type, ask.ids as string[]);
       }
       case "update":
       case "publish":

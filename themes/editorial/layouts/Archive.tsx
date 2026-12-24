@@ -54,9 +54,8 @@ export async function Archive({ doc, ...page }: LayoutProps) {
   const { posts } = page.content;
   const field = doc.type === "tags" ? "tags" : "categories";
   const query = { [field]: doc.id };
-  // In the order the owner put them, or else the newest first.
-  const own = (await posts.order(query)).length > 0;
-  const sort = own ? ({ [field]: 1 } as const) : ({ publishedAt: -1 } as const);
+  // In the order the owner put all posts in, with what has no place yet first and newest first.
+  const sort = { order: 1 } as const;
   const total = await posts.find({ query }).count();
   return (
     <>

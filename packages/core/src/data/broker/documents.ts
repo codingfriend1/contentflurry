@@ -1,4 +1,4 @@
-import { type ContentType, linksTo, startingData } from "@contentflurry/schema";
+import { type ContentType, startingData } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { htmlBlocksIn } from "../../content/html-blocks.ts";
@@ -14,8 +14,7 @@ import { Publishing } from "../rules/publishing.ts";
 import { Rules } from "../rules/rules.ts";
 import { Scheduling } from "../scheduling.ts";
 import { announce } from "../subscribers.ts";
-import { dateField, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
-import { listOf } from "./reading.ts";
+import { dateField, originOf, sameData, scheduler, siteOrder, uuidv7 } from "./helpers.ts";
 import { Search } from "./search.ts";
 import type { Audience, Data, Doc, DocRow } from "./types.ts";
 
@@ -494,18 +493,10 @@ export abstract class Documents extends Search {
     return this.view(p, this.load(id, "head"));
   }
 
-  /**
-   * The order someone put a list in by hand: all of a type, or with `within`, what's filed under one item,
-   * such as a book's chapters as `{ categories: bookId }`. Only ids of what `p` may see.
-   */
-  order(p: Principal, type: string, within?: Record<string, string>): string[] {
-    const list = this.listFor(p, type, within, "read");
-    const ids = this.db.orders
-      .find({ list })
-      .oldest("place")
-      .only("item")
-      .all()
-      .map((o: { item: string }) => o.item);
+  /** The order someone put all of a type in by hand, as `sort: { order: 1 }` follows. Only ids `p` may see. */
+  order(p: Principal, type: string): string[] {
+    this.typeDef(type);
+    const ids = this.placed(type);
     // Only what they may see: what's live, or drafts too for someone who works on them.
     const drafts = this.may(p, "see", type);
     const seen = new Set<string>();
@@ -523,16 +514,20 @@ export abstract class Documents extends Search {
   }
 
   /**
-   * Put a list in this order: all of a type, as themes ask with `sort: { order: 1 }`, or with `within`,
-   * what's filed under one item. It's live at once. What isn't in `ids` comes after, as if it had no place.
+   * Put all of a type in this order, which themes follow with `sort: { order: 1 }`. It's live at once.
+   * What isn't in `ids` comes after, as if it had no place, and an empty list goes by date again. It's
+   * for whoever may change the `order` field of any of that type (D-197).
    */
-  reorder(
-    p: Principal,
-    type: string,
-    ids: readonly string[],
-    within?: Record<string, string>,
-  ): void {
-    const list = this.listFor(p, type, within, "write");
+  reorder(p: Principal, type: string, ids: readonly string[]): void {
+    this.typeDef(type);
+    const to = `put all ${this.plural(type)} in order`;
+    this.allow(p, { can: "write", table: type, to });
+    if (!this.mayReorder(p, type))
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action: to,
+        permission: `write the order of any ${this.one(type)}`,
+      });
     const wrong = (reason: string) => new ContentFlurryError("CF-DOC018", { reason });
     if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string"))
       throw wrong("give a list of ids");
@@ -548,59 +543,44 @@ export abstract class Documents extends Search {
     const other = ids.find((id) => !known.has(id));
     if (other) throw wrong(`${other} isn't one of the ${this.plural(type)}`);
     // What was placed that they can't see, or that's in the trash, keeps its place, unless they go by date.
-    const before = this.db.orders.find({ list }).oldest("place").only("item").all();
-    const seen = new Set(ids.length ? this.order(p, type, within) : []);
+    const before = this.placed(type);
+    const seen = new Set(ids.length ? this.order(p, type) : []);
     const placed = [...ids];
     if (ids.length)
-      for (const [at, { item }] of before.entries())
+      for (const [at, item] of before.entries())
         if (!seen.has(item) && !placed.includes(item))
           placed.splice(Math.min(at, placed.length), 0, item);
     this.change(() => {
-      this.db.orders.find({ list }).remove();
-      for (const [place, item] of placed.entries()) this.db.orders.add({ list, item, place });
-      this.audit(
-        p,
-        "content.order",
-        within ? (Object.values(within)[0] ?? type) : type,
-        `Put the ${this.plural(type)} in order`,
-      );
+      this.db.documents.find({ type, place: { $exists: true } }).set({ place: null });
+      for (const [place, id] of placed.entries())
+        this.db.documents.find({ id, type }).set({ place });
+      this.audit(p, "content.order", type, `Put the ${this.plural(type)} in order`);
     });
-    this.emitTags([`type:${type}`, ...(within ? [`doc:${Object.values(within)[0]}`] : [])]);
+    this.emitTags([`type:${type}`]);
   }
 
-  /** The list `within` names, once `p` may read it or change it. */
-  private listFor(
-    p: Principal,
-    type: string,
-    within: Record<string, string> | undefined,
-    op: "read" | "write",
-  ): string {
-    const def = this.typeDef(type);
-    if (!within) {
-      if (op === "write")
-        this.allow(p, { can: "publish", table: type, to: `put all ${this.plural(type)} in order` });
-      return listOf(type);
-    }
-    const entries = Object.entries(within);
-    const [field, under] = entries[0] ?? [];
-    const link = field ? def.fields[field] : undefined;
-    if (entries.length !== 1 || !field || typeof under !== "string" || link?.kind !== "reference")
-      throw new ContentFlurryError("CF-DOC018", {
-        reason: `say what they're filed under as one field that links, such as { categories: id }`,
-      });
-    const row = this.row(under);
-    if (!linksTo(link).includes(row.type))
-      throw new ContentFlurryError("CF-DOC018", {
-        reason: `${field} doesn't link to a ${this.one(row.type)}`,
-      });
-    if (op === "write")
-      this.allow(p, {
-        can: "write",
-        table: row.type,
-        to: `put the ${this.plural(type)} of this ${this.one(row.type)} in order`,
-        record: row,
-      });
-    return listOf(type, field, under);
+  /** Whether `p` may change the `order` field of any item of a type, which is what putting them in order is. */
+  mayReorder(p: Principal, type: string): boolean {
+    if (p.kind === "system") return true;
+    return (
+      this.may(p, "write", type) &&
+      this.permissionsAbout(p, "write", type).some(
+        (s) =>
+          s.whose === "any" &&
+          s.if === true &&
+          (s.fields?.includes("all") || s.fields?.includes(siteOrder)),
+      )
+    );
+  }
+
+  /** The ids of a type that have a place, in order, whoever may see them. */
+  private placed(type: string): string[] {
+    return this.db.documents
+      .find({ type, place: { $exists: true } })
+      .oldest("place")
+      .only("id")
+      .all()
+      .map((d) => d.id);
   }
 
   /**
