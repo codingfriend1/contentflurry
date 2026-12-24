@@ -8,8 +8,8 @@ import { Addresses } from "./addresses.ts";
 import { endedKeyDays } from "./api-keys.ts";
 import { approvableActions } from "./approvable-actions.ts";
 import { Approvals } from "./approvals.ts";
-import { KindLayer } from "./broker/kinds.ts";
 import type { BrokerOptions } from "./broker/store.ts";
+import { Subjects } from "./broker/subjects.ts";
 import { Cdn } from "./cdn.ts";
 import { type CommentHost, Comments } from "./comments.ts";
 import { Counts } from "./counts.ts";
@@ -35,7 +35,7 @@ import { Views } from "./views.ts";
  * circles to follow. What isn't content is grouped by subject, such as `roles` and `images`: classes
  * that stand on their own and get only what they need from here (D-229).
  */
-export class Broker extends KindLayer {
+export class Broker extends Subjects {
   constructor(options: BrokerOptions) {
     super(options);
     this.kinds.apply();
