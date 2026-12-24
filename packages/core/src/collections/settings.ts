@@ -5,6 +5,8 @@ import {
   number,
   oneOf,
   type Row,
+  type Single,
+  singleOf,
   text,
   time,
 } from "@contentflurry/query";
@@ -103,15 +105,18 @@ export const settings = collection({
 
 type Settings = RecordOf<typeof settings>;
 
-/** One part of the settings, asked like a table of its own: `part(db, "mail").get()`. */
-export function part<K extends keyof Parts>(db: Pick<Database, "settings">, name: K) {
+/**
+ * One part of the settings, asked like a table of its own: `part(db, "mail")` for the site's own work,
+ * or `part(site.asPerson(p).content.settings, "mail")` for someone, which their roles check.
+ */
+export function part<K extends keyof Parts>(
+  from: Pick<Database, "settings"> | Single<Settings>,
+  name: K,
+) {
   type Value = Parts[K];
-  const get = (): Value | null => (db.settings.get()?.[name] as Value | undefined) ?? null;
-  const write = (value: Value | null) => {
-    const change = { [name]: value } as Partial<Settings>;
-    if (db.settings.get()) db.settings.set(change);
-    else db.settings.save(change as Settings);
-  };
+  const saved: Single<Settings> = "get" in from ? from : singleOf(from.settings);
+  const get = (): Value | null => (saved.get()?.[name] as Value | undefined) ?? null;
+  const write = (value: Value | null) => saved.set({ [name]: value } as Partial<Settings>);
   return {
     get,
     /** Turns it on, or replaces it. What's left out is empty, or its default. */

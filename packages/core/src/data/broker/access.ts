@@ -25,9 +25,10 @@ import { fixedRoles, isFixed, visitorsAlways, visitorsRole } from "../../access/
 import { signInsFor } from "../../accounts/accounts.ts";
 import {
   askedEachTime,
+  asksAlways,
   type Content,
   contentAs,
-  lockedAsking,
+  isForPeopleOnly,
   lockedPermissions,
   type SiteRole,
   siteJob,
@@ -414,7 +415,8 @@ export abstract class Access extends Store {
           holds: (q, op, on, record) => {
             // A change the person it works for approved with their passkey is as if they made it.
             const person = this.approvedFor(q, op, on);
-            return this.holdsRecord(person ?? q, op, on, record);
+            const asker = person ?? q;
+            return !isForPeopleOnly(asker, on) && this.holdsRecord(asker, op, on, record);
           },
           fields: (q, op, on, record) =>
             this.everyone(q)
@@ -422,7 +424,7 @@ export abstract class Access extends Store {
               .reduce(inBoth),
           asks: (q, op, on, record, changed) =>
             !this.approvedFor(q, op, on) &&
-            ((q.kind !== "system" && lockedAsking[on]?.ops.includes(op)) ||
+            ((q.kind !== "system" && asksAlways(on, op, record, changed)) ||
               this.isSensitive(op, on) ||
               asksToConfirm(this.withLocked(q), op, on, record, undefined, changed)),
           confirm: (q, action) => {

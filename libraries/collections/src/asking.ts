@@ -1,7 +1,13 @@
 import { covers, type Facts, type Fields, type Operation } from "@contentflurry/authorization";
-import type { Asked, Find, Records, Single } from "@contentflurry/query";
+import type { Asked, Change, Find, Records, Single } from "@contentflurry/query";
 
 type Row = Record<string, unknown>;
+
+/** The one record of a single collection, asked as someone. */
+export interface AskedSingle<R> extends Single<R> {
+  /** Stops unless `set(change)` would be allowed, without changing anything: for a check before slow work. */
+  checkChange(change: Change<R>): void;
+}
 
 /** What asking needs to know about a collection. */
 export interface Askable {
@@ -44,14 +50,14 @@ export function asking<A>(
   name: string,
   described: Askable & { single: true },
   rows: Single<Row>,
-): Single<Row>;
+): AskedSingle<Row>;
 export function asking<A>(
   checks: Checks<A>,
   asker: A,
   name: string,
   described: Askable,
   saved: Records<Row> | Single<Row>,
-): Records<Row> | Single<Row> {
+): Records<Row> | AskedSingle<Row> {
   const { whose } = described;
   const facts = (row: Row): Facts => ({
     by: whose ? [String(row[whose])] : [],
@@ -89,18 +95,24 @@ export function asking<A>(
   };
   if (described.single) {
     const single = saved as Single<Row>;
+    const checkChange = (change: Change<Row>) => {
+      const now = single.get();
+      if (now) check("write", { ...now, ...change }, Object.keys(change));
+      else check("create", change, Object.keys(change));
+    };
     return {
       get() {
         const now = single.get();
+        // Nothing saved yet is still only for those who may see it.
         if (now) check("read", now);
+        else if (!checks.holds(asker, "read", name)) throw checks.refused(asker, "read", name);
         return now && visible(now);
       },
       set(change) {
-        const now = single.get();
-        if (now) check("write", { ...now, ...change }, Object.keys(change));
-        else check("create", change, Object.keys(change));
+        checkChange(change);
         single.set(change);
       },
+      checkChange,
     };
   }
   const rows = saved as Records<Row>;

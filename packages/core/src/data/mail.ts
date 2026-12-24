@@ -4,7 +4,6 @@ import type { Principal } from "../access/principal.ts";
 import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { openPassword, sealPassword } from "../security/sealed-password.ts";
-import type { Database } from "./database.ts";
 import type { BrokerHost } from "./members.ts";
 
 /**
@@ -124,26 +123,20 @@ export class Mail {
     this.host = host;
   }
 
-  /** People who manage the site, and only once they've confirmed it's them. */
+  /** The settings, asked as `p`: their roles decide, and setting email up asks for their passkey. */
+  private settings(p: Principal) {
+    return this.host.asPerson(p).content.settings;
+  }
+
+  /** Stops unless `p` may set up email, before anything slow such as trying the server. */
   checkMayChange(p: Principal): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "set up email",
-      person: true,
-      confirm: true,
-    });
+    // Any account at all: what matters is that one would be set up.
+    this.settings(p).checkChange({ mail: {} as never });
   }
 
   /** How email is set up, without the password, or null while it's off. */
   get(p: Principal): MailSettings | null {
-    this.host.allow(p, {
-      can: "see",
-      table: "settings",
-      to: "see how email is set up",
-      person: true,
-    });
-    return readMail(this.host.db);
+    return readMail(this.settings(p));
   }
 
   /**
@@ -151,8 +144,9 @@ export class Mail {
    * typed for: otherwise a manager could point the site at a server of their own and collect it.
    */
   save(p: Principal, siteSecret: string, input: NewMailSettings): void {
+    const mail = part(this.settings(p), "mail");
     this.checkMayChange(p);
-    const before = part(this.host.db, "mail").get();
+    const before = mail.get();
     const stop = (reason: string) => new ContentFlurryError("CF-MAIL001", { reason });
     const host = input.host.trim().toLowerCase();
     if (!/^(?=.{1,253}$)[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host) || !host.includes("."))
@@ -176,7 +170,7 @@ export class Mail {
     if ((input.password?.length ?? 0) > 1000) throw stop("the password is too long");
     const topics = Object.keys(mailTopics).filter((t) => input.topics.includes(t));
     this.host.change(() => {
-      part(this.host.db, "mail").save({
+      mail.save({
         host,
         port: input.port,
         username,
@@ -211,11 +205,11 @@ export class Mail {
 
   /** Turn email off: the account and everything waiting are deleted. */
   remove(p: Principal): void {
-    this.host.allow(p, { can: "write", table: "settings", to: "turn email off", person: true });
+    const mail = part(this.settings(p), "mail");
     const reason = this.host.neededBy();
     if (reason) throw new ContentFlurryError("CF-MAIL001", { reason });
     this.host.change(() => {
-      part(this.host.db, "mail").remove();
+      mail.remove();
       this.forgetAddresses();
       this.host.db.mailWaiting.every().remove();
       this.host.audit(p, "mail.remove", "mail", "Turned email off");
@@ -262,8 +256,8 @@ export class Mail {
 }
 
 /** How email is set up, for code that has checked who asks. */
-export function readMail(db: Database): MailSettings | null {
-  const row = part(db, "mail").get();
+export function readMail(from: Parameters<typeof part>[0]): MailSettings | null {
+  const row = part(from, "mail").get();
   return row
     ? {
         host: row.host,

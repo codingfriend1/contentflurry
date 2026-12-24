@@ -13,26 +13,20 @@ export class Cdn {
     this.host = host;
   }
 
-  /** People who manage the site, and only once they've confirmed it's them. */
+  /** The settings, asked as `p`: their roles decide, and setting Cloudflare up asks for their passkey. */
+  private settings(p: Principal) {
+    return this.host.asPerson(p).content.settings;
+  }
+
+  /** Stops unless `p` may set up Cloudflare, before anything slow such as trying the token. */
   checkMayChange(p: Principal): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "set up Cloudflare",
-      person: true,
-      confirm: true,
-    });
+    // Any account at all: what matters is that one would be set up.
+    this.settings(p).checkChange({ cdn: {} as never });
   }
 
   /** How Cloudflare is set up, without the token, or null while it's off. */
   get(p: Principal): { zone: string; problem: string | null } | null {
-    this.host.allow(p, {
-      can: "see",
-      table: "settings",
-      to: "see how Cloudflare is set up",
-      person: true,
-    });
-    const row = this.row();
+    const row = part(this.settings(p), "cdn").get();
     return row ? { zone: row.zone, problem: row.problem } : null;
   }
 
@@ -57,9 +51,10 @@ export class Cdn {
 
   save(p: Principal, siteSecret: string, input: CdnAccount): void {
     const { zone, token } = this.toTry(p, siteSecret, input);
-    const before = this.row();
+    const cdn = part(this.settings(p), "cdn");
+    const before = cdn.get();
     this.host.change(() => {
-      part(this.host.db, "cdn").save({
+      cdn.save({
         zone,
         token: sealPassword(siteSecret, token, "cdn-token"),
       });
@@ -73,14 +68,9 @@ export class Cdn {
   }
 
   remove(p: Principal): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "turn Cloudflare off",
-      person: true,
-    });
+    const cdn = part(this.settings(p), "cdn");
     this.host.change(() => {
-      part(this.host.db, "cdn").remove();
+      cdn.remove();
       this.host.audit(p, "cdn.remove", "cdn", "Stopped letting Cloudflare keep copies of pages");
     });
   }

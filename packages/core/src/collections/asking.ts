@@ -1,16 +1,17 @@
-import { askedEachTime, asking, type Checks } from "@contentflurry/collections";
+import { type AskedSingle, askedEachTime, asking, type Checks } from "@contentflurry/collections";
 import type { Records, Single } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
 import type { Facts, Fields, Operation, Permission } from "../access/role.ts";
 import type { Collection, RecordOf } from "./collection.ts";
 import { invites, roles, teams } from "./people.ts";
+import { settings } from "./settings.ts";
 import * as signIns from "./sign-ins.ts";
 
 /** Every collection, by the name code asks it by: `site.asPerson(p).content.passkeys`. */
-export const collections = { ...signIns, teams, roles, invites } as const;
+export const collections = { ...signIns, teams, roles, invites, settings } as const;
 export type CollectionName = keyof typeof collections;
 type Asking<C extends Collection> = C extends { single: true }
-  ? Single<RecordOf<C>>
+  ? AskedSingle<RecordOf<C>>
   : Records<RecordOf<C>>;
 export type Content = { readonly [K in CollectionName]: Asking<(typeof collections)[K]> };
 
@@ -57,7 +58,9 @@ export const lockedPermissions: readonly { why: string; permissions: readonly Pe
  * What always asks for a passkey, in every role that opens it. The Roles page shows it ticked and
  * locked, so a role made carelessly can't turn it off.
  */
-export const lockedAsking: Readonly<Record<string, { ops: readonly Operation[]; why: string }>> = {
+export const lockedAsking: Readonly<
+  Record<string, { ops: readonly Operation[]; why: string; fields?: readonly string[] }>
+> = {
   passkeys: {
     ops: ["create", "delete"],
     why: "Adding or removing a passkey always asks for one, so a stolen sign-in can't swap them.",
@@ -74,7 +77,36 @@ export const lockedAsking: Readonly<Record<string, { ops: readonly Operation[]; 
     ops: ["create"],
     why: "An invite or a sign-in link lets someone in, so making one asks for a passkey.",
   },
+  // Only when one is set up or changed: turning it off stops trouble, which never asks.
+  settings: {
+    ops: ["create", "write"],
+    fields: ["mail", "cdn", "offsite"],
+    why: "Setting up email, Cloudflare or backups off the server hands the site's keys to another service, so it asks for a passkey.",
+  },
 };
+
+/** Whether this change always asks for a passkey, whatever the role says. */
+export function asksAlways(
+  on: string,
+  op: Operation,
+  record: Facts,
+  changed: readonly string[],
+): boolean {
+  const locked = lockedAsking[on];
+  if (!locked?.ops.includes(op)) return false;
+  const { fields } = locked;
+  return !fields || changed.some((f) => fields.includes(f) && record.data?.[f] != null);
+}
+
+/**
+ * Collections only a person may ask, whatever an AI helper, a key or a plugin was allowed. The settings
+ * name the accounts the site sends through, even without their passwords.
+ */
+const forPeopleOnly: readonly string[] = ["settings"];
+
+/** Whether `p` may never ask this collection, because only a person may. */
+export const isForPeopleOnly = (p: Principal, on: string): boolean =>
+  forPeopleOnly.includes(on) && p.kind !== "user" && p.kind !== "system";
 
 /**
  * The roles the site's own jobs act in. Each opens only what that job needs, so no code can do

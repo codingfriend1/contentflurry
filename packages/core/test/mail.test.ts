@@ -111,6 +111,13 @@ describe("the mail account", () => {
     expect(broker.mail.get(owner)).toBeNull();
   });
 
+  it("asks the settings like any collection: only people, and a passkey to set email up, not to turn it off", () => {
+    expect(() => broker.asPerson(claude).content.settings.get()).toThrow();
+    broker.mail.save(owner, secret, settings);
+    expect(() => broker.mail.remove({ ...owner, confirmed: false })).not.toThrow();
+    expect(broker.mail.get(owner)).toBeNull();
+  });
+
   it("refuses servers and addresses that aren't one", () => {
     for (const host of [
       "",
