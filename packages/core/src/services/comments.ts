@@ -112,22 +112,14 @@ export class CommentContent {
     }
   }
 
-  /** The comments on one page, newest first. */
-  of(page: string, options: Ask): Data[] {
-    return this.shown(this.find(also(options, { doc: page })), options);
-  }
-
-  /** The comments on each of these pages. */
-  under(pages: readonly string[], options: Ask, most: number): Map<string, Data[]> {
-    const under = new Map<string, Data[]>();
-    if (!pages.length) return under;
+  /**
+   * Comments that hold what `query` says, such as those on some pages, as the collections library
+   * brings them along with what they relate to. Each page has a tag of its own.
+   */
+  related(query: Record<string, unknown>, options: Ask, most: number): Data[] {
+    const pages = isRecord(query.doc) && Array.isArray(query.doc.$in) ? query.doc.$in : [];
     for (const id of pages) this.options.onRead?.(`comments:${id}`);
-    const found = this.find({ query: { doc: { $in: pages } } }, most);
-    const shown = this.shown(found, options);
-    found.forEach(({ doc }, i) => {
-      under.set(doc, [...(under.get(doc) ?? []), shown[i] as Data]);
-    });
-    return under;
+    return this.shown(this.find({ ...options, query }, most), options);
   }
 
   private change(verb: "publish" | "remove", id: string): void {
