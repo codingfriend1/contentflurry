@@ -9,11 +9,11 @@ import {
 } from "../access/role.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { Collection, RecordOf } from "./collection.ts";
-import { teams } from "./people.ts";
+import { roles, teams } from "./people.ts";
 import * as signIns from "./sign-ins.ts";
 
 /** Every collection, by the name code asks it by: `site.asPerson(p).content.passkeys`. */
-export const collections = { ...signIns, teams } as const;
+export const collections = { ...signIns, teams, roles } as const;
 export type CollectionName = keyof typeof collections;
 export type Content = {
   readonly [K in CollectionName]: Records<RecordOf<(typeof collections)[K]>>;
@@ -70,6 +70,10 @@ export const lockedAsking: Readonly<Record<string, { ops: readonly Operation[]; 
   teams: {
     ops: ["create", "write", "delete"],
     why: "Teams give roles to the people in them, so making, changing or deleting one asks for a passkey.",
+  },
+  roles: {
+    ops: ["create", "write", "delete"],
+    why: "Roles say what people can do, so making, changing or deleting one asks for a passkey.",
   },
 };
 

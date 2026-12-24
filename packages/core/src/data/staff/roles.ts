@@ -64,7 +64,7 @@ export class Roles {
 
   /** Every role, with who holds each: the Owner and Manager, then the site's own by name. */
   find(p: Principal): SavedRole[] {
-    this.host.allow(p, { can: "see", table: "people", to: "see the site's roles" });
+    this.host.allow(p, { can: "see", table: "roles", to: "see the site's roles" });
     const rows = this.db.ask<{ role: string; people: number; teams: number }>(
       `SELECT h.role, count(DISTINCT p.id) AS people, count(DISTINCT g.id) AS "teams" FROM role_holders h
          LEFT JOIN "teams" g ON g.id = h.holder LEFT JOIN team_members m ON m.team_id = h.holder
@@ -77,11 +77,16 @@ export class Roles {
     );
     return [
       ...Object.entries(fixedRoles).map(([id, role]) => ({ id, ...role, fixed: true })),
-      ...this.db.roles
-        .oldest("name")
-        .only("id", "name", "description", "permissions")
-        .all()
-        .map((r) => ({ ...r, fixed: false })),
+      ...this.host
+        .asPerson(p)
+        .content.roles.find({ sort: { name: 1 } })
+        .map(({ id, name, description, permissions }) => ({
+          id,
+          name,
+          description,
+          permissions,
+          fixed: false,
+        })),
     ].map((r) => ({
       ...r,
       ...(holders.get(r.id) ?? { people: 0, teams: 0 }),
@@ -146,7 +151,7 @@ export class Roles {
         `the plugin “${plugin.name}” stays within it; change that on the Plugins page first`,
       );
     this.host.change(() => {
-      this.db.roles.find({ id }).remove();
+      this.host.asPerson(p).content.roles.remove({ id });
       this.host.audit(p, "role.delete", id, `Deleted the role ${name}`);
     });
   }
@@ -213,8 +218,9 @@ export class Roles {
     return role;
   }
 
+  /** Asked before anything else, so someone who can't change roles learns nothing about them. */
   private mayChange(p: Principal, to: string): void {
-    this.host.allow(p, { can: "write", table: "people", to, confirm: true });
+    this.host.allow(p, { can: "write", table: "roles", to });
   }
 
   /** Words a role can have, cleaned, or an error that says what's wrong. */
@@ -251,8 +257,9 @@ function writeRole(
 ): void {
   const at = host.now();
   const said = { name, description, permissions: [...permissions], updatedAt: at };
-  if (isNew) host.db.roles.add({ id, ...said, createdAt: at });
-  else host.db.roles.find({ id }).set(said);
+  const { roles } = host.asPerson(p).content;
+  if (isNew) roles.create({ id, ...said, createdAt: at });
+  else roles.update({ id }, said);
   host.changed(["names"]);
   host.audit(
     p,
