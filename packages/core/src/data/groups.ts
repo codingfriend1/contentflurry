@@ -1,3 +1,4 @@
+import type { CheckName } from "../access/checks.ts";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { cleanAddress, isMailAddress } from "./mail.ts";
@@ -163,7 +164,7 @@ export class Groups {
   }
 
   hasMember(p: Principal, name: string, address: string): boolean {
-    this.mayChange(p, name, "see who's in a group", "see");
+    this.mayChange(p, name, "see who's in a group");
     return this.of(address).some((g) => g.group === name);
   }
 
@@ -173,7 +174,7 @@ export class Groups {
     name: string,
     { limit = 50, skip = 0 }: { limit?: number; skip?: number } = {},
   ): { email: string; until: string | null; by: string; id: string | null }[] {
-    this.mayChange(p, name, "see who's in a group", "see");
+    this.mayChange(p, name, "see who's in a group");
     return this.db.ask(
       `SELECT g.email, g.until, g.by, m.id FROM group_members g LEFT JOIN members m ON m.email = g.email
        WHERE g.in_group = ? AND (g.until IS NULL OR g.until > ?) ORDER BY g.at DESC, g.email LIMIT ? OFFSET ?`,
@@ -186,7 +187,7 @@ export class Groups {
 
   /** How many are in each group now. */
   sizes(p: Principal): Map<string, number> {
-    this.mayManage(p, "see who's in a group", "see");
+    this.mayManage(p, "see who's in a group");
     const rows = this.db.ask<{ name: string; n: number }>(
       `SELECT in_group AS name, count(*) AS n FROM group_members WHERE until IS NULL OR until > ? GROUP BY 1`,
       this.host.now(),
@@ -242,14 +243,14 @@ export class Groups {
   }
 
   /** People need to manage members. A plugin can only touch groups of its own. */
-  private mayChange(p: Principal, name: string, to: string, can: "see" | "write" = "write"): void {
-    if (p.kind !== "plugin") this.mayManage(p, to, can);
+  private mayChange(p: Principal, name: string, to: CheckName): void {
+    if (p.kind !== "plugin") this.mayManage(p, to);
     else if (!name.startsWith(`${p.id.slice("plugin:".length)}:`))
       throw refused("a plugin can only use groups of its own");
   }
 
-  private mayManage(p: Principal, to: string, can: "see" | "write"): void {
-    this.host.allow(p, { can, table: "members", to, person: true, confirm: can === "write" });
+  private mayManage(p: Principal, to: CheckName): void {
+    this.host.allow(p, to);
   }
 }
 

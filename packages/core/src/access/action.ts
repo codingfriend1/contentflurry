@@ -2,9 +2,10 @@ import type { Origin } from "../data/broker/types.ts";
 import type { Operation } from "./role.ts";
 
 /**
- * What someone is about to do, in the words a role uses:
+ * What someone is about to do, in the words a role uses. Outside content it's one of `siteChecks`,
+ * asked by its words: `this.allow(p, "delete teams")`. Content names its type where it asks:
  *
- *     this.allow(p, { can: "write", table: "people", to: "delete teams", confirm: true });
+ *     this.allow(p, { can: "publish", table: row.type, to: "publish this post", record: row });
  *
  * Every change in the broker starts with this and is made with `change`, whoever asks for it: the
  * admin, the web API, Claude or a plugin. So a check can't be missing in only one of them.

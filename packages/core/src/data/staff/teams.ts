@@ -1,3 +1,4 @@
+import type { CheckName } from "../../access/checks.ts";
 import { isOwner, type Principal } from "../../access/principal.ts";
 import { withTeam } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -40,7 +41,7 @@ export class Teams {
 
   /** The site's teams, with their roles and who's in them. */
   find(p: Principal): Team[] {
-    this.host.allow(p, { can: "see", table: "teams", to: "see the site's teams" });
+    this.host.allow(p, "see the site's teams");
     const rows = this.host.asPerson(p).content.teams.find({ sort: { name: 1 } });
     return rows.map((g) => ({
       ...g,
@@ -105,8 +106,8 @@ export class Teams {
   }
 
   /** Asked before anything else, so someone who can't change teams learns nothing about them. */
-  private mayChange(p: Principal, to: string): void {
-    this.host.allow(p, { can: "write", table: "teams", to });
+  private mayChange(p: Principal, to: CheckName): void {
+    this.host.allow(p, to);
   }
 
   private known(p: Principal, id: string): Team {

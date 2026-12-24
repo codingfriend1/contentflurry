@@ -38,7 +38,7 @@ export class ExtensionVersions {
 
   /** Newest first, without their files. */
   find(p: Principal, kind: ExtensionKind): Omit<ExtensionVersion, "files" | "base" | "source">[] {
-    this.host.allow(p, { can: "see", table: `${kind}s`, to: `see ${kind} versions` });
+    this.host.allow(p, `see ${kind} versions`);
     return this.host.db.extensionVersions
       .find({ kind })
       .newest("id")
@@ -48,14 +48,14 @@ export class ExtensionVersions {
   }
 
   get(p: Principal, kind: ExtensionKind, id: string): ExtensionVersion | null {
-    this.host.allow(p, { can: "see", table: `${kind}s`, to: `see ${kind} versions` });
+    this.host.allow(p, `see ${kind} versions`);
     const row = this.host.db.extensionVersions.find({ kind, id }).first();
     return row ? toVersion(row) : null;
   }
 
   /** Store the complete source of a theme or plugin as a new version. It isn't used until a person says so. */
   create(p: Principal, kind: ExtensionKind, made: NewVersion): ExtensionVersion {
-    this.host.allow(p, { can: "create", table: `${kind}s`, to: `propose ${kind} changes` });
+    this.host.allow(p, `propose ${kind} changes`);
     const version: ExtensionVersion = {
       id: uuidv7(),
       name: made.name,
@@ -139,8 +139,7 @@ export class ExtensionVersions {
    * outside that nobody here agreed to yet, and it has no permissions to approve.
    */
   checkMayUse(p: Principal, kind: ExtensionKind, source: PackageVersion | null = null): void {
-    const to = kind === "theme" ? "switch the site's theme" : "change plugins";
-    this.host.allow(p, { can: "publish", table: `${kind}s`, to, confirm: kind === "plugin" });
+    this.host.allow(p, kind === "theme" ? "switch the site's theme" : "change plugins");
     if (kind === "plugin" || !source) return;
     const { package: name, version } = source;
     const known = this.host.db.npmPackages.find({ kind, package: name, version });

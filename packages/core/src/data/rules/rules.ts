@@ -56,12 +56,7 @@ export class Rules {
   }
 
   private checkMayChange(p: Principal): void {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "choose what has to be right before publishing",
-      person: true,
-    });
+    this.host.allow(p, "choose what has to be right before publishing");
   }
 
   /** The rules that count for a kind of content, in words. Anyone who writes may know them. */

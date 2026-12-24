@@ -11,7 +11,7 @@ export class Imports {
 
   /** Sources content was imported from, e.g. `wordpress:example.com`. */
   sources(p: Principal): string[] {
-    this.host.allow(p, { can: "see", table: "settings", to: "see what was imported" });
+    this.host.allow(p, "see what was imported");
     const rows = this.host.db.ask<{
       source: string;
     }>("SELECT DISTINCT source FROM imports ORDER BY source");
@@ -20,7 +20,7 @@ export class Imports {
 
   /** What was already imported from `source`: external id → local id. Lets an import run again safely. */
   find(p: Principal, source: string): Map<string, string> {
-    this.host.allow(p, { can: "see", table: "settings", to: "see what was imported" });
+    this.host.allow(p, "see what was imported");
     const rows = this.host.db.imports.find({ source }).all();
     return new Map(rows.map((r) => [r.externalId, r.localId]));
   }
@@ -30,13 +30,9 @@ export class Imports {
    * member's comments have the address of their account.
    */
   addresses(p: Principal): { comments: Map<string, string>; people: Map<string, string> } {
-    for (const table of ["settings", "members", "people"])
-      this.host.allow(p, {
-        can: table === "settings" ? "write" : "see",
-        table,
-        to: "take email addresses elsewhere",
-        person: true,
-      });
+    this.host.allow(p, "take email addresses elsewhere");
+    this.host.allow(p, "take members' addresses elsewhere");
+    this.host.allow(p, "take staff addresses elsewhere");
     const { db } = this.host;
     const comments = db.ask<{ id: string; email: string }>(
       `SELECT c.id, coalesce(json_extract(v.data, '$.email'), m.email, p.email) AS email

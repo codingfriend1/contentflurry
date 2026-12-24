@@ -23,8 +23,7 @@ export class PeopleFields {
 
   /** What their fields say, without one the site no longer describes. For them and who manages people. */
   of(p: Principal, personId: string): Record<string, unknown> {
-    if (p.id !== personId)
-      this.host.allow(p, { can: "see", table: "people", to: "see someone's people fields" });
+    if (p.id !== personId) this.host.allow(p, "see someone's people fields");
     return this.stored(personId);
   }
 
@@ -50,7 +49,7 @@ export class PeopleFields {
     // Their own fields marked `self` are theirs to change. An AI helper never changes them for them.
     const own = p.id === personId && p.kind === "user";
     if (!own || names.some((name) => !described[name]?.self))
-      this.host.allow(p, { can: "write", table: "people", to: "change someone's people fields" });
+      this.host.allow(p, "change someone's people fields");
     const row = this.host.db.principals.find({ id: personId }).first();
     if (row?.kind !== "user")
       throw new ContentFlurryError("CF-AUTH014", { reason: "there's nobody with that id" });

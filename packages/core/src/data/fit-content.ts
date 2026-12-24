@@ -351,12 +351,7 @@ export class Fitting {
 
   /** What's saved and has no place in the site's types any more, for whoever manages the site. */
   misfits(p: Principal): Misfit[] {
-    this.host.allow(p, {
-      can: "see",
-      table: "settings",
-      to: "see what doesn't fit the site's content types",
-      person: true,
-    });
+    this.host.allow(p, "see what doesn't fit the site's content types");
     // What was in a field they removed themselves is no surprise.
     return misfits(this.host.db, this.host.settled(), this.host.known()).filter(
       ({ type, field }) => !field || !this.host.removedByOwner(type, field),

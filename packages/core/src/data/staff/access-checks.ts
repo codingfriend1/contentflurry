@@ -52,7 +52,7 @@ export class AccessChecks {
 
   /** The people and agents whose access can be checked. */
   subjects(p: Principal): { id: string; name: string; kind: "user" | "agent"; roles: string[] }[] {
-    this.host.allow(p, { can: "see", table: "people", to: "check what people can do" });
+    this.host.allow(p, "check what people can do");
     const rows = this.host.db.ask<{ id: string; name: string; kind: "user" | "agent" }>(
       "SELECT id, name, kind FROM principals WHERE kind IN ('user', 'agent') AND removed_at IS NULL ORDER BY kind DESC, name",
     );
@@ -69,7 +69,7 @@ export class AccessChecks {
     itemId: string,
   ): AccessCheck {
     const { host } = this;
-    host.allow(p, { can: "see", table: "people", to: "check what people can do" });
+    host.allow(p, "check what people can do");
     const subject = "id" in who ? this.subjects(p).find((s) => s.id === who.id) : undefined;
     if ("id" in who && !subject)
       throw new ContentFlurryError("CF-DOC001", { what: "person", id: who.id });
@@ -165,7 +165,7 @@ export class AccessChecks {
     p: Principal,
     choice: { roles: readonly string[]; teams?: readonly string[] },
   ): AccessSummary {
-    this.host.allow(p, { can: "see", table: "people", to: "check what people can do" });
+    this.host.allow(p, "check what people can do");
     const fromTeams = this.host.teams
       .find(p)
       .flatMap((g) => (choice.teams?.includes(g.id) ? g.roles : []));

@@ -30,7 +30,7 @@ export class Keys {
 
   /** Every key, newest first. Only its hash is kept, so a key can't be shown again. */
   find(p: Principal): ApiKey[] {
-    this.host.allow(p, { can: "see", table: "people", to: "see the keys of outside tools" });
+    this.host.allow(p, "see the keys of outside tools");
     const rows = this.host.db.ask<{
       principalId: string;
       hint: string;
@@ -69,12 +69,7 @@ export class Keys {
    * asks for their passkey, as giving a person access does. Returns the key, which is shown once.
    */
   create(p: Principal, input: NewApiKey): string {
-    this.host.allow(p, {
-      can: "write",
-      table: "people",
-      to: "make a key for an outside tool",
-      confirm: true,
-    });
+    this.host.allow(p, "make a key for an outside tool");
     const name = input.name.trim().slice(0, 60);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-API001", { name: name || "(unnamed)", reason });
@@ -108,7 +103,7 @@ export class Keys {
 
   /** End a key at once. Like other ways to stop trouble, it doesn't ask for a passkey. */
   end(p: Principal, id: string): void {
-    this.host.allow(p, { can: "write", table: "people", to: "end an outside tool's key" });
+    this.host.allow(p, "end an outside tool's key");
     const key = this.find(p).find((k) => k.id === id);
     if (!key) throw new ContentFlurryError("CF-DOC001", { what: "key", id });
     this.host.change(() => {

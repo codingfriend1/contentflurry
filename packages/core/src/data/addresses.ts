@@ -23,12 +23,7 @@ export class Addresses {
 
   /** Where each kind of page lives, e.g. posts under `blog`. Pages themselves are always at the top. */
   find(p: Principal): { type: string; prefix: string; chosen: boolean }[] {
-    this.host.allow(p, {
-      can: "see",
-      table: "settings",
-      to: "see where each kind of page lives",
-      person: true,
-    });
+    this.host.allow(p, "see where each kind of page lives");
     const chosen = this.host.chosenPrefixes();
     return [...this.host.usualPrefixes].map(([type, usual]) => ({
       type,
@@ -42,12 +37,7 @@ export class Addresses {
    * and their old addresses redirect. An empty prefix puts them at the top, like pages.
    */
   update(p: Principal, prefixes: Record<string, string>): { moved: number } {
-    this.host.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "change where pages live",
-      person: true,
-    });
+    this.host.allow(p, "change where pages live");
     const changes: { type: string; prefix: string }[] = [];
     for (const { type, prefix: now } of this.find(p)) {
       if (prefixes[type] === undefined) continue;

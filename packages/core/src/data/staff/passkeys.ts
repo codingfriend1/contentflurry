@@ -25,7 +25,7 @@ export class Passkeys {
 
   /** Store a passkey the person just created. Only for themselves, and the admin checks freshness first. */
   create(p: Principal, key: NewPasskey): void {
-    this.host.allow(p, { can: "anyone", to: "add a passkey", person: true });
+    this.host.allow(p, "add a passkey");
     this.host.change(() => {
       this.host.asPerson(p).content.passkeys.create({
         id: key.id,

@@ -204,12 +204,7 @@ export class Connections {
     p: Principal,
     ask: { clientId: string; redirectUri: string; codeChallenge: string },
   ): string {
-    this.host.allow(p, {
-      can: "anyone",
-      to: "let an AI app work for you",
-      person: true,
-      confirm: true,
-    });
+    this.host.allow(p, "let an AI app work for you");
     const client = this.client(ask.clientId);
     if (!client?.redirectUris.includes(ask.redirectUri))
       throw wrong("this app isn't registered here with that address");
@@ -309,7 +304,7 @@ export class Connections {
 
   /** The connections `p` made, or everyone's for someone who looks after people. */
   find(p: Principal): Connection[] {
-    this.host.allow(p, { can: "anyone", to: "see AI apps that work for you", person: true });
+    this.host.allow(p, "see AI apps that work for you");
     // Their own, or everyone's when their roles open that.
     const rows = this.host.asPerson(p).content.connections.find({ sort: { createdAt: -1 } });
     return rows.map((r) => {
