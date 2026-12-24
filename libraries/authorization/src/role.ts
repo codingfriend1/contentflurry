@@ -367,7 +367,9 @@ const narrows = (one: If, other: If): boolean =>
 
 /** Whether `other` already opens everything that `p` does. */
 export function within(p: Permission, other: Permission): boolean {
-  if (!isData(p) || !isData(other)) return JSON.stringify(p) === JSON.stringify(other);
+  if (!isData(p) || !isData(other)) return abilityWithin(p, other);
+  // Asking for approval opens no change by itself.
+  if (other.needsApproval && !p.needsApproval) return false;
   const can = other.can as readonly Can[];
   const fields = other.fields ?? [];
   const reach = ["own", "shared", "any"];
@@ -387,4 +389,28 @@ export function within(p: Permission, other: Permission): boolean {
     narrows(p.if, other.if) &&
     narrows(p.asker ?? true, other.asker ?? true)
   );
+}
+
+/** An ability permission within another: the same abilities or fewer, and each of its limits as tight. */
+function abilityWithin(p: Permission, other: Permission): boolean {
+  if (isData(p) || isData(other)) return false;
+  const every = other.abilities.includes(all);
+  if (!every && !p.abilities.every((name) => name !== all && other.abilities.includes(name)))
+    return false;
+  if (!narrows(p.asker ?? true, other.asker ?? true)) return false;
+  const mine = p.limits as Record<string, unknown>;
+  return Object.entries(other.limits as Record<string, unknown>).every(
+    ([kind, value]) => value === "any" || JSON.stringify(mine[kind]) === JSON.stringify(value),
+  );
+}
+
+/**
+ * The first of `given` that nothing in `held` opens, or null. Someone gives a role, or saves one, only
+ * when what they hold already opens everything in it, so nobody can give more than they have.
+ */
+export function beyond(
+  held: readonly Permission[],
+  given: readonly Permission[],
+): Permission | null {
+  return given.find((p) => !held.some((other) => within(p, other))) ?? null;
 }

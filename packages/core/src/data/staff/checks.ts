@@ -71,6 +71,12 @@ export function checkGiven(
 
 /** Refuse a role that `p` can't give. `name` is who would get it. */
 export function checkRole(host: StaffHost, p: Principal, role: string, name: string): void {
+  const more = host.roles.more(p, host.roles.opened(role));
+  if (more)
+    throw new ContentFlurryError("CF-AUTH003", {
+      name,
+      reason: `the role ${more.replace(/^it /, "")}`,
+    });
   const known = role !== "owner" && host.roles.exists(role);
   if (!known || (role === "manager" && !isOwner(p)))
     throw new ContentFlurryError("CF-AUTH003", {

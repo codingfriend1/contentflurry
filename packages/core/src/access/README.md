@@ -56,7 +56,7 @@ role("Organizer", [
 
 The parts of the site, such as `images`, `themes` and `comments`, are in `areas` in [`role.ts`](role.ts), with what can be opened on each.
 
-Before a role is saved, the roles collection checks each permission with `problem` in [`permission-format.ts`](permission-format.ts): every part is there, and the tables, fields, teams, abilities and limits it names exist, so nothing is saved that opens something nobody meant. It runs however the role is saved, through `broker.roles` or straight through `content.roles`. Whether someone may save it is the [authorization library](../../../../libraries/authorization/README.md)'s question.
+Before a role is saved, the roles collection checks each permission with `problem` in [`permission-format.ts`](permission-format.ts): every part is there, and the tables, fields, teams, abilities and limits it names exist, so nothing is saved that opens something nobody meant. It runs however the role is saved, through `broker.roles` or straight through `content.roles`. Whether someone may save it is the [authorization library](../../../../libraries/authorization/README.md)'s question. Nobody saves or gives a role that opens more than they hold themselves (`roles.more`, with the library's `beyond`), whether to a person, a team, an invite, Claude or a key.
 
 ## Abilities
 

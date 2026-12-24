@@ -265,6 +265,16 @@ describe("custom roles", () => {
     );
   });
 
+  it("opens only what whoever saves or gives it holds", () => {
+    // Only the Owner and Manager change roles today, and they hold everything. The check stands anyway,
+    // so a role that could ever change roles still can't hand out more than it has.
+    const sam = broker.principal(person(author()));
+    const own = { can: ["delete"], tables: ["posts"], whose: "own", if: true } as const;
+    expect(broker.roles.more(sam, [own])).toBeNull();
+    expect(broker.roles.more(sam, [{ ...own, whose: "any" }])).toMatch(/opens more than you have/);
+    expect(broker.roles.more(owner, [{ ...own, whose: "any" }])).toBeNull();
+  });
+
   it("changes apply at once, and a role in use can't be deleted", () => {
     const role = broker.roles.create(owner, { name: "Helper", permissions: [] }).id;
     const sam = person(role);

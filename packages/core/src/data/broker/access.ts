@@ -135,6 +135,7 @@ export abstract class Access extends Store {
       typeDef: (type) => this.typeDef(type),
       changed: (tags) => this.emitTags(tags),
       peopleFields: () => this.peopleFields,
+      held: (p) => (p.kind === "system" ? null : (this.principal(p).permissions ?? [])),
     };
   }
 

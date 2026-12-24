@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksToConfirm, may, role, type Table } from "../src/index.ts";
+import { asksToConfirm, beyond, may, role, type Table } from "../src/index.ts";
 
 const posts: Table = { fields: { title: { kind: "text" }, size: { kind: "number" } } };
 const writer = role("Writer", [
@@ -93,5 +93,51 @@ describe("a role", () => {
     expect(asksToConfirm(asker, "write", "posts", mine, posts, ["title"])).toBe(false);
     const both = { id: "ann", permissions: [...sizes.permissions, ...writer.permissions] };
     expect(asksToConfirm(both, "write", "posts", mine, posts, ["size"])).toBe(false);
+  });
+});
+
+describe("giving a role", () => {
+  const editor = [
+    { can: ["see", "write"], tables: ["posts"], fields: ["all"], whose: "any", if: true },
+  ] as const;
+  const mail = {
+    can: ["do"],
+    abilities: ["mail.send"],
+    limits: { to: "self", most: [{ count: 5, per: "day", each: "person" }] },
+  } as const;
+
+  it("is only what the giver holds already", () => {
+    const own = {
+      can: ["see", "write"],
+      tables: ["posts"],
+      fields: ["all"],
+      whose: "own",
+      if: true,
+    } as const;
+    expect(beyond(editor, [own])).toBeNull();
+    const deleting = { ...own, can: ["delete"] } as const;
+    expect(beyond(editor, [deleting])).toEqual(deleting);
+    const pages = { ...own, tables: ["pages"] } as const;
+    expect(beyond(editor, [pages])).toEqual(pages);
+    // Publishing is named, so `all` fields never give it.
+    const publishing = { ...own, fields: ["published"] } as const;
+    expect(beyond(editor, [publishing])).toEqual(publishing);
+  });
+
+  it("asks no less than the giver is asked", () => {
+    const asking = { ...editor[0], can: ["write"], needsApproval: true } as const;
+    expect(beyond([asking], [editor[0]])).toEqual(editor[0]);
+    expect(beyond(editor, [asking])).toBeNull();
+  });
+
+  it("gives abilities with limits as tight as the giver's", () => {
+    const owner = { can: ["do"], abilities: ["all"], limits: {} } as const;
+    expect(beyond([owner], [mail])).toBeNull();
+    expect(beyond([mail], [mail])).toBeNull();
+    const more = { ...mail, limits: { ...mail.limits, most: "any" } } as const;
+    expect(beyond([mail], [more])).toEqual(more);
+    const other = { ...mail, abilities: ["backups.restore"] } as const;
+    expect(beyond([mail], [other])).toEqual(other);
+    expect(beyond([mail], [owner])).toEqual(owner);
   });
 });

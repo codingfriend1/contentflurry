@@ -51,6 +51,8 @@ It doesn't check that a permission is written well, or that the tables, fields a
 
 `opening` lists the permissions that open one record, `fieldsIn` the fields they open, and `within` whether one permission gives no more than another. Lists, single records and fields all ask the same question, so they can't disagree.
 
+`beyond(held, given)` gives back the first permission in `given` that nothing in `held` opens, or null. The app asks it before someone saves a role or gives one, so nobody hands out more than they have. An ability permission is within another when its abilities are among the other's (`"all"` is every one) and each limit the other sets is the same, or `"any"` there.
+
 ## Abilities
 
 Some things to do aren't data, such as sending email, restoring a backup or asking another website something. A role opens one with a permission that says `can: ["do"]`, and its limits say how far:

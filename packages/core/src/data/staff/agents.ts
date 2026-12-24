@@ -30,7 +30,7 @@ export class Agents {
       .find({ id, kind: "agent", removedAt: { $exists: false } })
       .first();
     if (!agent) throw new ContentFlurryError("CF-DOC001", { what: "agent", id });
-    const next = agentRoles(this.host, roles, agent.name);
+    const next = agentRoles(this.host, p, roles, agent.name);
     this.host.change(() => {
       this.host.roleAssignments.set(id, next);
       this.host.audit(
@@ -107,11 +107,21 @@ export class Agents {
 }
 
 /** The roles an agent may have: any that can be changed, since nothing may have everything but people. */
-export function agentRoles(host: StaffHost, roles: readonly string[], name: string): string[] {
+export function agentRoles(
+  host: StaffHost,
+  p: Principal,
+  roles: readonly string[],
+  name: string,
+): string[] {
   const all = [...new Set(roles)];
   const stop = (reason: string) => new ContentFlurryError("CF-AUTH003", { name, reason });
   if (!all.length) throw stop("it needs at least one role");
   if (all.some((role) => isFixed(role) || !host.roles.exists(role)))
     throw stop("that isn't a role it can be given");
+  const more = host.roles.more(
+    p,
+    all.flatMap((role) => host.roles.opened(role)),
+  );
+  if (more) throw stop(more);
   return all;
 }
