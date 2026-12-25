@@ -1,3 +1,4 @@
+import { renames } from "@contentflurry/collections";
 import { fieldToZod } from "@contentflurry/collections/validation";
 import type { ContentType, FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
@@ -57,17 +58,10 @@ export function converted(field: FieldDef, value: unknown): unknown {
   return value;
 }
 
-/** `[old, new]` for each field that says what it was called before. */
-export function renames(def: ContentType): [string, string][] {
-  return Object.entries(def.fields).flatMap(([name, { renamedFrom: old }]) =>
-    old && old !== name && !Object.hasOwn(def.fields, old) ? [[old, name]] : [],
-  );
-}
-
 /** The data in the type's shape of today, or null when it already is. */
 export function fitted(def: ContentType, data: Data): Data | null {
   const now = { ...data };
-  for (const [old, name] of renames(def))
+  for (const [old, name] of renames(def.fields))
     if (!empty(now[old]) && empty(now[name])) {
       now[name] = now[old];
       delete now[old];
@@ -334,7 +328,7 @@ export class Fitting {
         this.host.insertRefs(documentId, id, data);
       }
       for (const [t, def] of Object.entries(own)) {
-        const names = new Map(renames(def));
+        const names = new Map(renames(def.fields));
         if (names.size) renameInRules(db, t, names);
       }
       db.fittedTypes.save({ shape });

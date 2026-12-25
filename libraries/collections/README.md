@@ -63,6 +63,18 @@ format(f.datetime(), "2026-03-05T03:00:00Z", { changes: [[0, -360]] }); // "Marc
 
 A day is written in the `style` given, with the time zone's offsets passed in (`[from, minutes]`), so it works in a sandbox without `Intl`. `formatMoney`, `moneyText` and `moneyFromText` read and write amounts; `formatDate` writes a day. This file imports only types, so code in a sandbox can load it.
 
+## Fields that change while the app runs
+
+`openTable(name, fields, always)` describes the table of a collection an app doesn't know in advance, such as one a plugin brings: what every record has, and a column for each field, which can be empty. The query library's `Tables` makes it and fits it when the fields change, with `renames(fields)` for the ones called something else before. `toRow` and `fromRow` turn what a record says into a row and back.
+
+```ts
+const tables = new Tables(db, "kind_");
+const always = table({ columns: { id: text().key() } });
+const fields = { email: f.email(), topic: f.text() };
+const messages = tables.records("message", openTable("message", fields, always), renames(fields));
+messages.create({ id: "1", ...toRow(fields, { email: "ann@example.com" }) });
+```
+
 ## What it does
 
 - **`columnsOf(described)`** makes a table's columns from its fields: a field that's required or has a default is never empty, a `choice` is one of its words, `key` and `partOf` work like the query library's. Each record has an `id` unless there's a `key` or only one record (`single: true`). The second argument adds to a column, such as what it keeps about people.

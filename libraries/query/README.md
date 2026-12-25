@@ -221,3 +221,14 @@ plants.update({ id: "fern" }, { height: 40 });
 ```
 
 A column made with `comparedAs(field)` is compared the way a permission's `if` reads that field (`fieldTest`): empty is no value, a missing yes-or-no is no, dates are moments whatever their time zone, and a list has a value when one of its values does. The collections library makes every field's column this way, so a list finds exactly the records a permission with the same words opens.
+
+## Tables described while the app runs
+
+`Tables` keeps tables an app doesn't know in advance, such as one for each collection its plugins bring. Each is made the first time it's asked, and fitted when its description changes:
+
+```ts
+const tables = new Tables(db, "kind_");
+tables.records("note", table({ columns: { id: text().key(), body: text().optional() } })).find();
+```
+
+A new column is added, one named in `renamed` (`[["old", "new"]]`) keeps what it held, and one that's gone stays. `find` names the tables there are, and `move` and `drop` rename and delete one.

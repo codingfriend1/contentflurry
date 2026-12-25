@@ -1,13 +1,17 @@
-import { asking, type Checks, columnOf } from "@contentflurry/collections";
 import {
-  type Columns,
+  asking,
+  type Checks,
+  fromRow,
+  openTable,
+  renames,
+  toRow,
+} from "@contentflurry/collections";
+import {
   type Find,
-  fitSql,
-  inSql,
-  Query,
   type Records,
-  recordsOf,
-  type Table,
+  type Row as RowOfColumns,
+  Tables,
+  table,
   text,
   time,
 } from "@contentflurry/query";
@@ -20,7 +24,6 @@ import { minutes, originOf, uuidv7 } from "./broker/helpers.ts";
 import type { Data, Doc, FindOptions } from "./broker/types.ts";
 import type { Database } from "./database.ts";
 import { purgeDocuments } from "./erase.ts";
-import { renames } from "./fit-content.ts";
 
 type Row = Record<string, unknown>;
 
@@ -35,36 +38,13 @@ const itemColumns = {
   /** When it went to the trash. It's deleted for good `trashDays` after. */
   deletedAt: time().optional(),
 };
+type ItemRow = RowOfColumns<typeof itemColumns>;
 export const plainItemWords = Object.keys(itemColumns);
-const plainItemSql = plainItemWords.map(inSql);
+
+const always = table({ columns: itemColumns, index: ["createdAt", "createdBy"] });
 
 /** What isn't in the trash. */
 const notTrashed = { deletedAt: { $exists: false } } as const;
-
-// A name a field can have, so it can be a column.
-const fieldName = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
-
-/** The table a plain kind's items are kept in: `plugins.contact.message` in `kind_plugins__contact__message`. */
-export const plainTableOf = (type: string): string => `kind_${type.replaceAll(".", "__")}`;
-
-/**
- * The table of a plain kind: what every item has, and a column for each field. A field added later is
- * empty in the items made before it, so each can be. What it keeps about people is what its fields say.
- */
-export function plainTable(type: string, def: ContentType): Table {
-  if (!/^[a-z][a-z0-9_.]*$/.test(type)) throw new Error(`A kind can't be called ${type}.`);
-  const columns: Record<string, Columns[string]> = { ...itemColumns };
-  for (const [name, field] of Object.entries(def.fields)) {
-    if (Object.hasOwn(itemColumns, name) || !fieldName.test(name))
-      throw new Error(`A field of ${type} can't be called ${name}, which it keeps for itself.`);
-    const column = columnOf(name, { ...field, required: false, unique: false, default: undefined });
-    columns[name] = field.about ? column.about(field.about) : column;
-  }
-  const indexed = Object.entries(def.fields)
-    .filter(([, f]) => (f.indexed || f.unique || f.kind === "slug") && !("many" in f && f.many))
-    .map(([name]) => name);
-  return { columns, index: ["createdAt", "createdBy", ...indexed] };
-}
 
 /** What `PlainKinds` needs from the broker: who may do what, and how a change is saved and told. */
 export interface PlainHost {
@@ -129,11 +109,11 @@ export interface PlainItem {
  */
 export class PlainKinds {
   private readonly host: PlainHost;
-  /** What each table was fitted to, so it's only looked at again when its fields change. */
-  private readonly fitted = new Map<string, string>();
+  private readonly tables: Tables;
 
   constructor(host: PlainHost) {
     this.host = host;
+    this.tables = new Tables(host.db, "kind_");
   }
 
   /** Whether this is a kind kept in a table of its own. */
@@ -365,7 +345,7 @@ export class PlainKinds {
     const { db } = this.host;
     for (const type of this.host.plainTypes()) {
       // A kind whose fields can't be columns is told when the site starts, not when it's first used.
-      plainTable(type, this.host.typeDef(type));
+      openTable(type, this.host.typeDef(type).fields, always);
       const docs = db.documents.find({ type }).all();
       if (!docs.length) continue;
       this.within(() => {
@@ -393,42 +373,36 @@ export class PlainKinds {
     }
     // A kind that's published now, such as one the owner let a plugin give pages, has its items back.
     const known = this.host.knownTypes();
-    for (const table of this.tables()) {
-      const type = table.slice("kind_".length).replaceAll("__", ".");
+    for (const type of this.tables.find()) {
       if (!known.includes(type) || this.has(type)) continue;
       this.within(() => {
-        for (const row of db.ask<Row>(`SELECT * FROM ${table}`)) {
+        for (const row of this.rows(type).find()) {
           const versionId = uuidv7();
-          const data = Object.fromEntries(
-            Object.entries(row).filter(
-              ([key, value]) => !plainItemSql.includes(key) && value !== null,
-            ),
-          );
-          const id = String(row.id);
-          const at = String(row.updated_at);
+          const { id, slug } = row;
+          const at = String(row.updatedAt);
+          const { createdBy, agentId, locale, createdAt, deletedAt } = row as unknown as ItemRow;
           db.documents.add({
-            id,
+            id: String(id),
             type,
-            locale: String(row.locale),
+            locale,
             status: "draft",
-            slug: typeof data.slug === "string" ? data.slug : null,
+            slug: typeof slug === "string" ? slug : null,
             draftVersionId: versionId,
-            createdBy: String(row.created_by),
-            agentId: typeof row.agent_id === "string" ? row.agent_id : null,
-            createdAt: String(row.created_at),
+            createdBy,
+            agentId,
+            createdAt,
             updatedAt: at,
-            deletedAt: typeof row.deleted_at === "string" ? row.deleted_at : null,
+            deletedAt,
           });
           db.versions.add({
             id: versionId,
-            documentId: id,
-            data,
-            createdBy: String(row.created_by),
+            documentId: String(id),
+            data: this.fieldsIn(type, row),
+            createdBy,
             createdAt: at,
           });
         }
-        db.exec(`DROP TABLE ${table}`);
-        this.fitted.delete(table);
+        this.tables.drop(type);
       });
     }
   }
@@ -448,43 +422,18 @@ export class PlainKinds {
 
   /** Whether anything of a kind is kept in its table, even when nothing on the site knows the kind now. */
   holdsAny(type: string): boolean {
-    const table = plainTableOf(type);
-    return this.exists(table) && this.host.db.ask(`SELECT 1 FROM ${table} LIMIT 1`).length > 0;
+    return this.tables.holdsAny(type);
   }
 
-  /** The tables of plain kinds there are, by the kind each is for, as far as its name says. */
-  tables(): string[] {
-    return this.host.db
-      .ask<{ name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'kind_*' ORDER BY name",
-      )
-      .map((t) => t.name);
+  /** Give what's kept of one kind to another name, when its plugin calls it something else now. */
+  move(from: string, to: string): void {
+    if (this.tables.has(from)) this.tables.move(from, to);
   }
 
   /** The rows of a kind's table, made or brought up to its fields first. Nobody's checked here. */
   rows(type: string): Records<Row> {
-    const def = this.host.typeDef(type);
-    const table = plainTable(type, def);
-    const name = plainTableOf(type);
-    const fields = JSON.stringify(def.fields);
-    // Looked at again when its fields change, or when it isn't there: a plugin's new name moves it.
-    if (this.fitted.get(name) !== fields || !this.exists(name)) {
-      const columns = () =>
-        this.host.db
-          .ask<{ name: string }>(`SELECT name FROM pragma_table_info('${name}')`)
-          .map((c) => c.name);
-      // A field that says what it was called before keeps what its column held.
-      for (const [old, now] of renames(def)) {
-        const has = columns();
-        if (has.includes(inSql(old)) && !has.includes(inSql(now)))
-          this.host.db.exec(`ALTER TABLE ${name} RENAME COLUMN "${inSql(old)}" TO "${inSql(now)}"`);
-      }
-      const has = columns();
-      const sql = fitSql(name, table, has);
-      if (sql) this.host.db.exec(sql);
-      this.fitted.set(name, fields);
-    }
-    return recordsOf(new Query(this.host.db, name, table.columns));
+    const { fields } = this.host.typeDef(type);
+    return this.tables.records(type, openTable(type, fields, always), renames(fields));
   }
 
   /** A kind's items as `p` may read them. */
@@ -597,18 +546,12 @@ export class PlainKinds {
 
   /** A column for each field it has, empty for the ones it doesn't. */
   private columnsOf(type: string, data: Data): Row {
-    return Object.fromEntries(
-      Object.keys(this.host.typeDef(type).fields).map((name) => [name, data[name] ?? null]),
-    );
+    return toRow(this.host.typeDef(type).fields, data);
   }
 
   /** The fields a row holds, without what every item has. */
   private fieldsIn(type: string, row: Row): Data {
-    return Object.fromEntries(
-      Object.keys(this.host.typeDef(type).fields)
-        .filter((name) => row[name] !== null && row[name] !== undefined)
-        .map((name) => [name, row[name]]),
-    );
+    return fromRow(this.host.typeDef(type).fields, row);
   }
 
   /** An item in the shape every content item has, so lists and the editor read it the same way. */
@@ -632,13 +575,6 @@ export class PlainKinds {
       updatedAt,
       editedAt: updatedAt,
     };
-  }
-
-  private exists(table: string): boolean {
-    return (
-      this.host.db.ask("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table)
-        .length > 0
-    );
   }
 }
 
