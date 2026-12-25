@@ -71,6 +71,15 @@ A day is written in the `style` given, with the time zone's offsets passed in (`
 - **`check(row, before)`** throws when a record isn't one the collection keeps, such as a role whose permission names a table that isn't there. It runs on what a create, update or `set` would save, after the change is allowed, with the record as it was (`null` for a new one).
 - **Which records a list or a change reaches** comes from `checks.opens`: conditions any of which opens a record, such as `[{ shared: true }, { owner: "ann" }]`, so a limit counts only those. A change reaches exactly the records it checked, never others that fit the query.
 
+## Forms
+
+`inputOf(name, field, value)` says what a control for a field needs: which kind (`text`, `money`, `select`, `segmented`, `checks`, `link`, `datetime`…), its label, help, limits and the value as the control shows it, such as `"12.50"` for 1250 cents. `inputsOf(fields, values)` does it for a whole description. Drawing the control is the app's.
+
+```ts
+inputOf("price", f.money({ currency: "USD" }), 1250);
+// { control: "money", label: "Price", currency: "USD", value: "12.50", … }
+```
+
 ## Answering requests
 
 Code asks a collection with the client (`collections(call)` from `./client`), which turns `posts.find({ … })` into a request: the collection, a verb, and what it's about. `serve()` is the other end. It checks each request before anything runs: the collection is one there is, the verb one it has, every option one there is (an unknown option would otherwise ask for everything), and a version named where the verb needs one. Then it hands the request to the app's handler for that verb.
