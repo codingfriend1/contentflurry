@@ -243,7 +243,7 @@ export class Broker extends Subjects {
       return Boolean(def?.drafts) && !def?.route;
     },
     changed: (tags) => this.emitTags(tags),
-    seesReaders: (p) => this.holds(p, "see", "readers"),
+    seesReaders: (p) => this.decisions.holds(p, "see", "readers"),
     rank: () => this.insights.rank(),
   });
 
@@ -263,10 +263,10 @@ export class Broker extends Subjects {
     return {
       ...this.context(),
       members: () => this.members,
-      looksAfter: (p) => this.holds(p, "write", "comments"),
-      mayRead: (p) => this.holds(p, "read", "comments"),
-      opens: (p, page) => page.publishedVersionId !== null && this.opens(p, page),
-      seesMembers: (p) => this.holds(p, "see", "members"),
+      looksAfter: (p) => this.decisions.holds(p, "write", "comments"),
+      mayRead: (p) => this.decisions.holds(p, "read", "comments"),
+      opens: (p, page) => page.publishedVersionId !== null && this.decisions.opens(p, page),
+      seesMembers: (p) => this.decisions.holds(p, "see", "members"),
       publicName: (id) => this.staff.publicName(id),
       roleOn: (p, id) => {
         if (this.row(id).createdBy === p.id) return "author";

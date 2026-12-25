@@ -59,7 +59,7 @@ export abstract class Documents extends Search {
     one: (type) => this.one(type),
     row: (id) => this.row(id),
     notPlain: (id, what) => this.notPlain(id, what),
-    fieldsOf: (p, row) => this.fieldsOf(p, row),
+    fieldsOf: (p, row) => this.decisions.fieldsOf(p, row),
     visible: (read, data) => this.visible(read, data),
     withoutRemoved: (type, data) => this.withoutRemoved(type, data),
     versionData: (...which) => this.versionData(...which),
@@ -76,9 +76,9 @@ export abstract class Documents extends Search {
     plainItem: (id) => this.plainItem(id),
     typeDef: (type) => this.typeDef(type),
     one: (type) => this.one(type),
-    mayShare: (p, item) => this.mayShare(p, item),
+    mayShare: (p, item) => this.decisions.mayShare(p, item),
     principal: (p) => this.principal(p),
-    permissionsFor: (...asked) => this.permissionsFor(...asked),
+    permissionsFor: (...asked) => this.decisions.permissionsFor(...asked),
     worker: (id) => this.worker(id),
     head: (p, id) => this.view(p, this.load(id, "head")),
     livePath: (id) => this.livePath(id),
@@ -92,7 +92,7 @@ export abstract class Documents extends Search {
     ...this.context(),
     find: (...asked) => this.find(...asked),
     may: (...asked) => this.may(...asked),
-    permissionsAbout: (...asked) => this.permissionsAbout(...asked),
+    permissionsAbout: (...asked) => this.decisions.permissionsAbout(...asked),
     typeDef: (type) => this.typeDef(type),
     one: (type) => this.one(type),
     plural: (type) => this.plural(type),
@@ -110,7 +110,7 @@ export abstract class Documents extends Search {
     plainTypeOf: (id) => this.plainTypeOf(id),
     drafts: (type) => this.history.of(type),
     asKind: (...asked) => this.asKind(...asked),
-    holds: (...asked) => this.holds(...asked),
+    holds: (...asked) => this.decisions.holds(...asked),
     unlessRefused: (ask) => this.unlessRefused(ask),
     row: (id) => this.row(id),
     versionData: (id) => this.versionData(id),
@@ -126,7 +126,7 @@ export abstract class Documents extends Search {
   private forPublishing() {
     return {
       holds: (p: Principal, op: Operation, table: string, record?: DocRow) =>
-        this.holds(p, op, table, record),
+        this.decisions.holds(p, op, table, record),
       row: (id: string) => this.row(id),
       versionData: (id: string) => this.versionData(id),
       titleOf: (type: string) => this.titleOf(type),
@@ -144,7 +144,7 @@ export abstract class Documents extends Search {
     view: (p, doc) => this.view(p, doc),
     one: (type) => this.one(type),
     collected: (type) => this.collectedTypes.has(type),
-    holds: (p, op, on, doc) => this.holds(p, op, on, doc),
+    holds: (p, op, on, doc) => this.decisions.holds(p, op, on, doc),
     rolesOf: (id) => this.roleAssignments.all(id),
     checkWaiting: (p, row) => this.checkWaiting(p, row),
     notifyContent: (event, row, path, more) => this.notifyContent(event, row, path, more),
@@ -171,7 +171,7 @@ export abstract class Documents extends Search {
     }
     const def = this.typeDef(type);
     // Which of them it fits is checked below, once it's known what's in it.
-    const can = this.makes(type);
+    const can = this.decisions.makes(type);
     if (!this.may(p, can, type))
       this.allow(p, { can, table: type, to: `create ${this.one(type)} drafts` });
     this.checkRate(p, type);
@@ -364,7 +364,7 @@ export abstract class Documents extends Search {
         // Nor may it go live on an unconfirmed edit, when publishing asks for a passkey.
         const unconfirmed =
           this.confirmChanges && p.confirmed === false && this.isSensitive("publish", row.type);
-        if (this.holds(p, "publish", row.type, row) && !unconfirmed) {
+        if (this.decisions.holds(p, "publish", row.type, row) && !unconfirmed) {
           this.db.schedules.find({ documentId: id }).set({ versionId });
         } else {
           this.db.schedules.find({ documentId: id }).remove();
