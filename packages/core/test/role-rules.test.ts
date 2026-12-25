@@ -179,8 +179,8 @@ describe("only when", () => {
     expect(broker.count(p, "book", { drafts: true })).toBe(1);
     expect(() => broker.get(p, ready.id, { drafts: true })).toThrow(denied);
     expect(() => edit(p, ready, { stage: "idea" })).toThrow(denied);
-    expect(() => broker.trash(p, ready.id)).toThrow(denied);
-    broker.trash(p, idea.id);
+    expect(() => broker.trash.put(p, ready.id)).toThrow(denied);
+    broker.trash.put(p, idea.id);
   });
 
   it("has to hold after a change too, so nothing is moved out of reach", () => {
@@ -361,7 +361,7 @@ describe("checking access with rules", () => {
           const publish = allowed("publish");
           const trash = allowed("delete");
           expect(works(() => broker.publish(p, doc.id))).toBe(publish);
-          expect(works(() => broker.trash(p, doc.id))).toBe(trash);
+          expect(works(() => broker.trash.put(p, doc.id))).toBe(trash);
         }
   });
 

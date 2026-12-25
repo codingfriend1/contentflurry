@@ -187,7 +187,7 @@ describe("Claude's own limits hold even when the owner asks", () => {
     const claude = claudeFor(owner);
     const made = post(claude, "made");
     expect(broker.publish(claude, made.id).status).toBe("published");
-    broker.trash(claude, made.id);
+    broker.trash.put(claude, made.id);
     await broker.extensions.use(claude, "theme", siteTheme, null);
     expect(() => broker.staff.find(claude)).toThrow(limited);
   });

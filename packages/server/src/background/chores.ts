@@ -42,7 +42,7 @@ export function startChores(site: {
       const removed = {
         activity: broker.activity.prune(),
         "sign-ins and links": broker.pruneSignIns(),
-        trash: broker.pruneTrash(),
+        trash: broker.trash.prune(),
         "messages and jobs": broker.tidyQueues(),
         "plugins' requests": broker.pluginCalls.prune(),
         views: broker.views.prune(),

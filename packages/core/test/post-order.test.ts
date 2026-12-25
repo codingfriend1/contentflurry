@@ -17,7 +17,7 @@ function site() {
     broker
       .find(owner, "posts", { query: { categories: book.id }, sort: { order: way } })
       .map((d) => d.slug);
-  const arrange = (ids: string[]) => broker.reorder(owner, "posts", ids);
+  const arrange = (ids: string[]) => broker.order.set(owner, "posts", ids);
   return { broker, book, post, list, arrange };
 }
 
@@ -37,10 +37,10 @@ it("goes by date again without an order, and says what it can't put in order", (
   const first = post("first", 1);
   arrange([first, second]);
   expect(list()).toEqual(["first", "second"]);
-  expect(broker.order(owner, "posts")).toEqual([first, second]);
+  expect(broker.order.get(owner, "posts")).toEqual([first, second]);
   arrange([]);
   expect(list()).toEqual(["second", "first"]);
-  expect(broker.order(owner, "posts")).toEqual([]);
+  expect(broker.order.get(owner, "posts")).toEqual([]);
   const refused = expect.objectContaining({ code: "CF-DOC018" });
   for (const odd of [[first, first], [book.id], ["x"]]) expect(() => arrange(odd)).toThrow(refused);
 });
@@ -59,13 +59,13 @@ it("is for who may change the order of any post, without publishing", () => {
   const { broker, post } = site();
   const id = post("one", 1);
   const writer: Principal = { id: "user:w", kind: "user", name: "Writer", roles: ["contributor"] };
-  expect(broker.mayReorder(writer, "posts")).toBe(false);
-  expect(() => broker.reorder(writer, "posts", [id])).toThrow(
+  expect(broker.order.may(writer, "posts")).toBe(false);
+  expect(() => broker.order.set(writer, "posts", [id])).toThrow(
     expect.objectContaining({ code: "CF-AUTH001" }),
   );
   const editor: Principal = { id: "user:e", kind: "user", name: "Editor", roles: ["editor"] };
-  broker.reorder(editor, "posts", [id]);
-  expect(broker.order(owner, "posts")).toEqual([id]);
+  broker.order.set(editor, "posts", [id]);
+  expect(broker.order.get(owner, "posts")).toEqual([id]);
 });
 
 describe("the order of all posts", () => {
@@ -77,7 +77,7 @@ describe("the order of all posts", () => {
     );
     const list = (way: 1 | -1 = 1) =>
       broker.find(owner, "posts", { sort: { order: way } }).map((d) => d.slug);
-    const arrange = (posts: string[]) => broker.reorder(owner, "posts", posts);
+    const arrange = (posts: string[]) => broker.order.set(owner, "posts", posts);
     return { broker, post, list, arrange, settings };
   }
 
@@ -128,7 +128,7 @@ describe("the order the site gives any type", () => {
     const list = (way: 1 | -1 = 1) =>
       broker.find(owner, "pages", { sort: { order: way } }).map((d) => d.slug);
     const arrange = (orders: Record<string, string[]>) => {
-      for (const [type, ids] of Object.entries(orders)) broker.reorder(owner, type, ids);
+      for (const [type, ids] of Object.entries(orders)) broker.order.set(owner, type, ids);
     };
     return { broker, page, list, arrange, settings };
   }

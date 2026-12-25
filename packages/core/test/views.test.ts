@@ -225,8 +225,8 @@ describe("views", () => {
     broker.views.turn(owner, true);
     const a = post("a", 1);
     broker.views.add(view(a));
-    broker.trash(owner, a);
-    broker.purge(owner, [a]);
+    broker.trash.put(owner, a);
+    broker.trash.purge(owner, [a]);
     expect(db.views.all()).toEqual([]);
     expect(db.popularity.all()).toEqual([]);
   });

@@ -795,7 +795,7 @@ describe("content types in an export file", () => {
       broker.find(owner, "posts", { sort: { order: 1 } }).map((d) => d.data.title);
     expect(listed()).toEqual(["Post 4", "Post 3", "Post 2", "Post 1"]);
 
-    broker.reorder(owner, "posts", [...broker.order(owner, "posts")].reverse());
+    broker.order.set(owner, "posts", [...broker.order.get(owner, "posts")].reverse());
     await bring([old]);
     expect(listed()).toEqual(["Post 1", "Post 2", "Post 3", "Post 4"]);
   });
@@ -809,7 +809,7 @@ describe("content types in an export file", () => {
 
   it("leaves posts by date when nobody put them in order there", async () => {
     await bring([file([item(1), item(2)])]);
-    expect(broker.order(owner, "posts")).toEqual([]);
+    expect(broker.order.get(owner, "posts")).toEqual([]);
   });
 
   it("makes a field's choices content too, whatever alphabet they're in", async () => {

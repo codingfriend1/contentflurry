@@ -36,17 +36,17 @@ it("keeps a kind that's never published in a table of its own, with a column for
 it("puts an item in the trash, brings it back, and deletes it for good", () => {
   const broker = site();
   const { id } = broker.createDraft(owner, "message", { subject: "Hi" });
-  broker.trash(owner, id);
+  broker.trash.put(owner, id);
   expect(broker.find(owner, "message", { drafts: true })).toEqual([]);
   expect(() => broker.get(owner, id, { drafts: true })).toThrow();
-  expect(broker.trashed(owner)).toMatchObject([
+  expect(broker.trash.find(owner)).toMatchObject([
     { id, type: "message", title: "Hi", wasLive: false },
   ]);
-  broker.untrash(owner, id);
+  broker.trash.takeOut(owner, id);
   expect(broker.get(owner, id, { drafts: true }).data.subject).toBe("Hi");
-  broker.trash(owner, id);
-  broker.purge(owner, [id]);
-  expect(broker.trashed(owner)).toEqual([]);
+  broker.trash.put(owner, id);
+  broker.trash.purge(owner, [id]);
+  expect(broker.trash.find(owner)).toEqual([]);
   expect(dbOf(broker).ask("SELECT * FROM kind_message")).toEqual([]);
 });
 
@@ -60,11 +60,11 @@ it("empties the trash of what's been there for its days", () => {
   });
   broker.principal(owner);
   const { id } = broker.createDraft(owner, "message", { subject: "Hi" });
-  broker.trash(owner, id);
-  expect(broker.pruneTrash()).toBe(0);
+  broker.trash.put(owner, id);
+  expect(broker.trash.prune()).toBe(0);
   now = new Date("2027-02-15T00:00:00Z");
-  expect(broker.pruneTrash()).toBe(1);
-  expect(broker.trashed(owner)).toEqual([]);
+  expect(broker.trash.prune()).toBe(1);
+  expect(broker.trash.find(owner)).toEqual([]);
 });
 
 it("moves what was kept as documents into the table, the trash too, and back when it's published", () => {
@@ -78,11 +78,11 @@ it("moves what was kept as documents into the table, the trash too, and back whe
     { baseVersionId: kept.versionId },
   );
   const binned = before.createDraft(owner, "message", { subject: "Binned" });
-  before.trash(owner, binned.id);
+  before.trash.put(owner, binned.id);
 
   const now = site(db);
   expect(now.get(owner, kept.id, { drafts: true }).data.subject).toBe("Kept, changed");
-  expect(now.trashed(owner).map((t) => t.id)).toEqual([binned.id]);
+  expect(now.trash.find(owner).map((t) => t.id)).toEqual([binned.id]);
   expect(db.ask("SELECT 1 FROM versions")).toEqual([]);
   expect(db.documents.find({ type: "message" }).any()).toBe(false);
 

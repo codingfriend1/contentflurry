@@ -66,7 +66,7 @@ describe("a key for an outside tool", () => {
     const key = as(make(owner, ["editor"], true));
     const draft = post(key, "hello");
     expect(broker.publish(key, draft.id).status).toBe("published");
-    broker.trash(key, draft.id);
+    broker.trash.put(key, draft.id);
     // Allowed to publish, but its role can't.
     const weak = as(make(owner, ["writer"], true));
     expect(() => broker.publish(weak, post(weak, "two").id)).toThrow(refused);

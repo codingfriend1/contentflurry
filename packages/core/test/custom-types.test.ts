@@ -138,9 +138,9 @@ describe("content types of your own", () => {
     broker.addresses.update(owner, { books: "library" });
     const { id } = broker.createDraft(owner, "books", { title: "X", slug: "x" });
     expect(fix(() => broker.kinds.remove(owner, "books"))).toContain("1 book is still here");
-    broker.trash(owner, id);
+    broker.trash.put(owner, id);
     expect(fix(() => broker.kinds.remove(owner, "books"))).toContain("in the trash");
-    broker.purge(owner, [id]);
+    broker.trash.purge(owner, [id]);
     broker.kinds.remove(owner, "books");
     expect(broker.types.books).toBeUndefined();
     expect(() => broker.kinds.remove(owner, "posts")).toThrow();

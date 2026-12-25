@@ -187,7 +187,7 @@ contentPages.post("/views/remove/:type", (c) => {
 // All of a type, put in order by hand. Themes list it with `sort: { order: 1 }`, a category's posts too.
 const ordering = (c: Context<AdminEnv>, type: string): boolean => {
   const { broker, me, contentTypes } = c.var;
-  return contentTypes().some(([t]) => t === type) && broker.mayReorder(me, type);
+  return contentTypes().some(([t]) => t === type) && broker.order.may(me, type);
 };
 
 contentPages.get("/content/:type/order", async (c) => {

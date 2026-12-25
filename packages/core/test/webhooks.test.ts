@@ -79,7 +79,7 @@ describe("what a webhook is told", () => {
     broker.publish(owner, doc.id);
     broker.unpublish(owner, doc.id);
     broker.schedule.publishAt(owner, doc.id, new Date("2026-02-01T00:00:00Z"));
-    broker.trash(owner, doc.id);
+    broker.trash.put(owner, doc.id);
     expect(names(id)).toEqual([
       "content.published",
       "content.updated",

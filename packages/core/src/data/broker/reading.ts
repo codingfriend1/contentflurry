@@ -4,7 +4,6 @@ import { type ContentType, linksTo } from "@contentflurry/schema";
 import type { Query } from "@contentflurry/schema/content";
 import type { Principal } from "../../access/principal.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
-import { textOf } from "../../content/search.ts";
 import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { didYouMean } from "../../errors/did-you-mean.ts";
@@ -14,18 +13,9 @@ import type { Images } from "../images/images.ts";
 import { mostSql } from "../insights.ts";
 import type { PlainItem } from "../plain-kinds.ts";
 import { PlainKinds } from "../plain-kinds.ts";
-import { dateField, originOf, siteOrder, trashDays } from "./helpers.ts";
+import { dateField, originOf, siteOrder } from "./helpers.ts";
 import { People } from "./people.ts";
-import type {
-  Data,
-  Doc,
-  DocRow,
-  FieldAccess,
-  FindOptions,
-  PathMatch,
-  State,
-  TrashedItem,
-} from "./types.ts";
+import type { Data, Doc, FieldAccess, FindOptions, PathMatch, State } from "./types.ts";
 
 /** What each state means for a query with `d`. */
 
@@ -51,51 +41,6 @@ export abstract class Reading extends People {
     const version = row?.publishedVersionId ?? row?.draftVersionId;
     const title = row && version && this.versionData(version)[this.titleOf(row.type) ?? "title"];
     return typeof title === "string" && title ? title : "A page without a title";
-  }
-
-  /** What's in the trash that `p` could have put there, last deleted first. */
-  trashed(p: Principal): TrashedItem[] {
-    return Object.keys(this.types)
-      .flatMap((type): TrashedItem[] => {
-        if (this.plain.has(type))
-          return this.plain.trashed(p, type).map((item) => ({
-            id: item.id,
-            type,
-            title: textOf(item.data[this.titleOf(type)] ?? item.data.name),
-            wasLive: false,
-            deletedAt: item.deletedAt,
-            goesAt: new Date(Date.parse(item.deletedAt) + trashDays * 86_400_000).toISOString(),
-          }));
-        const title = this.titleOf(type);
-        return this.unlessRefused(() => this.asKind(p, type, "trash").find())
-          .filter((item) => this.holds(p, "delete", type, { ...item, type } as DocRow))
-          .map((item) => {
-            const deletedAt = String(item.deletedAt);
-            return {
-              id: String(item.id),
-              type,
-              title: textOf(item[title] ?? item.name),
-              wasLive: item.published === true,
-              deletedAt,
-              goesAt: new Date(Date.parse(deletedAt) + trashDays * 86_400_000).toISOString(),
-            };
-          });
-      })
-      .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || b.id.localeCompare(a.id));
-  }
-
-  protected trashedRow(p: Principal, id: string, action: string): DocRow {
-    const row = this.db.documents
-      .find({ id, type: { $ne: "comments" }, deletedAt: { $exists: true } })
-      .first();
-    if (!row) throw new ContentFlurryError("CF-DOC010");
-    this.allow(p, {
-      can: "delete",
-      table: row.type,
-      to: `${action} this ${this.one(row.type)}`,
-      record: row,
-    });
-    return row;
   }
 
   /**

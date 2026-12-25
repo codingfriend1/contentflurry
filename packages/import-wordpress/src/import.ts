@@ -693,13 +693,13 @@ export async function importWordPress(
   arrangePosts();
   /** The order someone gave all posts there by hand, such as with a plugin, unless there's one here. */
   function arrangePosts() {
-    if (!posts.some((item) => item.menu_order) || broker.order(p, "posts").length) return;
+    if (!posts.some((item) => item.menu_order) || broker.order.get(p, "posts").length) return;
     // As WordPress lists them: by that number, and the newest first where it's the same.
     const when = (item: WpItem) => item.date_gmt ?? item.date ?? "";
     const ids = [...posts]
       .sort((a, b) => (a.menu_order ?? 0) - (b.menu_order ?? 0) || when(b).localeCompare(when(a)))
       .flatMap((item) => done.get(`post:${item.id}`) ?? []);
-    broker.reorder(p, "posts", ids);
+    broker.order.set(p, "posts", ids);
   }
   /** What was in the old custom fields. On a second import it only fills what's empty. */
   function fillFields() {
