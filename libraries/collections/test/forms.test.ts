@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formOf } from "../src/forms/form.ts";
 import { inputOf, inputsOf, labelOf } from "../src/forms/inputs.ts";
 import { f } from "../src/schema/define.ts";
 
@@ -34,5 +35,35 @@ describe("inputs", () => {
       control: "select",
       value: "",
     });
+  });
+});
+
+describe("formOf", () => {
+  it("puts fields under their headings, and finds what links to the collection", () => {
+    const form = formOf(
+      "recipes",
+      {
+        recipes: {
+          drafts: true,
+          fields: {
+            title: f.text(),
+            calories: f.number({ group: "Nutrition" }),
+            tags: f.reference("tags", { many: true }),
+          },
+        },
+        tags: { fields: { name: f.text() } },
+        comments: { fields: { on: f.reference(["recipes", "pages"]) } },
+      },
+      (field) => field !== "secret",
+    );
+    expect(form.groups).toEqual([
+      { heading: "", fields: ["title", "tags"] },
+      { heading: "Nutrition", fields: ["calories"] },
+    ]);
+    expect(form.links).toEqual(["tags"]);
+    expect(form.linkedFrom).toEqual([
+      { collection: "comments", field: "on", many: false, only: false },
+    ]);
+    expect(form).toMatchObject({ publishing: true, languages: false, audience: false });
   });
 });

@@ -1,3 +1,4 @@
+import { formOf } from "@contentflurry/collections/forms";
 import {
   type Audience,
   audiences,
@@ -20,13 +21,7 @@ import {
   toProblem,
   type Unmet,
 } from "@contentflurry/core";
-import {
-  type ContentType,
-  type FieldDef,
-  isCollection,
-  linksTo,
-  startingData,
-} from "@contentflurry/schema";
+import { type ContentType, type FieldDef, isCollection, startingData } from "@contentflurry/schema";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import { clockZone, localTime, when } from "../../dates.ts";
@@ -35,16 +30,6 @@ import type { AdminEnv } from "../../env.ts";
 import { type Html, icon, statusLabel, typeWords } from "../../html.ts";
 import { describePictures, readFields } from "../../read-form.ts";
 import { formData, json, problem } from "../../session.ts";
-
-/** Fields under the headings they ask for (`group`), in order; the ones without come first. */
-function grouped(fields: [string, FieldDef][]): [string, [string, FieldDef][]][] {
-  const groups = new Map<string, [string, FieldDef][]>([["", []]]);
-  for (const e of fields) {
-    const heading = e[1].group ?? "";
-    groups.set(heading, [...(groups.get(heading) ?? []), e]);
-  }
-  return [...groups].filter(([, mine]) => mine.length);
-}
 
 // The side panel groups a post's settings by what they are for, so writing stays in the main
 // column and the rest is found in one predictable place.
@@ -496,7 +481,10 @@ function editor(
                     })}</div>`
                   : ""
               }`
-            : html`${grouped(fields).map(([heading, mine]) => html`${heading ? html`<h2 class="field-group">${heading}</h2>` : ""}${mine.map(render)}`)}${shareField(c, type, doc)}${limitedNote(c, type, def, access)}`
+            : html`${formOf(type, broker.types, (n) => fields.some(([m]) => m === n)).groups.map(
+                ({ heading, fields: mine }) =>
+                  html`${heading ? html`<h2 class="field-group">${heading}</h2>` : ""}${mine.map((n) => render([n, def.fields[n] as FieldDef]))}`,
+              )}${shareField(c, type, doc)}${limitedNote(c, type, def, access)}`
         }
         <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
           ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
@@ -581,9 +569,10 @@ function writer(
     /excerpt|summary|description|subtitle/i.test(n);
   const inWriting = ([n, f]: [string, FieldDef]) =>
     n === titleName || f.kind === "richText" || isSummary(n, f);
-  const own = grouped(fields.filter(([, f]) => f.kind !== "richText")).filter(
-    ([heading]) => heading,
-  );
+  // The fields under a heading of their own, which get a section each.
+  const own = formOf(type, broker.types, (n) =>
+    fields.some(([m, f]) => m === n && f.kind !== "richText"),
+  ).groups.filter(({ heading }) => heading);
   const rest = fields.filter((e) => !inWriting(e) && !e[1].group);
   const slugField = rest.find(([, f]) => f.kind === "slug");
   const urlFields = rest.filter(([, f]) => f.kind === "url");
@@ -674,7 +663,12 @@ function writer(
           : ""
       }
       ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
-      ${own.map(([heading, mine]) => section(heading, mine.map(field)))}
+      ${own.map(({ heading, fields: mine }) =>
+        section(
+          heading,
+          mine.map((n) => field([n, def.fields[n] as FieldDef])),
+        ),
+      )}
       ${people.length ? section("People", people) : ""}
       ${doc ? linkedHere(c, type, doc.id, section) : ""}
       ${manages() && broker.fields.takes(type) ? html`<p class="muted">Need another field? <a href="/admin/types">Add your own</a>.</p>` : ""}
@@ -1018,11 +1012,10 @@ function linkedHere(
 ): Html | "" {
   const { broker, me } = c.var;
   const words = typeWords(broker);
-  const lines = Object.entries(broker.types).flatMap(([from, def]) =>
-    Object.entries(def.fields).flatMap(([field, f]) => {
-      if (f.kind !== "reference" || !linksTo(f).includes(type)) return [];
+  const lines = formOf(type, broker.types).linkedFrom.flatMap(
+    ({ collection: from, field, many, only }) => {
       // A list filters by a link to one item only when it's to one kind, so there's a list to open.
-      if (!f.many && typeof f.to !== "string") return [];
+      if (!many && !only) return [];
       if (broker.isCollected(from) || !broker.sees(me, from, field)) return [];
       let count: number;
       try {
@@ -1031,12 +1024,13 @@ function linkedHere(
         return []; // Someone who can't list them isn't told how many there are.
       }
       if (!count) return [];
+      const f = broker.types[from]?.fields[field];
       const kinds = (count === 1 ? words.singular(from) : words.plural(from)).toLowerCase();
-      const through = (f.label ?? label(field)).toLowerCase();
+      const through = (f?.label ?? label(field)).toLowerCase();
       return [
-        html`<li><a href="/admin/content/${from}?${f.many ? "in" : "is"}_${field}=${encodeURIComponent(id)}">${count} ${kinds}</a> ${count === 1 ? "has" : "have"} it in ${through}.</li>`,
+        html`<li><a href="/admin/content/${from}?${many ? "in" : "is"}_${field}=${encodeURIComponent(id)}">${count} ${kinds}</a> ${count === 1 ? "has" : "have"} it in ${through}.</li>`,
       ];
-    }),
+    },
   );
   return lines.length ? section("What links here", html`<ul>${lines}</ul>`) : "";
 }
