@@ -264,7 +264,7 @@ describe("version retention", () => {
     let v = liveVersion;
     for (let i = 2; i <= 8; i++)
       v = broker.updateDraft(owner, d.id, { title: `v${i}` }, { baseVersionId: v }).versionId;
-    const history = broker.history(owner, d.id);
+    const history = broker.history.find(owner, d.id);
     expect(history.length).toBe(4);
     expect(history.map((h) => h.id)).toContain(liveVersion);
     expect(history[0]?.id).toBe(v);

@@ -117,6 +117,8 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`kinds`](kinds/kinds.ts), [`fields`](kinds/fields.ts) | Kinds of content and fields the site adds, such as books, and what it calls the others |
 | [`moving`](kinds/moving.ts), [`linkedChoices`](kinds/linked-choices.ts) | Moving what's in one kind to another, and giving the choices of a field a kind of their own |
 | [`pluginKinds`](kinds/plugin-kinds.ts) | Kinds of content plugins bring |
+| [`history`](history.ts) | Every version of an item, which one is live, and going back to one |
+| [`sharing`](sharing.ts) | Who can open an item besides what their role gives: who it's shared with, its audience, and whose it is |
 | [`order`](item-order.ts), [`trash`](trash.ts) | The order of a kind's items, put in by hand, and what people deleted |
 | [`rules`](rules/rules.ts), [`publishing`](rules/publishing.ts) | What has to be right before something goes live, and what plugins say about it |
 | [`addresses`](addresses.ts), [`redirects`](redirects.ts), [`imports`](imports.ts) | Where each kind of page lives, where old addresses lead, and what came from another site |
@@ -137,9 +139,9 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | [`access`](broker/access.ts) | Who is asking, `allow`, `may`, fields, actions that ask for a passkey |
 | [`notices`](broker/notices.ts) | `mail`, `webhooks`, `pluginJobs`, and telling all of them about a change |
 | [`people`](broker/people.ts) | Everything in [`staff/`](staff/), such as `access`, which checks what someone can do with an item |
-| [`reading`](broker/reading.ts) | Getting, finding and listing content, history, sharing |
+| [`reading`](broker/reading.ts) | Getting, finding and listing content |
 | [`search`](broker/search.ts) | `search`, full-text search of published pages ([`search-index.ts`](search-index.ts)), and telling the rest of the site what a change shows on |
-| [`documents`](broker/documents.ts) | `rules` and `publishing`, which are looked at before something goes live, then drafts and publishing, whose versions the collections library's `Drafts` keeps, `order` and `trash`, and `schedule`, publishing at a set time ([`scheduling.ts`](scheduling.ts)) |
+| [`documents`](broker/documents.ts) | `rules` and `publishing`, which are looked at before something goes live, then drafts and publishing, `history`, whose versions the collections library's `Drafts` keeps, `sharing`, `order` and `trash`, and `schedule`, publishing at a set time ([`scheduling.ts`](scheduling.ts)) |
 | [`subjects`](broker/subjects.ts) | `images`, which changes pages too; `staff`, which needs what they made here; everything in [`extensions/`](extensions/); `backups`, `offsite`, `updates`, and `fitting`, which brings content in line when its type changes; everything in [`kinds/`](kinds/) |
 
 ## The database

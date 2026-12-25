@@ -105,7 +105,7 @@ describe("a kind of content asked as a collection", () => {
   it("keeps what's only for members from visitors", () => {
     const open = book(owner, { title: "Open" }, true);
     const kept = book(owner, { title: "Kept" }, true);
-    broker.setAudience(owner, kept.id, "members");
+    broker.sharing.setAudience(owner, kept.id, "members");
     expect(ids(broker.asKind(visitor, "book").find())).toEqual([open.id]);
     expect(ids(broker.asKind(owner, "book").find())).toEqual(ids([open, kept]));
   });

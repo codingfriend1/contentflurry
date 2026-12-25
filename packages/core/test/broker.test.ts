@@ -74,13 +74,13 @@ describe("document lifecycle", () => {
 
     const now = broker.get(owner, draft.id);
     broker.updateDraft(owner, draft.id, { excerpt: "New" }, { baseVersionId: now.versionId });
-    const restored = broker.revert(owner, draft.id, live.versionId);
+    const restored = broker.history.revert(owner, draft.id, live.versionId);
     expect(restored.data.body).toEqual(doc("v1"));
     expect(restored.data.excerpt).toBeUndefined();
     broker.publish(owner, draft.id);
     expect(broker.get(render, draft.id).data.body).toEqual(doc("v1"));
 
-    const history = broker.history(owner, draft.id);
+    const history = broker.history.find(owner, draft.id);
     expect(history).toHaveLength(4);
     expect(history[0]?.message).toMatch(/^Restored version/);
     expect(history.filter((v) => v.published)).toHaveLength(1);

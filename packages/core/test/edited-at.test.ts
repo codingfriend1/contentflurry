@@ -72,7 +72,7 @@ it("keeps it for a change that doesn't change what it says, from who manages peo
   expect(broker.get(owner, draft.id).editedAt).toBe("2026-03-01T10:00:00.000Z");
   expect(broker.find(owner, "posts")[0]?.editedAt).toBe("2026-03-01T10:00:00.000Z");
   // History still says when it was saved, in order.
-  expect(broker.history(owner, draft.id)[0]).toMatchObject({
+  expect(broker.history.find(owner, draft.id)[0]).toMatchObject({
     id: tidy.versionId,
     createdAt: "2026-03-02T10:00:00.000Z",
   });

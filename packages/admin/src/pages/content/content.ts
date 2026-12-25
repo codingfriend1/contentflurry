@@ -714,7 +714,7 @@ contentPages.post("/bulk/:type", async (c) => {
   let waiting = false;
   for (const d of docs) {
     try {
-      if (author) broker.setAuthor(me, d.id, author.id);
+      if (author) broker.sharing.setAuthor(me, d.id, author.id);
       else if (target) waiting = (await organize(c, d, field, way === "add", target.id)) || waiting;
       else if (action === "publish") {
         if (d.saved.changed) await content.of(type).publish(d.id);

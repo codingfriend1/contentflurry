@@ -35,7 +35,7 @@ describe("autosave", () => {
     }
     expect(doc.versionId).toBe(session);
     expect(doc.data.title).toBe("Abcde");
-    expect(broker.history(owner, draft.id)).toHaveLength(2);
+    expect(broker.history.find(owner, draft.id)).toHaveLength(2);
 
     // A manual save, someone else's edit or a long session starts a new version.
     doc = broker.updateDraft(owner, draft.id, { title: "Saved" }, { baseVersionId: doc.versionId });
@@ -58,7 +58,7 @@ describe("autosave", () => {
       { title: "Later" },
       { baseVersionId: doc.versionId, autosave: true },
     );
-    expect(broker.history(owner, draft.id)).toHaveLength(6);
+    expect(broker.history.find(owner, draft.id)).toHaveLength(6);
   });
 
   it("never rewrites the live version or a scheduled one", () => {

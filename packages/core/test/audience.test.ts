@@ -58,7 +58,7 @@ const post = (slug: string, more: Record<string, unknown> = {}) =>
   broker.createDraft(owner, "posts", { title: slug, slug, ...more }).id;
 const live = (slug: string, more: Record<string, unknown> = {}, members = false) => {
   const id = post(slug, more);
-  if (members) broker.setAudience(owner, id, "members");
+  if (members) broker.sharing.setAudience(owner, id, "members");
   broker.publish(owner, id);
   return id;
 };
@@ -71,7 +71,7 @@ describe("finding through a link", () => {
     broker.find(p, "posts", { query, ...more }).map((d) => d.slug);
   const category = (slug: string, members = false) => {
     const { id } = broker.createDraft(owner, "categories", { name: slug, slug });
-    if (members) broker.setAudience(owner, id, "members");
+    if (members) broker.sharing.setAudience(owner, id, "members");
     broker.publish(owner, id);
     return id;
   };
@@ -172,9 +172,9 @@ describe("a page only members can open", () => {
     const article = live("article", { categories: [category.id] });
     expect(broker.get(owner, article).data.categories).toEqual([category.id]);
     expect(finds(site, "zanzibar")).toContain("article");
-    broker.setAudience(owner, category.id, "members");
+    broker.sharing.setAudience(owner, category.id, "members");
     expect(finds(site, "zanzibar")).toEqual([]);
-    broker.setAudience(owner, category.id, "everyone");
+    broker.sharing.setAudience(owner, category.id, "everyone");
     expect(finds(site, "zanzibar")).toContain("article");
 
     // "gardens" is only on the private page, so to a guest it's a typo like any other.
@@ -186,14 +186,14 @@ describe("a page only members can open", () => {
 
   it("is settled apart from versions, at once, by people who may publish", () => {
     const id = live("pages");
-    const before = broker.history(owner, id)[0]?.id as string;
+    const before = broker.history.find(owner, id)[0]?.id as string;
     const tags: string[] = [];
     broker.onPublicChange((t) => tags.push(...t));
-    broker.setAudience(owner, id, "members");
+    broker.sharing.setAudience(owner, id, "members");
     expect(tags).toEqual(expect.arrayContaining([`doc:${id}`, "type:posts", "paths", "search"]));
     broker.updateDraft(owner, id, { title: "New" }, { baseVersionId: before });
     broker.publish(owner, id);
-    broker.revert(owner, id, before);
+    broker.history.revert(owner, id, before);
     broker.publish(owner, id);
     broker.unpublish(owner, id);
     broker.publish(owner, id);
@@ -205,8 +205,8 @@ describe("a page only members can open", () => {
     const writer = broker.invites.accept(
       broker.invites.create(owner, { name: "Wren", roles: ["writer"] }),
     ).principal;
-    broker.share(owner, id, [writer.id]);
-    expect(() => broker.setAudience(writer, id, "everyone")).toThrow(notAllowed);
+    broker.sharing.set(owner, id, [writer.id]);
+    expect(() => broker.sharing.setAudience(writer, id, "everyone")).toThrow(notAllowed);
   });
 
   it("is never opened by an agent, whatever it's allowed, nor set on something without a page", () => {
@@ -229,9 +229,9 @@ describe("a page only members can open", () => {
         },
       ],
     };
-    expect(() => broker.setAudience(strong, id, "everyone")).toThrow(refused);
+    expect(() => broker.sharing.setAudience(strong, id, "everyone")).toThrow(refused);
     const menu = broker.createDraft(owner, "menus", { name: "main", slug: "main", items: [] });
-    expect(() => broker.setAudience(owner, menu.id, "members")).toThrow(refused);
+    expect(() => broker.sharing.setAudience(owner, menu.id, "members")).toThrow(refused);
   });
 
   it("keeps its images to members, unless an open page shows them too", () => {
@@ -245,7 +245,7 @@ describe("a page only members can open", () => {
     const other = live("other", { cover });
     expect(seen()).toEqual([true, true]);
     broker.unpublish(owner, other);
-    broker.setAudience(owner, id, "everyone");
+    broker.sharing.setAudience(owner, id, "everyone");
     expect(seen()).toEqual([true, false]);
   });
 
@@ -262,8 +262,8 @@ describe("a page only members can open", () => {
         .reverse();
     const id = live("pages", {}, true);
     expect(told()).toEqual([]);
-    broker.setAudience(owner, id, "everyone");
-    broker.setAudience(owner, id, "members");
+    broker.sharing.setAudience(owner, id, "everyone");
+    broker.sharing.setAudience(owner, id, "members");
     broker.trash.put(owner, id);
     expect(told()).toEqual(["content.published", "content.unpublished"]);
   });
@@ -272,8 +272,8 @@ describe("a page only members can open", () => {
     const id = live("pages");
     const kept = live("kept", {}, true);
     const backup = broker.backups.create(owner);
-    broker.setAudience(owner, id, "members");
-    broker.setAudience(owner, kept, "everyone");
+    broker.sharing.setAudience(owner, id, "members");
+    broker.sharing.setAudience(owner, kept, "everyone");
     await broker.backups.restore(owner, backup.name);
     expect(slugs(site)).toEqual([]);
     expect(broker.get(owner, id).audience).toBe("members");
@@ -284,7 +284,7 @@ describe("a page only members can open", () => {
 describe("a page only the team can open", () => {
   const forTeam = (slug: string, more: Record<string, unknown> = {}) => {
     const id = post(slug, more);
-    broker.setAudience(owner, id, "team");
+    broker.sharing.setAudience(owner, id, "team");
     broker.publish(owner, id);
     return id;
   };
@@ -310,7 +310,7 @@ describe("a page only the team can open", () => {
     broker.updateDraft(owner, id, { slug: "new-name" }, { baseVersionId: versionId });
     broker.publish(owner, id);
     expect(broker.resolvePath(site, "/blog/old-name").kind).toBe("redirect");
-    broker.setAudience(owner, id, "team");
+    broker.sharing.setAudience(owner, id, "team");
     expect(broker.resolvePath(site, "/blog/old-name")).toEqual({ kind: "none" });
     expect(broker.resolvePath(member, "/blog/old-name")).toEqual({ kind: "none" });
     expect(broker.resolvePath(owner, "/blog/old-name").kind).toBe("redirect");
@@ -321,7 +321,7 @@ describe("a page only the team can open", () => {
       name: "Zebra",
       slug: "zebra",
     });
-    broker.setAudience(owner, category, "team");
+    broker.sharing.setAudience(owner, category, "team");
     broker.publish(owner, category);
     live("club", { categories: [category] }, true);
     forTeam("ours", { categories: [category] });
@@ -343,8 +343,8 @@ describe("a page only the team can open", () => {
     const id = live("a");
     const kept = forTeam("b");
     const backup = broker.backups.create(owner);
-    broker.setAudience(owner, id, "team");
-    broker.setAudience(owner, kept, "members");
+    broker.sharing.setAudience(owner, id, "team");
+    broker.sharing.setAudience(owner, kept, "members");
     await broker.backups.restore(owner, backup.name);
     expect(slugs(member)).toEqual([]);
     expect([id, kept].map((x) => broker.get(owner, x).audience)).toEqual(["team", "team"]);

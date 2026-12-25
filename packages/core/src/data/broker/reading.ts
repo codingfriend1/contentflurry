@@ -143,22 +143,6 @@ export abstract class Reading extends People {
     return this.view(p, this.load(id, "published"));
   }
 
-  /** One version's fields, for comparing versions. Needs the same permission as the history. */
-  versionContent(p: Principal, id: string, versionId: string): Data {
-    this.notPlain(id, "versions");
-    const row = this.row(id);
-    this.allow(p, {
-      can: "see",
-      table: row.type,
-      to: `see the history of this ${this.one(row.type)}`,
-      record: row,
-    });
-    return this.visible(
-      this.fieldsOf(p, row).read,
-      this.withoutRemoved(row.type, this.versionData(versionId, id)),
-    );
-  }
-
   /** The language an item is in, or the site's own for what isn't there. */
   localeOf(id: string | undefined): string {
     const row = id === undefined ? null : this.db.documents.find({ id }).first();
@@ -416,85 +400,6 @@ export abstract class Reading extends People {
     }
   }
 
-  // ---------- sharing ----------
-
-  /**
-   * Who an item can be shared with, and whether it is. Someone can be given an item when their role
-   * opens what's shared with them; `can` lists what that lets them do. Anyone it's already
-   * shared with is listed even if their role no longer allows it, so it can be undone. Give a type
-   * for an item that isn't saved yet. `null` when `p` can't share it.
-   */
-  sharing(
-    p: Principal,
-    on: string | { id: string },
-  ): { id: string; name: string; shared: boolean; can: string[] }[] | null {
-    const id = typeof on === "string" ? "" : on.id;
-    const row =
-      typeof on === "string" ? { type: on, createdBy: p.id } : (this.plainItem(id) ?? this.row(id));
-    if (!this.mayShare(p, row)) return null;
-    const shared = new Set(
-      this.db.shares
-        .find({ documentId: id })
-        .all()
-        .map((r) => r.principalId),
-    );
-    const people = this.db.principals
-      .find({ kind: "user", removedAt: { $exists: false }, id: { $ne: row.createdBy } })
-      .oldest("name")
-      .only("id", "name")
-      .all();
-    return people
-      .map((person) => {
-        const them = this.principal({ id: person.id, kind: "user", name: person.name });
-        const verbs = (["see", "write", "publish", "delete"] as const).filter((verb) => {
-          const now = this.permissionsFor(them, verb, row, { sharedWith: [] });
-          const then = this.permissionsFor(them, verb, row, { sharedWith: [person.id] });
-          return !now.length && then.length;
-        });
-        return { ...person, shared: shared.has(person.id), can: verbs };
-      })
-      .filter((person) => person.shared || person.can.length);
-  }
-
-  /** Share an item with exactly these people. Their roles decide what they can do with it. */
-  share(p: Principal, id: string, people: readonly string[]): void {
-    const row = this.row(id);
-    const options = this.sharing(p, { id });
-    if (!options)
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action: `share this ${this.one(row.type)}`,
-        permission: `share ${this.one(row.type)}`,
-      });
-    const wanted = new Set(people);
-    this.change(() => {
-      let changed = false;
-      for (const person of options) {
-        if (wanted.has(person.id) === person.shared) continue;
-        changed = true;
-        if (person.shared) this.db.shares.find({ documentId: id, principalId: person.id }).remove();
-        else
-          this.db.shares.add({
-            documentId: id,
-            principalId: person.id,
-            createdBy: p.id,
-            createdAt: this.now(),
-          });
-      }
-      if (!changed) return;
-      // By count, not name: the activity log outlives the people in it.
-      const n = options.filter((o) => wanted.has(o.id)).length;
-      this.audit(
-        p,
-        "content.share",
-        id,
-        n
-          ? `Shared this ${this.one(row.type)} with ${n} ${n === 1 ? "person" : "people"}`
-          : `Stopped sharing this ${this.one(row.type)}`,
-      );
-    });
-  }
-
   /** The fields of an item, or of a new one of a type, that `p` can see and change. */
   fieldAccess(p: Principal, on: string | { id: string }): FieldAccess {
     const plain = typeof on === "string" ? null : this.plainTypeOf(on.id);
@@ -581,11 +486,6 @@ export abstract class Reading extends People {
       })),
       total,
     };
-  }
-
-  /** How many versions of each document are kept. */
-  get versionLimit(): number {
-    return this.keepVersions;
   }
 
   /** What kind of content an item is. */

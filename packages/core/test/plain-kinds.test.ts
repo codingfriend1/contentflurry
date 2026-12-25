@@ -29,7 +29,7 @@ it("keeps a kind that's never published in a table of its own, with a column for
   expect(broker.find(owner, "message", { drafts: true, sort: { order: 1 } })).toHaveLength(1);
   // None of it waits to go live, so what's live is all of it.
   expect(broker.find(owner, "message")).toHaveLength(1);
-  expect(() => broker.history(owner, made.id)).toThrow(/never published/);
+  expect(() => broker.history.find(owner, made.id)).toThrow(/never published/);
   expect(() => broker.publish(owner, made.id)).toThrow(/never published/);
 });
 

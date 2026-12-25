@@ -88,10 +88,10 @@ describe("custom roles", () => {
     expect(titles(sam)).toBe("Sam's");
     expect(() => broker.get(sam, mine.id, { drafts: true })).toThrow(denied);
 
-    expect(broker.sharing(owner, { id: mine.id })).toEqual([
+    expect(broker.sharing.find(owner, { id: mine.id })).toEqual([
       { id: sam.id, name: "Sam", shared: false, can: ["see", "write"] },
     ]);
-    broker.share(owner, mine.id, [sam.id]);
+    broker.sharing.set(owner, mine.id, [sam.id]);
     expect(titles(sam)).toBe("Owner's,Sam's");
     expect(broker.authors(sam, "posts").map((a) => a.name)).toEqual(["Owner", "Sam"]);
     const edited = broker.updateDraft(
@@ -100,16 +100,16 @@ describe("custom roles", () => {
       { title: "Owner's, edited" },
       { baseVersionId: mine.versionId },
     );
-    expect(broker.history(sam, mine.id)).toHaveLength(2);
+    expect(broker.history.find(sam, mine.id)).toHaveLength(2);
     // Their role says nothing about publishing or deleting, and a share can't be passed on.
     expect(() => broker.publish(sam, mine.id)).toThrow(denied);
     expect(() => broker.trash.put(sam, mine.id)).toThrow(denied);
-    expect(() => broker.share(sam, mine.id, [])).toThrow(denied);
+    expect(() => broker.sharing.set(sam, mine.id, [])).toThrow(denied);
 
-    expect(broker.sharing(sam, { id: mine.id })).toBeNull();
-    expect(broker.sharing(owner, "pages")).toEqual([]);
-    expect(broker.sharing(owner, "branding")).toBeNull();
-    broker.share(owner, mine.id, []);
+    expect(broker.sharing.find(sam, { id: mine.id })).toBeNull();
+    expect(broker.sharing.find(owner, "pages")).toEqual([]);
+    expect(broker.sharing.find(owner, "branding")).toBeNull();
+    broker.sharing.set(owner, mine.id, []);
     expect(titles(sam)).toBe("Sam's");
     expect(() =>
       broker.updateDraft(sam, mine.id, { title: "No" }, { baseVersionId: edited.versionId }),
@@ -130,8 +130,8 @@ describe("custom roles", () => {
     }).id;
     const ed = person(own, "Ann");
     const post = broker.createDraft(owner, "posts", { title: "A", slug: "a" });
-    expect(broker.sharing(owner, { id: post.id })).toEqual([]);
-    broker.share(owner, post.id, [ed.id]);
+    expect(broker.sharing.find(owner, { id: post.id })).toEqual([]);
+    broker.sharing.set(owner, post.id, [ed.id]);
     expect(() => broker.get(ed, post.id, { drafts: true })).toThrow(denied);
     const claude: Principal = {
       id: "agent:claude",
@@ -139,7 +139,7 @@ describe("custom roles", () => {
       name: "Claude",
       roles: ["claude"],
     };
-    expect(() => broker.share(claude, post.id, [])).toThrow(denied);
+    expect(() => broker.sharing.set(claude, post.id, [])).toThrow(denied);
   });
 
   it("opens shared items as far as a role says, and never passes them on", () => {
@@ -157,11 +157,11 @@ describe("custom roles", () => {
       expect(() => broker.get(p, doc.id, { drafts: true })).toThrow();
       expect(() => edit(p, "No")).toThrow();
     }
-    const options = broker.sharing(owner, { id: doc.id }) ?? [];
+    const options = broker.sharing.find(owner, { id: doc.id }) ?? [];
     expect(options.find((o) => o.id === ann.id)?.can).toEqual(["see", "write", "publish"]);
     expect(options.find((o) => o.id === con.id)?.can).toEqual(["see", "write"]);
 
-    broker.share(owner, doc.id, [ann.id, con.id]);
+    broker.sharing.set(owner, doc.id, [ann.id, con.id]);
     expect(edit(con, "From Con").data.title).toBe("From Con");
     expect(() => broker.publish(con, doc.id)).toThrow();
     expect(edit(ann, "From Ann").data.title).toBe("From Ann");
@@ -169,9 +169,9 @@ describe("custom roles", () => {
     for (const p of [ann, con]) {
       expect(() => broker.trash.put(p, doc.id)).toThrow();
       // It can't be passed on.
-      expect(broker.sharing(p, { id: doc.id })).toBeNull();
+      expect(broker.sharing.find(p, { id: doc.id })).toBeNull();
     }
-    broker.share(owner, doc.id, []);
+    broker.sharing.set(owner, doc.id, []);
     for (const p of [ann, con]) expect(() => edit(p, "Again")).toThrow();
   });
 
@@ -210,17 +210,17 @@ describe("custom roles", () => {
     broker.principal(owner);
     const sam = person(sharedRole("Helper", ["see"]));
     const post = broker.createDraft(owner, "posts", { title: "A", slug: "a" });
-    broker.share(owner, post.id, [sam.id]);
+    broker.sharing.set(owner, post.id, [sam.id]);
     expect(broker.staff.export(owner, sam.id).sharedWithThem).toMatchObject([
       { documentId: post.id },
     ]);
     const backup = broker.backups.create(owner);
-    broker.share(owner, post.id, []);
+    broker.sharing.set(owner, post.id, []);
     await broker.backups.restore(owner, backup.name);
     expect(() => broker.get(sam, post.id, { drafts: true })).toThrow(denied);
-    broker.share(owner, post.id, [sam.id]);
+    broker.sharing.set(owner, post.id, [sam.id]);
     broker.staff.remove(owner, sam.id);
-    expect(broker.sharing(owner, { id: post.id })).toEqual([]);
+    expect(broker.sharing.find(owner, { id: post.id })).toEqual([]);
   });
 
   it("never holds people, plugins, settings, backups or the activity log", () => {
@@ -446,7 +446,7 @@ describe("checking access", () => {
       // Sharing is a permission of its own, also for what they made.
       share: "no 0/0",
     });
-    broker.share(owner, theirs.id, [sam.id]);
+    broker.sharing.set(owner, theirs.id, [sam.id]);
     expect(broker.access.check(owner, { id: sam.id }, theirs.id)).toMatchObject({
       mine: false,
       shared: true,
@@ -477,7 +477,7 @@ describe("checking access", () => {
             slug: `try-${++n}`,
           });
           // Viewers can't be shared with, so the choice is left out.
-          if (shared) broker.share(owner, doc.id, [sam.id]);
+          if (shared) broker.sharing.set(owner, doc.id, [sam.id]);
           const said = Object.fromEntries(
             broker.access.check(owner, { id: sam.id }, doc.id).can.map((c) => [c.verb, c.allowed]),
           );
@@ -492,7 +492,7 @@ describe("checking access", () => {
           };
           const them = broker.principal(sam);
           expect(works(() => broker.get(them, doc.id, { drafts: true }))).toBe(said.see);
-          expect(broker.sharing(them, { id: doc.id }) !== null).toBe(said.share);
+          expect(broker.sharing.find(them, { id: doc.id }) !== null).toBe(said.share);
           expect(
             works(() =>
               broker.updateDraft(

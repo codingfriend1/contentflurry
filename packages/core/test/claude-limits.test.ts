@@ -45,7 +45,7 @@ describe("Claude stays within what the person asking can do", () => {
     const claude = claudeFor(sam);
     expect(() => broker.get(claude, secret.id, { drafts: true })).toThrow(limited);
     expect(() => edit(claude, secret.id, { title: "x" })).toThrow(limited);
-    expect(() => broker.history(claude, secret.id)).toThrow(limited);
+    expect(() => broker.history.find(claude, secret.id)).toThrow(limited);
     expect(broker.get(claude, mine.id, { drafts: true }).id).toBe(mine.id);
     expect(broker.find(claude, "posts", { drafts: true }).map((d) => d.id)).toEqual([mine.id]);
     expect(broker.find(claude, "posts", { drafts: true }).map((d) => d.id)).toEqual([mine.id]);
@@ -101,7 +101,7 @@ describe("Claude stays within what the person asking can do", () => {
     expect(made.createdBy).toBe(sam.id);
     expect(broker.needsReview(owner).docs.map((i) => i.by)).toEqual(["Claude"]);
     expect(edit(sam, made.id, { title: "Better" }).data.title).toBe("Better");
-    expect(broker.history(owner, made.id).at(-1)?.createdBy).toBe(claudeId);
+    expect(broker.history.find(owner, made.id).at(-1)?.createdBy).toBe(claudeId);
   });
 
   it("records who it was working for, for changes and refusals", () => {

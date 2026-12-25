@@ -36,7 +36,7 @@ const health = (c: Context<AdminEnv>) => {
     ["Scheduled to publish", String(broker.schedule.upcoming(p, 100).length)],
     [
       "Versions kept",
-      `The last ${broker.versionLimit} of each page or post, plus the live one and the draft`,
+      `The last ${broker.history.limit} of each page or post, plus the live one and the draft`,
     ],
     ["Waiting for review", String(broker.needsReview(p, 1).total)],
     ...((): [string, string][] => {

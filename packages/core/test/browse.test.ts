@@ -66,20 +66,20 @@ describe("lists", () => {
     const { id } = broker.createDraft(sam, "posts", { title: "Plums", slug: "plums" });
     const live = broker.createDraft(owner, "posts", { title: "Pears", slug: "pears" }).id;
     broker.publish(owner, live);
-    broker.share(owner, id, [kim.id]);
+    broker.sharing.set(owner, id, [kim.id]);
     const tags: string[] = [];
     broker.onPublicChange((t) => tags.push(...t));
-    broker.setAuthor(owner, live, kim.id);
+    broker.sharing.setAuthor(owner, live, kim.id);
     expect(tags).toContain(`doc:${live}`);
 
-    expect(broker.setAuthor(owner, id, kim.id).createdBy).toBe(kim.id);
+    expect(broker.sharing.setAuthor(owner, id, kim.id).createdBy).toBe(kim.id);
     expect(broker.may(kim, "write", { id })).toBe(true);
     expect(broker.may(sam, "write", { id })).toBe(false);
-    expect(broker.sharing(owner, { id })?.filter((x) => x.shared)).toEqual([]);
+    expect(broker.sharing.find(owner, { id })?.filter((x) => x.shared)).toEqual([]);
 
-    expect(() => broker.setAuthor(kim, id, sam.id)).toThrow(/not allowed/);
+    expect(() => broker.sharing.setAuthor(kim, id, sam.id)).toThrow(/not allowed/);
     broker.staff.remove(owner, sam.id);
-    expect(() => broker.setAuthor(owner, id, sam.id)).toThrow();
+    expect(() => broker.sharing.setAuthor(owner, id, sam.id)).toThrow();
   });
 
   it("keeps views of a list, for one person or for everyone", () => {

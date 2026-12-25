@@ -91,8 +91,8 @@ describe("fields a role opens", () => {
     expect(broker.find(p, "book", { drafts: true })[0]?.data).toEqual(seen);
     expect(broker.find(p, "book")[0]?.data).toEqual(seen);
     expect(broker.find(p, "book", { drafts: true })[0]?.data).toEqual(seen);
-    const version = broker.history(p, doc.id)[0]?.id as string;
-    expect(broker.versionContent(p, doc.id, version)).toEqual(seen);
+    const version = broker.history.find(p, doc.id)[0]?.id as string;
+    expect(broker.history.get(p, doc.id, version)).toEqual(seen);
     const changed = edit(p, doc, { stage: "ready" });
     expect(changed.data).toEqual({ ...seen, stage: "ready" });
     // The hidden field is untouched.
@@ -257,10 +257,10 @@ describe("publishing with some fields", () => {
     const first = doc.versionId;
     const later = edit(owner, doc, { notes: "corrected" });
     const p = holder(rule({ write: ["price"] }));
-    expect(() => broker.revert(p, doc.id, first as string)).toThrow(limited);
+    expect(() => broker.history.revert(p, doc.id, first as string)).toThrow(limited);
     const priced = edit(p, later, { price: 8 });
     expect(priced.data.price).toBe(8);
-    expect(broker.revert(p, doc.id, later.versionId as string).data.price).toBe(5);
+    expect(broker.history.revert(p, doc.id, later.versionId as string).data.price).toBe(5);
   });
 });
 
@@ -291,12 +291,12 @@ describe("a role's rules", () => {
     const doc = book();
     const p = holder(rule({ whose: "shared", write: ["price"] }));
     expect(() => broker.get(p, doc.id, { drafts: true })).toThrow(denied);
-    expect(broker.sharing(owner, { id: doc.id })?.map((s) => s.id)).toContain(p.id);
-    broker.share(owner, doc.id, [p.id]);
+    expect(broker.sharing.find(owner, { id: doc.id })?.map((s) => s.id)).toContain(p.id);
+    broker.sharing.set(owner, doc.id, [p.id]);
     expect(broker.count(p, "book", { drafts: true })).toBe(1);
     expect(edit(p, doc, { price: 6 }).data.price).toBe(6);
-    expect(broker.sharing(p, { id: doc.id })).toBeNull();
-    broker.share(owner, doc.id, []);
+    expect(broker.sharing.find(p, { id: doc.id })).toBeNull();
+    broker.sharing.set(owner, doc.id, []);
     expect(broker.count(p, "book", { drafts: true })).toBe(0);
   });
 });

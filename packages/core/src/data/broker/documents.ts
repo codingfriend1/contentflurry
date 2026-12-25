@@ -1,11 +1,10 @@
-import { type DraftStore, Drafts } from "@contentflurry/collections";
 import { type ContentType, startingData } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { slugify } from "../../content/slugify.ts";
 import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { isGroupName } from "../groups.ts";
+import { History } from "../history.ts";
 import { ItemOrder } from "../item-order.ts";
 import { oneLine } from "../mail.ts";
 import { buildPath, freeSlug } from "../paths.ts";
@@ -13,11 +12,12 @@ import { allSaid, PublishStopped } from "../plugin-jobs.ts";
 import { Publishing } from "../rules/publishing.ts";
 import { Rules } from "../rules/rules.ts";
 import { Scheduling } from "../scheduling.ts";
+import { Sharing } from "../sharing.ts";
 import { announce } from "../subscribers.ts";
 import { Trash } from "../trash.ts";
-import { dateField, minutes, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
+import { dateField, minutes, originOf, scheduler, uuidv7 } from "./helpers.ts";
 import { Search } from "./search.ts";
-import type { Audience, Data, Doc, DocRow, VersionInfo } from "./types.ts";
+import type { Data, Doc, DocRow } from "./types.ts";
 
 /** The message on versions the admin saves on its own while someone writes. */
 export const autosaveMessage = "Autosaved";
@@ -29,7 +29,7 @@ function slugOf(def: ContentType, data: Data): string | null {
 /** An empty slug is none, so the item gets one from its title. */
 const emptySlugOut = ({ slug, ...rest }: Data): Data => (slug ? { ...rest, slug } : rest);
 
-/** Writing content: drafts, versions, publishing now or later, and who can open it. */
+/** Writing content: drafts, versions, and publishing now or later. */
 export abstract class Documents extends Search {
   /** What has to be right first (D-155). */
   readonly rules = new Rules({
@@ -49,6 +49,42 @@ export abstract class Documents extends Search {
     ownerMail: this.ownerMail,
     pluginJobs: this.pluginJobs,
     isCollected: (type) => this.collectedTypes.has(type),
+  });
+
+  /** Every version of each item. */
+  readonly history = new History({
+    ...this.context(),
+    types: this.types,
+    keepVersions: this.keepVersions,
+    one: (type) => this.one(type),
+    row: (id) => this.row(id),
+    notPlain: (id, what) => this.notPlain(id, what),
+    fieldsOf: (p, row) => this.fieldsOf(p, row),
+    visible: (read, data) => this.visible(read, data),
+    withoutRemoved: (type, data) => this.withoutRemoved(type, data),
+    versionData: (...which) => this.versionData(...which),
+    versionCreatedAt: (id) => this.versionCreatedAt(id),
+    changed: (...versions) => this.changed(...versions),
+    updateDraft: (...change) => this.updateDraft(...change),
+    insertRefs: (...ref) => this.insertRefs(...ref),
+  });
+
+  /** Who can open an item besides what their role gives. */
+  readonly sharing = new Sharing({
+    ...this.context(),
+    row: (id) => this.row(id),
+    plainItem: (id) => this.plainItem(id),
+    typeDef: (type) => this.typeDef(type),
+    one: (type) => this.one(type),
+    mayShare: (p, item) => this.mayShare(p, item),
+    principal: (p) => this.principal(p),
+    permissionsFor: (...asked) => this.permissionsFor(...asked),
+    worker: (id) => this.worker(id),
+    head: (p, id) => this.view(p, this.load(id, "head")),
+    livePath: (id) => this.livePath(id),
+    notifyContent: (...about) => this.notifyContent(...about),
+    renameLinked: (id) => this.search.renameLinked(id),
+    emit: (type, id) => this.emit(type, id),
   });
 
   /** The order of a type's items, put in by hand. */
@@ -72,7 +108,7 @@ export abstract class Documents extends Search {
     titleOf: (type) => this.titleOf(type),
     one: (type) => this.one(type),
     plainTypeOf: (id) => this.plainTypeOf(id),
-    drafts: (type) => this.drafts(type),
+    drafts: (type) => this.history.of(type),
     asKind: (...asked) => this.asKind(...asked),
     holds: (...asked) => this.holds(...asked),
     unlessRefused: (ask) => this.unlessRefused(ask),
@@ -170,7 +206,7 @@ export abstract class Documents extends Search {
         createdAt: now,
         updatedAt: now,
       });
-      const versionId = this.drafts(type).start(id, clean, p.id, options.message ?? null);
+      const versionId = this.history.of(type).start(id, clean, p.id, options.message ?? null);
       if (editedAt !== now) this.db.versions.find({ id: versionId }).set({ editedAt });
       this.audit(p, "content.create", id, `Created ${this.one(type)} draft`);
       if (this.collectedTypes.has(type)) {
@@ -298,7 +334,7 @@ export abstract class Documents extends Search {
     const scheduled = this.db.schedules.find({ documentId: id }).any();
     this.tx(() => {
       // A scheduled version stays as it is, so what goes live is what was approved.
-      const saved = this.drafts(row.type).save(id, clean, {
+      const saved = this.history.of(row.type).save(id, clean, {
         base: head,
         by: p.id,
         message: options.message ?? null,
@@ -412,7 +448,7 @@ export abstract class Documents extends Search {
           this.db.redirects.find({ toPath: old.path, locale: row.locale }).set({ toPath: path });
         }
       }
-      this.drafts(row.type).publish(id);
+      this.history.of(row.type).publish(id);
       this.audit(
         p,
         "content.publish",
@@ -438,84 +474,6 @@ export abstract class Documents extends Search {
     return typeof had === "string" && had ? had : row.createdAt;
   }
 
-  /**
-   * Choose who can open a page: everyone, only members or only the team. It counts at once, and isn't part of a
-   * version, so neither an old version nor a waiting draft can change it. Only people decide this:
-   * an agent, a key or a plugin could otherwise put a private page in front of everyone.
-   */
-  setAudience(p: Principal, id: string, audience: Audience, group: string | null = null): Doc {
-    if (group !== null && audience !== "members")
-      throw new ContentFlurryError("CF-MEM009", {
-        reason: "only a page for members can be kept for a group",
-      });
-    if (group !== null && !isGroupName(group))
-      throw new ContentFlurryError("CF-MEM009", {
-        reason: "a group is named like supporters or donations:supporters",
-      });
-    const row = this.row(id);
-    const live = row.publishedVersionId !== null;
-    this.allow(p, {
-      can: live ? "publish" : "write",
-      table: row.type,
-      to: `choose who can open this ${this.one(row.type)}`,
-      record: row,
-    });
-    if (p.kind !== "user")
-      throw new ContentFlurryError("CF-MEM009", {
-        reason: "only people can choose who can open a page",
-      });
-    if (!this.typeDef(row.type).route)
-      throw new ContentFlurryError("CF-MEM009", {
-        reason: `a ${this.one(row.type)} has no page of its own to open`,
-      });
-    if (row.audience === audience && (row.forGroup ?? null) === group)
-      return this.view(p, this.load(id, "head"));
-    const path = this.livePath(id);
-    const changed = { ...row, audience, forGroup: group };
-    this.change(() => {
-      // Told before and after, so for outside tools it leaves the site or appears on it.
-      if (live) this.notifyContent("content.unpublished", row, path);
-      this.db.documents.find({ id }).set({ audience, forGroup: group, updatedAt: this.now() });
-      this.audit(
-        p,
-        "content.audience",
-        id,
-        `Let ${audience === "everyone" ? audience : `only ${audience === "team" ? "the team" : group ? `members in the group ${group}` : audience}`} open this ${this.one(row.type)}`,
-      );
-      if (live) this.notifyContent("content.published", changed, path);
-      // Pages open to everyone aren't found by the name of one that isn't.
-      this.search.renameLinked(id);
-    });
-    if (live) this.emit(row.type, id);
-    return this.view(p, this.load(id, "head"));
-  }
-
-  /**
-   * Make an item someone else's, such as after they leave. Visitors see the new name at once, and
-   * what a role opens as “own” follows. Only for who manages people, since it gives and takes access.
-   */
-  setAuthor(p: Principal, id: string, personId: string): Doc {
-    const row = this.row(id);
-    this.allow(p, {
-      can: "write",
-      table: row.type,
-      to: `change this ${this.one(row.type)}`,
-      record: row,
-    });
-    this.allow(p, "change who made something");
-    const person = this.worker(personId);
-    if (row.createdBy !== person.id) {
-      this.change(() => {
-        this.db.documents.find({ id }).set({ createdBy: person.id, updatedAt: this.now() });
-        // It's theirs now, so it isn't also shared with them.
-        this.db.shares.find({ documentId: id, principalId: person.id }).remove();
-        this.audit(p, "content.author", id, `Changed who a ${this.one(row.type)} is by`);
-      });
-      if (row.publishedVersionId) this.emit(row.type, id);
-    }
-    return this.view(p, this.load(id, "head"));
-  }
-
   unpublish(p: Principal, id: string): Doc {
     this.notPlain(id, "publishing");
     const row = this.row(id);
@@ -529,7 +487,7 @@ export abstract class Documents extends Search {
     this.change(() => {
       this.db.routes.find({ documentId: id }).remove();
       // What was live stays as the draft, so nothing is lost.
-      this.drafts(row.type).unpublish(id);
+      this.history.of(row.type).unpublish(id);
       this.audit(p, "content.unpublish", id, `Unpublished ${this.one(row.type)}`);
       if (row.publishedVersionId) this.notifyContent("content.unpublished", row, path);
     });
@@ -555,53 +513,11 @@ export abstract class Documents extends Search {
       this.versionData(row.publishedVersionId),
     );
     this.change(() => {
-      this.drafts(row.type).discard(id);
+      this.history.of(row.type).discard(id);
       this.db.schedules.find({ documentId: id }).remove();
       this.audit(p, "content.discard", id, `Discarded ${this.one(row.type)} changes`);
     });
     return this.view(p, this.load(id, "published"));
-  }
-
-  history(p: Principal, id: string): VersionInfo[] {
-    this.notPlain(id, "history");
-    const row = this.row(id);
-    this.allow(p, {
-      can: "see",
-      table: row.type,
-      to: `see the history of this ${this.one(row.type)}`,
-      record: row,
-    });
-    return this.drafts(row.type)
-      .history(id)
-      .map((v) => ({
-        id: v.id,
-        createdBy: v.by,
-        createdAt: v.at,
-        message: v.message,
-        published: v.live,
-        current: v.current,
-      }));
-  }
-
-  /** Go back to an earlier version: it becomes the new draft. Publish to make it live. */
-  revert(p: Principal, id: string, versionId: string): Doc {
-    this.notPlain(id, "versions");
-    const row = this.row(id);
-    this.allow(p, {
-      can: "write",
-      table: row.type,
-      to: `restore this ${this.one(row.type)}`,
-      record: row,
-    });
-    const head = row.draftVersionId ?? row.publishedVersionId;
-    const then = this.versionData(versionId, id);
-    // Only what differs counts, or a field they can't change would always stop them.
-    const changed = this.changed(row.type, head ? this.versionData(head) : {}, then);
-    const data = Object.fromEntries(changed.map((field) => [field, then[field]]));
-    return this.updateDraft(p, id, data, {
-      baseVersionId: head as string,
-      message: `Restored version from ${this.versionCreatedAt(versionId)}`,
-    });
   }
 
   /** Make a change after which deleted text can't be read back out of the database file. */
@@ -613,75 +529,6 @@ export abstract class Documents extends Search {
     } finally {
       this.db.exec("PRAGMA secure_delete = OFF");
     }
-  }
-
-  /**
-   * An item's drafts and versions, kept in documents and versions (D-253). Saving the same is the
-   * same as the type's fields compare it. Who may do it is checked before.
-   */
-  protected drafts(type: string): Drafts<Data> {
-    const { db } = this;
-    const fields = this.types[type]?.fields ?? {};
-    const store: DraftStore<Data> = {
-      pointers: (id) => {
-        const row = db.documents.find({ id }).first();
-        return row && { live: row.publishedVersionId, draft: row.draftVersionId };
-      },
-      point: (id, to) => {
-        const was = db.documents.find({ id }).first();
-        const status = to.live
-          ? to.draft
-            ? "published_with_changes"
-            : "published"
-          : was?.publishedVersionId && !was.deletedAt
-            ? "archived"
-            : "draft";
-        db.documents.find({ id }).set({
-          publishedVersionId: to.live,
-          draftVersionId: to.draft,
-          status,
-          updatedAt: this.now(),
-        });
-      },
-      version: (id) => {
-        const v = db.versions.find({ id }).first();
-        return (
-          v && { id: v.id, data: v.data, by: v.createdBy, at: v.createdAt, message: v.message }
-        );
-      },
-      versions: (record) =>
-        db
-          .ask<{ id: string; createdBy: string; createdAt: string; message: string | null }>(
-            "SELECT id, created_by, created_at, message FROM versions WHERE document_id = ? ORDER BY rowid DESC",
-            record,
-          )
-          .map((v) => ({ id: v.id, by: v.createdBy, at: v.createdAt, message: v.message })),
-      add: (record, v) => {
-        db.versions.add({
-          id: v.id,
-          documentId: record,
-          data: v.data,
-          createdBy: v.by,
-          createdAt: v.at,
-          message: v.message,
-          parentVersionId: v.parent,
-        });
-        this.insertRefs(record, v.id, v.data);
-        this.pruneVersions(record);
-      },
-      trash: (id, at) => db.documents.find({ id }).set({ deletedAt: at }),
-      rewrite: (id, data) => {
-        const record = db.versions.find({ id }).first()?.documentId ?? "";
-        db.versions.find({ id }).set({ data });
-        db.refs.find({ fromVersionId: id }).remove();
-        this.insertRefs(record, id, data);
-      },
-    };
-    return new Drafts(store, {
-      now: () => this.now(),
-      newId: uuidv7,
-      same: (a, b) => sameData(a, b, fields),
-    });
   }
 
   /** Saying when something last changed, other than now, is for who manages people. */
@@ -704,36 +551,5 @@ export abstract class Documents extends Search {
         });
       }
     }
-  }
-
-  /**
-   * Keep a document's newest `keepVersions` versions. The live version, the draft and a scheduled
-   * version are always kept, whatever their age, so pruning never changes what's on the site.
-   */
-  private pruneVersions(documentId: string): void {
-    const old = this.db.ask<{ id: string }>(
-      `SELECT v.id FROM versions v JOIN documents d ON d.id = v.document_id
-         WHERE v.document_id = ?
-           AND v.id IS NOT d.published_version_id AND v.id IS NOT d.draft_version_id
-           AND v.id NOT IN (SELECT version_id FROM schedules WHERE document_id = ?)
-           AND v.rowid NOT IN (SELECT rowid FROM versions WHERE document_id = ? ORDER BY rowid DESC LIMIT ?)`,
-      documentId,
-      documentId,
-      documentId,
-      this.keepVersions,
-    );
-    const ids = old.map((v) => v.id);
-    this.db.refs.find({ fromVersionId: { $in: ids } }).remove();
-    this.db.versions.find({ id: { $in: ids } }).remove();
-  }
-
-  /** Apply the version limit to every document, e.g. after it's lowered or on the upgrade that adds it. */
-  pruneAllVersions(): number {
-    const before = this.db.versions.count();
-    const ids = this.db.documents.all();
-    this.tx(() => {
-      for (const { id } of ids) this.pruneVersions(id);
-    });
-    return before - this.db.versions.count();
   }
 }

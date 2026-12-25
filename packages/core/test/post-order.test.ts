@@ -48,7 +48,7 @@ it("goes by date again without an order, and says what it can't put in order", (
 it("is live at once, without a new version of anything", () => {
   const { broker, post, arrange } = site();
   const [one, two] = [post("one", 1), post("two", 2)];
-  const versions = () => broker.history(owner, one).length;
+  const versions = () => broker.history.find(owner, one).length;
   const before = versions();
   arrange([one, two]);
   expect(versions()).toBe(before);

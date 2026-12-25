@@ -409,7 +409,7 @@ describe("the related posts plugin", () => {
     expect(await shown()).toEqual(["Better soup"]);
     broker.addresses.update(owner, { posts: "stories" });
     expect(await s.publicPage("/stories/planting")).toContain('href="/stories/soup"');
-    broker.setAudience(owner, soup.id, "members");
+    broker.sharing.setAudience(owner, soup.id, "members");
     expect(list(await s.publicPage("/stories/planting"))).toEqual([]);
     // What it read is noted, so a saved page never outlives a change to it.
     const { tags } = await s.plugins.widgets.draw("article.end", "/stories/planting", {

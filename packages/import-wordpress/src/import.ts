@@ -678,7 +678,7 @@ export async function importWordPress(
         ...(editedAt ? { editedAt } : {}),
       });
       remember(key, doc.id);
-      if (item.status === "private") broker.setAudience(p, doc.id, "team");
+      if (item.status === "private") broker.sharing.setAudience(p, doc.id, "team");
       created.push({ id: doc.id, type, key, live: isPublic(item) || item.status === "private" });
       bucket.created++;
     } catch (err) {

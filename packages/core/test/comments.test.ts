@@ -633,7 +633,7 @@ describe("content.comments", () => {
         { code: "CF-QRY001" },
       );
     // Only on pages that whoever asks can open.
-    broker.setAudience(owner, post, "members");
+    broker.sharing.setAudience(owner, post, "members");
     expect(await said(visitor)).toEqual([]);
     expect(await said(reads)).toEqual([]);
     expect(await said(editor)).toEqual(["One"]);

@@ -177,7 +177,7 @@ describe("a site for WordPress", () => {
       },
     );
     const members = live("posts", { title: "Secret", slug: "two" });
-    broker.setAudience(owner, members, "team");
+    broker.sharing.setAudience(owner, members, "team");
     const out = toWordPress(broker, owner, home);
     expect(read(out.xml).posts.map((p) => [p.title?.rendered, p.status])).toEqual([
       ["Before", "publish"],

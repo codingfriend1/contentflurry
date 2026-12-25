@@ -627,7 +627,7 @@ describe("pages only members can open", () => {
       excerpt: body,
       ...more,
     });
-    if (members) site.broker.setAudience(owner, doc.id, "members");
+    if (members) site.broker.sharing.setAudience(owner, doc.id, "members");
     site.broker.publish(owner, doc.id);
     return { id: doc.id, path: `/blog/${slug}` };
   };
@@ -661,7 +661,7 @@ describe("pages only members can open", () => {
     expect(before.status).toBe(200);
     // The same for everyone, so a network in front may keep it a minute (D-203).
     expect(before.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
-    site.broker.setAudience(owner, id, "members");
+    site.broker.sharing.setAudience(owner, id, "members");
     expect((await guest.get(path)).status).toBe(303);
     const v = new Visitor();
     await v.signIn();
@@ -728,7 +728,7 @@ describe("pages only members can open", () => {
 
   it("shows a page for the team to people who work here, and not found to anyone else", async () => {
     const { id, path } = page("plans", "The quokka plan", false);
-    site.broker.setAudience(owner, id, "team");
+    site.broker.sharing.setAudience(owner, id, "team");
     const guest = new Visitor();
     const none = await guest.get("/blog/nothing-here");
     const res = await guest.get(path);

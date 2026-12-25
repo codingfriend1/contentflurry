@@ -121,7 +121,7 @@ describe("content", () => {
       { title: "Soup", slug: "soup" },
       { message: "Nothing to see here" },
     );
-    const version = broker.history(owner, id)[0]?.id ?? "";
+    const version = broker.history.find(owner, id)[0]?.id ?? "";
     const stew = await posts.update(id, { title: "Stew" }, { message: "By the owner", version });
     // What someone saved since the version it read is never overwritten.
     await expect(posts.update(id, { title: "Broth" }, { version })).rejects.toEqual(
