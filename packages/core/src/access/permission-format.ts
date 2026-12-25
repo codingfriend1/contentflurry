@@ -8,17 +8,15 @@ import {
   cans,
   type DataPermission,
   days,
-  type Field,
   isAbility,
   type LimitKind,
   type Limits,
   linkOf,
-  listed,
   type Operation,
   type Permission,
   published,
   type Table,
-  testsFor,
+  testProblem,
   told,
   type Whose,
 } from "@contentflurry/authorization";
@@ -30,7 +28,7 @@ import type { Plain, Test } from "@contentflurry/query/compare";
  * saved. Whether someone may give it is the authorization library's question, not this one.
  */
 
-const testsIn = (wanted: Plain | Test): [string, unknown][] =>
+const _testsIn = (wanted: Plain | Test): [string, unknown][] =>
   typeof wanted === "object" && wanted !== null ? Object.entries(wanted) : [["is", wanted]];
 
 const fieldOf = (def: Table | undefined, name: string) =>
@@ -209,34 +207,6 @@ function whoseProblem(whose: Whose, teams: World["teams"]): string | null {
     if (!Array.isArray(list) || !list.length) return `it doesn't say which ${kind}`;
     const gone = list.find((name) => !teams.some((g) => g.kind === kind && g.name === name));
     if (gone !== undefined) return `there's no ${kind} called ${gone}`;
-  }
-  return null;
-}
-
-export function testProblem(wanted: Plain | Test, field: Field): string | null {
-  const tests = testsIn(wanted);
-  if (!tests.length) return "needs a value";
-  const fits = (v: unknown) =>
-    field.kind === "number"
-      ? typeof v === "number" && Number.isFinite(v)
-      : field.kind === "boolean"
-        ? typeof v === "boolean"
-        : field.kind === "datetime"
-          ? typeof v === "string" && !Number.isNaN(Date.parse(v))
-          : typeof v === "string" &&
-            v !== "" &&
-            (field.kind !== "choice" || Object.hasOwn(field.choices ?? {}, v));
-  for (const [test, value] of tests) {
-    if (!(testsFor[field.kind] as readonly string[] | undefined)?.includes(test))
-      return "can't be compared that way";
-    if (test === "$exists") {
-      if (typeof value !== "boolean") return "needs a value";
-      continue;
-    }
-    if ((test === "$in") !== Array.isArray(value)) return "needs a value";
-    const values = listed(value);
-    if (!values.length) return "needs a value";
-    if (!values.every(fits)) return "needs a value that fits the field";
   }
   return null;
 }

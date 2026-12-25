@@ -10,7 +10,6 @@ import {
   type RuleLevel,
   toProblem,
 } from "../src/index.ts";
-import { looksLike } from "../src/proofreading/rules.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };
@@ -403,15 +402,5 @@ describe("richer rules", () => {
     ["a name every object has", { field: "constructor", op: "filled" }],
   ])("can't go by %s", (_, must) => {
     expect(() => setup([must])).toThrow(expect.objectContaining({ code: "CF-DOC013" }));
-  });
-
-  it("matches patterns at once, however they're written", () => {
-    expect(looksLike("@@-#*", "xy-1 and more")).toBe(true);
-    expect(looksLike("*.pdf", "a.pdf.doc")).toBe(false);
-    expect(looksLike("*a*b", "xxaxxbxb")).toBe(true);
-    expect(looksLike("", "")).toBe(true);
-    const start = performance.now();
-    expect(looksLike(`${"*a".repeat(90)}*b`, "a".repeat(20_000))).toBe(false);
-    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

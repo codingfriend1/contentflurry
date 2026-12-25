@@ -1,6 +1,6 @@
 # Proofreading
 
-What has to be right before something is published: is it ready for readers? A rule is data:
+What has to be right before something is published: is it ready for readers? The rules are the [proofreading library](../../../../libraries/proofreading/README.md)'s, and this folder gives it what's ours: the ready-made checks, which read the site, and how rich text reads as words. A rule is data:
 
 ```ts
 broker.rules.save(me, {
@@ -52,7 +52,3 @@ Claude and plugins can suggest a rule, and may leave a `value` out. It has the l
 ## When something is gone
 
 A rule about a field or kind that no longer exists has a `broken` reason and counts for nothing. Otherwise, nothing could ever be published again.
-
-## Why it isn't a library yet
-
-The rules read fields as [schema](../../../schema/README.md) describes them, and a library can only use other libraries. Schema stays a package because sites import its paths, so moving it would break them. The rules are general already, and they'll move once schema can.

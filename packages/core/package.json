@@ -18,6 +18,7 @@
     "@contentflurry/mail": "workspace:*",
     "@contentflurry/middleware": "workspace:*",
     "@contentflurry/outbound": "workspace:*",
+    "@contentflurry/proofreading": "workspace:*",
     "@contentflurry/query": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/storage": "workspace:*",
