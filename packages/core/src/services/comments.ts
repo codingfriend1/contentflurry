@@ -1,10 +1,11 @@
+import { strangeOption } from "@contentflurry/collections";
 import { isTest } from "@contentflurry/query/compare";
 import type { Principal } from "../access/principal.ts";
 import type { Data } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
 import type { AskedComments, CommentItem } from "../data/comments.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { type Ask, isRecord, strangeOption } from "./ask.ts";
+import { type Ask, adminOptionNames, isRecord, optionNames } from "./ask.ts";
 import type { ContentServiceOptions } from "./content.ts";
 
 /** The most that a verb after `find` changes in one go. */
@@ -57,7 +58,7 @@ export class CommentContent {
 
   call(verb: string, ask: Ask): unknown {
     const options = isRecord(ask.options) ? ask.options : {};
-    const strange = strangeOption(options, fieldsOfOne);
+    const strange = strangeOption(options, adminOptionNames, fieldsOfOne, optionNames);
     if (strange) throw wrong(verb, strange);
     if (ask.every) {
       const all = Number.POSITIVE_INFINITY;

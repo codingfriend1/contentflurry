@@ -71,6 +71,22 @@ A day is written in the `style` given, with the time zone's offsets passed in (`
 - **`check(row, before)`** throws when a record isn't one the collection keeps, such as a role whose permission names a table that isn't there. It runs on what a create, update or `set` would save, after the change is allowed, with the record as it was (`null` for a new one).
 - **Which records a list or a change reaches** comes from `checks.opens`: conditions any of which opens a record, such as `[{ shared: true }, { owner: "ann" }]`, so a limit counts only those. A change reaches exactly the records it checked, never others that fit the query.
 
+## Answering requests
+
+Code asks a collection with the client (`collections(call)` from `./client`), which turns `posts.find({ … })` into a request: the collection, a verb, and what it's about. `serve()` is the other end. It checks each request before anything runs: the collection is one there is, the verb one it has, every option one there is (an unknown option would otherwise ask for everything), and a version named where the verb needs one. Then it hands the request to the app's handler for that verb.
+
+```ts
+const call = serve({
+  fields: (name) => fieldsOf[name], // undefined when there's no such collection
+  options: ["query", "sort", "limit"],
+  verbs: { find: { run: (name, request, options) => find(name, options) } },
+  every: { count: { run: (name, request, options) => count(name, options) } },
+  unknown: (name) => new Error(`There's no ${name}`),
+  wrong: (name, verb, reason) => new Error(`${name}.${verb}: ${reason}`),
+});
+const posts = collections(call)("posts");
+```
+
 ## Related records
 
 Collections relate through their link fields alone: a recipe's `cuisines: f.reference("cuisines", { many: true })` holds cuisines, and the other way around, a cuisine has the recipes whose `cuisines` hold it. Nothing else needs saying.
