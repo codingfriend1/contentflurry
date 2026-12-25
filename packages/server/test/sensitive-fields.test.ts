@@ -198,7 +198,7 @@ describe("a sensitive field, to the public", () => {
 
   it("is there for the people whose role opens it, and a draft that changes it can be previewed", () => {
     expect(s.broker.get(owner(), made.ann).data.phone).toBe(phone);
-    expect(s.broker.showsPage(owner(), made.ann)).toBe(true);
+    expect(s.broker.previews.shows(owner(), made.ann)).toBe(true);
     change(owner(), made.ann, { phone: "555-0100" });
     expect(s.broker.publish(owner(), made.ann).data.phone).toBe("555-0100");
   });

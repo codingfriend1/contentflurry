@@ -54,7 +54,7 @@ describe("document lifecycle", () => {
 
     const live = broker.publish(owner, draft.id);
     expect(live.status).toBe("published");
-    expect(broker.resolvePath(render, "/blog/grace")).toMatchObject({
+    expect(broker.paths.resolve(render, "/blog/grace")).toMatchObject({
       kind: "document",
       doc: { id: draft.id },
     });
@@ -101,7 +101,7 @@ describe("document lifecycle", () => {
     const archived = broker.unpublish(owner, d.id);
     expect(archived.status).toBe("archived");
     expect(archived.data.title).toBe("Old");
-    expect(broker.resolvePath(render, "/old")).toEqual({ kind: "none" });
+    expect(broker.paths.resolve(render, "/old")).toEqual({ kind: "none" });
   });
 
   it("rejects a save based on an old version", () => {
@@ -164,17 +164,17 @@ describe("routes and redirects", () => {
     v = broker.publish(owner, d.id);
     v = broker.updateDraft(owner, d.id, { slug: "three" }, { baseVersionId: v.versionId });
     broker.publish(owner, d.id);
-    expect(broker.resolvePath(render, "/blog/one")).toEqual({
+    expect(broker.paths.resolve(render, "/blog/one")).toEqual({
       kind: "redirect",
       to: "/blog/three",
       status: 301,
     });
-    expect(broker.resolvePath(render, "/blog/two")).toEqual({
+    expect(broker.paths.resolve(render, "/blog/two")).toEqual({
       kind: "redirect",
       to: "/blog/three",
       status: 301,
     });
-    expect(broker.resolvePath(render, "/blog/three").kind).toBe("document");
+    expect(broker.paths.resolve(render, "/blog/three").kind).toBe("document");
   });
 
   it("refuses two documents at the same address", () => {
@@ -184,7 +184,7 @@ describe("routes and redirects", () => {
     expect(() => broker.createDraft(owner, "pages", { title: "B", slug: "same" })).toThrow();
     const cat = broker.createDraft(owner, "categories", { name: "Same", slug: "x" });
     broker.publish(owner, cat.id);
-    expect(broker.resolvePath(render, "/category/x").kind).toBe("document");
+    expect(broker.paths.resolve(render, "/category/x").kind).toBe("document");
   });
 });
 

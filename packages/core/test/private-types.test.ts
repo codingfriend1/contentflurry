@@ -43,9 +43,9 @@ describe("a plugin's types with pages", () => {
     expect(broker.isCollected("note")).toBe(false);
     const doc = broker.publish(owner, add(broker).id);
     expect(broker.find(agent, "note")).toHaveLength(1);
-    expect(broker.resolvePath(owner, "/notes/one")).toMatchObject({ kind: "document" });
+    expect(broker.paths.resolve(owner, "/notes/one")).toMatchObject({ kind: "document" });
     broker.addresses.update(owner, { note: "essays" });
-    expect(broker.resolvePath(owner, "/essays/one")).toMatchObject({ doc: { id: doc.id } });
+    expect(broker.paths.resolve(owner, "/essays/one")).toMatchObject({ doc: { id: doc.id } });
     // Loading the plugin again, as at the next start, changes nothing.
     expect(broker.pluginKinds.set({ note: paged })).toEqual([]);
     expect(broker.types.note?.route).toBe("/essays/:slug");
@@ -58,7 +58,7 @@ describe("a plugin's types with pages", () => {
     expect(broker.pluginKinds.set({ note: paged })).toEqual(["note"]);
     expect(broker.isCollected("note")).toBe(true);
     expect(broker.types.note?.route).toBeUndefined();
-    expect(broker.resolvePath(owner, "/notes/one").kind).toBe("none");
+    expect(broker.paths.resolve(owner, "/notes/one").kind).toBe("none");
     expect(() => broker.find(agent, "note", { drafts: true })).toThrow();
   });
 
@@ -67,7 +67,7 @@ describe("a plugin's types with pages", () => {
     broker.pluginKinds.set({ note: paged });
     const { id } = broker.publish(owner, add(broker).id);
     broker.pluginKinds.set({ note });
-    expect(broker.resolvePath(owner, "/notes/one").kind).toBe("none");
+    expect(broker.paths.resolve(owner, "/notes/one").kind).toBe("none");
     expect(broker.isCollected("note")).toBe(true);
     // Kept in the kind's own table now, as it says, without its versions.
     expect(broker.get(owner, id, { drafts: true }).data.title).toBe("One");
@@ -127,7 +127,7 @@ describe("a plugin's types shown without pages", () => {
     broker.publish(owner, draft.id);
     expect(broker.find(visitor, "note").map((d) => d.data.title)).toEqual(["One"]);
     expect(() => broker.find(visitor, "note", { drafts: true })).toThrow();
-    expect(broker.resolvePath(visitor, "/note/one")).toMatchObject({ kind: "none" });
+    expect(broker.paths.resolve(visitor, "/note/one")).toMatchObject({ kind: "none" });
   });
 
   it("are in the lists of what has the most, without an address, and private ones aren't", async () => {

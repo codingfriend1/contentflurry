@@ -8,20 +8,21 @@ import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { didYouMean } from "../../errors/did-you-mean.ts";
 import { testsOf } from "../../query/asked.ts";
-import { keyIdPrefix } from "../api-keys.ts";
 import type { Images } from "../images/images.ts";
 import { mostSql } from "../insights.ts";
+import { PagePaths } from "../page-paths.ts";
 import type { PlainItem } from "../plain-kinds.ts";
 import { PlainKinds } from "../plain-kinds.ts";
+import { Previews } from "../previews.ts";
+import { Review } from "../review.ts";
 import { dateField, originOf, siteOrder } from "./helpers.ts";
 import { People } from "./people.ts";
-import type { Data, Doc, FieldAccess, FindOptions, PathMatch, State } from "./types.ts";
-
-/** What each state means for a query with `d`. */
+import type { Data, Doc, FieldAccess, FindOptions, State } from "./types.ts";
 
 /** The ways the broker says someone may not (`denied`). */
 const refusals = new Set(["CF-AUTH001", "CF-AUTH009", "CF-AUTH011", "CF-API002"]);
 
+/** What each state of an item means for a query. */
 const states: Record<State, Record<string, unknown>> = {
   draft: { published: false, scheduled: false },
   scheduled: { scheduled: true },
@@ -30,7 +31,7 @@ const states: Record<State, Record<string, unknown>> = {
   unpublished: { status: "archived" },
 };
 
-/** Reading content: one item, lists, what waits for review, and what lives at an address. */
+/** Reading content: one item, and lists. */
 export abstract class Reading extends People {
   /** For advice on the pictures in an item. */
   abstract readonly images: Images;
@@ -43,34 +44,39 @@ export abstract class Reading extends People {
     return typeof title === "string" && title ? title : "A page without a title";
   }
 
-  /**
-   * Whether a preview link made by someone still works: they can open the draft now, and see every
-   * field a preview shows. A link carries its maker's access, so it ends when theirs does.
-   */
-  mayPreview(by: string, id: string): boolean {
-    const [makerId = "", forId] = by.split("+");
-    const maker = this.db.principals.find({ id: makerId, removedAt: { $exists: false } }).first();
-    const item = this.db.documents.find({ id, deletedAt: { $exists: false } }).any();
-    if (!maker || !item) return false;
-    const p = this.principal({
-      id: makerId,
-      kind: maker.kind,
-      name: "",
-      ...(forId ? { for: { id: forId } } : {}),
-    });
-    return this.may(p, "see", { id }) && this.showsPage(p, id);
-  }
+  /** Links that show a draft as a page. */
+  readonly previews = new Previews({
+    db: this.db,
+    principal: (p) => this.principal(p),
+    may: (...asked) => this.may(...asked),
+    plainItem: (id) => this.plainItem(id),
+    row: (id) => this.row(id),
+    fieldAccess: (...asked) => this.fieldAccess(...asked),
+    opensAPage: (...asked) => this.opensAPage(...asked),
+  });
 
-  /** Whether `p` can see everything a page shows. Nothing sensitive is ever on one. */
-  showsPage(p: Principal, id: string): boolean {
-    const type = this.plainItem(id)?.type ?? this.row(id).type;
-    return this.opensAPage(this.fieldAccess(p, { id }).read, type);
-  }
+  /** Drafts that wait for someone who may publish them. */
+  readonly review = new Review({
+    db: this.db,
+    types: this.types,
+    collectedTypes: this.collectedTypes,
+    holds: (...asked) => this.holds(...asked),
+    rolesOf: (id) => this.roleAssignments.all(id),
+    withRoles: (roles) => this.withRoles(roles),
+    asKind: (...asked) => this.asKind(...asked),
+    unlessRefused: (ask) => this.unlessRefused(ask),
+    head: (p, id) => this.view(p, this.load(id, "head")),
+    authorName: (p, id) => this.authorName(p, id),
+  });
 
-  /** Who a preview link is made by. One an agent makes for someone stops working when either loses access. */
-  previewMaker(p: Principal): string {
-    return p.for ? `${p.id}+${p.for.id}` : p.id;
-  }
+  /** What lives at a path of the site. */
+  readonly paths = new PagePaths({
+    db: this.db,
+    defaultLocale: this.defaultLocale,
+    row: (id) => this.row(id),
+    opens: (p, row) => this.opens(p, row),
+    get: (p, id) => this.get(p, id),
+  });
 
   /** The kinds that are never published, each kept in a table of its own (D-255). */
   readonly plain = new PlainKinds({
@@ -429,71 +435,11 @@ export abstract class Reading extends People {
     return docs;
   }
 
-  /**
-   * Drafts someone has to look at before they go live: written by Claude, a plugin, or a person
-   * who can't publish what they wrote, and not already scheduled. Newest first, only types `p` can
-   * see drafts of.
-   */
-  needsReview(p: Principal, limit = 20): { docs: { doc: Doc; by: string }[]; total: number } {
-    // Plugin data (such as subscribers) isn't content to review.
-    const types = Object.keys(this.types).filter(
-      (t) => !this.collectedTypes.has(t) && this.holds(p, "see", t),
-    );
-    if (!types.length) return { docs: [], total: 0 };
-    const people = this.db.principals.find({ kind: "user", removedAt: { $exists: false } }).all();
-    const cannot = people.flatMap(({ id }) => {
-      // Their roles, even while they're paused: what they left waiting still needs a look.
-      const them: Principal = {
-        id,
-        kind: "user",
-        name: "",
-        ...this.withRoles(this.roleAssignments.all(id)),
-      };
-      const own = { createdBy: id };
-      return types
-        .filter((t) => this.holds(them, "write", t, own) && !this.holds(them, "publish", t, own))
-        .map((t) => `${id} ${t}`);
-    });
-    // Not already scheduled, and saved by Claude, a plugin, or someone who can't publish it.
-    const waiting = types.flatMap((type) => {
-      const them = cannot.filter((one) => one.endsWith(` ${type}`)).map((one) => one.split(" ")[0]);
-      const query = [
-        { savedBy: { $startsWith: "agent:" } },
-        { savedBy: { $startsWith: "plugin:" } },
-        { savedBy: { $in: them } },
-      ].map((by) => ({ ...by, hasDraft: true, scheduled: false }));
-      return this.unlessRefused(() =>
-        this.asKind(p, type, "drafts").find({
-          query,
-          fields: { id: true, savedBy: true, savedAt: true },
-        }),
-      );
-    });
-    waiting.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
-    const total = waiting.length;
-    const rows = waiting
-      .slice(0, Math.min(Math.max(limit, 1), 100))
-      .map((item) => ({ id: String(item.id), createdBy: String(item.savedBy) }));
-    return {
-      docs: rows.map((r) => ({
-        doc: this.view(p, this.load(r.id, "head")),
-        by:
-          r.createdBy.startsWith("agent:") && !r.createdBy.startsWith(keyIdPrefix)
-            ? "Claude"
-            : r.createdBy.startsWith("plugin:")
-              ? `the ${r.createdBy.slice(7)} plugin`
-              : this.authorName(p, r.createdBy),
-      })),
-      total,
-    };
-  }
-
   /** What kind of content an item is. */
   typeOf(id: string): string {
     return this.plainTypeOf(id) ?? this.row(id).type;
   }
 
-  /** Stops for an item of a kind that's never published, which has no history or publishing. */
   /**
    * Items of a kind that's never published: none is a draft waiting to go live, so a list of what's
    * live has them all. Someone who may see none of them finds nothing there, as with a kind that has
@@ -509,6 +455,7 @@ export abstract class Reading extends People {
     }
   }
 
+  /** Stops for an item of a kind that's never published, which has no history or publishing. */
   protected notPlain(id: string, what: string): void {
     const plain = this.plainTypeOf(id);
     if (plain) this.noHistory(plain, what);
@@ -560,30 +507,6 @@ export abstract class Reading extends People {
     return (
       this.find(p, type, { query: { slug }, limit: 1, ...(locale ? { locale } : {}) })[0] ?? null
     );
-  }
-
-  /** The group the page at a path is kept for, if any (D-212). */
-  groupAt(path: string, locale = this.defaultLocale): string | null {
-    const route = this.db.routes.find({ path, locale }).first();
-    return (route && this.db.documents.find({ id: route.documentId }).first()?.forGroup) ?? null;
-  }
-
-  /** Resolve a public URL path to a published document or a redirect. */
-  resolvePath(p: Principal, path: string, locale = this.defaultLocale): PathMatch {
-    const route = this.db.routes.find({ path, locale }).first();
-    const page = route && this.row(route.documentId);
-    if (page && this.opens(p, page)) return { kind: "document", doc: this.get(p, page.id) };
-    if (page) return { kind: page.audience === "members" ? "private" : "none" };
-    const redirect = this.db.redirects.find({ fromPath: path, locale }).first();
-    // Going on to a page for the team would tell anyone that it's there.
-    const to = redirect && this.db.routes.find({ path: redirect.toPath, locale }).first();
-    if (to) {
-      const target = this.row(to.documentId);
-      if (target.audience === "team" && !this.opens(p, target)) return { kind: "none" };
-    }
-    return redirect
-      ? { kind: "redirect", to: redirect.toPath, status: redirect.status }
-      : { kind: "none" };
   }
 
   /** Ids of live documents whose current version references `id`. */

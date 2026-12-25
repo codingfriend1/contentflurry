@@ -16,10 +16,10 @@ function lookAt(broker: Broker, person: Principal, path: string): Doc | null {
   const bare = path.replace(/\/+$/, "");
   try {
     for (const at of new Set([path, bare, `${bare}/`])) {
-      let match = broker.resolvePath(person, at);
-      if (match.kind === "redirect") match = broker.resolvePath(person, match.to);
+      let match = broker.paths.resolve(person, at);
+      if (match.kind === "redirect") match = broker.paths.resolve(person, match.to);
       if (match.kind === "document")
-        return broker.showsPage(person, match.doc.id) ? match.doc : null;
+        return broker.previews.shows(person, match.doc.id) ? match.doc : null;
     }
   } catch {
     // Their role doesn't let them read this kind of content.
@@ -80,7 +80,7 @@ export function sitePages({ broker, renderer, who, answers }: Answering): Hono {
         // Signed in, but not in the group it's kept for.
         c.header("Cache-Control", "private, no-store");
         c.header("X-Robots-Tag", "noindex");
-        const kept = broker.groupAt(url.pathname);
+        const kept = broker.paths.groupAt(url.pathname);
         const group = kept ? broker.groups.get(kept) : null;
         return plainPage(c, {
           siteName: renderer.site.words().title,

@@ -22,14 +22,14 @@ export class Feeds {
     const entries = [{ url: "/", updatedAt: new Date().toISOString() }];
     const front = this.pages.home(renderPrincipal);
     const posts = this.pages.postsPath(renderPrincipal);
-    if (posts && this.broker.resolvePath(renderPrincipal, posts).kind === "none")
+    if (posts && this.broker.paths.resolve(renderPrincipal, posts).kind === "none")
       entries.push({ url: posts, updatedAt: new Date().toISOString() });
     for (const [type, def] of Object.entries(this.broker.types)) {
       if (!def.route) continue;
       const list = this.pages.listOf(type);
       if (
         list &&
-        this.broker.resolvePath(renderPrincipal, list).kind === "none" &&
+        this.broker.paths.resolve(renderPrincipal, list).kind === "none" &&
         this.pages.listAt(renderPrincipal, list)
       )
         entries.push({ url: list, updatedAt: new Date().toISOString() });
@@ -77,9 +77,9 @@ export class Feeds {
     } catch {
       return null;
     }
-    let match = this.broker.resolvePath(renderPrincipal, at);
-    if (match.kind === "none") match = this.broker.resolvePath(renderPrincipal, `${at}/`);
-    if (match.kind === "redirect") match = this.broker.resolvePath(renderPrincipal, match.to);
+    let match = this.broker.paths.resolve(renderPrincipal, at);
+    if (match.kind === "none") match = this.broker.paths.resolve(renderPrincipal, `${at}/`);
+    if (match.kind === "redirect") match = this.broker.paths.resolve(renderPrincipal, match.to);
     if (match.kind !== "document") return null;
     const { doc } = match;
     const field = this.pages.postsBy(doc.type);

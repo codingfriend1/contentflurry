@@ -128,7 +128,7 @@ export abstract class Notices extends Access {
     return isTimeZone(zone) ? zone : (Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
   }
 
-  /** Whether what they write waits for someone else, as `needsReview` lists it. */
+  /** Whether what they write waits for someone else, as `Review` lists it. */
   protected leavesForReview(p: Principal, type: string, doc: Origin): boolean {
     return (
       p.kind === "agent" ||

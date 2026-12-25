@@ -55,7 +55,7 @@ describe("a key for an outside tool", () => {
     const draft = post(key, "hello");
     expect(draft.createdBy).toBe(owner.id);
     expect(() => broker.publish(key, draft.id)).toThrow(refused);
-    expect(broker.needsReview(owner).docs[0]?.by).toBe("Zapier");
+    expect(broker.review.find(owner).docs[0]?.by).toBe("Zapier");
     expect(broker.activity.find(owner).entries[0]).toMatchObject({
       principalId: key.id,
       forId: owner.id,

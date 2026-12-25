@@ -68,15 +68,15 @@ describe("Claude stays within what the person asking can do", () => {
   it("loses access as soon as the person does", () => {
     const sam = person("Sam", ["editor"]);
     const item = post(owner, "a");
-    const maker = broker.previewMaker(claudeFor(sam));
-    expect(broker.mayPreview(maker, item.id)).toBe(true);
+    const maker = broker.previews.maker(claudeFor(sam));
+    expect(broker.previews.works(maker, item.id)).toBe(true);
     broker.staff.update(owner, sam.id, { roles: ["writer"] });
     expect(() => broker.get(claudeFor(sam), item.id, { drafts: true })).toThrow(limited);
-    expect(broker.mayPreview(maker, item.id)).toBe(false);
+    expect(broker.previews.works(maker, item.id)).toBe(false);
     broker.staff.update(owner, sam.id, { roles: ["editor"] });
     broker.staff.remove(owner, sam.id);
     expect(() => broker.get(claudeFor(sam), item.id, { drafts: true })).toThrow(limited);
-    expect(broker.mayPreview(maker, item.id)).toBe(false);
+    expect(broker.previews.works(maker, item.id)).toBe(false);
   });
 
   it("sees only what any visitor can for someone the site doesn't know, and doesn't add them", () => {
@@ -99,7 +99,7 @@ describe("Claude stays within what the person asking can do", () => {
     const sam = person("Sam", ["writer"]);
     const made = post(claudeFor(sam), "made");
     expect(made.createdBy).toBe(sam.id);
-    expect(broker.needsReview(owner).docs.map((i) => i.by)).toEqual(["Claude"]);
+    expect(broker.review.find(owner).docs.map((i) => i.by)).toEqual(["Claude"]);
     expect(edit(sam, made.id, { title: "Better" }).data.title).toBe("Better");
     expect(broker.history.find(owner, made.id).at(-1)?.createdBy).toBe(claudeId);
   });

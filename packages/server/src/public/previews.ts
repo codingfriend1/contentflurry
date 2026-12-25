@@ -47,7 +47,7 @@ export function previewPages({ broker, renderer, secret, answers }: Answering): 
     const id = c.req.param("id");
     const token = c.req.query("token") ?? "";
     const by = c.req.query("by") ?? "";
-    if (!checkToken(secret, "preview", `${id}:${by}`, token) || !broker.mayPreview(by, id)) {
+    if (!checkToken(secret, "preview", `${id}:${by}`, token) || !broker.previews.works(by, id)) {
       return sendProblem(
         c,
         problemFor(403, "This preview link has expired or is not valid. Ask for a new one."),
