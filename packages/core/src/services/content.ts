@@ -1,4 +1,11 @@
-import { type Definitions, type Relation, relatedTo, relation } from "@contentflurry/collections";
+import {
+  type Definitions,
+  type Relation,
+  relatedTo,
+  relation,
+  serve,
+  type Verb,
+} from "@contentflurry/collections";
 import { f } from "@contentflurry/collections/schema";
 import { type AdminContent, adminContentFor, type Saved } from "@contentflurry/schema/admin";
 import { type Content, contentFor, type Query, type With } from "@contentflurry/schema/content";
@@ -10,7 +17,7 @@ import type { Broker } from "../data/broker.ts";
 import { buildPath } from "../data/paths.ts";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
 import { nearest } from "../errors/did-you-mean.ts";
-import { type Ask, isRecord, strangeOption } from "./ask.ts";
+import { type Ask, adminOptionNames, isRecord, optionNames } from "./ask.ts";
 import { CommentContent, mostAtOnce, mostComments, namesIn } from "./comments.ts";
 import { InsightsService } from "./insights.ts";
 
@@ -55,6 +62,7 @@ export class ContentService {
   private readonly p: Principal;
   private readonly options: ContentServiceOptions;
   private readonly comments: CommentContent;
+  private readonly served: (type: string, verb: string, ask: Ask) => unknown;
 
   constructor(broker: Broker, p: Principal, options: ContentServiceOptions = {}) {
     this.broker = broker;
@@ -63,6 +71,7 @@ export class ContentService {
     this.comments = new CommentContent(broker, p, options, (type, ids, how) =>
       this.inOrder([type], ids, how),
     );
+    this.served = this.serving();
   }
 
   /** For code that isn't in a sandbox: `new ContentService(broker, me).client().posts.find()`. */
@@ -72,119 +81,176 @@ export class ContentService {
 
   /** One call, as it comes out of a sandbox. Nothing in `ask` is known to be what it should be. */
   call(type: string, verb: string, ask: Ask): unknown {
-    const wrong = (reason: string): never => {
-      throw new ContentFlurryError("CF-QRY006", { type, verb, reason });
-    };
     if (type === "comments") return this.comments.call(verb, ask);
-    if (!Object.hasOwn(this.broker.types, type)) return this.noType(type);
-    const options = ask.options === undefined ? {} : ask.options;
-    if (!isRecord(options)) return wrong("its options aren't an object");
-    const strange = strangeOption(
-      options,
-      Object.keys(this.broker.types[type]?.fields ?? {}),
-      this.options.admin,
-    );
-    if (strange) return wrong(strange);
-    const data = () => (isRecord(ask.data) ? ask.data : wrong("there are no fields to save"));
-    if (ask.every) {
-      if (verb === "insights") {
-        const ids = this.ids(type, options, mostAtOnce);
-        const found = this.insights().of(ids);
-        return ids.map((id) => ({ id, ...found.get(id) }));
-      }
-      if (verb === "count") {
-        const { limit = Number.POSITIVE_INFINITY, skip = 0, ...asked } = this.asked(type, options);
-        return Math.min(Math.max(this.broker.count(this.p, type, asked) - skip, 0), limit);
-      }
-      const change = { update: () => data(), publish: () => null, remove: () => null }[verb];
-      if (!change) return wrong("it can't be done to every match");
-      const to = change();
-      return this.broker.together(() => {
-        const ids = this.ids(type, options, mostAtOnce);
-        for (const id of ids) this.change(verb, id, to);
-        return ids.length;
-      });
-    }
-    switch (verb) {
-      case "get": {
-        if (typeof ask.which !== "string") return this.first(type, options);
-        this.options.onRead?.(`doc:${ask.which}`);
-        const doc = this.read(type, ask.which, this.seesDrafts(type, options));
-        return doc && (this.shown(type, [doc], options)[0] ?? null);
-      }
-      case "find":
-        return this.find(type, options);
-      case "related":
-        if (typeof ask.id !== "string" || typeof ask.to !== "string")
-          return wrong("it needs an id, and the field or type to follow");
-        return this.related(type, ask.id, ask.to, options, ask.drafts);
-      case "authors": {
-        this.options.onRead?.("names");
-        this.options.onRead?.(`doc:${ask.id}`);
-        const doc = this.read(type, String(ask.id), this.seesDrafts(type, asRead(ask.drafts)));
-        const name = doc && this.broker.staff.byline(doc.createdBy);
-        return name ? [{ name }] : [];
-      }
-      case "create":
-        return this.one(this.create(type, data(), options));
-      case "upsert": {
-        const query = this.has(type, verb, ask.which);
-        const { locale = this.options.locale ?? this.broker.defaultLocale } = options;
-        // Looking and making are one change, so two requests at once can't both make it.
-        const doc = this.broker.together(() => {
-          // Drafts too, which is refused to someone who sees none: they'd make another each time.
-          const find = (more: Data = {}) =>
-            this.ids(type, { query: { ...query, ...more }, drafts: true, locale, limit: 1 }, 1)[0];
-          const id = find();
-          const saved = id
-            ? this.change("update", id, data(), options)
-            : this.create(type, { ...this.asData(type, query), ...data() }, { ...options, locale });
-          if (find({ id: saved.id })) return saved;
-          return wrong(
-            "what it saves wouldn't be found by the same query, so the next time would make another one. Give what's in the query the same value in the data, or leave it out there",
-          );
-        });
-        return this.one(doc);
-      }
-      case "order":
-      case "reorder": {
-        if (verb === "order") {
-          this.options.onRead?.(`type:${type}`);
-          return this.broker.order(this.p, type);
-        }
-        if (!Array.isArray(ask.ids)) return wrong("give the ids in the order you want");
-        return this.broker.reorder(this.p, type, ask.ids as string[]);
-      }
-      case "update":
-      case "publish":
-      case "unpublish":
-      case "discard":
-      case "versions":
-      case "version":
-      case "revert":
-      case "remove": {
-        if ((verb === "unpublish" || verb === "discard") && !this.options.admin)
-          return wrong("only the admin can do that");
-        if (
-          (verb === "revert" || verb === "version") &&
-          (typeof ask.version !== "string" || !ask.version)
-        )
-          return wrong("say which version to go back to, by its id");
-        const id = this.which(type, ask.which);
-        if (!id) throw new ContentFlurryError("CF-DOC001", { what: type, id: "that matches" });
-        if (verb === "versions") return this.broker.history(this.p, id);
-        if (verb === "version") return this.broker.versionContent(this.p, id, String(ask.version));
-        if (verb === "revert") return this.one(this.broker.revert(this.p, id, String(ask.version)));
-        return this.one(
-          this.change(verb, id, verb === "update" ? data() : null, options, { asked: true }),
-        );
-      }
-      default:
-        return wrong("there is no such verb");
-    }
+    return this.served(type, verb, ask);
   }
 
-  private noType(type: string): never {
+  /** Each verb, answered once `serve` has checked the request (the collections library). */
+  private serving(): (type: string, verb: string, ask: Ask) => unknown {
+    const wrong = (type: string, verb: string, reason: string) =>
+      new ContentFlurryError("CF-QRY006", { type, verb, reason });
+    const data = (type: string, verb: string, ask: Ask): Data => {
+      if (!isRecord(ask.data)) throw wrong(type, verb, "there are no fields to save");
+      return ask.data;
+    };
+    const one = (verb: string): Verb => ({
+      run: (type, ask, options) => {
+        if ((verb === "unpublish" || verb === "discard") && !this.options.admin)
+          throw wrong(type, verb, "only the admin can do that");
+        const id = this.which(type, ask.which);
+        if (!id) throw new ContentFlurryError("CF-DOC001", { what: type, id: "that matches" });
+        const change = verb === "update" ? data(type, verb, ask) : null;
+        return this.one(this.change(verb, id, change, options, { asked: true }));
+      },
+    });
+    const withVersion = (run: (type: string, id: string, version: string) => unknown): Verb => ({
+      version: true,
+      run: (type, ask) => {
+        const id = this.which(type, ask.which);
+        if (!id) throw new ContentFlurryError("CF-DOC001", { what: type, id: "that matches" });
+        return run(type, id, String(ask.version));
+      },
+    });
+    const everyMatch = (verb: string): Verb => ({
+      run: (type, ask, options) => {
+        const to = verb === "update" ? data(type, verb, ask) : null;
+        return this.broker.together(() => {
+          const ids = this.ids(type, options, mostAtOnce);
+          for (const id of ids) this.change(verb, id, to);
+          return ids.length;
+        });
+      },
+    });
+    return serve({
+      fields: (type) =>
+        Object.hasOwn(this.broker.types, type)
+          ? Object.keys(this.broker.types[type]?.fields ?? {})
+          : undefined,
+      // The admin's own are refused to others where they're read, with a sentence saying so.
+      options: adminOptionNames,
+      suggest: this.options.admin ? adminOptionNames : optionNames,
+      unknown: (type) => this.noType(type),
+      wrong,
+      every: {
+        count: {
+          run: (type, _ask, options) => {
+            const {
+              limit = Number.POSITIVE_INFINITY,
+              skip = 0,
+              ...asked
+            } = this.asked(type, options);
+            return Math.min(Math.max(this.broker.count(this.p, type, asked) - skip, 0), limit);
+          },
+        },
+        insights: {
+          run: (type, _ask, options) => {
+            const ids = this.ids(type, options, mostAtOnce);
+            const found = this.insights().of(ids);
+            return ids.map((id) => ({ id, ...found.get(id) }));
+          },
+        },
+        update: everyMatch("update"),
+        publish: everyMatch("publish"),
+        remove: everyMatch("remove"),
+      },
+      verbs: {
+        get: {
+          run: (type, ask, options) => {
+            if (typeof ask.which !== "string") return this.first(type, options);
+            this.options.onRead?.(`doc:${ask.which}`);
+            const doc = this.read(type, ask.which, this.seesDrafts(type, options));
+            return doc && (this.shown(type, [doc], options)[0] ?? null);
+          },
+        },
+        find: { run: (type, _ask, options) => this.find(type, options) },
+        related: {
+          run: (type, ask, options) => {
+            if (typeof ask.id !== "string" || typeof ask.to !== "string")
+              throw wrong(type, "related", "it needs an id, and the field or type to follow");
+            return this.related(type, ask.id, ask.to, options, ask.drafts);
+          },
+        },
+        authors: {
+          run: (type, ask) => {
+            this.options.onRead?.("names");
+            this.options.onRead?.(`doc:${ask.id}`);
+            const doc = this.read(type, String(ask.id), this.seesDrafts(type, asRead(ask.drafts)));
+            const name = doc && this.broker.staff.byline(doc.createdBy);
+            return name ? [{ name }] : [];
+          },
+        },
+        create: {
+          run: (type, ask, options) =>
+            this.one(this.create(type, data(type, "create", ask), options)),
+        },
+        upsert: { run: (type, ask, options) => this.upsert(type, ask, options) },
+        order: {
+          run: (type) => {
+            this.options.onRead?.(`type:${type}`);
+            return this.broker.order(this.p, type);
+          },
+        },
+        reorder: {
+          run: (type, ask) => {
+            if (!Array.isArray(ask.ids))
+              throw wrong(type, "reorder", "give the ids in the order you want");
+            return this.broker.reorder(this.p, type, ask.ids as string[]);
+          },
+        },
+        update: one("update"),
+        publish: one("publish"),
+        unpublish: one("unpublish"),
+        discard: one("discard"),
+        remove: one("remove"),
+        versions: {
+          run: (type, ask) => {
+            const id = this.which(type, ask.which);
+            if (!id) throw new ContentFlurryError("CF-DOC001", { what: type, id: "that matches" });
+            return this.broker.history(this.p, id);
+          },
+        },
+        version: withVersion((_type, id, version) =>
+          this.broker.versionContent(this.p, id, version),
+        ),
+        revert: withVersion((_type, id, version) =>
+          this.one(this.broker.revert(this.p, id, version)),
+        ),
+      },
+    });
+  }
+
+  /** Makes it when nothing has what `which` says, and otherwise changes the one that does. */
+  private upsert(type: string, ask: Ask, options: Ask): Data {
+    const query = this.has(type, "upsert", ask.which);
+    const { locale = this.options.locale ?? this.broker.defaultLocale } = options;
+    const data = isRecord(ask.data) ? ask.data : null;
+    if (!data)
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb: "upsert",
+        reason: "there are no fields to save",
+      });
+    // Looking and making are one change, so two requests at once can't both make it.
+    const doc = this.broker.together(() => {
+      // Drafts too, which is refused to someone who sees none: they'd make another each time.
+      const find = (more: Data = {}) =>
+        this.ids(type, { query: { ...query, ...more }, drafts: true, locale, limit: 1 }, 1)[0];
+      const id = find();
+      const saved = id
+        ? this.change("update", id, data, options)
+        : this.create(type, { ...this.asData(type, query), ...data }, { ...options, locale });
+      if (find({ id: saved.id })) return saved;
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb: "upsert",
+        reason:
+          "what it saves wouldn't be found by the same query, so the next time would make another one. Give what's in the query the same value in the data, or leave it out there",
+      });
+    });
+    return this.one(doc);
+  }
+
+  private noType(type: string): Error {
     const known = Object.keys(this.broker.types);
     // What a plugin brings is under its plugin, which is easily left out.
     const inPlugin = known.find(
@@ -193,8 +259,8 @@ export class ContentService {
         (kind.endsWith(`.${type}`) || kind.split(".").slice(1).join("_") === type),
     );
     const near = inPlugin ?? nearest(type, known);
-    if (near) throw new ContentFlurryError("CF-DOC016", { type, near });
-    throw new ContentFlurryError("CF-DOC005", { type, known: known.join(", ") });
+    if (near) return new ContentFlurryError("CF-DOC016", { type, near });
+    return new ContentFlurryError("CF-DOC005", { type, known: known.join(", ") });
   }
 
   private create(type: string, data: Data, options: Ask): Doc {

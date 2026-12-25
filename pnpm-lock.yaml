@@ -259,6 +259,9 @@ importers:
       '@contentflurry/authorization':
         specifier: workspace:*
         version: link:../authorization
+      '@contentflurry/errors':
+        specifier: workspace:*
+        version: link:../errors
       '@contentflurry/query':
         specifier: workspace:*
         version: link:../query
