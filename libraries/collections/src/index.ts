@@ -37,3 +37,4 @@ export {
   type TableField,
   toRow,
 } from "./schema/columns.ts";
+export { emptySlugOut, freeSlug, slugify, withSlug } from "./schema/slug.ts";

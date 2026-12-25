@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { FieldDef } from "@contentflurry/schema";
+import { waitFor } from "@contentflurry/limits";
+import type { FieldDef, RateLimit } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { all } from "../../access/role.ts";
 import { fixedRoles } from "../../access/starting-roles.ts";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { Data, Origin } from "./types.ts";
 
 /** Publishes what someone with publish rights scheduled; it never decides what to publish itself. */
@@ -111,3 +113,24 @@ export const minutes = (ms: number): string => {
   const n = Math.max(1, Math.ceil(ms / 60_000));
   return n === 1 ? "1 minute" : `${n} minutes`;
 };
+
+/**
+ * Stops someone who made as many of a type as its `rateLimit` allows. `made` is when they made each,
+ * since a while ago, and what they removed still counts.
+ */
+export function checkRate(
+  limit: RateLimit,
+  made: (since: string) => string[],
+  now: string,
+  called: { one: string; many: string },
+): void {
+  const since = new Date(Date.parse(now) - limit.minutes * 60_000).toISOString();
+  const wait = waitFor(limit, made(since), now);
+  if (wait === null) return;
+  throw new ContentFlurryError("CF-DOC017", {
+    most: limit.most,
+    things: limit.most === 1 ? called.one : called.many,
+    minutes: limit.minutes,
+    wait: minutes(wait),
+  });
+}

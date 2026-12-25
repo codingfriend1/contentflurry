@@ -1,6 +1,6 @@
 // An item's address follows its title until someone types another one or it's live. The site makes
 // the slug when the box is sent empty, and gives it a number when another item has it.
-import { slugify } from "../../core/src/content/slugify.ts";
+import { slugify } from "../../../libraries/collections/src/schema/slug.ts";
 
 export const setupSlug = () => {
   // A tab opened by a button that isn't one of the tabs: the keyboard reaches it too.

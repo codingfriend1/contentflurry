@@ -6,7 +6,14 @@ import { createLoginLink } from "@contentflurry/admin";
 import { markdownToDoc } from "@contentflurry/core";
 import type { Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type BrowserSite, browserSite, fill, npmPlugin, npmTheme } from "./browser-site.ts";
+import {
+  type BrowserSite,
+  browserSite,
+  clickUntil,
+  fill,
+  npmPlugin,
+  npmTheme,
+} from "./browser-site.ts";
 
 // What people do every day, done the way they do it: in Chrome, by what they can see and press.
 let s: BrowserSite;
@@ -813,8 +820,7 @@ describe("a plugin that warns before publishing", () => {
     await page.getByRole("button", { name: "Publish now" }).click();
     await page.getByRole("heading", { name: "“Unready” isn't published yet" }).waitFor();
     await shot(page, "plugin-stop");
-    await page.getByRole("button", { name: "Publish anyway" }).click();
-    await page.waitForURL(/done=published/);
+    await clickUntil(page, page.getByRole("button", { name: "Publish anyway" }), /done=published/);
     expect((await visit("/blog/unready")).status).toBe(200);
   });
 });
@@ -851,8 +857,7 @@ describe("rules before publishing", () => {
     await section(page, "Status");
     await page.getByText("Look at this first").waitFor();
     await page.getByRole("button", { name: "Publish now" }).click();
-    await page.getByRole("button", { name: "Publish anyway" }).click();
-    await page.waitForURL(/done=published/);
+    await clickUntil(page, page.getByRole("button", { name: "Publish anyway" }), /done=published/);
     broker.rules.set(s.owner, { "ready:pages:summary": "off" });
   });
 });
@@ -1469,8 +1474,7 @@ describe("the order of all posts", () => {
     await page.getByRole("button", { name: /^Move Bake/ }).press("ArrowUp");
     await expect.poll(first).toEqual(["Knead", "Bake", "Mix"]);
     await shot(page, "post-order");
-    await page.getByRole("button", { name: "Save" }).click();
-    await page.waitForURL(/done=updated/);
+    await clickUntil(page, page.getByRole("button", { name: "Save" }), /done=updated/);
     expect(await first()).toEqual(["Knead", "Bake", "Mix"]);
     await expect.poll(onSite).toEqual(["knead", "bake", "mix"]);
     await page.getByRole("button", { name: /^Move Mix/ }).press("ArrowUp");

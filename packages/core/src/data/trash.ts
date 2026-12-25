@@ -1,4 +1,5 @@
 import type { Drafts } from "@contentflurry/collections";
+import { freeSlug } from "@contentflurry/collections";
 import type { Records } from "@contentflurry/query";
 import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
@@ -9,7 +10,7 @@ import { trashCutoff, trashDays, trashJob } from "./broker/helpers.ts";
 import type { Data, DocRow, TrashedItem } from "./broker/types.ts";
 import { purgeDocuments } from "./erase.ts";
 import type { BrokerHost } from "./members.ts";
-import { freeSlug } from "./paths.ts";
+import { slugTaken } from "./paths.ts";
 import type { PlainKinds } from "./plain-kinds.ts";
 
 /** What the trash needs from the broker. */
@@ -124,8 +125,8 @@ export class Trash {
       throw new ContentFlurryError("CF-DOC011", { type: row.type });
     const head = (row.draftVersionId ?? row.publishedVersionId) as string;
     const { type, locale } = row;
-    const slug =
-      row.slug && freeSlug(this.host.db, { type, locale, route: def.route, id }, row.slug);
+    const at = { type, locale, route: def.route, id };
+    const slug = row.slug && freeSlug(row.slug, (one) => slugTaken(this.host.db, at, one));
     const moved = slug !== row.slug;
     this.host.change(() => {
       // A new address is a change of what it says, so it's a version of its own.

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { type BrowserSite, browserSite, fill, type Page } from "./browser-site.ts";
+import { type BrowserSite, browserSite, clickUntil, fill, type Page } from "./browser-site.ts";
 
 // Running the site: when things go live, how it looks, and who works on it.
 let s: BrowserSite;
@@ -26,15 +26,21 @@ it("schedules a post, and cancels that", async () => {
   await page.getByRole("link", { name: "Not ready yet" }).first().click();
   await section(page, "Status");
   await page.getByLabel("Date and time").fill("2099-03-04T09:30");
-  await page.getByRole("button", { name: "Schedule", exact: true }).click();
-  await page.waitForURL(/done=scheduled/);
+  await clickUntil(
+    page,
+    page.getByRole("button", { name: "Schedule", exact: true }),
+    /done=scheduled/,
+  );
   await section(page, "Status");
   await page.getByText("Scheduled. Publishes on its own").waitFor();
   const { broker } = s.site;
   expect(broker.schedule.upcoming(s.owner, 5)[0]?.at).toBe("2099-03-04T09:30:00.000Z");
   expect((await visit("/blog/not-ready")).status).toBe(404);
-  await page.getByRole("button", { name: "Cancel scheduled publish" }).click();
-  await page.waitForURL(/done=unscheduled/);
+  await clickUntil(
+    page,
+    page.getByRole("button", { name: "Cancel scheduled publish" }),
+    /done=unscheduled/,
+  );
   expect(broker.schedule.upcoming(s.owner, 5)).toEqual([]);
 });
 
@@ -58,8 +64,11 @@ it("reviews what Claude wrote, publishes it, and brings an older version back", 
   await page.getByText("Claude's idea").first().waitFor();
   await page.goBack();
   await section(page, "Status");
-  await page.getByRole("button", { name: "Restore as draft" }).last().click();
-  await page.waitForURL(/done=restored/);
+  await clickUntil(
+    page,
+    page.getByRole("button", { name: "Restore as draft" }).last(),
+    /done=restored/,
+  );
   await expect
     .poll(() => page.getByLabel("Title", { exact: true }).inputValue())
     .toBe("Claude's idea");
@@ -76,8 +85,7 @@ it("changes the design with a preview beside it, and only visitors wait for publ
   const first = await address();
   await page.locator(".kit").nth(1).click();
   await expect.poll(address).not.toBe(first);
-  await page.getByRole("button", { name: "Save draft" }).click();
-  await page.waitForURL(/done=saved/);
+  await clickUntil(page, page.getByRole("button", { name: "Save draft" }), /done=saved/);
   expect((await visit("/_theme/tokens.css")).text).toBe(before);
   await page
     .getByRole("button", { name: /publish|update the live/i })

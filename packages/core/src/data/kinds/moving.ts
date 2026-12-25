@@ -1,3 +1,4 @@
+import { freeSlug, slugify } from "@contentflurry/collections";
 import { fieldToZod } from "@contentflurry/collections/validation";
 import {
   type FieldDef,
@@ -9,14 +10,13 @@ import {
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
-import { slugify } from "../../content/slugify.ts";
 import { typeName } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { moveRoutes } from "../addresses.ts";
 import type { Backups } from "../backups/backups.ts";
 import type { Data } from "../broker/types.ts";
 import { converted, followType } from "../fit-content.ts";
-import { buildPath, freeSlug } from "../paths.ts";
+import { buildPath, slugTaken } from "../paths.ts";
 import { addField, type Fields } from "./fields.ts";
 import type { Kinds } from "./kinds.ts";
 import {
@@ -268,6 +268,7 @@ export class Moving {
     const slugs = new Map<string, string>();
     this.host.db.documents.find({ id: row.id }).set({ type: to, slug: null });
     this.host.db.refs.find({ fromDocumentId: row.id }).remove();
+    const at = { type: to, locale: row.locale, route: target.route, id: row.id };
     for (const { id, data } of versions) {
       const next: Data = startingData(target);
       for (const { name, place, field, there, fits } of moves) {
@@ -281,13 +282,7 @@ export class Moving {
         typeof data.slug === "string" && data.slug
           ? data.slug
           : slugify(String(next[this.host.titleOf(to)] ?? "")) || to;
-      next.slug =
-        slugs.get(had) ??
-        freeSlug(
-          this.host.db,
-          { type: to, locale: row.locale, route: target.route, id: row.id },
-          had,
-        );
+      next.slug = slugs.get(had) ?? freeSlug(had, (slug) => slugTaken(this.host.db, at, slug));
       slugs.set(had, String(next.slug));
       this.host.db.versions.find({ id }).set({ data: next });
       this.host.insertRefs(row.id, id, next);

@@ -3,7 +3,13 @@ import { createLoginLink } from "@contentflurry/admin";
 import type { Principal } from "@contentflurry/core";
 import type { Site, SiteOptions } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
+import {
+  type Browser,
+  type BrowserContext,
+  chromium,
+  type Locator,
+  type Page,
+} from "playwright-core";
 import { testSite } from "../test-site.ts";
 
 export interface BrowserSite {
@@ -78,3 +84,11 @@ export async function browserSite(
 
 export { fill, npmPlugin, npmTheme } from "../test-site.ts";
 export type { Page };
+
+/**
+ * Click something that ends at an address, such as `/done=published/`. It's watched from before the
+ * click, since the page takes `done` out again once it has shown its message.
+ */
+export async function clickUntil(page: Page, button: Locator, address: RegExp): Promise<void> {
+  await Promise.all([page.waitForURL(address), button.click()]);
+}
