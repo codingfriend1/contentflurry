@@ -1,7 +1,16 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "releases": [
+    {
+      "version": "0.36.0",
+      "changes": [
+        "The Filter and sort panel on a list stays on the screen, however many filters the list has.",
+        "Seeing, making, changing and deleting groups of members is a permission of its own, under Staff, then Roles. Roles that could before can still. Who is in a group still needs the permission for members.",
+        "When a plugin asks to put your posts in order, it says that the new order is live at once. It said before that the order waits as a draft.",
+        "For theme and plugin makers: a content type can't be called `groups` anymore, so give yours another name. ContentFlurry now sees by itself that a plugin uses `order()`, `reorder()`, `versions()`, `version()` or `revert()`, and asks the owner for it, so you can take out a line in `permissions` that you added for that."
+      ]
+    },
     {
       "version": "0.35.0",
       "changes": [
