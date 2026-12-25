@@ -181,9 +181,43 @@ type InPlugin<All> = {
 
 type BuiltIn = "posts" | "pages" | "categories" | "tags" | "menus";
 
+/** A picture from the media library: what an `<img>` needs. */
+export interface Picture {
+  id: string;
+  url: string;
+  alt: string;
+  caption: string;
+  width: number | null;
+  height: number | null;
+  mime: string;
+  /** For `<img srcset>`: the smaller copies and the original, or "" when there are none. */
+  srcset: string;
+  /** The part that stays in view where a design crops it, in percent from the left and the top. */
+  focus: { x: number; y: number };
+}
+
+/**
+ * "small", "medium", "large" or a width such as 800: the smallest copy at least that wide. The site
+ * makes a few copies of each picture, so no size makes a new one. "original" is the file as added.
+ */
+export type PictureSize = "small" | "medium" | "large" | "original" | number;
+
+/** `content.media`: the pictures in the media library. */
+export interface MediaOf {
+  get(id: string, options?: { size?: PictureSize }): Promise<Picture | null>;
+  find(options?: {
+    query?: { folder?: string; tag?: string };
+    size?: PictureSize;
+    limit?: number;
+    /** The id of the last one seen, for the next ones. */
+    after?: string;
+  }): PromiseLike<Picture[]> & { count(): Promise<number> };
+}
+
 /** Every kind of content by its name: `content.posts`, or `content.plugins.shop.order` for a plugin's. */
 export type Content = {
   comments: ContentOf<CommentKind>;
+  media: MediaOf;
   plugins: { [P in keyof PluginKinds]: InPlugin<PluginKinds[P]> } & {
     // biome-ignore lint/suspicious/noExplicitAny: nobody described its fields
     [plugin: string]: { [name: string]: ContentOf<any> };
@@ -228,6 +262,8 @@ export function itemsFor(call: ContentCall) {
         if (one?.id && one.type && "editedAt" in one) item(one);
     if (found.insights) found.insights = counted(found.insights);
     const { id, type, status } = found;
+    // A picture is only what it is.
+    if (!type) return found;
     // One that was read with its changes is asked about with them too.
     const drafts = status !== "published";
     const related = async (to: string, options?: FindOptions) =>

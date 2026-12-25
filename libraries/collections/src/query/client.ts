@@ -40,6 +40,8 @@ export interface With {
         /** For what links back, such as a category's posts: how many, and in which order. */
         limit?: number;
         sort?: Record<string, 1 | -1>;
+        /** For pictures: "small", "medium", "large", "original" or a width, such as 800. */
+        size?: string | number;
       };
 }
 
