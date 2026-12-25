@@ -643,6 +643,15 @@ describe("admin", () => {
     expect(done.headers.get("location")).toContain(`?in_categories=${cat.id}&done=bulk`);
   });
 
+  it("puts what a post links to in its Links section", async () => {
+    broker.createDraft(ownerPrincipal, "categories", { name: "Lakes", slug: "lakes" });
+    broker.createDraft(ownerPrincipal, "tags", { name: "Summer", slug: "summer" });
+    const { text } = await get("/admin/new/posts");
+    const links = text.slice(text.indexOf("<h3>Links</h3>"));
+    expect(links).toContain('name="categories"');
+    expect(links.slice(0, links.indexOf("</section>"))).toContain('name="tags"');
+  });
+
   it("shows what links to an item, and opens the list of them", async () => {
     const cat = broker.createDraft(ownerPrincipal, "categories", { name: "Lakes", slug: "lakes" });
     const page = async () => (await get(`/admin/edit/${cat.id}`)).text;
