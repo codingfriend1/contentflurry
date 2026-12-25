@@ -123,6 +123,18 @@ describe("people", () => {
     expect(again.principal.id).toBe(editor.id);
   });
 
+  it("ends a manager's sign-in link for someone who became a manager since", () => {
+    const { principal: admin } = join_("manager");
+    const { principal: editor } = join_("editor", "Kim");
+    const byManager = broker.invites.create(admin, { name: "", principalId: editor.id });
+    const byOwner = broker.invites.create(owner, { name: "", principalId: editor.id });
+    expect(broker.invites.get(byManager)?.existing).toBe(true);
+    broker.staff.update(owner, editor.id, { roles: ["manager"] });
+    expect(broker.invites.get(byManager)).toBeNull();
+    expect(() => broker.invites.accept(byManager)).toThrow(ContentFlurryError);
+    expect(broker.invites.accept(byOwner).principal.id).toBe(editor.id);
+  });
+
   it("sessions expire after 30 days", () => {
     const { session } = join_("editor");
     time = new Date(time.getTime() + 31 * 86_400_000);

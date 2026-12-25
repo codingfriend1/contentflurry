@@ -200,6 +200,17 @@ export class Invites {
     });
     // A link gives what its maker could give, so it ends with their access. Otherwise someone who got
     // into a manager's account could leave links behind that still work after it's closed.
-    return row && this.host.managesPeople(row.createdBy) ? row : undefined;
+    return row && this.host.managesPeople(row.createdBy) && !this.outgrown(row) ? row : undefined;
+  }
+
+  /** Whether a sign-in link is for someone its maker can't make one for any more: a manager, by now. */
+  private outgrown({ principalId, createdBy }: RowOf<"invites">): boolean {
+    const { roleAssignments } = this.host;
+    return (
+      principalId !== null &&
+      principalId !== createdBy &&
+      roleAssignments.all(principalId).includes("manager") &&
+      !roleAssignments.all(createdBy).includes("owner")
+    );
   }
 }

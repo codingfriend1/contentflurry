@@ -98,7 +98,7 @@ export async function runDoctor(
       });
     }
     const dataDir = resolve(siteDir, parsed.dataDir);
-    mkdirSync(dataDir, { recursive: true });
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     accessSync(dataDir, constants.W_OK);
     const fs = statfsSync(dataDir);
     const freeGb = (fs.bavail * fs.bsize) / 1024 ** 3;

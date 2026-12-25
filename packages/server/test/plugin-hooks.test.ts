@@ -66,6 +66,14 @@ beforeEach(async () => {
 afterEach(() => site.close());
 
 describe("messages from outside services", () => {
+  it("takes a message larger than a form, up to a limit of its own", async () => {
+    const sized = (kb: number) =>
+      JSON.stringify({ id: `of ${kb} KB`, more: "x".repeat(kb * 1024) });
+    expect((await post("told", sized(100))).status).toBe(200);
+    expect(stored()).toEqual([["of 100 KB", false]]);
+    expect((await post("told", sized(600))).status).toBe(413);
+  });
+
   it("asks the owner, in words, before a service can send any", () => {
     const words = site.plugins.status("pay").plugin.info.permissions;
     expect(words).toContain('hooks:cards:["api.cards.example",true]');

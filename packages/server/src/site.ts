@@ -115,7 +115,8 @@ export async function createSite(
   const config = await loadConfig(siteDir);
   const dataDir = resolve(siteDir, env.dataDir);
   const places = { mediaDir: join(dataDir, "media"), backupDir: join(dataDir, "backups") };
-  mkdirSync(dataDir, { recursive: true });
+  // It holds people's addresses, so nobody else with an account on the same server can open it.
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   // Everything logged as an error is also kept for the owner's Errors page.
   const errors =
     options.errorLog === false ? undefined : new ErrorLog(join(dataDir, "errors.json"));
