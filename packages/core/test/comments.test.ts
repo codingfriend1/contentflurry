@@ -632,6 +632,11 @@ describe("content.comments", () => {
       await expect(content(owner).comments?.find({ query: { [name]: "a" } })).rejects.toMatchObject(
         { code: "CF-QRY001" },
       );
+    for (const query of [{ doc: 5 }, { publishedAt: { $gt: 5 } }, { id: { $in: ["a", 5] } }]) {
+      // biome-ignore lint/suspicious/noExplicitAny: what a plugin could send.
+      const asked = content(reads).comments?.find({ query } as any);
+      await expect(asked).rejects.toMatchObject({ code: "CF-QRY005" });
+    }
     // Only on pages that whoever asks can open.
     broker.sharing.setAudience(owner, post, "members");
     expect(await said(visitor)).toEqual([]);
