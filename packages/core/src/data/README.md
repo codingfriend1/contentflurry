@@ -76,9 +76,9 @@ Each line has a seal that only fits if nothing else changed the log. [`activity-
 
 In `allow`, `record` names the item, `confirm` asks for a passkey used in the last five minutes, and `person` keeps agents, keys and plugins out whatever they were given.
 
-## The other subjects
+## The subjects
 
-What isn't content is grouped by subject, and each one uses the same verbs (D-229):
+Everything else is grouped by subject, and each one uses the same verbs (D-229):
 
 ```ts
 broker.roles.find(me);                                // all of them
@@ -132,7 +132,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 
 ## Where things are
 
-`Broker` is one class written in layers. Each file in [`broker/`](broker/) builds on the ones above it in this table, and a method goes in the first layer that has what it needs.
+What every subject uses is in layers. Each file in [`broker/`](broker/) builds on the ones above it in this table, and makes the subjects that need what it has. Something new goes in a subject, not in a layer.
 
 | Layer | What's in it |
 | --- | --- |

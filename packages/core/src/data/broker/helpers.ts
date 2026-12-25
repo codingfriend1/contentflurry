@@ -100,7 +100,6 @@ export function sameData(a: Data, b: Data, fields: Record<string, FieldDef>): bo
   return of(a) === of(b);
 }
 
-/** Audiences in SQL. They're our own words, never someone's input. */
 /** A condition for SQL, with the values its `?` stand for, in order. */
 export interface Where {
   sql: string;

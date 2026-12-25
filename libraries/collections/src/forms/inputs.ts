@@ -176,10 +176,3 @@ export function inputOf(
       return { ...base, control: "json", value: json(value) };
   }
 }
-
-/** A control for each field of a description, filled with what's saved. */
-export const inputsOf = (
-  fields: Readonly<Record<string, FieldDef>>,
-  values: Readonly<Record<string, unknown>> = {},
-  options?: InputOptions,
-): Input[] => Object.entries(fields).map(([name, f]) => inputOf(name, f, values[name], options));

@@ -104,7 +104,7 @@ describe("the order of all posts", () => {
 
   it("says that such a list changes with its posts", () => {
     const { broker } = blog();
-    expect(broker.typesIn("posts", {}, { order: 1 })).toEqual(["posts"]);
+    expect(broker.typesIn("posts", {})).toEqual(["posts"]);
   });
 });
 
@@ -194,11 +194,11 @@ describe("the order the site gives any type", () => {
       "first",
       "second",
     ]);
-    expect(broker.typesIn("steps", {}, { order: 1 })).toEqual(["steps"]);
+    expect(broker.typesIn("steps", {})).toEqual(["steps"]);
   });
 
   it("says that such a list changes with its pages", () => {
     const { broker } = pages();
-    expect(broker.typesIn("pages", {}, { order: 1 })).toEqual(["pages"]);
+    expect(broker.typesIn("pages", {})).toEqual(["pages"]);
   });
 });

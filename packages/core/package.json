@@ -13,7 +13,6 @@
     "@contentflurry/collections": "workspace:*",
     "@contentflurry/errors": "workspace:*",
     "@contentflurry/images": "workspace:*",
-    "@contentflurry/limits": "workspace:*",
     "@contentflurry/log": "workspace:*",
     "@contentflurry/mail": "workspace:*",
     "@contentflurry/middleware": "workspace:*",
