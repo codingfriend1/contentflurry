@@ -97,6 +97,10 @@ export function adminAreas(admin: Session) {
     const p = signedIn.getStore();
     return Boolean(p && options.sendMail && broker.may(p, "see", "members"));
   };
+  const seesGroups = () => {
+    const p = signedIn.getStore();
+    return Boolean(p && options.sendMail && broker.may(p, "see", "groups"));
+  };
   // Off, it's only for who can turn it on. On, it's for whoever looks after them.
   const seesComments = () => {
     const p = signedIn.getStore();
@@ -144,7 +148,7 @@ export function adminAreas(admin: Session) {
       ...(seesMembers() ? [membersPage] : []),
       ...(options.sendMail && manages() ? [subscribersPage] : []),
       ...kindPages(),
-      ...(seesMembers() ? [groupsPage] : []),
+      ...(seesGroups() ? [groupsPage] : []),
     ];
     const [first] = pages;
     const blurb = "Who your site is for: members, subscribers and other people plugins keep.";

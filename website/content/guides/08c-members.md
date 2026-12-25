@@ -77,7 +77,7 @@ This is only for members who turned off signing in by email. Everyone else just 
 
 Choose someone under **Audience → Members** to remove a passkey, sign them out, ban them, download their data or delete their account. They get an email about each change.
 
-To give someone this job, [make a role](/guides/roles-and-teams#make-a-role) with **Look after members of the public site**. Claude, plugins and other tools can never see or change members.
+To give someone this job, [make a role](/guides/roles-and-teams#make-a-role) with **Look after members of the public site**, and **Make and change groups of members** if they should do that too. Who's in a group is about members, so only the first one shows it. Claude, plugins and other tools can never see or change members.
 
 ## What's kept about members
 

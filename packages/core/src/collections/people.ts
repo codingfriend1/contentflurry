@@ -81,6 +81,25 @@ export const roles = collection({
   },
 });
 
+/** Groups made in the admin or by a plugin. Those a plugin's definition names aren't kept here. */
+export const groups = collection({
+  one: "Group",
+  label: "Groups",
+  about: "nothing",
+  restore: "keep",
+  key: ["name"],
+  fields: {
+    /** With the plugin that made it, if one did: `courses:autumn`. */
+    name: f.text({ required: true }),
+    label: f.text({ required: true }),
+    what: f.text({ default: "" }),
+    /** The page of the site where someone can join. */
+    joinPath: f.text(),
+    createdAt: f.datetime({ required: true }),
+    updatedAt: f.datetime({ required: true }),
+  },
+});
+
 export const teams = collection({
   one: "Team",
   label: "Teams",
