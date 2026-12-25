@@ -522,7 +522,7 @@
   }
 }
 /* Every field that can narrow or order a list, out of the way until it's wanted. */
-.panel-filters {
+.toolbar:has(.panel-filters) {
   position: relative;
 }
 .panel-filters summary {
@@ -544,13 +544,15 @@
 .panel-filters[open] .panel-grid {
   position: absolute;
   z-index: 20;
+  /* As wide as the row of filters: its button can be at either end, once they wrap. */
   top: calc(100% + 0.4rem);
+  left: 0;
   right: 0;
-  width: min(34rem, calc(100vw - 2rem));
   max-height: 70vh;
   overflow: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  align-items: end;
   gap: 0.75rem 1rem;
   padding: 1rem;
   border: 1px solid var(--line-strong);
