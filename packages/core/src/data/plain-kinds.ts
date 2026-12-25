@@ -1,10 +1,12 @@
 import {
   asking,
   type Checks,
+  emptySlugOut,
   fromRow,
   openTable,
   renames,
   toRow,
+  withSlug,
 } from "@contentflurry/collections";
 import {
   type Find,
@@ -18,9 +20,8 @@ import {
 import { type ContentType, startingData } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import type { Operation } from "../access/role.ts";
-import { slugify } from "../content/slugify.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { minutes, originOf, uuidv7 } from "./broker/helpers.ts";
+import { checkRate, originOf, uuidv7 } from "./broker/helpers.ts";
 import type { Data, Doc, FindOptions } from "./broker/types.ts";
 import type { Database } from "./database.ts";
 import { purgeDocuments } from "./erase.ts";
@@ -133,7 +134,7 @@ export class PlainKinds {
     const def = host.typeDef(type);
     const locale = options.locale ?? host.defaultLocale;
     const id = uuidv7();
-    const given = host.validate(type, withoutEmptySlug({ ...startingData(def), ...data }), "draft");
+    const given = host.validate(type, emptySlugOut({ ...startingData(def), ...data }), "draft");
     const clean = host.validate(type, this.withSlug(type, locale, given, id), "full");
     host.checkCreate(p, type, clean);
     host.checkHtml(p, {}, clean);
@@ -196,7 +197,7 @@ export class PlainKinds {
     const item = itemOf(type, row);
     const before = this.fieldsIn(type, row);
     host.permit(p, "write", item, before, `change this ${host.one(type)}`);
-    const merged = host.validate(type, withoutEmptySlug({ ...before, ...patch }), "draft");
+    const merged = host.validate(type, emptySlugOut({ ...before, ...patch }), "draft");
     const after = host.validate(type, this.withSlug(type, item.locale, merged, id), "full");
     host.checkEdit(p, item, before, after, Object.keys(patch));
     host.checkHtml(p, before, after);
@@ -501,47 +502,37 @@ export class PlainKinds {
   private checkRate(p: Principal, type: string): void {
     const limit = this.host.typeDef(type).rateLimit;
     if (!limit || this.host.manages(p)) return;
-    const since = new Date(Date.parse(this.host.now()) - limit.minutes * 60_000).toISOString();
-    const recent = this.host.db.auditLog
-      .find({
-        principalId: p.id,
-        action: "content.create",
-        target: { $startsWith: `${type}/` },
-        at: { $gt: since },
-      })
-      .all()
-      .map((entry) => entry.at)
-      .sort();
-    if (recent.length < limit.most) return;
-    const first = recent[recent.length - limit.most] ?? this.host.now();
-    const wait = Date.parse(first) + limit.minutes * 60_000 - Date.parse(this.host.now());
-    throw new ContentFlurryError("CF-DOC017", {
-      most: limit.most,
-      things: limit.most === 1 ? this.host.one(type) : this.host.many(type),
-      minutes: limit.minutes,
-      wait: minutes(wait),
-    });
+    const made = {
+      principalId: p.id,
+      action: "content.create",
+      target: { $startsWith: `${type}/` },
+    };
+    checkRate(
+      limit,
+      (since) =>
+        this.host.db.auditLog
+          .find({ ...made, at: { $gt: since } })
+          .all()
+          .map((entry) => entry.at),
+      this.host.now(),
+      { one: this.host.one(type), many: this.host.many(type) },
+    );
   }
 
   /** Without a slug, an item of a kind with one gets one from its title that no other item has. */
   private withSlug(type: string, locale: string, data: Data, id: string): Data {
-    const field = this.host.typeDef(type).fields.slug;
+    const { one, fields } = this.host.typeDef(type);
+    const field = fields.slug;
     if (field?.kind !== "slug") return data;
     const rows = this.rows(type);
     const taken = (slug: string) => {
       const other = rows.get({ slug, locale });
       return other !== null && other.id !== id;
     };
-    if (typeof data.slug === "string" && data.slug) {
-      if (taken(data.slug)) throw new ContentFlurryError("CF-DOC004", { path: data.slug });
-      return data;
-    }
-    const title = String(data[field.from ?? this.host.titleOf(type)] ?? "").trim();
-    if (!title) return data;
-    const wanted = slugify(title) || "item";
-    let slug = wanted;
-    for (let n = 2; taken(slug); n++) slug = `${wanted}-${n}`;
-    return { ...data, slug };
+    if (typeof data.slug === "string" && data.slug && taken(data.slug))
+      throw new ContentFlurryError("CF-DOC004", { path: data.slug });
+    const title = data[field.from ?? this.host.titleOf(type)];
+    return withSlug(data, { title, called: one ?? type, taken });
   }
 
   /** A column for each field it has, empty for the ones it doesn't. */
@@ -577,9 +568,6 @@ export class PlainKinds {
     };
   }
 }
-
-/** An empty slug is none, so the item gets one from its title. */
-const withoutEmptySlug = ({ slug, ...rest }: Data): Data => (slug ? { ...rest, slug } : rest);
 
 const itemOf = (type: string, row: Row): PlainItem & { locale: string } => ({
   type,

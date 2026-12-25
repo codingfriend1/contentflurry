@@ -5,6 +5,7 @@ export {
   type PasskeyToCheck,
   sessionDays,
 } from "@contentflurry/authentication";
+export { slugify } from "@contentflurry/collections";
 export { canResize, imageWidths, makeSizes, sizedName } from "@contentflurry/images";
 export { shortIp, visitorAddress } from "@contentflurry/middleware";
 export { isPublicAddress } from "@contentflurry/outbound";
@@ -99,7 +100,6 @@ export {
   settingName,
   settingValues,
 } from "./content/settings.ts";
-export { slugify } from "./content/slugify.ts";
 export {
   fromZoned,
   isTimeZone,

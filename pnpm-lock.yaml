@@ -438,6 +438,9 @@ importers:
       '@contentflurry/images':
         specifier: workspace:*
         version: link:../../libraries/images
+      '@contentflurry/limits':
+        specifier: workspace:*
+        version: link:../../libraries/limits
       '@contentflurry/log':
         specifier: workspace:*
         version: link:../../libraries/log

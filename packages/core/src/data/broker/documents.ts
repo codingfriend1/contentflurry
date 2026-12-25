@@ -1,13 +1,13 @@
+import { emptySlugOut, withSlug } from "@contentflurry/collections";
 import { type ContentType, startingData } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
-import { slugify } from "../../content/slugify.ts";
 import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { History } from "../history.ts";
 import { ItemOrder } from "../item-order.ts";
 import { oneLine } from "../mail.ts";
-import { buildPath, freeSlug } from "../paths.ts";
+import { buildPath, slugTaken } from "../paths.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
 import { Publishing } from "../rules/publishing.ts";
 import { Rules } from "../rules/rules.ts";
@@ -15,7 +15,7 @@ import { Scheduling } from "../scheduling.ts";
 import { Sharing } from "../sharing.ts";
 import { announce } from "../subscribers.ts";
 import { Trash } from "../trash.ts";
-import { dateField, minutes, originOf, scheduler, uuidv7 } from "./helpers.ts";
+import { checkRate, dateField, originOf, scheduler, uuidv7 } from "./helpers.ts";
 import { Search } from "./search.ts";
 import type { Data, Doc, DocRow } from "./types.ts";
 
@@ -25,9 +25,6 @@ export const autosaveMessage = "Autosaved";
 function slugOf(def: ContentType, data: Data): string | null {
   return def.fields.slug && typeof data.slug === "string" ? data.slug : null;
 }
-
-/** An empty slug is none, so the item gets one from its title. */
-const emptySlugOut = ({ slug, ...rest }: Data): Data => (slug ? { ...rest, slug } : rest);
 
 /** Writing content: drafts, versions, and publishing now or later. */
 export abstract class Documents extends Search {
@@ -226,33 +223,29 @@ export abstract class Documents extends Search {
   private checkRate(p: Principal, type: string): void {
     const limit = this.typeDef(type).rateLimit;
     if (!limit || this.may(p, "write", "settings")) return;
-    const since = new Date(Date.parse(this.now()) - limit.minutes * 60_000).toISOString();
-    const recent = this.db.documents
-      .find({ type, createdBy: originOf(p).createdBy, createdAt: { $gt: since } })
-      .all()
-      .map((d) => d.createdAt)
-      .sort();
-    if (recent.length < limit.most) return;
-    const first = recent[recent.length - limit.most] ?? this.now();
-    throw new ContentFlurryError("CF-DOC017", {
-      most: limit.most,
-      things:
-        limit.most === 1 ? this.one(type) : wordsFor(type, this.types[type]).many.toLowerCase(),
-      minutes: limit.minutes,
-      wait: minutes(Date.parse(first) + limit.minutes * 60_000 - Date.parse(this.now())),
-    });
+    const { createdBy } = originOf(p);
+    checkRate(
+      limit,
+      (since) =>
+        this.db.documents
+          .find({ type, createdBy, createdAt: { $gt: since } })
+          .all()
+          .map((d) => d.createdAt),
+      this.now(),
+      { one: this.one(type), many: wordsFor(type, this.types[type]).many.toLowerCase() },
+    );
   }
 
   /** Without a slug, it gets one from its title that nothing else has. */
   private withSlug(type: string, locale: string, data: Data, id?: string): Data {
     const { route, one, fields } = this.typeDef(type);
     const field = fields.slug;
-    if (field?.kind !== "slug" || data.slug) return data;
-    const title = String(data[field.from ?? this.titleOf(type)] ?? "").trim();
-    if (!title) return data;
-    // Letters that don't go in a slug, such as Japanese ones, leave nothing of the title.
-    const wanted = slugify(title) || slugify(one ?? type) || "item";
-    return { ...data, slug: freeSlug(this.db, { type, locale, route, id }, wanted) };
+    if (field?.kind !== "slug") return data;
+    return withSlug(data, {
+      title: data[field.from ?? this.titleOf(type)],
+      called: one ?? type,
+      taken: (slug) => slugTaken(this.db, { type, locale, route, id }, slug),
+    });
   }
 
   /** Its slug, when no other item of its type has it. */
