@@ -91,6 +91,20 @@ describe("writing", () => {
     await page.context().close();
   });
 
+  it("keeps Filter and sort on the screen, wherever its button ends up", async () => {
+    for (const width of [1470, 1100, 820, 390]) {
+      const page = await (await s.signedIn({ viewport: { width, height: 800 } })).newPage();
+      await page.goto("/admin/content/posts");
+      await page.getByText("Filter and sort").click();
+      const panel = await page.locator(".panel-grid").boundingBox();
+      const list = await page.locator("form.toolbar").boundingBox();
+      if (!panel || !list) throw new Error("The panel didn't open");
+      expect(panel.x).toBeGreaterThanOrEqual(list.x - 1);
+      expect(panel.x + panel.width).toBeLessThanOrEqual(list.x + list.width + 1);
+      await page.context().close();
+    }
+  });
+
   it("adds a field, and fills it in on a post", async () => {
     const page = await (await s.signedIn()).newPage();
     await page.goto("/admin/types");
