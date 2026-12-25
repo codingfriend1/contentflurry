@@ -31,7 +31,7 @@ export abstract class People extends Notices {
   readonly invites = new Invites({
     ...this.staffHost(),
     sessions: this.sessions,
-    managesPeople: (id) => this.holds(this.knownPerson(id), "write", "people"),
+    managesPeople: (id) => this.decisions.holds(this.knownPerson(id), "write", "people"),
   });
 
   /** What the site keeps about each person, such as a plan, for permissions that ask about them. */
@@ -55,10 +55,10 @@ export abstract class People extends Notices {
     ...this.context(),
     typeDef: (type) => this.typeDef(type),
     mayList: (p, type) => {
-      if (!this.opensSome(p, "see", type))
+      if (!this.decisions.opensSome(p, "see", type))
         this.allow(p, { can: "see", table: type, to: `see ${this.one(type)} drafts` });
     },
-    managesPeople: (p) => this.holds(p, "write", "people"),
+    managesPeople: (p) => this.decisions.holds(p, "write", "people"),
   });
 
   protected staffHost(): StaffHost {
@@ -89,14 +89,14 @@ export abstract class People extends Notices {
     headData: (id) => this.load(id, "head").data,
     withRoles: (roles) => this.withRoles(roles),
     permissionsOf: (role) => this.permissionsOf(role),
-    holds: (p, op, on, doc) => this.holds(p, op, on, doc),
-    mayShare: (p, row) => this.mayShare(p, row),
-    othersWaiting: (p, row) => this.othersWaiting(p, row),
-    opens: (p, row) => this.opens(p, row),
-    stoppedBy: (p, op, on, doc) => this.stoppedBy(p, op, on, doc),
-    permissionsAbout: (p, op, type) => this.permissionsAbout(p, op, type),
-    permissionsFor: (p, op, item) => this.permissionsFor(p, op, item),
-    fieldsOf: (p, item) => this.fieldsOf(p, item),
+    holds: (p, op, on, doc) => this.decisions.holds(p, op, on, doc),
+    mayShare: (p, row) => this.decisions.mayShare(p, row),
+    othersWaiting: (p, row) => this.decisions.othersWaiting(p, row),
+    opens: (p, row) => this.decisions.opens(p, row),
+    stoppedBy: (p, op, on, doc) => this.decisions.stoppedBy(p, op, on, doc),
+    permissionsAbout: (p, op, type) => this.decisions.permissionsAbout(p, op, type),
+    permissionsFor: (p, op, item) => this.decisions.permissionsFor(p, op, item),
+    fieldsOf: (p, item) => this.decisions.fieldsOf(p, item),
     isShared: (documentId, principalId) => this.isShared(documentId, principalId),
     isSensitive: (op, on) => this.isSensitive(op, on),
   });

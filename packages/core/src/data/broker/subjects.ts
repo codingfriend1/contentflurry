@@ -36,14 +36,14 @@ export abstract class Subjects extends Documents {
       version: () => `${this.dataVersion()}:${this.changes}`,
       isCollected: (type) => this.collectedTypes.has(type),
       withoutSensitive: (type, data) =>
-        this.sensitiveIn(type).length
+        this.decisions.sensitiveIn(type).length
           ? JSON.stringify(this.withoutSensitive(type, JSON.parse(data)))
           : data,
     }),
     forgetShown: () => void this.changes++,
     changed: (tags) => this.emitTags(tags),
     notify: (event, about) => this.notify(event, about),
-    holds: (...asked) => this.holds(...asked),
+    holds: (...asked) => this.decisions.holds(...asked),
     may: (...asked) => this.may(...asked),
     confirmBefore: (...steps) => this.confirmBefore(...steps),
     row: (id) => this.row(id),
@@ -66,7 +66,7 @@ export abstract class Subjects extends Documents {
     emailOwner: (p, { subject, text }) => this.mailFromPlugin(p, subject, text),
     emailEach: (p, people, message) => this.mailEach(p, people, message),
     readable: (p, item, version) =>
-      this.visible(this.fieldsOf(p, item).read, this.versionData(version)),
+      this.visible(this.decisions.fieldsOf(p, item).read, this.versionData(version)),
     titleIn: (version, type) => {
       const data = this.versionData(version);
       return String(data[this.types[type]?.titleField ?? "title"] ?? data.name ?? type);
@@ -239,7 +239,7 @@ export abstract class Subjects extends Documents {
   readonly fields: Fields = new Fields({
     ...this.kindHost,
     called: (type) => this.kinds.called(type),
-    sensitiveIn: (type) => this.sensitiveIn(type),
+    sensitiveIn: (type) => this.decisions.sensitiveIn(type),
     liveChanged: () => {
       this.changes++;
       this.plain.settle();

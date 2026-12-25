@@ -52,7 +52,7 @@ export abstract class Reading extends People {
     plainItem: (id) => this.plainItem(id),
     row: (id) => this.row(id),
     fieldAccess: (...asked) => this.fieldAccess(...asked),
-    opensAPage: (...asked) => this.opensAPage(...asked),
+    opensAPage: (...asked) => this.decisions.opensAPage(...asked),
   });
 
   /** Drafts that wait for someone who may publish them. */
@@ -60,7 +60,7 @@ export abstract class Reading extends People {
     db: this.db,
     types: this.types,
     collectedTypes: this.collectedTypes,
-    holds: (...asked) => this.holds(...asked),
+    holds: (...asked) => this.decisions.holds(...asked),
     rolesOf: (id) => this.roleAssignments.all(id),
     withRoles: (roles) => this.withRoles(roles),
     asKind: (...asked) => this.asKind(...asked),
@@ -74,7 +74,7 @@ export abstract class Reading extends People {
     db: this.db,
     defaultLocale: this.defaultLocale,
     row: (id) => this.row(id),
-    opens: (p, row) => this.opens(p, row),
+    opens: (p, row) => this.decisions.opens(p, row),
     get: (p, id) => this.get(p, id),
   });
 
@@ -91,9 +91,9 @@ export abstract class Reading extends People {
     titleOf: (type) => this.titleOf(type),
     checks: (type) => this.plainChecks(type),
     sees: (p, type, field) => this.sees(p, type, field),
-    mayDo: (p, op, item, data) => this.holds(p, op, item.type, item, { data }),
+    mayDo: (p, op, item, data) => this.decisions.holds(p, op, item.type, item, { data }),
     permit: (p, op, item, data, to) => {
-      if (!this.holds(p, op, item.type, item, { data }))
+      if (!this.decisions.holds(p, op, item.type, item, { data }))
         throw this.denied(p, op, item.type, to, item);
     },
     mayAny: (p, op, type, to) => {
@@ -144,7 +144,11 @@ export abstract class Reading extends People {
         record: row,
       });
     // The same answer for one that isn't live and one that only members can open.
-    if (!row.publishedVersionId || !this.opens(p, row) || !this.holds(p, "read", row.type, row))
+    if (
+      !row.publishedVersionId ||
+      !this.decisions.opens(p, row) ||
+      !this.decisions.holds(p, "read", row.type, row)
+    )
       throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
     return this.view(p, this.load(id, "published"));
   }
@@ -410,8 +414,8 @@ export abstract class Reading extends People {
   fieldAccess(p: Principal, on: string | { id: string }): FieldAccess {
     const plain = typeof on === "string" ? null : this.plainTypeOf(on.id);
     const kept = plain && typeof on !== "string" ? this.plain.kept(plain, on.id) : null;
-    if (kept) return this.fieldsOf(p, kept.item, kept.data);
-    return this.fieldsOf(
+    if (kept) return this.decisions.fieldsOf(p, kept.item, kept.data);
+    return this.decisions.fieldsOf(
       p,
       typeof on === "string" ? { type: on, ...originOf(p) } : this.row(on.id),
     );
@@ -480,7 +484,7 @@ export abstract class Reading extends People {
 
   /** Whether `p` can see drafts of this kind, so a list for them can hold some. */
   seesDraftsOf(p: Principal, type: string): boolean {
-    return this.opensSome(p, "see", type);
+    return this.decisions.opensSome(p, "see", type);
   }
 
   /** A kind that only people who work here read, such as messages from a form. It's never published. */

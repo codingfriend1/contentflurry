@@ -99,7 +99,7 @@ remove(p: Principal, id: string): void {
 
 `checks.ts` lists every check outside content, each with what it needs, so reading it is reading every rule about people, settings, plugins and the rest. A test fails if code writes a permission in place, or if the list has a check nothing asks for. Content names its type, so its checks say it where they're made: `{ can: "publish", table: row.type, to: "publish this post", record: row }`.
 
-`allow` refuses with a message made from the words, and notes it in the activity log.
+`allow` refuses with a message made from the words, and notes it in the activity log. Whether to refuse is worked out in [`decisions.ts`](../data/decisions.ts), which answers every question about what someone's roles let them do, and changes nothing. To review who can do what, read `checks.ts`, then that file.
 
 | In the list | When |
 | --- | --- |

@@ -133,7 +133,7 @@ export abstract class Notices extends Access {
     return (
       p.kind === "agent" ||
       p.kind === "plugin" ||
-      (p.kind === "user" && !this.holds(p, "publish", type, doc))
+      (p.kind === "user" && !this.decisions.holds(p, "publish", type, doc))
     );
   }
 

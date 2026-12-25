@@ -137,7 +137,7 @@ Each is a class in a file of its own. It gets a `host` with only what it needs f
 | Layer | What's in it |
 | --- | --- |
 | [`store`](broker/store.ts) | Transactions, the activity log, checking fields, telling others about changes |
-| [`access`](broker/access.ts) | Who is asking, `allow`, `may`, fields, actions that ask for a passkey |
+| [`access`](broker/access.ts) | Who is asking, `allow`, which refuses what [`decisions`](decisions.ts) says no to, and actions that ask for a passkey |
 | [`notices`](broker/notices.ts) | `mail`, `webhooks`, `pluginJobs`, and telling all of them about a change |
 | [`people`](broker/people.ts) | Everything in [`staff/`](staff/), such as `access`, which checks what someone can do with an item |
 | [`reading`](broker/reading.ts) | Getting, finding and listing content, with `paths`, `previews` and `review` |

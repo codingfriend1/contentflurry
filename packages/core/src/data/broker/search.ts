@@ -12,17 +12,17 @@ export abstract class Search extends Reading {
     load: (id, which) => this.load(id, which),
     row: (id) => this.row(id),
     titleOf: (type) => this.titleOf(type),
-    holds: (p, op, on) => this.holds(p, op, on),
+    holds: (p, op, on) => this.decisions.holds(p, op, on),
     openIds: (p, types, locale) =>
       types.flatMap((type) =>
         this.unlessRefused(() =>
           this.asKind(p, type, "live").find({ query: { locale }, fields: { id: true } }),
         ).map((item) => String(item.id)),
       ),
-    readable: (p, item, live) => this.readable(p, item, live),
-    opensAPage: (read, type) => this.opensAPage(read, type),
+    readable: (p, item, live) => this.decisions.readable(p, item, live),
+    opensAPage: (read, type) => this.decisions.opensAPage(read, type),
     view: (p, doc) => this.view(p, doc),
-    sensitiveIn: (type) => this.sensitiveIn(type),
+    sensitiveIn: (type) => this.decisions.sensitiveIn(type),
   });
 
   protected emit(type: string, id: string): void {
