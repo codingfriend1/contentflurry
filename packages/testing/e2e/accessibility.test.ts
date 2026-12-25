@@ -17,6 +17,13 @@ const sizes = {
 /** What's wrong on the page that's open, a line for each, or nothing. */
 async function check(page: Page, where: string): Promise<string[]> {
   // Playwright adds the script past the page's own security rules, which block it otherwise.
+  // What's still fading in has weaker colors than it ends with. One that never ends isn't waited for.
+  await page.evaluate(async () => {
+    const ending = document
+      .getAnimations()
+      .filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)));
+    await Promise.allSettled(ending.map((a) => a.finished));
+  });
   await page.evaluate(await axeSource());
   const { violations } = (await page.evaluate(
     (values) =>
