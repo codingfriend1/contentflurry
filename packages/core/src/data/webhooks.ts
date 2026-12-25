@@ -238,6 +238,12 @@ export class Webhooks {
     return hook;
   }
 
+  /** One that `p` is about to stop, start, test or remove. Seeing it isn't enough. */
+  private toRun(p: Principal, id: string): Webhook {
+    this.host.allow(p, "stop, start or test a webhook");
+    return this.one(p, id);
+  }
+
   /** Add one. It asks for a passkey, because from then on the site sends news to that address. */
   create(p: Principal, input: NewWebhook): Webhook {
     const { name, url, events } = this.check(p, input);
@@ -312,7 +318,7 @@ export class Webhooks {
 
   /** Stop sending for now. What happens while it's paused isn't sent later. */
   pause(p: Principal, id: string): void {
-    const hook = this.one(p, id);
+    const hook = this.toRun(p, id);
     this.host.change(() => {
       this.host.db.webhooks.find({ id }).set({ stopped: "paused" });
       this.host.db.webhookDeliveries.stop({ webhookId: id }, "The webhook was paused");
@@ -322,7 +328,7 @@ export class Webhooks {
 
   /** Start again, also after it stopped by itself. */
   resume(p: Principal, id: string): void {
-    const hook = this.one(p, id);
+    const hook = this.toRun(p, id);
     this.host.change(() => {
       this.host.db.webhooks.find({ id }).set({ stopped: null });
       this.host.audit(p, "webhook.pause", id, `Started the webhook ${hook.name}`);
@@ -330,7 +336,7 @@ export class Webhooks {
   }
 
   remove(p: Principal, id: string): void {
-    const hook = this.one(p, id);
+    const hook = this.toRun(p, id);
     this.host.change(() => {
       this.host.db.webhookDeliveries.find({ webhookId: id }).remove();
       this.host.db.webhooks.find({ id }).remove();
@@ -340,7 +346,7 @@ export class Webhooks {
 
   /** Send a message that's only for checking that the tool gets it. */
   test(p: Principal, id: string): void {
-    const hook = this.one(p, id);
+    const hook = this.toRun(p, id);
     if (hook.stopped === "maker") throw new ContentFlurryError("CF-HOOK002", { name: hook.name });
     this.host.db.webhookDeliveries.wait(this.host.now(), {
       webhookId: id,
@@ -370,7 +376,7 @@ export class Webhooks {
 
   /** Send a message again, with the same id, so a tool that did get it can tell. */
   resend(p: Principal, webhookId: string, id: string): void {
-    const hook = this.one(p, webhookId);
+    const hook = this.toRun(p, webhookId);
     if (hook.stopped === "maker") throw new ContentFlurryError("CF-HOOK002", { name: hook.name });
     if (!this.host.db.webhookDeliveries.again(this.host.now(), { id, webhookId }))
       throw new ContentFlurryError("CF-DOC001", { what: "message", id });

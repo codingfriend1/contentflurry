@@ -322,3 +322,31 @@ it("a restore brings back no webhook that was removed, and sends nothing twice",
   expect(broker.webhooks.find(owner)).toEqual([]);
   expect(broker.webhooks.due()).toEqual([]);
 });
+
+it("lets someone who may only see the settings look at a webhook, and change nothing about it", () => {
+  const looker: Principal = {
+    id: "user:looker",
+    kind: "user",
+    name: "Looker",
+    permissions: [{ can: ["see"], tables: ["settings"], fields: ["all"], whose: "any", if: true }],
+  };
+  const hooks = broker.webhooks;
+  const { id } = hooks.create(owner, {
+    name: "Chat",
+    url: "https://example.com/hook",
+    events: ["content.published"],
+  });
+  hooks.test(owner, id);
+  const message = hooks.deliveries(looker, id)[0]?.id ?? "";
+  expect(hooks.get(looker, id)?.name).toBe("Chat");
+  for (const change of [
+    () => hooks.pause(looker, id),
+    () => hooks.resume(looker, id),
+    () => hooks.test(looker, id),
+    () => hooks.resend(looker, id, message),
+    () => hooks.remove(looker, id),
+  ])
+    expect(change).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));
+  expect(hooks.get(owner, id)?.stopped).toBeNull();
+  expect(hooks.deliveries(owner, id)).toHaveLength(1);
+});

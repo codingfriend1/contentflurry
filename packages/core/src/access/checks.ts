@@ -201,6 +201,8 @@ export const siteChecks = {
   // Webhooks
   "see webhooks": { can: "see", table: "settings", person: true },
   "set up a webhook": { can: "write", table: "settings", person: true, confirm: true },
+  // Without a passkey, since none of these sends news anywhere new.
+  "stop, start or test a webhook": { can: "write", table: "settings", person: true },
   // Versions
   "see theme versions": { can: "see", table: "themes" },
   "see plugin versions": { can: "see", table: "plugins" },
