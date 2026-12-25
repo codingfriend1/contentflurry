@@ -261,6 +261,7 @@ export abstract class Subjects extends Documents {
   /** Kinds of content plugins bring. */
   readonly pluginKinds = new PluginKinds({
     ...this.kindsHost,
+    moveTable: (from, to) => this.plain.move(from, to),
     checkNames: (type, def) => this.checkNames(type, def),
   });
 

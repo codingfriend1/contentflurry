@@ -2,7 +2,6 @@ import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { isPluginKind, pluralOf } from "../../content/type-names.ts";
 import { renameType } from "../fit-content.ts";
-import { plainTableOf } from "../plain-kinds.ts";
 import type { Fields } from "./fields.ts";
 import type { Kinds } from "./kinds.ts";
 import { type KindHost, relink } from "./known.ts";
@@ -13,6 +12,8 @@ interface PluginKindHost extends KindHost {
   kinds: Kinds;
   fields: Fields;
   checkNames(type: string, def: ContentType): void;
+  /** Give a kind's table to another name, if it has one. */
+  moveTable(from: string, to: string): void;
 }
 
 /** Kinds of content plugins bring. The plugin host says which. */
@@ -112,15 +113,7 @@ export class PluginKinds {
     if (!old || this.host.holdsAny(type)) return;
     this.host.change(() => {
       db.documents.find({ type: old }).set({ type });
-      if (db.ask("SELECT 1 FROM sqlite_master WHERE name = ?", plainTableOf(old)).length) {
-        db.exec(`ALTER TABLE ${plainTableOf(old)} RENAME TO ${plainTableOf(type)}`);
-        // Its indexes keep their old names, so they're made again under the new one.
-        for (const { name } of db.ask<{ name: string }>(
-          "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL",
-          plainTableOf(type),
-        ))
-          db.exec(`DROP INDEX "${name}"`);
-      }
+      this.host.moveTable(old, type);
       db.customFields.find({ type: old }).set({ type });
       relink(db, old, type);
       for (const table of ["addresses", "open_plugin_types", "erase_rules", "search"])

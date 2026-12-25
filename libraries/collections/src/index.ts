@@ -25,4 +25,14 @@ export {
   relation,
 } from "./query/related.ts";
 export { type Request, type Serving, serve, strangeOption, type Verb } from "./query/serve.ts";
-export { columnOf, columnsOf, type Described, type FieldLike } from "./schema/columns.ts";
+export {
+  columnOf,
+  columnsOf,
+  type Described,
+  type FieldLike,
+  fromRow,
+  openTable,
+  renames,
+  type TableField,
+  toRow,
+} from "./schema/columns.ts";

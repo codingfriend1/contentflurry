@@ -91,6 +91,27 @@ it("moves what was kept as documents into the table, the trash too, and back whe
   expect(db.ask("SELECT 1 FROM sqlite_master WHERE name = 'kind_message'")).toEqual([]);
 });
 
+it("keeps who made an item, when, and every kind of value, when its kind gets pages", () => {
+  const db = openDatabase(":memory:");
+  const fields = {
+    subject: f.text(),
+    seen: f.boolean(),
+    topics: f.json(),
+  };
+  const plain = type.collection({ titleField: "subject", fields }) as unknown as typeof message;
+  const before = site(db, { message: plain });
+  const said = { subject: "Hi", seen: true, topics: ["a", "b"] };
+  const made = before.createDraft(owner, "message", said);
+  const binned = before.createDraft(owner, "message", { subject: "Binned" });
+  before.trash.put(owner, binned.id);
+
+  const after = site(db, { message: { ...plain, drafts: true } });
+  const doc = after.get(owner, made.id, { drafts: true });
+  expect(doc.data).toEqual(said);
+  expect(doc).toMatchObject({ createdBy: owner.id, createdAt: made.createdAt });
+  expect(after.trash.find(owner).map((t) => t.id)).toEqual([binned.id]);
+});
+
 it("refuses a field whose name the table keeps for itself", () => {
   expect(() =>
     site(openDatabase(":memory:"), {
