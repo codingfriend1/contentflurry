@@ -1011,7 +1011,7 @@ export async function importWordPress(
     }
     if (path === null) return href;
     for (const candidate of [path, path.replace(/\/+$/, "") || "/"]) {
-      const match = broker.resolvePath(p, candidate);
+      const match = broker.paths.resolve(p, candidate);
       if (match.kind === "redirect") return match.to;
       if (match.kind === "document") return candidate;
     }

@@ -363,27 +363,27 @@ describe("WordPress import", () => {
       owner,
       String(broker.bySlug(owner, "posts", "on-grace")?.data.cover),
     );
-    expect(broker.resolvePath(owner, "/articles/on-grace/")).toEqual({
+    expect(broker.paths.resolve(owner, "/articles/on-grace/")).toEqual({
       kind: "redirect",
       to: "/articles/on-grace",
       status: 301,
     });
-    expect(broker.resolvePath(owner, "/about/")).toEqual({
+    expect(broker.paths.resolve(owner, "/about/")).toEqual({
       kind: "redirect",
       to: "/about",
       status: 301,
     });
-    expect(broker.resolvePath(owner, "/articles/category/faith/")).toEqual({
+    expect(broker.paths.resolve(owner, "/articles/category/faith/")).toEqual({
       kind: "redirect",
       to: "/articles/category/faith",
       status: 301,
     });
-    expect(broker.resolvePath(owner, "/wp-content/uploads/2024/01/coin-300x200.jpg")).toEqual({
+    expect(broker.paths.resolve(owner, "/wp-content/uploads/2024/01/coin-300x200.jpg")).toEqual({
       kind: "redirect",
       to: cover?.url,
       status: 301,
     });
-    expect(broker.resolvePath(owner, "/about").kind).toBe("document");
+    expect(broker.paths.resolve(owner, "/about").kind).toBe("document");
   });
 
   it("can run again: only new items are added", async () => {
@@ -402,9 +402,9 @@ describe("WordPress import", () => {
       fetcher: fakeWordPress().fetcher,
       publish: true,
     });
-    expect(broker.resolvePath(owner, "/articles/on-grace").kind).toBe("document");
-    expect(broker.resolvePath(owner, "/articles/category/faith").kind).toBe("document");
-    expect(broker.resolvePath(owner, "/tag/hope").kind).toBe("document");
+    expect(broker.paths.resolve(owner, "/articles/on-grace").kind).toBe("document");
+    expect(broker.paths.resolve(owner, "/articles/category/faith").kind).toBe("document");
+    expect(broker.paths.resolve(owner, "/tag/hope").kind).toBe("document");
     expect(report.notes.join()).toContain("Posts keep their addresses from the old site");
   });
 
@@ -412,10 +412,10 @@ describe("WordPress import", () => {
     broker.createDraft(owner, "posts", { title: "Mine", slug: "mine" });
     broker.addresses.update(owner, { categories: "subjects" });
     await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher, publish: true });
-    expect(broker.resolvePath(owner, "/articles/on-grace/")).toMatchObject({
+    expect(broker.paths.resolve(owner, "/articles/on-grace/")).toMatchObject({
       to: "/blog/on-grace",
     });
-    expect(broker.resolvePath(owner, "/articles/category/faith/")).toMatchObject({
+    expect(broker.paths.resolve(owner, "/articles/category/faith/")).toMatchObject({
       to: "/subjects/faith",
     });
   });
@@ -432,7 +432,7 @@ describe("WordPress import", () => {
     expect(report.counts.pages).toEqual({ created: 1, alreadyImported: 0, failed: 0 });
     expect(broker.bySlug(owner, "pages", "about")?.id).toBe(mine.id);
     expect(broker.bySlug(owner, "pages", "about-2")?.data.title).toBe("About");
-    expect(broker.resolvePath(owner, "/about/")).toEqual({
+    expect(broker.paths.resolve(owner, "/about/")).toEqual({
       kind: "redirect",
       to: "/about-2",
       status: 301,
@@ -515,6 +515,6 @@ describe("WordPress import", () => {
       publish: true,
       types: new Map([["book", { add: "Book" }]]),
     });
-    expect(broker.resolvePath(owner, "/books/emma")).toMatchObject({ kind: "document" });
+    expect(broker.paths.resolve(owner, "/books/emma")).toMatchObject({ kind: "document" });
   });
 });

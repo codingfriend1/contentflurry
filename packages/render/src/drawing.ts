@@ -339,7 +339,7 @@ export class Drawing {
         layout = front.type;
       } else layout = "home";
     } else {
-      const match = this.broker.resolvePath(viewer, path, locale);
+      const match = this.broker.paths.resolve(viewer, path, locale);
       // One address for the page that's shown first. Not for good: the owner can choose another.
       if (
         match.kind === "document" &&
@@ -362,7 +362,7 @@ export class Drawing {
         // Old sites often used a trailing slash; send it to the address without one.
         const bare = path.replace(/\/+$/, "");
         if (
-          this.broker.resolvePath(viewer, bare, locale).kind !== "none" ||
+          this.broker.paths.resolve(viewer, bare, locale).kind !== "none" ||
           bare === this.pages.postsPath(viewer, locale) ||
           this.pages.listAt(viewer, bare, locale)
         ) {
@@ -370,7 +370,7 @@ export class Drawing {
         }
       } else {
         // And the other way: WordPress addresses were saved with the slash, but people type them without.
-        const slashed = this.broker.resolvePath(viewer, `${path}/`, locale);
+        const slashed = this.broker.paths.resolve(viewer, `${path}/`, locale);
         if (slashed.kind === "redirect") return { status: slashed.status, location: slashed.to };
         if (path === this.pages.postsPath(viewer, locale)) {
           layout = "home";

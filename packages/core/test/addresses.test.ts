@@ -12,7 +12,7 @@ const open = () =>
 const live = (type: string, data: Record<string, unknown>) =>
   broker.publish(owner, broker.createDraft(owner, type, data).id);
 const at = (path: string) => {
-  const m = broker.resolvePath(owner, path);
+  const m = broker.paths.resolve(owner, path);
   return m.kind === "redirect" ? `to ${m.to}` : m.kind;
 };
 

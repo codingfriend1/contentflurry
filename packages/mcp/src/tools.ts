@@ -192,7 +192,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
   const now = ctx.clock ?? Date.now;
   const agent = () => broker.principal(ctx.agent);
   const previewLink = (id: string) =>
-    `${ctx.siteUrl}${previewPath(ctx.secret, id, broker.previewMaker(ctx.agent), now() + previewTtlMs)}`;
+    `${ctx.siteUrl}${previewPath(ctx.secret, id, broker.previews.maker(ctx.agent), now() + previewTtlMs)}`;
   /** What's asked as Claude, through the same content API as the admin (D-216). */
   const content = (type: string) => siteContent(broker, agent()).of(type);
   const summary = (i: AdminItem) => ({

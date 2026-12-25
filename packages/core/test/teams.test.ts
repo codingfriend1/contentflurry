@@ -122,7 +122,7 @@ describe("several roles", () => {
     const sam = person("Sam", ["writer", pageRole()]);
     broker.createDraft(sam, "pages", { title: "A", slug: "a" });
     broker.createDraft(sam, "posts", { title: "B", slug: "b" });
-    expect(broker.needsReview(owner).docs.map((d) => d.doc.type)).toEqual(["posts"]);
+    expect(broker.review.find(owner).docs.map((d) => d.doc.type)).toEqual(["posts"]);
   });
 });
 

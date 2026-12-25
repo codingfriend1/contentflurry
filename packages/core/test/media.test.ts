@@ -83,13 +83,13 @@ describe("redirects", () => {
   it("redirects old addresses in one hop", () => {
     broker.redirects.save(owner, "/old/", "/older");
     broker.redirects.save(owner, "/older", "/new");
-    expect(broker.resolvePath(owner, "/old/")).toEqual({
+    expect(broker.paths.resolve(owner, "/old/")).toEqual({
       kind: "redirect",
       to: "/new",
       status: 301,
     });
     broker.redirects.save(owner, "/first", "/old/");
-    expect(broker.resolvePath(owner, "/first")).toEqual({
+    expect(broker.paths.resolve(owner, "/first")).toEqual({
       kind: "redirect",
       to: "/new",
       status: 301,

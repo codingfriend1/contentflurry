@@ -38,7 +38,7 @@ const health = (c: Context<AdminEnv>) => {
       "Versions kept",
       `The last ${broker.history.limit} of each page or post, plus the live one and the draft`,
     ],
-    ["Waiting for review", String(broker.needsReview(p, 1).total)],
+    ["Waiting for review", String(broker.review.find(p, 1).total)],
     ...((): [string, string][] => {
       if (!broker.errors.mayOpen(p)) return [];
       const since = new Date(now() - 86_400_000).toISOString();
@@ -132,7 +132,7 @@ home.get("/", async (c) => {
     workTypes,
   } = c.var;
   const p = me;
-  const review = broker.needsReview(p, 10);
+  const review = broker.review.find(p, 10);
   const soon = broker.schedule.upcoming(p, 5);
   // What's broken comes first, and what can wait comes last, so a long list is never in the way.
   const wrong: Html[] = [];

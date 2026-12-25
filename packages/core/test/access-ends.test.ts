@@ -32,14 +32,14 @@ describe("access that ends", () => {
     const { principal: sam, session } = join_("Sam", ["editor"], inDays(10));
     passkey(sam);
     const item = post(owner, "a");
-    const link = broker.previewMaker(sam);
+    const link = broker.previews.maker(sam);
     time += 9 * day;
     expect(broker.sessions.who(session)?.id).toBe(sam.id);
-    expect(broker.mayPreview(link, item.id)).toBe(true);
+    expect(broker.previews.works(link, item.id)).toBe(true);
     time += day;
     expect(broker.sessions.who(session)).toBeNull();
     expect(() => broker.publish(now(sam), item.id)).toThrow(refused);
-    expect(broker.mayPreview(link, item.id)).toBe(false);
+    expect(broker.previews.works(link, item.id)).toBe(false);
     expect(() => broker.passkeys.signIn(`k-${sam.id}`, 1)).toThrow(stopped);
     const again = broker.invites.create(owner, { name: "Sam", principalId: sam.id });
     expect(() => broker.invites.accept(again)).toThrow(stopped);
@@ -131,7 +131,7 @@ describe("pausing someone", () => {
     broker.staff.pause(owner, sam.id);
     time += 2 * day;
     expect(broker.schedule.publishDue()).toMatchObject([{ id: item.id, published: false }]);
-    expect(broker.needsReview(owner).docs.map((d) => d.doc.id)).toContain(draft.id);
+    expect(broker.review.find(owner).docs.map((d) => d.doc.id)).toContain(draft.id);
   });
 
   it("can't stop the owner, yourself, or a manager unless you're the owner", () => {

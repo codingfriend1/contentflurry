@@ -142,14 +142,14 @@ describe("a page only members can open", () => {
       expect(slugs(p)).toEqual(["open"]);
       expect(broker.find(p, "posts", { query: { slug: "hidden" } })).toEqual([]);
       expect(broker.bySlug(p, "posts", "hidden")).toBeNull();
-      expect(broker.resolvePath(p, pathOf(id))).toEqual({ kind: "private" });
+      expect(broker.paths.resolve(p, pathOf(id))).toEqual({ kind: "private" });
       expect(finds(p, "zanzibar")).toEqual([]);
       expect(broker.choices(p, "posts").map((c) => c.name)).toEqual(["open"]);
     }
     for (const p of [member, owner, claude]) {
       expect(broker.get(p, id).audience).toBe("members");
       expect(slugs(p)).toEqual(["hidden", "open"]);
-      expect(broker.resolvePath(p, pathOf(id)).kind).toBe("document");
+      expect(broker.paths.resolve(p, pathOf(id)).kind).toBe("document");
       expect(finds(p, "zanzibar")).toEqual(["hidden"]);
     }
   });
@@ -295,12 +295,12 @@ describe("a page only the team can open", () => {
     for (const p of [site, member, plugin]) {
       expect(() => broker.get(p, id)).toThrow(missing);
       expect(slugs(p)).toEqual(["open"]);
-      expect(broker.resolvePath(p, "/blog/plans")).toEqual({ kind: "none" });
+      expect(broker.paths.resolve(p, "/blog/plans")).toEqual({ kind: "none" });
       expect(finds(p, "zanzibar")).toEqual([]);
       expect(finds(p, "zanzibaz")).toEqual([]);
       expect(broker.choices(p, "posts").map((c) => c.name)).toEqual(["open"]);
     }
-    expect(broker.resolvePath(owner, "/blog/plans").kind).toBe("document");
+    expect(broker.paths.resolve(owner, "/blog/plans").kind).toBe("document");
     expect(finds(owner, "zanzibar")).toEqual(["plans"]);
   });
 
@@ -309,11 +309,11 @@ describe("a page only the team can open", () => {
     const { versionId } = broker.get(owner, id);
     broker.updateDraft(owner, id, { slug: "new-name" }, { baseVersionId: versionId });
     broker.publish(owner, id);
-    expect(broker.resolvePath(site, "/blog/old-name").kind).toBe("redirect");
+    expect(broker.paths.resolve(site, "/blog/old-name").kind).toBe("redirect");
     broker.sharing.setAudience(owner, id, "team");
-    expect(broker.resolvePath(site, "/blog/old-name")).toEqual({ kind: "none" });
-    expect(broker.resolvePath(member, "/blog/old-name")).toEqual({ kind: "none" });
-    expect(broker.resolvePath(owner, "/blog/old-name").kind).toBe("redirect");
+    expect(broker.paths.resolve(site, "/blog/old-name")).toEqual({ kind: "none" });
+    expect(broker.paths.resolve(member, "/blog/old-name")).toEqual({ kind: "none" });
+    expect(broker.paths.resolve(owner, "/blog/old-name").kind).toBe("redirect");
   });
 
   it("doesn't share its name with pages for members, or its images", () => {

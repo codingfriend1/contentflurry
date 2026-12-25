@@ -48,7 +48,7 @@ export function checkToken(
 
 /**
  * The address of a draft's preview, carrying who made it: the link works only while that person, or
- * Claude, can still open the draft (see `mayPreview`).
+ * Claude, can still open the draft (see `Previews.works`).
  */
 export function previewPath(
   secret: string,

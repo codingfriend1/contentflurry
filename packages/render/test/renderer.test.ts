@@ -435,8 +435,8 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
     await renderer.render("/blog/a");
     expect((await renderer.render("/blog/b")).status).toBe(404);
     const drawn: string[] = [];
-    const resolve = broker.resolvePath.bind(broker);
-    broker.resolvePath = ((...args: Parameters<typeof resolve>) => {
+    const resolve = broker.paths.resolve.bind(broker.paths);
+    broker.paths.resolve = ((...args: Parameters<typeof resolve>) => {
       drawn.push(args[1]);
       return resolve(...args);
     }) as typeof resolve;

@@ -14,7 +14,7 @@ export class SitePages {
   at(path: string, member: DrawnFor = false): { id: string; type: string } | null {
     const viewer = viewerOf(member);
     const locale = this.broker.defaultLocale;
-    const match = path === "/" ? null : this.broker.resolvePath(viewer, path, locale);
+    const match = path === "/" ? null : this.broker.paths.resolve(viewer, path, locale);
     const doc =
       path === "/" ? this.home(viewer, locale) : match?.kind === "document" ? match.doc : null;
     return doc ? { id: doc.id, type: doc.type } : null;

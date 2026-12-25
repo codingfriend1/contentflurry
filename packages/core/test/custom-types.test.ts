@@ -50,7 +50,9 @@ describe("content types of your own", () => {
     });
     broker.publish(owner, id);
     for (const b of [broker, open()]) {
-      expect(b.resolvePath(visitor, "/case-studies/a-bridge")).toMatchObject({ kind: "document" });
+      expect(b.paths.resolve(visitor, "/case-studies/a-bridge")).toMatchObject({
+        kind: "document",
+      });
       expect(b.get(visitor, id).data).toMatchObject({ client: "The town" });
       expect(b.get(visitor, id).data.publishedAt).toBeTruthy();
     }
@@ -210,7 +212,7 @@ describe("content types of your own", () => {
       type: "plugins.shop.order",
       data: { item: "Mug" },
     });
-    expect(now.resolvePath(visitor, "/things/mug")).toMatchObject({ doc: { id: mug } });
+    expect(now.paths.resolve(visitor, "/things/mug")).toMatchObject({ doc: { id: mug } });
     expect(now.types["plugins.shop.product"]?.fields).toHaveProperty("colour");
     expect(now.isPrivateType("plugins.shop.order")).toBe(true);
     expect(db.eraseRules.all().map((r) => r.type)).toEqual(["plugins.shop.order"]);

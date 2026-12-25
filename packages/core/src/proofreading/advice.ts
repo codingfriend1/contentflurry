@@ -150,7 +150,7 @@ function whereTo(broker: Reading, p: Principal, path: string): "opens" | "draft"
   const bare = path.replace(/\/+$/, "");
   try {
     for (const way of new Set([path, bare, `${bare}/`]))
-      if (broker.resolvePath(p, way).kind !== "none") return "opens";
+      if (broker.paths.resolve(p, way).kind !== "none") return "opens";
   } catch {
     // There's a page, though not one this person may read.
     return "opens";

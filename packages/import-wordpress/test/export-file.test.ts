@@ -166,7 +166,7 @@ describe("a WordPress export file", () => {
     expect(notes).not.toContain("nav_menu_item");
     expect(report.steps.map((s) => s.about)).toEqual(["timezone"]);
     // Nothing leads to a draft, and the home page isn't taken by one without an address.
-    expect(broker.resolvePath(owner, "/").kind).not.toBe("redirect");
+    expect(broker.paths.resolve(owner, "/").kind).not.toBe("redirect");
   });
 
   it("keeps the address of a commenter with their comment, and nowhere else", async () => {
@@ -260,7 +260,7 @@ describe("a WordPress export file", () => {
     expect(writersOf(await readWordPress(broker, owner, [file([item(1)])]))).toMatchObject([
       { id: 7, name: "Ruth" },
     ]);
-    expect(broker.resolvePath(owner, "/articles/on-coins").kind).toBe("document");
+    expect(broker.paths.resolve(owner, "/articles/on-coins").kind).toBe("document");
   });
 
   it("adds only what's new when the same site, or another part of it, comes again", async () => {
@@ -670,7 +670,7 @@ describe("content types in an export file", () => {
     const report = await bring([all()], { types, fields });
     expect(report.others).toEqual({ books: { created: 2, alreadyImported: 0, failed: 0 } });
     expect(report.notes.join()).toContain("1 of “Form” stayed behind");
-    const emma = broker.resolvePath(owner, "/library/emma");
+    const emma = broker.paths.resolve(owner, "/library/emma");
     if (emma.kind !== "document") throw new Error("It isn't there");
     const { data } = emma.doc;
     expect(data).toMatchObject({ pages: 474, categories: [expect.any(String)] });
@@ -719,7 +719,7 @@ describe("content types in an export file", () => {
     const fields = new Map<string, FieldChoice>([["genre", { link: { add: "Genre" } }]]);
     const report = await bring([old()], { fields, fetcher });
     expect(report.others.genres).toEqual({ created: 3, alreadyImported: 0, failed: 0 });
-    const novel = broker.resolvePath(owner, "/kind/novel");
+    const novel = broker.paths.resolve(owner, "/kind/novel");
     if (novel.kind !== "document") throw new Error("It isn't there");
     expect(novel.doc.data).toMatchObject({ title: "Novel", excerpt: "A long story." });
     const both = find("Both")?.data.genre;

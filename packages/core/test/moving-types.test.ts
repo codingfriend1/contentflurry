@@ -86,7 +86,7 @@ describe("renaming a content type", () => {
     const reader: Principal = { ...editor, id: "user:l", roles: ["librarian"] };
     for (const b of [broker, open()]) {
       expect(Object.keys(b.types)).not.toContain("books");
-      expect(b.resolvePath(visitor, "/books/one")).toMatchObject({
+      expect(b.paths.resolve(visitor, "/books/one")).toMatchObject({
         kind: "document",
         doc: { type: "publications", data: { title: "One", printed: "1999" } },
       });
@@ -152,9 +152,9 @@ describe("moving everything to another content type", () => {
     for (const b of [broker, open()]) {
       expect(Object.keys(b.types)).not.toContain("books");
       // Another one had its address.
-      expect(b.resolvePath(visitor, "/books/one")).toMatchObject({ to: "/novels/one-2" });
-      expect(b.resolvePath(visitor, "/books")).toMatchObject({ to: "/novels" });
-      expect(b.resolvePath(visitor, "/novels/one-2")).toMatchObject({
+      expect(b.paths.resolve(visitor, "/books/one")).toMatchObject({ to: "/novels/one-2" });
+      expect(b.paths.resolve(visitor, "/books")).toMatchObject({ to: "/novels" });
+      expect(b.paths.resolve(visitor, "/novels/one-2")).toMatchObject({
         doc: { id: one, data: { title: "One", printed: "1999", mood: "m1", part_of: gone } },
       });
       expect(b.get(owner, one, { drafts: true }).data.title).toBe("One, again");
@@ -215,8 +215,8 @@ describe("moving everything to another content type", () => {
     });
     const { printed: _, ...rest } = places;
     broker.moving.move(owner, "books", "shop_book", { ...rest, printed: null }, { remove: true });
-    expect(broker.resolvePath(visitor, "/books/one")).toMatchObject({ doc: { id: one } });
-    expect(broker.resolvePath(visitor, "/books")).toEqual({ kind: "none" });
+    expect(broker.paths.resolve(visitor, "/books/one")).toMatchObject({ doc: { id: one } });
+    expect(broker.paths.resolve(visitor, "/books")).toEqual({ kind: "none" });
   });
 
   it("opens nothing to anyone new in the type it goes to, and only owners do it", () => {
@@ -275,7 +275,7 @@ describe("removing a content type with everything in it", () => {
     for (const b of [broker, open()]) {
       expect(b.types).not.toHaveProperty("books");
       expect(b.types.posts?.fields).not.toHaveProperty("about");
-      expect(b.resolvePath(visitor, "/books/one")).toEqual({ kind: "none" });
+      expect(b.paths.resolve(visitor, "/books/one")).toEqual({ kind: "none" });
       expect(b.get(visitor, post).data.title).toBe("P");
     }
   });

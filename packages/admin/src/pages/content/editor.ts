@@ -180,7 +180,7 @@ editorPages.get("/versions/:id", async (c) => {
 editorPages.get("/preview/:id", (c) => {
   const { broker, me, page, secret, now } = c.var;
   const doc = broker.get(me, c.req.param("id"), { drafts: true });
-  if (!broker.showsPage(me, doc.id))
+  if (!broker.previews.shows(me, doc.id))
     throw new ContentFlurryError("CF-AUTH007", {
       principal: me.name,
       action: `preview this ${doc.type}`,
@@ -422,7 +422,7 @@ function editor(
   const live = publishing && doc?.publishedVersionId ? broker.get(me, doc.id) : null;
   const access = broker.fieldAccess(me, doc ? { id: doc.id } : type);
   const previewUrl =
-    doc && broker.showsPage(me, doc.id)
+    doc && broker.previews.shows(me, doc.id)
       ? previewPath(secret, doc.id, me.id, now() + 86_400_000)
       : null;
   // Writing fields stay in the main column; settings such as the address, dates, categories and
