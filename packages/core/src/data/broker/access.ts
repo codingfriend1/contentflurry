@@ -50,6 +50,7 @@ import { pluginKind } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { BrokerHost } from "../members.ts";
+import type { PlainItem } from "../plain-kinds.ts";
 import { AbilityUses } from "../staff/ability-uses.ts";
 import { stopped, stoppedPerson } from "../staff/checks.ts";
 import { RoleAssignments } from "../staff/role-assignments.ts";
@@ -794,10 +795,18 @@ export abstract class Access extends Store {
           !this.never(q, op, on) &&
           (about(this.who(q), op, on).length > 0 || this.holdsAlone(q, op, on)),
       );
+    // An item of a kind that's never published is in a table of its own, and nobody publishes it.
+    const plain = this.plainItem(on.id);
+    if (plain) return op !== "publish" && this.holds(p, op, plain.type, plain);
     const row = this.row(on.id);
     return (
       this.holds(p, op, row.type, row) && (op !== "publish" || this.othersWaiting(p, row) === null)
     );
+  }
+
+  /** The item, when it's of a kind that's never published. Those are kept by a later layer. */
+  protected plainItem(_id: string): PlainItem | null {
+    return null;
   }
 
   /** HTML blocks already in an item may stay or go; adding or changing one takes a permission. */

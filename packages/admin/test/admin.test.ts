@@ -57,11 +57,13 @@ async function post(path: string, fields: Record<string, string | string[]>, csr
   });
 }
 
-beforeEach(async () => {
+/** A site of its own for each test, with these kinds besides the built-in ones. */
+async function startSite(types: ConstructorParameters<typeof Broker>[0]["types"] = {}) {
   broker = new Broker({
     db: openDatabase(":memory:"),
     mediaDir: mkdtempSync(join(tmpdir(), "cf-admin-media-")),
     peopleFields: { plan: { kind: "choice", choices: { free: "Free", paid: "Paid" } } },
+    types,
   });
   app = new Hono();
   mountAdmin(app, {
@@ -82,7 +84,8 @@ beforeEach(async () => {
     },
   });
   await signIn();
-});
+}
+beforeEach(() => startSite());
 
 describe("admin", () => {
   it("uses the public https address behind a host's proxy", async () => {
@@ -2447,6 +2450,23 @@ describe("fields of your own", () => {
 });
 
 describe("content types of your own", () => {
+  it("has no publishing or history for what's never published", async () => {
+    // Never published: what people send, read only by whoever works here.
+    await startSite({
+      notes: { titleField: "subject", fields: { subject: f.text(), body: f.richText() } },
+    });
+    const { id } = broker.createDraft(ownerPrincipal, "notes", { subject: "Hello" });
+    const { status, text } = await get(`/admin/edit/${id}`);
+    expect(status).toBe(200);
+    expect(text).toContain('name="subject"');
+    expect(text).not.toContain("History (");
+    expect(text).not.toContain("Publish now");
+    expect(text).not.toContain("Publish later");
+    const saved = await post("/admin/save/notes", { _id: id, _version: "", subject: "Hi there" });
+    expect(saved.status).toBe(302);
+    expect(broker.get(ownerPrincipal, id, { drafts: true }).data.subject).toBe("Hi there");
+  });
+
   it("has one plain form for a type without a text", async () => {
     const type = broker.kinds.create(ownerPrincipal, "Question");
     expect((await get(`/admin/new/${type}`)).text).toContain('class="writer-tabs"');
