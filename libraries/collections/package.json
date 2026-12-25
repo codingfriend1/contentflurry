@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./client": "./src/query/client.ts",
     "./formats": "./src/formats/formats.ts",
+    "./forms": "./src/forms/inputs.ts",
     "./schema": "./src/schema/define.ts",
     "./validation": "./src/validation/validate.ts",
     "./package.json": "./package.json"

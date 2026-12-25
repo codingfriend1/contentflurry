@@ -1,4 +1,4 @@
-import { moneyText } from "@contentflurry/collections/formats";
+import { type Choice, inputOf } from "@contentflurry/collections/forms";
 import {
   contrastRatio,
   type Doc,
@@ -14,7 +14,7 @@ import {
   zoneOffset,
 } from "@contentflurry/core";
 import { textWidgetName } from "@contentflurry/plugins";
-import { type FieldDef, linksTo } from "@contentflurry/schema";
+import type { FieldDef } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { shortDate, siteZone, when } from "./dates.ts";
 import { type Html, typeWords } from "./html.ts";
@@ -326,20 +326,24 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
       </div>`;
   }
 
+  /**
+   * A control for a field, drawn from what the collections library says it needs (`inputOf`).
+   * Only how it looks, and what needs the site (its time zone, what can be linked), is decided here.
+   */
   function fieldInput(
     name: string,
     field: FieldDef,
     value: unknown,
     { visual = false, focus = false, setting = false, following = "" } = {},
   ): Html {
+    const input = inputOf(name, field, value, { settled: setting });
     const id = `f-${name}`;
-    const req = field.required ? "required" : "";
-    const lbl = html`<label for="${id}">${field.label ?? label(name)}${field.required ? " *" : ""}</label>`;
-    const title = field.label ?? label(name);
-    const help = html`${field.help ? html`<p class="muted">${field.help}</p>` : ""}${field.sensitive ? html`<p class="muted">Sensitive: never shown on your site.</p>` : ""}`;
-    // A setting always has a value, and so does a field that has to be filled in once it is.
-    const settled = setting || Boolean(field.required && value);
-    switch (field.kind) {
+    const req = input.required ? "required" : "";
+    const lbl = html`<label for="${id}">${input.label}${input.required ? " *" : ""}</label>`;
+    const title = input.label;
+    const help = html`${input.help ? html`<p class="muted">${input.help}</p>` : ""}${input.sensitive ? html`<p class="muted">Sensitive: never shown on your site.</p>` : ""}`;
+    const box = (more: Html) => html`<div class="field">${lbl}${more}${help}</div>`;
+    switch (input.control) {
       case "richText":
         // With the visual editor, the box carries the document as JSON for the script to load;
         // the script falls back to this Markdown box when it can't hold the document exactly.
@@ -350,9 +354,9 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
             : lbl
         }<textarea id="${id}" name="${name}" rows="18" class="mono" ${
           visual
-            ? html`data-rich-json="${JSON.stringify(value ?? null)}" data-rich-plugins="${JSON.stringify(textWidgets())}" data-rich-blocks="${JSON.stringify(options.site?.blocks?.() ?? [])}"`
+            ? html`data-rich-json="${JSON.stringify(input.value ?? null)}" data-rich-plugins="${JSON.stringify(textWidgets())}" data-rich-blocks="${JSON.stringify(options.site?.blocks?.() ?? [])}"`
             : ""
-        }>${docToMarkdown(value)}</textarea>
+        }>${docToMarkdown(input.value)}</textarea>
           <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1].
             A YouTube link alone on its line shows the video.
             To place an image, or for a callout, banner or
@@ -362,93 +366,105 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
               ? html`<a href="?markdown">Edit as Markdown instead</a> (save first: unsaved changes are lost)`
               : html`<a href="?">Use the visual editor</a> (save first: unsaved changes are lost)`
           }</p>${help}</div>`;
-      case "boolean":
+      case "toggle":
         // The empty one is sent too, so leaving it off still says "no".
-        return html`<div class="field"><input type="hidden" name="${name}" value="" /><label class="toggle"><input type="checkbox" id="${id}" name="${name}" value="true" ${value ? "checked" : ""} /> ${title}</label>${help}</div>`;
-      case "choice": {
-        const choices = Object.entries(field.choices);
-        if (field.many) {
-          const picked: unknown[] = Array.isArray(value) ? value : [];
-          const about = field.explained ?? {};
-          const box = ([id, words]: [string, string]) =>
-            html`<label class="check"><input type="checkbox" name="${name}" value="${id}" ${picked.includes(id) ? "checked" : ""} /> ${about[id] ? html`<span><strong>${words}</strong>${about[id].help ? html` <span class="muted">${about[id].help}</span>` : ""}</span>` : words}</label>`;
-          const groups = Map.groupBy(choices, ([id]) => about[id]?.group ?? "");
-          return html`<fieldset class="field checks ${field.explained ? "described" : ""}"><legend>${title}</legend>${help}<input type="hidden" name="${name}" value="" />${[...groups].map(([group, some]) => html`${group ? html`<h3>${group}</h3>` : ""}${some.map(box)}`)}</fieldset>`;
-        }
-        // A few are shown side by side, when one of them is always chosen.
-        if (
-          typeof value === "string" &&
-          choices.length <= 4 &&
-          Object.hasOwn(field.choices, value) &&
-          settled
-        )
-          return html`<div class="field"><span class="label">${title}</span>${segmented(name, title, choices, value)}${help}</div>`;
-        return html`<div class="field">${lbl}<select id="${id}" name="${name}">${settled ? "" : html`<option value=""></option>`}${choices.map(
-          ([id, words]) =>
-            html`<option value="${id}" ${id === value ? "selected" : ""}>${words}</option>`,
-        )}</select>${help}</div>`;
+        return html`<div class="field"><input type="hidden" name="${name}" value="" /><label class="toggle"><input type="checkbox" id="${id}" name="${name}" value="true" ${input.value ? "checked" : ""} /> ${title}</label>${help}</div>`;
+      case "checks": {
+        const about = input.choices.some((o) => o.help || o.group);
+        const check = (o: Choice) =>
+          html`<label class="check"><input type="checkbox" name="${name}" value="${o.value}" ${input.value.includes(o.value) ? "checked" : ""} /> ${o.help || o.group ? html`<span><strong>${o.words}</strong>${o.help ? html` <span class="muted">${o.help}</span>` : ""}</span>` : o.words}</label>`;
+        const groups = Map.groupBy(input.choices, (o) => o.group ?? "");
+        return html`<fieldset class="field checks ${about ? "described" : ""}"><legend>${title}</legend>${help}<input type="hidden" name="${name}" value="" />${[...groups].map(([group, some]) => html`${group ? html`<h3>${group}</h3>` : ""}${some.map(check)}`)}</fieldset>`;
       }
-      case "reference": {
-        const picked: unknown[] = Array.isArray(value) ? value : value ? [value] : [];
+      case "segmented":
+        return html`<div class="field"><span class="label">${title}</span>${segmented(
+          name,
+          title,
+          input.choices.map((o) => [o.value, o.words]),
+          input.value,
+        )}${help}</div>`;
+      case "select":
+        return box(
+          html`<select id="${id}" name="${name}">${input.empty ? html`<option value=""></option>` : ""}${input.choices.map(
+            (o) =>
+              html`<option value="${o.value}" ${o.value === input.value ? "selected" : ""}>${o.words}</option>`,
+          )}</select>`,
+        );
+      case "link": {
+        const picked = input.value;
         const chosen = new Set(picked);
         // The chosen ones come first, in their saved order, so the list keeps that order.
         const rank = (id: string) => (chosen.has(id) ? picked.indexOf(id) : picked.length);
-        const offered = broker.choices(me(), field.to);
+        const offered = broker.choices(me(), input.to);
         // Where to add one when there's nothing to pick: the first type it links to.
-        const first = linksTo(field)[0] ?? "";
+        const first = input.to[0] ?? "";
         // Something picked by someone who can see more stays picked when this form is saved.
         const known = new Set(offered.map((o) => o.id));
         const hiddenPicks = picked
-          .filter((x): x is string => typeof x === "string" && !known.has(x))
+          .filter((x) => !known.has(x))
           .map((x) => ({ id: x, name: `A ${singular(first)} you can't see` }));
-        const options = [...hiddenPicks, ...offered]
+        const choices = [...hiddenPicks, ...offered]
           .map((o, i) => ({ o, i }))
           .sort((a, b) => rank(a.o.id) - rank(b.o.id) || a.i - b.i)
           .map(({ o }) => o);
         // An empty list is a dead end, so say where its choices come from instead.
-        if (!options.length) {
+        if (!choices.length) {
           const one = singular(first);
           const what = [plural(first).toLowerCase(), `${/^[aeiou]/.test(one) ? "an" : "a"} ${one}`];
-          return html`<div class="field"><span class="label">${field.label ?? label(name)}${field.required ? " *" : ""}</span>${
-            field.many ? "" : html`<input type="hidden" name="${name}" value="" />`
+          return html`<div class="field"><span class="label">${title}${input.required ? " *" : ""}</span>${
+            input.many ? "" : html`<input type="hidden" name="${name}" value="" />`
           }<small class="muted">No ${what[0]} to pick from yet. ${
             broker.mayCreate(me(), first)
               ? html`<a href="/admin/new/${first}">Add ${what[1]}</a>, then choose it here.`
               : "Someone who manages the site can add one."
           }</small></div>`;
         }
-        return html`<div class="field">${lbl}<select id="${id}" name="${name}" data-picker ${field.many ? "multiple" : ""}>
-          ${field.many ? "" : html`<option value=""></option>`}
-          ${options.map((o) => html`<option value="${o.id}" ${chosen.has(o.id) ? "selected" : ""}>${o.name}</option>`)}
-          </select>${help}</div>`;
+        return box(html`<select id="${id}" name="${name}" data-picker ${input.many ? "multiple" : ""}>
+          ${input.many ? "" : html`<option value=""></option>`}
+          ${choices.map((o) => html`<option value="${o.id}" ${chosen.has(o.id) ? "selected" : ""}>${o.name}</option>`)}
+          </select>`);
       }
       case "datetime":
-        return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? toZoned(value, siteZone.getStore() ?? "UTC") : ""}" /><input type="hidden" name="${name}__was" value="${typeof value === "string" ? value : ""}" />${help}</div>`;
+        return box(
+          html`<input type="datetime-local" id="${id}" name="${name}" value="${input.value ? toZoned(input.value, siteZone.getStore() ?? "UTC") : ""}" /><input type="hidden" name="${name}__was" value="${input.value}" />`,
+        );
+      case "money":
+        return box(
+          html`<span class="money"><span class="muted" aria-hidden="true">${input.currency}</span><input id="${id}" name="${name}" inputmode="decimal" autocomplete="off" value="${input.value}" placeholder="0.00" aria-describedby="${id}-currency" ${req} /></span><small class="visually-hidden" id="${id}-currency">In ${input.currency}</small>`,
+        );
       case "number":
-        // Money is typed as 12.50 and saved as 1250, with its currency beside the box (D-210).
-        if (field.currency)
-          return html`<div class="field">${lbl}<span class="money"><span class="muted" aria-hidden="true">${field.currency}</span><input id="${id}" name="${name}" inputmode="decimal" autocomplete="off" value="${typeof value === "number" ? moneyText(value, field.currency) : ""}" placeholder="0.00" aria-describedby="${id}-currency" ${req} /></span><small class="visually-hidden" id="${id}-currency">In ${field.currency}</small>${help}</div>`;
-        return html`<div class="field">${lbl}<input type="number" id="${id}" name="${name}" value="${value ?? ""}" ${field.min === undefined ? "" : html`min="${field.min}"`} ${field.max === undefined ? "" : html`max="${field.max}"`} step="${field.step ?? (field.int ? 1 : "any")}" ${req} />${help}</div>`;
+        return box(
+          html`<input type="number" id="${id}" name="${name}" value="${input.value}" ${input.min === undefined ? "" : html`min="${input.min}"`} ${input.max === undefined ? "" : html`max="${input.max}"`} step="${input.step}" ${req} />`,
+        );
       case "slug":
         // Until it's live or someone chooses another, the script keeps it like the title. Saved
         // empty, the site makes one from that.
-        return html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" autocomplete="off" spellcheck="false" autocapitalize="none" ${following ? html`data-follows="f-${following}" placeholder="made-from-the-${label(following).toLowerCase()}"` : req} />${help}</div>`;
+        return box(
+          html`<input id="${id}" name="${name}" value="${input.value}" autocomplete="off" spellcheck="false" autocapitalize="none" ${following ? html`data-follows="f-${following}" placeholder="made-from-the-${label(following).toLowerCase()}"` : req} />`,
+        );
       case "media":
-        if (!field.many) return mediaInput(id, name, field, value, help);
-        return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="4" class="mono">${value === undefined || value === null ? "" : JSON.stringify(value, null, 2)}</textarea>${help}</div>`;
+        if (!input.many && field.kind === "media")
+          return mediaInput(id, name, field, input.value, help);
+        return box(
+          html`<textarea id="${id}" name="${name}" rows="4" class="mono">${input.value === undefined || input.value === null ? "" : JSON.stringify(input.value, null, 2)}</textarea>`,
+        );
       case "json":
-        return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="4" class="mono">${value === undefined || value === null ? "" : JSON.stringify(value, null, 2)}</textarea>${help}</div>`;
-      default: {
-        if (field.kind === "text" && field.format === "timeZone")
-          return html`<div class="field">${lbl}${zonePicker(id, name, value)}${help}</div>`;
-        if (field.kind === "url")
-          return html`<div class="field">${lbl}<input type="url" id="${id}" name="${name}" value="${String(value ?? "")}" placeholder="${field.placeholder ?? ""}" ${field.maxLength ? html`maxlength="${field.maxLength}"` : ""} ${field.https ? html`pattern="https://.*" title="An address that starts with https://"` : ""} autocomplete="off" spellcheck="false" ${req} />${help}</div>`;
-        if (field.kind !== "text")
-          return html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" ${req} />${help}</div>`;
-        const box = html`${field.maxLength ? html`maxlength="${field.maxLength}"` : ""} placeholder="${field.placeholder ?? ""}" ${req}`;
-        return field.multiline
-          ? html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="3" ${box}>${String(value ?? "")}</textarea>${help}</div>`
-          : html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" ${box} />${help}</div>`;
+        return box(
+          html`<textarea id="${id}" name="${name}" rows="4" class="mono">${input.value}</textarea>`,
+        );
+      case "timeZone":
+        return box(zonePicker(id, name, input.value));
+      case "url":
+        return box(
+          html`<input type="url" id="${id}" name="${name}" value="${input.value}" placeholder="${input.placeholder ?? ""}" ${input.maxLength ? html`maxlength="${input.maxLength}"` : ""} ${input.https ? html`pattern="https://.*" title="An address that starts with https://"` : ""} autocomplete="off" spellcheck="false" ${req} />`,
+        );
+      case "text": {
+        const limits = html`${input.maxLength ? html`maxlength="${input.maxLength}"` : ""} placeholder="${input.placeholder ?? ""}" ${req}`;
+        return input.multiline
+          ? box(
+              html`<textarea id="${id}" name="${name}" rows="3" ${limits}>${input.value}</textarea>`,
+            )
+          : box(html`<input id="${id}" name="${name}" value="${input.value}" ${limits} />`);
       }
     }
   }
