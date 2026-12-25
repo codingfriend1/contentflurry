@@ -606,12 +606,16 @@ function writer(
   const urlFields = rest.filter(([, f]) => f.kind === "url");
   const dateFields = rest.filter(([, f]) => f.kind === "datetime");
   const mediaFields = rest.filter(([, f]) => f.kind === "media");
+  // What it links to, such as its categories, beside what links to it (the form's links).
+  const links = formFor(broker, type, (n) => rest.some(([m]) => m === n)).links;
+  const linkFields = rest.filter(([n]) => links.includes(n));
   const otherFields = rest.filter(
     (e) =>
       e !== slugField &&
       !urlFields.includes(e) &&
       !dateFields.includes(e) &&
-      !mediaFields.includes(e),
+      !mediaFields.includes(e) &&
+      !linkFields.includes(e),
   );
   const firstRich = fields.find(([, f]) => f.kind === "richText")?.[0];
   const field = ([n, f]: [string, FieldDef]) =>
@@ -675,7 +679,7 @@ function writer(
       ${limitedNote(c, type, def, access)}
     </div>
     <div class="pane pane-details">
-      ${urlFields.length ? section("Links", urlFields.map(field)) : ""}
+      ${urlFields.length ? section("Web addresses", urlFields.map(field)) : ""}
       ${
         fields.some(([n, f]) => isSummary(n, f)) || mediaFields.length
           ? section(
@@ -691,6 +695,14 @@ function writer(
           : ""
       }
       ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
+      ${(() => {
+        const linkedFrom = doc
+          ? linkedHere(c, type, doc.id, (heading, body) => html`<h4>${heading}</h4>${body}`)
+          : "";
+        return linkFields.length || linkedFrom
+          ? section("Links", html`${linkFields.map(field)}${linkedFrom}`)
+          : "";
+      })()}
       ${own.map(({ heading, fields: mine }) =>
         section(
           heading,
@@ -698,7 +710,6 @@ function writer(
         ),
       )}
       ${people.length ? section("People", people) : ""}
-      ${doc ? linkedHere(c, type, doc.id, section) : ""}
       ${manages() && broker.fields.takes(type) ? html`<p class="muted">Need another field? <a href="/admin/types">Add your own</a>.</p>` : ""}
     </div>
     <div class="pane pane-publish">

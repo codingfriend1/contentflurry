@@ -417,6 +417,11 @@ button.big {
 .settings-section .field {
   margin-bottom: 0.9rem;
 }
+/* What links to it, under what it links to in the Links section. */
+.settings-section h4 {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.9rem;
+}
 .settings-section .field:last-child {
   margin-bottom: 0;
 }
