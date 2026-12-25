@@ -628,6 +628,11 @@ describe("content.comments", () => {
     await expect(content(owner).comments?.update(id, { text: "Changed" })).rejects.toMatchObject({
       code: "CF-QRY006",
     });
+    // Anything else as options would otherwise ask for all of them.
+    for (const options of ["waiting", [{ limit: 1 }], null])
+      await expect(content(owner).comments?.find(options as never)).rejects.toThrow(
+        /options aren't an object|isn't an option/,
+      );
     for (const name of ["memberId", "email", "principalId"])
       await expect(content(owner).comments?.find({ query: { [name]: "a" } })).rejects.toMatchObject(
         { code: "CF-QRY001" },

@@ -53,6 +53,9 @@ describe("content.media", () => {
     expect(await content.media.find().count()).toBe(1);
     expect(await content.media.get(id, { size: "medium" })).toMatchObject({ id, alt: "A lake" });
     await expect(content.media.find({ size: "huge" } as never)).rejects.toThrow("`size` is");
+    await expect(content.media.find({ limit: "all" } as never)).rejects.toThrow(
+      "`limit` isn't a whole number",
+    );
     const post = await content.posts?.create({ title: "Swim", slug: "swim", cover: id });
     await content.posts?.publish(post?.id ?? "");
     const [found] = (await content.posts?.find({ with: { cover: { size: 300 } } })) ?? [];

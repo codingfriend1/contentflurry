@@ -1,9 +1,12 @@
 import {
+  chosenFields,
   type Definitions,
   type Relation,
+  readOptions,
   relatedTo,
   relation,
   serve,
+  upsertQuery,
   type Verb,
 } from "@contentflurry/collections";
 import { f } from "@contentflurry/collections/schema";
@@ -18,7 +21,7 @@ import { buildPath } from "../data/paths.ts";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
 import { nearest } from "../errors/did-you-mean.ts";
 import { type Ask, adminOptionNames, isRecord, optionNames } from "./ask.ts";
-import { CommentContent, mostAtOnce, mostComments, namesIn } from "./comments.ts";
+import { CommentContent, mostAtOnce, mostComments } from "./comments.ts";
 import { InsightsService } from "./insights.ts";
 import { MediaContent, sizeOf } from "./media.ts";
 
@@ -223,15 +226,12 @@ export class ContentService {
 
   /** Makes it when nothing has what `which` says, and otherwise changes the one that does. */
   private upsert(type: string, ask: Ask, options: Ask): Data {
-    const query = this.has(type, "upsert", ask.which);
+    const wrong = (reason: string) =>
+      new ContentFlurryError("CF-QRY006", { type, verb: "upsert", reason });
+    const query = upsertQuery(ask.which, ["id", "status"], wrong);
     const { locale = this.options.locale ?? this.broker.defaultLocale } = options;
     const data = isRecord(ask.data) ? ask.data : null;
-    if (!data)
-      throw new ContentFlurryError("CF-QRY006", {
-        type,
-        verb: "upsert",
-        reason: "there are no fields to save",
-      });
+    if (!data) throw wrong("there are no fields to save");
     // Looking and making are one change, so two requests at once can't both make it.
     const doc = this.broker.together(() => {
       // Drafts too, which is refused to someone who sees none: they'd make another each time.
@@ -242,12 +242,9 @@ export class ContentService {
         ? this.change("update", id, data, options)
         : this.create(type, { ...this.asData(type, query), ...data }, { ...options, locale });
       if (find({ id: saved.id })) return saved;
-      throw new ContentFlurryError("CF-QRY006", {
-        type,
-        verb: "upsert",
-        reason:
-          "what it saves wouldn't be found by the same query, so the next time would make another one. Give what's in the query the same value in the data, or leave it out there",
-      });
+      throw wrong(
+        "what it saves wouldn't be found by the same query, so the next time would make another one. Give what's in the query the same value in the data, or leave it out there",
+      );
     });
     return this.one(doc);
   }
@@ -270,23 +267,6 @@ export class ContentService {
       ...(typeof options.locale === "string" ? { locale: options.locale } : {}),
       ...this.said("Created", options),
     });
-  }
-
-  /** What one has that's made when it isn't there. A new one gets it too, so it's found the next time. */
-  private has(type: string, verb: string, which: unknown): Data {
-    const wrong = (reason: string): never => {
-      throw new ContentFlurryError("CF-QRY006", { type, verb, reason });
-    };
-    const query = isRecord(which) ? which.query : undefined;
-    if (!isRecord(query) || !Object.keys(query).length)
-      return wrong('say what it has, such as { query: { slug: "soup" } }');
-    for (const [name, value] of Object.entries(query)) {
-      if (name === "id" || name === "status")
-        return wrong(`a new one can't be given its \`${name}\`, so look for it by a field`);
-      if (!["string", "number", "boolean"].includes(typeof value))
-        return wrong(`\`${name}\` has to be a plain value, since a new one gets it too`);
-    }
-    return query;
   }
 
   /** A query says one of several as it is: `{ categories: id }` is a post with that one in its list. */
@@ -406,33 +386,25 @@ export class ContentService {
 
   /** What the broker's query needs, from what was asked. */
   private asked(type: string, options: Ask): FindOptions {
-    const wrong = (reason: string): never => {
-      throw new ContentFlurryError("CF-QRY006", { type, verb: "find", reason });
-    };
-    const { query = {}, sort = {}, limit, skip, locale = this.options.locale } = options;
-    if (!isRecord(query)) return wrong("`query` isn't an object");
-    if (!isRecord(sort)) return wrong("`sort` isn't an object, such as { publishedAt: -1 }");
-    for (const [name, n] of Object.entries({ limit, skip }))
-      if (n !== undefined && !(Number.isInteger(n) && (n as number) >= 0))
-        return wrong(`\`${name}\` isn't a whole number`);
+    const wrong = (reason: string) =>
+      new ContentFlurryError("CF-QRY006", { type, verb: "find", reason });
+    const { query, sort, ...some } = readOptions(options, wrong);
+    const { locale = this.options.locale } = options;
     const { status, ...rest } = query;
     if (this.options.live && status !== undefined && status !== "published")
-      return wrong("a page only shows what's live, so `status` can only be `published`");
+      throw wrong("a page only shows what's live, so `status` can only be `published`");
     const wanted = status === undefined || status === "published" ? rest : query;
-    const by = Object.entries(sort);
-    const [field, way] = by[0] ?? [];
-    if (by.length > 1) return wrong("it can sort by one field");
-    if (field && way !== 1 && way !== -1) return wrong(`\`sort.${field}\` is 1 or -1`);
+    const [field, way] = sort[0] ?? [];
+    if (sort.length > 1) throw wrong("it can sort by one field");
     const most = field?.startsWith("insights.") ? this.insights().order(field.slice(9)) : undefined;
-    if (most && way !== -1) return wrong(`\`sort["${field}"]\` is -1, for the most first`);
+    if (most && way !== -1) throw wrong(`\`sort["${field}"]\` is -1, for the most first`);
     this.mayName(type, [...Object.keys(wanted), ...(field ? [field] : [])]);
     const drafts = this.seesDrafts(type, options);
     const asked: FindOptions = {
       query: wanted as Query,
       drafts,
       ...(most ? { most } : field ? { sort: { [field]: way as 1 | -1 } } : {}),
-      ...(limit === undefined ? {} : { limit: limit as number }),
-      ...(skip === undefined ? {} : { skip: skip as number }),
+      ...some,
       ...(typeof locale === "string" ? { locale } : {}),
       ...this.narrowed(type, options),
     };
@@ -537,7 +509,11 @@ export class ContentService {
   /** The fields that come along, or null for all of them. */
   private wanted(type: string, { fields, with: along }: Shape): string[] | null {
     const all = Object.keys(this.broker.types[type]?.fields ?? {});
-    const wanted = namesIn(type, fields, all);
+    const wanted = chosenFields(
+      fields,
+      all,
+      (reason) => new ContentFlurryError("CF-QRY006", { type, verb: "find", reason }),
+    );
     const only = wanted && isRecord(fields) && Object.values(fields).includes(true);
     if (only) this.mayName(type, wanted);
     return only && isRecord(along) ? [...wanted, ...Object.keys(along)] : wanted;

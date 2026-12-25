@@ -1,4 +1,4 @@
-import { strangeOption } from "@contentflurry/collections";
+import { readOptions, strangeOption } from "@contentflurry/collections";
 import { sizedName } from "@contentflurry/images";
 import type { Principal } from "../access/principal.ts";
 import type { Media } from "../data/broker/types.ts";
@@ -116,15 +116,14 @@ export class MediaContent {
   }
 
   private query(asked: Ask, wrong: (reason: string) => Error) {
-    const query = asked.query === undefined ? {} : asked.query;
-    if (!isRecord(query)) throw wrong("`query` isn't an object");
+    const { query, limit = 60 } = readOptions(asked, wrong);
     const name = Object.keys(query).find((key) => !queries.includes(key));
     if (name) throw wrong(`images can be found by their \`folder\` or a \`tag\`, not \`${name}\``);
     for (const value of Object.values(query))
       if (typeof value !== "string") throw wrong('a folder or a tag is a name, such as "Garden"');
     return {
       query: query as { folder?: string; tag?: string },
-      limit: whole(asked.limit, 60, 1, 1000),
+      limit: whole(limit, 60, 1, 1000),
       ...(typeof asked.after === "string" ? { after: asked.after } : {}),
     };
   }
