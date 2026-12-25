@@ -320,7 +320,7 @@ describe("admin", () => {
     expect(
       broker.find(ownerPrincipal, "posts", { query: { slug: "draft" }, drafts: true }),
     ).toHaveLength(1);
-    expect(broker.history(ownerPrincipal, made.id)).toHaveLength(1);
+    expect(broker.history.find(ownerPrincipal, made.id)).toHaveLength(1);
     // A stale version is refused, so an old tab can't overwrite newer work.
     await post("/admin/save/posts", {
       _id: made.id,
@@ -825,7 +825,7 @@ describe("admin", () => {
     await post("/admin/bulk/posts", { ...give, confirm: "yes" });
     expect(of().createdBy).toBe(ownerPrincipal.id);
 
-    broker.setAuthor(ownerPrincipal, id, by);
+    broker.sharing.setAuthor(ownerPrincipal, id, by);
     broker.staff.remove(ownerPrincipal, by);
     expect((await get(`/admin/edit/${id}`)).text).toContain("Robin (left)");
   });
@@ -876,11 +876,11 @@ describe("admin", () => {
     expect(of(draft.id).status).toBe("draft");
 
     // Again changes nothing, and something that can't be picked is ignored.
-    const before = broker.history(ownerPrincipal, live.id).length;
+    const before = broker.history.find(ownerPrincipal, live.id).length;
     await run("add:categories", cat.id);
     await run("add:categories", live.id);
     await run("add:title", cat.id);
-    expect(broker.history(ownerPrincipal, live.id)).toHaveLength(before);
+    expect(broker.history.find(ownerPrincipal, live.id)).toHaveLength(before);
 
     await run("remove:categories", other.id);
     for (const id of ids) expect(of(id).data.categories).toEqual([cat.id]);
@@ -1509,7 +1509,7 @@ describe("admin", () => {
       _then: "publish",
     });
     expect(broker.get(ownerPrincipal, id).data.title).toBe("Hello again");
-    const first = broker.history(ownerPrincipal, id).at(-1)?.id ?? "";
+    const first = broker.history.find(ownerPrincipal, id).at(-1)?.id ?? "";
     await post(`/admin/restore/${id}/${first}`, {});
     await post(`/admin/publish/${id}`, {});
     expect(broker.get(ownerPrincipal, id).data.title).toBe("Hello");
@@ -2040,7 +2040,7 @@ describe("sharing", () => {
       };
       expect((await see("/admin/content/posts")).text).not.toContain("Joint");
       expect((await see(`/admin/edit/${doc.id}`)).status).toBe(403);
-      broker.share(ownerPrincipal, doc.id, [who.principal.id]);
+      broker.sharing.set(ownerPrincipal, doc.id, [who.principal.id]);
       expect((await see("/admin/content/posts")).text).toContain("Joint");
       const page = await see(`/admin/edit/${doc.id}`);
       expect(page.status).toBe(200);
@@ -2091,11 +2091,11 @@ describe("sharing", () => {
 
     // Saving without touching the field changes nothing; a page opened earlier can't undo a removal.
     await save({});
-    expect(broker.sharing(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(true);
+    expect(broker.sharing.find(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(true);
     await save({ _share: [], _share_was: id });
-    expect(broker.sharing(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(false);
+    expect(broker.sharing.find(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(false);
     await save({ _share: id, _share_was: id });
-    expect(broker.sharing(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(false);
+    expect(broker.sharing.find(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(false);
 
     // A new item can be shared as it's made, and content versions never hold who it's shared with.
     await post("/admin/save/pages", { title: "Fresh", slug: "fresh", _share: id, _share_was: "" });
@@ -2209,7 +2209,7 @@ describe("check access", () => {
       "Only this is open: Create and write posts they made or that are shared with them.",
     );
     expect(no.text).toContain("live yet, so only people who can see drafts");
-    broker.share(ownerPrincipal, doc.id, [robin.id]);
+    broker.sharing.set(ownerPrincipal, doc.id, [robin.id]);
     const yes = await get(url(`person:${robin.id}`));
     expect(yes.text).toMatch(/>Yes<\/span><strong>Edit<\/strong>/);
     expect((await get(url("role:reviewer"))).text).toContain("Someone with the role Reviewer");

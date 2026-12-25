@@ -235,9 +235,9 @@ const saveSharing = (c: Context<AdminEnv>, id: string, body: Record<string, unkn
   const was = new Set(body._share_was.split(",").filter(Boolean));
   const now = new Set([body._share ?? []].flat().map(String).filter(Boolean));
   if (was.size === now.size && [...was].every((p) => now.has(p))) return;
-  const current = (broker.sharing(me, { id }) ?? []).filter((p) => p.shared).map((p) => p.id);
+  const current = (broker.sharing.find(me, { id }) ?? []).filter((p) => p.shared).map((p) => p.id);
   const kept = current.filter((p) => now.has(p) || !was.has(p));
-  broker.share(me, id, [...kept, ...[...now].filter((p) => !was.has(p))]);
+  broker.sharing.set(me, id, [...kept, ...[...now].filter((p) => !was.has(p))]);
 };
 
 // Who can open a page that isn't live yet. Like sharing, only a change made on this page counts.
@@ -249,7 +249,7 @@ const saveAudience = (c: Context<AdminEnv>, id: string, body: Record<string, unk
   const group = audience === "members" ? groupFrom(c, body._group) : null;
   if (audience === body._audience_was && (group ?? "") === (body._group_was ?? "")) return;
   if (broker.get(me, id, { drafts: true }).publishedVersionId) return;
-  broker.setAudience(me, id, audience, group);
+  broker.sharing.setAudience(me, id, audience, group);
 };
 
 // Who it's by. An autosave leaves it alone, since a live page shows the new name at once.
@@ -257,7 +257,7 @@ const saveAuthor = (c: Context<AdminEnv>, id: string, body: Record<string, unkno
   const { broker, me } = c.var;
   const author = body._author;
   if (typeof author !== "string" || !author || author === body._author_was) return;
-  broker.setAuthor(me, id, author);
+  broker.sharing.setAuthor(me, id, author);
 };
 
 // The form leaves out fields someone's role doesn't let them change, so a missing one isn't
@@ -362,7 +362,7 @@ action("/unpublish/:id", "unpublished", (id, c) =>
 );
 for (const audience of audiences)
   action(`/audience/:id/${audience}`, `for-${audience}`, (id, c) =>
-    c.var.broker.setAudience(
+    c.var.broker.sharing.setAudience(
       c.var.me,
       id,
       audience,
@@ -417,7 +417,7 @@ function editor(
     who,
   } = c.var;
   const { publishing } = formFor(broker, type);
-  const history = doc && publishing ? broker.history(me, doc.id) : [];
+  const history = doc && publishing ? broker.history.find(me, doc.id) : [];
   const schedule = doc && publishing ? broker.schedule.of(me, doc.id) : null;
   const live = publishing && doc?.publishedVersionId ? broker.get(me, doc.id) : null;
   const access = broker.fieldAccess(me, doc ? { id: doc.id } : type);
@@ -573,7 +573,7 @@ function writer(
   doc: Doc | null,
   visual: boolean,
   ctx: {
-    history: ReturnType<Broker["history"]>;
+    history: ReturnType<Broker["history"]["find"]>;
     schedule: ReturnType<Broker["schedule"]["of"]>;
     live: Doc | null;
     previewUrl: string | null;
@@ -1015,7 +1015,7 @@ function authorField(c: Context<AdminEnv>, doc: Doc | null): Html | "" {
 // "Shared with": one or more people, on every content type. Left out for someone who can't share it.
 function shareField(c: Context<AdminEnv>, type: string, doc: Doc | null): Html | "" {
   const { broker, manages, me } = c.var;
-  const people = broker.sharing(me, doc ? { id: doc.id } : type);
+  const people = broker.sharing.find(me, doc ? { id: doc.id } : type);
   if (!people) return "";
   if (!people.length)
     return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet.

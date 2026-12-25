@@ -117,7 +117,7 @@ afterEach(() => site.close());
 
 const post = (slug: string, group: string | null, more: Record<string, unknown> = {}) => {
   const doc = site.broker.createDraft(owner(), "posts", { title: `Title ${slug}`, slug, ...more });
-  site.broker.setAudience(owner(), doc.id, "members", group);
+  site.broker.sharing.setAudience(owner(), doc.id, "members", group);
   site.broker.publish(owner(), doc.id);
   return `/blog/${slug}`;
 };
@@ -273,7 +273,7 @@ describe("groups of members", () => {
     await v.signIn();
     expect((await v.get(path)).status).toBe(200);
     const doc = site.broker.bySlug(owner(), "posts", "lesson");
-    site.broker.setAudience(owner(), doc?.id ?? "", "members");
+    site.broker.sharing.setAudience(owner(), doc?.id ?? "", "members");
     await give({ does: "end" }, "course");
     expect(groups.get("donations:autumn")).toBeNull();
     expect(groups.of(sam)).toEqual([]);

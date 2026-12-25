@@ -65,7 +65,7 @@ beforeAll(async () => {
   }).id;
   const garlic = broker.find(owner, "posts", { query: { slug: "planting-garlic" } })[0];
   ids.post = garlic?.id as string;
-  ids.version = broker.history(owner, ids.post).at(-1)?.id as string;
+  ids.version = broker.history.find(owner, ids.post).at(-1)?.id as string;
   const draft = (slug: string) =>
     broker.createDraft(owner, "posts", { title: `Draft ${slug}`, slug }).id;
   ids.draft = draft("draft");
@@ -73,7 +73,7 @@ beforeAll(async () => {
   ids.scheduled = draft("later");
   broker.schedule.publishAt(owner, ids.scheduled, new Date("2099-01-01T00:00:00Z"));
   ids.members = draft("for-members");
-  broker.setAudience(owner, ids.members, "members");
+  broker.sharing.setAudience(owner, ids.members, "members");
   ids.other = broker.images.create(owner, {
     bytes: picture("bread-dawn"),
     filename: "other.webp",

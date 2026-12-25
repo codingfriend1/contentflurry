@@ -312,7 +312,7 @@ describe("a new page", () => {
       "one for the team",
       () => {
         const doc = broker.createDraft(owner, "posts", { title: "Inside", slug: "inside" });
-        broker.setAudience(owner, doc.id, "team");
+        broker.sharing.setAudience(owner, doc.id, "team");
         broker.publish(owner, doc.id);
         return doc.id;
       },
@@ -367,7 +367,7 @@ describe("a new page", () => {
     broker.subscribers.startDue();
     const mail = broker.subscribers.takeMail();
     if (mail) broker.subscribers.recordMail(mail, null);
-    broker.setAudience(owner, id, "members");
+    broker.sharing.setAudience(owner, id, "members");
     expect(sendAll()).toEqual([]);
     expect(broker.subscribers.mailing(id)).toMatchObject({ status: "sent", sent: 1, total: 2 });
   });

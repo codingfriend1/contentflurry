@@ -183,7 +183,7 @@ describe("Renderer with the starter theme", () => {
   it("keeps pages for members apart, and never keeps one made private while it was being drawn", async () => {
     const id = publish("posts", { title: "Plans", slug: "plans" }).id;
     const drawing = renderer.render("/blog/plans");
-    broker.setAudience(owner, id, "members");
+    broker.sharing.setAudience(owner, id, "members");
     await drawing;
     const guest = await renderer.render("/blog/plans");
     expect(guest).toMatchObject({ status: 404, private: true });

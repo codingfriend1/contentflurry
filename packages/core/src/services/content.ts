@@ -210,14 +210,12 @@ export class ContentService {
           run: (type, ask) => {
             const id = this.which(type, ask.which);
             if (!id) throw new ContentFlurryError("CF-DOC001", { what: type, id: "that matches" });
-            return this.broker.history(this.p, id);
+            return this.broker.history.find(this.p, id);
           },
         },
-        version: withVersion((_type, id, version) =>
-          this.broker.versionContent(this.p, id, version),
-        ),
+        version: withVersion((_type, id, version) => this.broker.history.get(this.p, id, version)),
         revert: withVersion((_type, id, version) =>
-          this.one(this.broker.revert(this.p, id, version)),
+          this.one(this.broker.history.revert(this.p, id, version)),
         ),
       },
     });

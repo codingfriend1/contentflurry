@@ -65,7 +65,7 @@ describe("the address AI agents connect to", () => {
     const { id, preview } = JSON.parse(made.text) as { id: string; preview: string };
     expect((await site.app.request(preview)).status).toBe(200);
     expect((await site.app.request("/blog/hello")).status).toBe(404);
-    expect(site.broker.history(owner, id)[0]?.message).toBe("Drafted by Cursor");
+    expect(site.broker.history.find(owner, id)[0]?.message).toBe("Drafted by Cursor");
     const refused = await call("content_publish", { id });
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain("CF-API002");

@@ -150,7 +150,7 @@ describe("comments on the site", () => {
   });
 
   it("doesn't give away the title of a page for members", async () => {
-    site.broker.setAudience(owner, post, "members");
+    site.broker.sharing.setAudience(owner, post, "members");
     const res = await new Browser().send(`/account/comment?on=${post}`);
     expect(at(res)).toContain("/account/sign-in");
   });

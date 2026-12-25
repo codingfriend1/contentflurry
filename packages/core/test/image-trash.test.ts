@@ -185,7 +185,7 @@ describe("taking an image out of every page", () => {
     expect(JSON.stringify(data)).not.toContain(a.id);
     expect(JSON.stringify(data)).toContain("See it");
     // The page before is still in its history.
-    expect(broker.history(owner, doc.id).length).toBeGreaterThan(1);
+    expect(broker.history.find(owner, doc.id).length).toBeGreaterThan(1);
   });
 
   it("handles old HTML, where it's only a picture", () => {
@@ -221,8 +221,8 @@ describe("the trash, for images", () => {
     broker.images.swap(owner, b.id, null);
     broker.images.trash(owner, a.id);
     broker.images.trash(owner, b.id);
-    const [first] = broker.history(owner, doc.id).filter((v) => v.id === doc.versionId);
-    broker.revert(owner, doc.id, first?.id ?? "");
+    const [first] = broker.history.find(owner, doc.id).filter((v) => v.id === doc.versionId);
+    broker.history.revert(owner, doc.id, first?.id ?? "");
     later(trashDays + 1);
     expect(broker.trash.prune()).toBe(1);
     expect(existsSync(join(dir, "media", a.id))).toBe(false);

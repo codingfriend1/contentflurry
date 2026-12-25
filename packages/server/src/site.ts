@@ -142,7 +142,7 @@ export async function createSite(
     ...(errors ? { errorLog: errors } : {}),
     confirmChanges: options.confirm !== false,
   });
-  const pruned = broker.pruneAllVersions();
+  const pruned = broker.history.prune();
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
   folders.register(broker);
   const plugins = new PluginHost({

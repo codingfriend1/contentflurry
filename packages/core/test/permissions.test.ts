@@ -189,9 +189,9 @@ describe("permissions of their own", () => {
     const share: Permission = { can: ["share"], tables: ["book"], whose: "own", if: true };
     const [ann, ben] = [person("Ann", writes), person("Ben", writes, share)];
     const helper = person("Helper", { ...writes, whose: "shared" });
-    expect(() => broker.share(ann, book(ann, "A").id, [helper.id])).toThrow(refused);
+    expect(() => broker.sharing.set(ann, book(ann, "A").id, [helper.id])).toThrow(refused);
     const theirs = book(ben, "B");
-    broker.share(ben, theirs.id, [helper.id]);
+    broker.sharing.set(ben, theirs.id, [helper.id]);
     expect(seen(helper, [theirs])).toBe("B");
     // Only sharing opens no fields, but writing opens them on the same books.
     expect(broker.sees(ben, "book", "notes")).toBe(true);

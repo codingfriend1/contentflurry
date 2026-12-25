@@ -38,7 +38,7 @@ tool(
   "content_versions",
   "List a document's versions, newest first, to find one to restore.",
   { id: z.string() },
-  ({ id }) => untrusted(JSON.stringify(broker.history(agent(), id))),
+  ({ id }) => untrusted(JSON.stringify(broker.history.find(agent(), id))),
   { readOnlyHint: true },
 );
 ```

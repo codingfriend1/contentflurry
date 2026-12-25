@@ -141,7 +141,7 @@ describe("reacting to what happens", () => {
       await noteTaker("media.added", "other"),
     );
     const doc = broker.createDraft(owner, "pages", { title: "Club", slug: "club" });
-    broker.setAudience(owner, doc.id, "members");
+    broker.sharing.setAudience(owner, doc.id, "members");
     broker.publish(owner, doc.id);
     expect(await work()).toBe(0);
   });

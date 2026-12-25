@@ -167,7 +167,7 @@ describe("search for members with groups (D-212)", () => {
       slug: "letters",
       body: body("The quokka letter"),
     });
-    broker.setAudience(owner, d.id, "members", "donations:supporters");
+    broker.sharing.setAudience(owner, d.id, "members", "donations:supporters");
     broker.publish(owner, d.id);
     const member = (groups: string[]): Principal => ({
       id: "system:render-member",

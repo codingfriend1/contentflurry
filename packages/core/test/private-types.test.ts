@@ -71,7 +71,7 @@ describe("a plugin's types with pages", () => {
     expect(broker.isCollected("note")).toBe(true);
     // Kept in the kind's own table now, as it says, without its versions.
     expect(broker.get(owner, id, { drafts: true }).data.title).toBe("One");
-    expect(() => broker.history(owner, id)).toThrow(/never published/);
+    expect(() => broker.history.find(owner, id)).toThrow(/never published/);
     // And it can't go back and forth: what's there now may be private.
     expect(broker.pluginKinds.set({ note: paged })).toEqual(["note"]);
   });

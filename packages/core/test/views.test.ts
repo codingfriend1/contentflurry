@@ -373,7 +373,7 @@ describe("views in groups", () => {
     const b = post("b", 2);
     broker.views.add(view(a, { path: "/blog/a" }));
     broker.views.add(view(b, { path: "/blog/b" }));
-    broker.setAudience(owner, a, "team");
+    broker.sharing.setAudience(owner, a, "team");
     broker.unpublish(owner, b);
     broker.updateDraft(
       owner,
