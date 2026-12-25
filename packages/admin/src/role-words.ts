@@ -60,6 +60,11 @@ export const areaBoxes: readonly (readonly [id: string, words: string, Permissio
     { can: ["see", "create", "write", "delete"], tables: ["members"], ...whole },
   ],
   [
+    "groups",
+    "make and change groups of members",
+    { can: ["see", "create", "write", "delete"], tables: ["groups"], ...whole },
+  ],
+  [
     "redirects",
     "see and add redirects",
     { can: ["see", "create"], tables: ["redirects"], ...whole },

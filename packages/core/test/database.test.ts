@@ -90,7 +90,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"109 989feb1c1cdc"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"110 989feb1c1cdc"`);
 });
 
 it("removes the table comments were in before they were items, and keeps the items", () => {
@@ -184,7 +184,7 @@ it("lets every role that could delete things delete them forever", () => {
     `INSERT INTO roles (id, name, description, permissions, created_at, updated_at)
       VALUES ('${id}', '${id}', '', '${JSON.stringify([{ can, tables: ["posts"], fields: ["all"] }])}', '${at}', '${at}');`;
   old.exec(`${role("deletes", ["see", "delete"])} ${role("reads", ["see"])}
-    PRAGMA user_version = ${latestVersion - 1};`);
+    PRAGMA user_version = ${latestVersion - 2};`);
   old.close();
   const now = openDatabase(path);
   const opens = (id: string) =>
@@ -198,6 +198,31 @@ it("lets every role that could delete things delete them forever", () => {
     limits: { most: "any", confirm: "none", tell: [] },
   });
   expect(opens("reads")).toHaveLength(1);
+  now.close();
+});
+
+it("lets every role that could see or change groups still do so", () => {
+  const path = file();
+  const old = openDatabase(path);
+  const at = "2026-01-01T00:00:00.000Z";
+  const role = (id: string, can: string[], table: string) =>
+    `INSERT INTO roles (id, name, description, permissions, created_at, updated_at)
+      VALUES ('${id}', '${id}', '', '${JSON.stringify([{ can, tables: [table], fields: ["all"] }])}', '${at}', '${at}');`;
+  old.exec(`${role("looks", ["see"], "members")} ${role("manages", ["see", "write"], "members")}
+    ${role("adds", ["create"], "members")} ${role("writes", ["see", "write"], "posts")}
+    PRAGMA user_version = ${latestVersion - 1};`);
+  old.close();
+  const now = openDatabase(path);
+  const given = (id: string) =>
+    JSON.parse(
+      (now.prepare("SELECT permissions FROM roles WHERE id = ?").get(id) as { permissions: string })
+        .permissions,
+    ).slice(1);
+  const groups = { tables: ["groups"], fields: ["all"], whose: "any", if: true };
+  expect(given("looks")).toEqual([{ can: ["see"], ...groups }]);
+  expect(given("manages")).toEqual([{ can: ["see", "create", "write", "delete"], ...groups }]);
+  expect(given("adds")).toEqual([]);
+  expect(given("writes")).toEqual([]);
   now.close();
 });
 
@@ -217,7 +242,7 @@ it("keeps one order for each kind as each item's place, with a category's own or
     ${doc("a", "pages", { title: "About" })}
     ${doc("site", "branding", { title: "Bakery", orders: { posts: ["p1", "p2", "p3"], pages: ["a"] } })}
     ${doc("bread", "categories", { name: "Bread", postOrder: ["p3", "p1", "p4", 3] })}
-    PRAGMA user_version = ${latestVersion - 1};
+    PRAGMA user_version = ${latestVersion - 2};
   `);
   old.close();
   const now = openDatabase(path);

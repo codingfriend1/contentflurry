@@ -599,21 +599,7 @@ const members = table({
   },
 });
 
-/** Groups made in the admin or by a plugin. Those a plugin's definition names aren't kept here. */
-const groups = table({
-  about: "nothing",
-  restore: "keep",
-  columns: {
-    /** With the plugin that made it, if one did: `courses:autumn`. */
-    name: text().key(),
-    label: text(),
-    what: text().default(""),
-    /** The page of the site where someone can join. */
-    joinPath: text().optional(),
-    createdAt: time(),
-    updatedAt: time(),
-  },
-});
+const groups = tableOf(people.groups);
 
 /** People of the kinds plugins keep, such as a shop's customers, by address (D-220). */
 const users = table({

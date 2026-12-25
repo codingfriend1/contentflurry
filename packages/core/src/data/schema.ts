@@ -175,6 +175,28 @@ CREATE INDEX IF NOT EXISTS ability_uses_by_ability_at ON ability_uses (ability, 
     const place = db.prepare("UPDATE documents SET place = ? WHERE id = ? AND type = ?");
     for (const [kind, list] of lists) for (const [n, id] of list.entries()) place.run(n, id, kind);
   },
+  // 0.36.0: groups have a permission of their own, so roles that could see or change them still can.
+  (db) => {
+    const roles = db.prepare("SELECT id, permissions FROM roles").all() as {
+      id: string;
+      permissions: string;
+    }[];
+    for (const { id, permissions } of roles) {
+      const had = JSON.parse(permissions) as { can?: string[]; tables?: string[] }[];
+      const could = (op: string) =>
+        had.some((p) => p.tables?.includes("members") && p.can?.includes(op));
+      const can = [
+        ...(could("see") ? ["see"] : []),
+        ...(could("write") ? ["create", "write", "delete"] : []),
+      ];
+      if (!can.length) continue;
+      const groups = { can, tables: ["groups"], fields: ["all"], whose: "any", if: true };
+      db.prepare("UPDATE roles SET permissions = ? WHERE id = ?").run(
+        JSON.stringify([...had, groups]),
+        id,
+      );
+    }
+  },
 ];
 
 /** The version of a database that has everything. */

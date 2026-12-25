@@ -59,7 +59,7 @@ const peopleCard = (c: Context<AdminEnv>, group: Group): Html => {
 };
 
 const onePage = (c: Context<AdminEnv>, group: Group) => {
-  const { broker, page, button } = c.var;
+  const { broker, me, page, button } = c.var;
   const { groups } = broker;
   const plugin = pluginOf(group.name);
   const pages = groups.pagesFor(group.name);
@@ -79,7 +79,7 @@ const onePage = (c: Context<AdminEnv>, group: Group) => {
           <p>${group.what[0]?.toUpperCase()}${group.what.slice(1)}.${group.join ? html` They join at <a href="${group.join}">${group.join}</a>.` : ""}</p>
           </section>`
     }
-    ${peopleCard(c, group)}
+    ${broker.may(me, "see", "members") ? peopleCard(c, group) : ""}
     ${
       isMade
         ? html`<section class="card"><h2>Delete this group</h2>${
@@ -96,7 +96,7 @@ const onePage = (c: Context<AdminEnv>, group: Group) => {
 groupPages.get("/", (c) => {
   const { broker, me, page } = c.var;
   const { groups } = broker;
-  const sizes = groups.sizes(me); // Refuses anyone who can't see members.
+  const sizes = groups.sizes(me); // Refuses anyone who can't see groups.
   const edit = c.req.query("edit");
   const group = edit === undefined ? null : groups.get(edit);
   if (edit !== undefined && !group) return c.notFound();

@@ -15,7 +15,7 @@ A role is a list of permissions, and each one opens something. **Everything else
 | Editor | Writing, publishing and deleting posts, pages, categories and tags. Images, comments and redirects |
 | Writer | Their own posts, and ones shared with them, for someone else to publish. Adding images |
 | Designer | The theme, its settings, menus, and adding images |
-| Community | Members and comments |
+| Community | Members, their groups, and comments |
 | Reviewer | Reading drafts, without changing anything |
 | AI helper | What Claude can do. [Limit it](/guides/claude-desktop#limit-what-claude-can-reach) |
 

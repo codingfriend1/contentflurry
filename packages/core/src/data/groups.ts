@@ -1,8 +1,10 @@
+import { type Records, recordsOf } from "@contentflurry/query";
 import type { CheckName } from "../access/checks.ts";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { cleanAddress, isMailAddress } from "./mail.ts";
 import { type BrokerHost, memberPrefix } from "./members.ts";
+import type { RowOf } from "./tables.ts";
 
 /**
  * Groups of users, such as Supporters, which open pages kept for them (D-212). People are in them by
@@ -69,7 +71,7 @@ export class Groups {
     const said = cleaned({ label: "", what: "", join: null, ...words });
     this.host.change(() => {
       const at = this.host.now();
-      this.db.groups.add({ name, ...stored(said), createdAt: at, updatedAt: at });
+      this.kept(p).create({ name, ...stored(said), createdAt: at, updatedAt: at });
       this.host.audit(p, "group.create", name, `Made the group ${said.label}`);
     });
     return { name, ...said };
@@ -79,7 +81,7 @@ export class Groups {
     this.mayChange(p, name, "change groups");
     const said = cleaned({ ...this.made(name), ...words });
     this.host.change(() => {
-      this.db.groups.find({ name }).set({ ...stored(said), updatedAt: this.host.now() });
+      this.kept(p).update({ name }, { ...stored(said), updatedAt: this.host.now() });
       this.host.audit(p, "group.update", name, `Changed the group ${said.label}`);
     });
     return { name, ...said };
@@ -96,7 +98,7 @@ export class Groups {
       );
     this.host.change(() => {
       this.db.groupMembers.find({ inGroup: name }).remove();
-      this.db.groups.find({ name }).remove();
+      this.kept(p).remove({ name });
       this.host.audit(p, "group.delete", name, `Deleted the group ${label}`);
     });
   }
@@ -187,7 +189,7 @@ export class Groups {
 
   /** How many are in each group now. */
   sizes(p: Principal): Map<string, number> {
-    this.mayManage(p, "see who's in a group");
+    this.mayManage(p, "see groups");
     const rows = this.db.ask<{ name: string; n: number }>(
       `SELECT in_group AS name, count(*) AS n FROM group_members WHERE until IS NULL OR until > ? GROUP BY 1`,
       this.host.now(),
@@ -242,7 +244,12 @@ export class Groups {
     return { label: group.label, what: group.what, join: group.join };
   }
 
-  /** People need to manage members. A plugin can only touch groups of its own. */
+  /** The groups that are kept, asked as this person. A plugin has no role: `mayChange` keeps it to its own. */
+  private kept(p: Principal): Records<RowOf<"groups">> {
+    return p.kind === "plugin" ? recordsOf(this.db.groups) : this.host.asPerson(p).content.groups;
+  }
+
+  /** People need a role that opens it. A plugin can only touch groups of its own. */
   private mayChange(p: Principal, name: string, to: CheckName): void {
     if (p.kind !== "plugin") this.mayManage(p, to);
     else if (!name.startsWith(`${p.id.slice("plugin:".length)}:`))

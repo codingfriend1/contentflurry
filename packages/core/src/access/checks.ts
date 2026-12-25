@@ -56,11 +56,12 @@ export const siteChecks = {
   // Fit content
   "see what doesn't fit the site's content types": { can: "see", table: "settings", person: true },
   // Groups
-  "make groups": { can: "write", table: "members", person: true, confirm: true },
-  "change groups": { can: "write", table: "members", person: true, confirm: true },
-  "delete groups": { can: "write", table: "members", person: true, confirm: true },
+  "make groups": { can: "create", table: "groups", person: true, confirm: true },
+  "change groups": { can: "write", table: "groups", person: true, confirm: true },
+  "delete groups": { can: "delete", table: "groups", person: true, confirm: true },
   "put members in a group": { can: "write", table: "members", person: true, confirm: true },
   "take members out of a group": { can: "write", table: "members", person: true, confirm: true },
+  "see groups": { can: "see", table: "groups", person: true },
   "see who's in a group": { can: "see", table: "members", person: true },
   // Images
   "look at images": { can: "read", table: "images" },

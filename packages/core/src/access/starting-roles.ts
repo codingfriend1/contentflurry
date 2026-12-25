@@ -135,7 +135,7 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
     ...role("Community", [
       {
         can: ["see", "create", "write", "delete"],
-        tables: ["members"],
+        tables: ["members", "groups"],
         fields: ["all"],
         whose: "any",
         if: true,

@@ -14,6 +14,8 @@ export const areas = {
   // Approving, answering and removing them.
   comments: ["write"],
   members: ["see", "create", "write", "delete"],
+  // The groups themselves. Who's in one is about members, so that's opened with them.
+  groups: ["see", "create", "write", "delete"],
   redirects: ["see", "create", "write"],
   // Creating one is suggesting it. Publishing is choosing which one the site uses.
   themes: ["see", "create", "publish", "delete"],

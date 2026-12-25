@@ -4,7 +4,7 @@ import type { Principal } from "../access/principal.ts";
 import type { Facts, Fields, Operation, Permission, Table } from "../access/role.ts";
 import type { Database } from "../data/database.ts";
 import type { Collection, RecordOf } from "./collection.ts";
-import { invites, roles, teams } from "./people.ts";
+import { groups, invites, roles, teams } from "./people.ts";
 import { settings } from "./settings.ts";
 import * as signIns from "./sign-ins.ts";
 import { activity, redirects, savedViews } from "./site.ts";
@@ -12,6 +12,7 @@ import { activity, redirects, savedViews } from "./site.ts";
 /** Every collection, by the name code asks it by: `site.asPerson(p).content.passkeys`. */
 export const collections = {
   ...signIns,
+  groups,
   teams,
   roles,
   invites,
@@ -88,6 +89,10 @@ export const lockedAsking: Readonly<
     ops: ["create", "write", "delete"],
     why: "Teams give roles to the people in them, so making, changing or deleting one asks for a passkey.",
   },
+  groups: {
+    ops: ["create", "write", "delete"],
+    why: "Groups open pages kept for some members, so making, changing or deleting one asks for a passkey.",
+  },
   roles: {
     ops: ["create", "write", "delete"],
     why: "Roles say what people can do, so making, changing or deleting one asks for a passkey.",
@@ -119,9 +124,10 @@ export function asksAlways(
 
 /**
  * Collections only a person may ask, whatever an AI helper, a key or a plugin was allowed. The settings
- * name the accounts the site sends through, even without their passwords.
+ * name the accounts the site sends through, even without their passwords. A plugin has groups of its own,
+ * which it changes with `groups`.
  */
-const forPeopleOnly: readonly string[] = ["settings", "savedViews"];
+const forPeopleOnly: readonly string[] = ["settings", "savedViews", "groups"];
 
 /** A collection's fields, for a permission's conditions about them, such as `{ shared: true }`. */
 export const collectionDef = (on: string): Table | undefined =>
