@@ -213,10 +213,8 @@ describe("the examples in the docs", () => {
         "theme-sdk/src/index.tsx",
         ["Theme", "PageContext", "LayoutProps", "DocumentProps", "Search"],
       ],
-      [
-        "schema/src/content.ts",
-        ["ItemBase", "TextFacts", "Found", "ContentOf", "FindOptions", "GetOptions"],
-      ],
+      ["schema/src/content.ts", ["ItemBase", "TextFacts", "Found", "ContentOf"]],
+      ["../libraries/collections/src/query/client.ts", ["FindOptions", "GetOptions"]],
       ["schema/src/people.ts", ["GroupsApi", "GroupMembers", "PeopleOf", "PeopleActions"]],
       ["schema/src/insights.ts", ["Insights", "InsightsApi"]],
     ];

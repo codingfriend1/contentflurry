@@ -84,7 +84,11 @@ execFileSync(
 );
 const types = ["cli/src/testing", "plugins/src/testing", "plugin-sdk", "theme-sdk", "schema"];
 for (const path of types.map((t) => (t.includes("/") ? `${t}.d.ts` : t)))
-  cpSync(join(build, "types", path), join(out, "types", path), { recursive: true });
+  cpSync(join(build, "types/packages", path), join(out, "types", path), { recursive: true });
+// The libraries the types above name, such as the collections library's fields.
+cpSync(join(build, "types/libraries/collections"), join(out, "types/collections"), {
+  recursive: true,
+});
 // Not made by the compiler, so it isn't among those, and nothing there names it yet.
 const sdkTypes = join(out, "types/theme-sdk/src");
 cpSync(join(root, "packages/theme-sdk/src/originals.d.ts"), join(sdkTypes, "originals.d.ts"));
