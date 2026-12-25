@@ -15,7 +15,7 @@
     "@contentflurry/limits": "workspace:*",
     "@contentflurry/plugins": "workspace:*",
     "@contentflurry/schema": "workspace:*",
-    "hono": "5.0.3"
+    "hono": "5.0.5"
   },
   "devDependencies": {
     "@tiptap/core": "3.35.3",
