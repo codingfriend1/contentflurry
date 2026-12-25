@@ -20,6 +20,7 @@ import { nearest } from "../errors/did-you-mean.ts";
 import { type Ask, adminOptionNames, isRecord, optionNames } from "./ask.ts";
 import { CommentContent, mostAtOnce, mostComments, namesIn } from "./comments.ts";
 import { InsightsService } from "./insights.ts";
+import { MediaContent, sizeOf } from "./media.ts";
 
 export interface ContentServiceOptions {
   locale?: string;
@@ -62,6 +63,7 @@ export class ContentService {
   private readonly p: Principal;
   private readonly options: ContentServiceOptions;
   private readonly comments: CommentContent;
+  private readonly media: MediaContent;
   private readonly served: (type: string, verb: string, ask: Ask) => unknown;
 
   constructor(broker: Broker, p: Principal, options: ContentServiceOptions = {}) {
@@ -71,6 +73,7 @@ export class ContentService {
     this.comments = new CommentContent(broker, p, options, (type, ids, how) =>
       this.inOrder([type], ids, how),
     );
+    this.media = new MediaContent(broker, p, options);
     this.served = this.serving();
   }
 
@@ -82,6 +85,7 @@ export class ContentService {
   /** One call, as it comes out of a sandbox. Nothing in `ask` is known to be what it should be. */
   call(type: string, verb: string, ask: Ask): unknown {
     if (type === "comments") return this.comments.call(verb, ask);
+    if (type === "media") return this.media.call(verb, ask);
     return this.served(type, verb, ask);
   }
 
@@ -726,6 +730,17 @@ export class ContentService {
     for (const [name, how] of Object.entries(along as With)) {
       if (!how) continue;
       const shape = isRecord(how) ? { fields: how.fields, with: how.with } : {};
+      const media = this.broker.types[type]?.fields[name];
+      if (media?.kind === "media") {
+        // The pictures in place of their ids, at the size asked for.
+        const width = sizeOf(isRecord(how) ? how.size : undefined);
+        for (const item of items) {
+          const ids = [item[name] ?? []].flat().filter((id) => typeof id === "string");
+          const found = this.media.get(ids, width);
+          item[name] = media.many ? found : (found[0] ?? null);
+        }
+        continue;
+      }
       const { limit, sort } = isRecord(how) ? how : {};
       const ask = {
         ...shape,
