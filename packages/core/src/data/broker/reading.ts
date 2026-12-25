@@ -332,7 +332,7 @@ export abstract class Reading extends People {
   }
 
   /** The types a query looks at: its own, and those it looks through. A page is drawn again when one changes. */
-  typesIn(type: string, query?: Query | null, _sort?: FindOptions["sort"]): string[] {
+  typesIn(type: string, query?: Query | null): string[] {
     // A list someone put in order changes with `type`: putting it in order tells `type:` too.
     const through = Object.entries(query ?? {}).flatMap(([name, value]) => {
       const field = this.types[type]?.fields[name];

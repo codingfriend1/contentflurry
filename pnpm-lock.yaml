@@ -438,9 +438,6 @@ importers:
       '@contentflurry/images':
         specifier: workspace:*
         version: link:../../libraries/images
-      '@contentflurry/limits':
-        specifier: workspace:*
-        version: link:../../libraries/limits
       '@contentflurry/log':
         specifier: workspace:*
         version: link:../../libraries/log
@@ -683,9 +680,6 @@ importers:
       '@contentflurry/theme-starter':
         specifier: workspace:*
         version: link:../../themes/starter
-      '@hono/node-server':
-        specifier: 2.1.13
-        version: 2.1.13(hono@5.0.3)
       hono:
         specifier: 5.0.3
         version: 5.0.3
@@ -2405,10 +2399,6 @@ snapshots:
   '@hono/node-server@2.1.13(hono@4.13.27)':
     dependencies:
       hono: 4.13.27
-
-  '@hono/node-server@2.1.13(hono@5.0.3)':
-    dependencies:
-      hono: 5.0.3
 
   '@jitl/quickjs-ffi-types@0.32.0': {}
 

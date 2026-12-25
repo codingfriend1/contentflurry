@@ -4,6 +4,5 @@ export {
   type Input,
   type InputOptions,
   inputOf,
-  inputsOf,
   labelOf,
 } from "./inputs.ts";

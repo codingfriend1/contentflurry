@@ -436,8 +436,7 @@ export class ContentService {
       ...(typeof locale === "string" ? { locale } : {}),
       ...this.narrowed(type, options),
     };
-    for (const t of this.broker.typesIn(type, asked.query, asked.sort))
-      this.options.onRead?.(`type:${t}`);
+    for (const t of this.broker.typesIn(type, asked.query)) this.options.onRead?.(`type:${t}`);
     if (most) this.options.onRead?.(`insights:by:${most}`);
     return asked;
   }

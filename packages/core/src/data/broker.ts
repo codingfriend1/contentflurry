@@ -34,10 +34,9 @@ import { Views } from "./views.ts";
  * The only path to data (invariant 1). Every method takes the calling principal and
  * checks permissions here, never in callers (invariant 2).
  *
- * It's one class, written in layers: each file in `broker/` covers one area and builds on the ones
- * before it, in the order the README lists. A layer can only use what's under it, so there are no
- * circles to follow. What isn't content is grouped by subject, such as `roles` and `images`: classes
- * that stand on their own and get only what they need from here (D-229).
+ * Each subject, such as `roles`, `history` or `images`, is a class of its own that gets only what it
+ * needs from here (D-142). What they all use is in the layers in `broker/`, in the order the README
+ * lists. A layer can only use what's under it, so there are no circles to follow.
  */
 export class Broker extends Subjects {
   /**

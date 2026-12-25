@@ -12,7 +12,7 @@ await host.call("guestbook", "actions/sign", { req: { form: { name: "Ada" } } })
 
 Each function in a plugin is written where it's named, and `host.call` runs one by that path, such as `actions/sign` or `widgets/form`. It runs in a new sandbox each time, with a second and 32 MB. It has no memory of the last run: what it wants to keep, it saves as content of its own type.
 
-What the host does with plugins is grouped by subject, with the [verbs of the core](../core/src/data/README.md#the-other-subjects) (D-229). What's about plugins themselves is on the host: `find`, `status`, `save`, `remove`, `isActive`.
+What the host does with plugins is grouped by subject, with the [verbs of the core](../core/src/data/README.md#the-subjects) (D-229). What's about plugins themselves is on the host: `find`, `status`, `save`, `remove`, `isActive`.
 
 | | |
 | --- | --- |

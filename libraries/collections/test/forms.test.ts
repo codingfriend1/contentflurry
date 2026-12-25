@@ -1,21 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { formOf } from "../src/forms/form.ts";
-import { inputOf, inputsOf, labelOf } from "../src/forms/inputs.ts";
+import { inputOf, labelOf } from "../src/forms/inputs.ts";
 import { f } from "../src/schema/define.ts";
 
 describe("inputs", () => {
   it("says which control each field needs, with its words and limits", () => {
     expect(labelOf("opening_hours")).toBe("Opening hours");
     expect(labelOf("publishedAt")).toBe("Published At");
-    const [title, price, size, tags] = inputsOf(
-      {
-        title: f.text({ required: true, maxLength: 80 }),
-        price: f.money({ currency: "USD" }),
-        size: f.choice({ s: "Small", l: "Large" }),
-        tags: f.reference("tags", { many: true }),
-      },
-      { title: "Soup", price: 1250, tags: "a" },
-    );
+    const title = inputOf("title", f.text({ required: true, maxLength: 80 }), "Soup");
+    const price = inputOf("price", f.money({ currency: "USD" }), 1250);
+    const size = inputOf("size", f.choice({ s: "Small", l: "Large" }), undefined);
+    const tags = inputOf("tags", f.reference("tags", { many: true }), "a");
     expect(title).toMatchObject({
       control: "text",
       label: "Title",

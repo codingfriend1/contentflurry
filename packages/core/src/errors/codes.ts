@@ -326,10 +326,6 @@ export const errorCodes = {
     message: "A list can't be in order of `{most}`.",
     fix: "Use `views`, `visits`, `reads`, `likes`, or an event with its plugin's name, such as `reactions:hearts`.",
   },
-  "CF-QRY004": {
-    message: "The {type} list can't follow the order of `{field}` without knowing which one.",
-    fix: "Say which, such as `query: { {field}: doc.id }`.",
-  },
   "CF-QRY005": {
     message:
       "`{test}` doesn't work on the field `{field}` of {type}, or has nothing to compare with.",

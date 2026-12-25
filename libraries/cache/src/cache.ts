@@ -24,8 +24,6 @@ export interface Made<T> {
   uses: readonly string[];
   /** Whether it's still kept, and so up to date. */
   current(): boolean;
-  /** How long it may still be used, in whole seconds, when it was given a time. */
-  secondsLeft(): number;
 }
 
 type Uses = (...things: string[]) => void;
@@ -94,7 +92,6 @@ export class Cache<T> {
       until,
       size: size(name, value),
       current: () => this.entries.get(name) === entry && entry.until > this.now(),
-      secondsLeft: () => Math.floor((entry.until - this.now()) / 1000),
     };
     // Something changed while this was made, so it may show what was just made private.
     if (on && keep(value) && this.changes === changes) this.store(name, entry);

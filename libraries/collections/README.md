@@ -73,7 +73,7 @@ A day is written in the `style` given, with the time zone's offsets passed in (`
 
 ## Forms
 
-`inputOf(name, field, value)` says what a control for a field needs: which kind (`text`, `money`, `select`, `segmented`, `checks`, `link`, `datetime`…), its label, help, limits and the value as the control shows it, such as `"12.50"` for 1250 cents. `inputsOf(fields, values)` does it for a whole description. Drawing the control is the app's.
+`inputOf(name, field, value)` says what a control for a field needs: which kind (`text`, `money`, `select`, `segmented`, `checks`, `link`, `datetime`…), its label, help, limits and the value as the control shows it, such as `"12.50"` for 1250 cents. Drawing the control is the app's.
 
 ```ts
 inputOf("price", f.money({ currency: "USD" }), 1250);
