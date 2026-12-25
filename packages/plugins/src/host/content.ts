@@ -14,10 +14,10 @@ const readVerbs = ["get", "find", "related", "count", "insights", "authors"];
 
 /** A refusal tells the plugin's author which permission to ask for. */
 export function withPermission(err: unknown, fn: string, args: unknown): unknown {
-  if (fn === "media" && isContentFlurryError(err, "CF-AUTH001"))
-    return mistake(`${err.message} ${needing("media.get", "see", "images")}`);
   if (fn !== "content") return err;
   const verb = isRecord(args) ? String(args.verb) : "";
+  if (isRecord(args) && args.type === "media" && isContentFlurryError(err, "CF-AUTH001"))
+    return mistake(`${err.message} ${needing(`content.media.${verb}`, "see", "images")}`);
   // Changing something starts with reading what's written so far.
   const drafts = err instanceof Error && / see .*\bdrafts\b/.test(err.message);
   const can =

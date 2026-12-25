@@ -1,14 +1,14 @@
 import { type LayoutProps, RichText } from "@contentflurry/theme-sdk";
 import { CardGrid, listStep } from "../components/Card.tsx";
-import { categoryCounts, noCounts, textParts } from "../components/data.ts";
+import { anyKind, categoryCounts, noCounts, textParts } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
 /** Everything of a kind, such as `/books`, or the posts that link to one of the owner's own, such as a genre. */
-export function List({ doc, ...page }: LayoutProps) {
+export async function List({ doc, ...page }: LayoutProps) {
   if (!doc) return NotFound();
   // The text of a page such as `/books` is only links, for a theme without this layout.
   const written = !doc.listOf;
-  const cover = page.media.get(doc.cover);
+  const cover = await page.content.media.get(doc.cover);
   return (
     <>
       <section class="archive-head">
@@ -37,10 +37,9 @@ export function List({ doc, ...page }: LayoutProps) {
       <section class="section">
         <div class="wrap">
           <CardGrid
-            find={(how) => doc.related("items", how)}
+            find={anyKind(page, (how) => doc.related("items", how))}
             counts={noCounts}
             step={listStep(page)}
-            media={page.media}
             title="h2"
           />
         </div>
@@ -84,7 +83,6 @@ export async function Archive({ doc, ...page }: LayoutProps) {
             find={(how) => posts.find({ ...how, query, sort })}
             counts={await categoryCounts(page)}
             step={listStep(page)}
-            media={page.media}
             title="h2"
           />
         </div>

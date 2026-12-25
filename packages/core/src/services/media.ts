@@ -90,6 +90,8 @@ export class MediaContent {
     const width = sizeOf(asked.size);
     switch (verb) {
       case "get": {
+        // A media field that's empty, such as a post without a cover, has no picture.
+        if (ask.which === undefined || ask.which === null || ask.which === "") return null;
         if (typeof ask.which !== "string") throw wrong("give the id of an image");
         return this.get([ask.which], width)[0] ?? null;
       }

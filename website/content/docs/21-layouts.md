@@ -7,9 +7,9 @@ summary: One function for each kind of page. It gets the content and returns HTM
 ```tsx theme/layouts/Event.tsx
 import { formatDate, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
 
-export async function Event({ doc, media }: LayoutProps) {
+export async function Event({ doc, content }: LayoutProps) {
   if (!doc) return null;
-  const cover = media.get(doc.cover);
+  const cover = await content.media.get(doc.cover, { size: "large" });
   const speakers = await doc.related("speakers");
 
   return (
@@ -44,8 +44,7 @@ One object. Take what you need:
 | Name | What it is |
 |---|---|
 | `doc` | What the page is about, with its fields on it: `doc.title` |
-| `content` | [The site's content](/docs/reading-and-writing). A theme can only read, and only what's live |
-| `media` | `media.get(doc.cover)` gives an image's `url`, `alt`, `width`, `height` and `srcset`, or null |
+| `content` | [The site's content](/docs/reading-and-writing). A theme can only read, and only what's live. Pictures are `content.media` |
 | `options` | What the owner chose in [your theme's settings](/docs/theme-settings) |
 | `branding` | What visitors see about the site, such as `title` and `tagline` |
 | `user.isSignedIn` | Whether the visitor is a member who signed in. Never who. Null on a site without members |

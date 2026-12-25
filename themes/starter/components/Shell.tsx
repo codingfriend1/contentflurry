@@ -28,7 +28,7 @@ export async function Shell({
   children,
   branding,
   options,
-  media,
+  content,
   user,
   path,
   locale,
@@ -37,7 +37,7 @@ export async function Shell({
 }: DocumentProps) {
   const siteTitle = branding.title ?? "My site";
   const tagline = branding.tagline;
-  const logo = media.get(branding.logo);
+  const logo = await content.media.get(branding.logo);
   return (
     <html lang={locale}>
       <head>

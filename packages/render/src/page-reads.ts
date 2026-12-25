@@ -112,13 +112,6 @@ export class PageReads {
           (ask ?? {}) as Record<string, unknown>,
         );
       }
-      case "media": {
-        this.tags.add(`media:${a.id}`);
-        const m = this.broker.images.get(this.viewer, String(a.id));
-        if (!m) return null;
-        const { id, url, alt, width, height, mime, srcset } = m;
-        return { id, url, alt, width, height, mime, srcset };
-      }
       case "comments": {
         const id = String(a.id);
         this.tags.add("comments");

@@ -35,7 +35,7 @@ export interface TestPluginOptions {
   siteUrl?: string | null;
   /**
    * What outside services answer. Default: 200 and `{}`. A `Uint8Array` body is sent as it is, such
-   * as an image for `media.create`. Throw to act as one that's down.
+   * as an image for `content.media.upload`. Throw to act as one that's down.
    */
   answer?: (request: SentRequest) => {
     status?: number;

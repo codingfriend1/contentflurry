@@ -49,7 +49,7 @@ a {
 | `number` | A number between `min` and `max`, in steps of `step` |
 | `boolean` | A switch |
 | `choice` | One of a few `choices`, or several with `"many": true` |
-| `media` | An image. Your layout gets its id, for `media.get(id)` |
+| `media` | An image. Your layout gets its id, for `content.media.get(id)` |
 | `color` | A color for a CSS variable. `contrastWith` another color shows whether it's readable |
 | `font` | One of a few fonts for a CSS variable |
 | `palette` | A whole set of CSS variables picked as one, such as three tested color sets |

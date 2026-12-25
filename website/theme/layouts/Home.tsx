@@ -16,7 +16,13 @@ const Picture = ({ image }: { image: MediaData | null }) =>
   ) : null;
 
 /** The whole pitch on one screen, with one thing to do first and one to try. */
-export function Home({ options, media }: LayoutProps) {
+export async function Home({ options, content }: LayoutProps) {
+  const picture = (id: unknown) => content.media.get(typeof id === "string" ? id : null);
+  const [site, editor, posts] = await Promise.all([
+    picture(options.site),
+    picture(options.editor),
+    picture(options.posts),
+  ]);
   return (
     <div class="wrap">
       <h1>
@@ -64,17 +70,17 @@ export function Home({ options, media }: LayoutProps) {
           {
             tab: "Your site",
             says: "A made-up blog that Claude built by following our guide.",
-            body: <Picture image={media.get(options.site)} />,
+            body: <Picture image={site} />,
           },
           {
             tab: "Your editor",
             says: "Write, preview, and publish when you're ready.",
-            body: <Picture image={media.get(options.editor)} />,
+            body: <Picture image={editor} />,
           },
           {
             tab: "Your posts",
             says: "Find anything, also when there are hundreds.",
-            body: <Picture image={media.get(options.posts)} />,
+            body: <Picture image={posts} />,
           },
         ]}
       />

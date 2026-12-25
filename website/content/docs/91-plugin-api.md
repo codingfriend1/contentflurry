@@ -168,12 +168,15 @@ Whoever is using the site right now.
 | `email({ to, subject, text })` | Emails someone who gave you their address |
 | `events.send(name, data)` | Tells other plugins something in your `sends` |
 
-## media
+## content.media
 
 | Call | What it does |
 |---|---|
-| `media.get(id)` | `url`, `alt`, `width`, `height`, `mime` and `srcset`, or null. |
-| `media.create({ from, path, filename, alt })` | Saves an image from a service. |
+| `content.media.get(id, { size })` | `url`, `alt`, `width`, `height`, `mime`, `srcset` and `focus`, or null. |
+| `content.media.find({ query: { folder, tag }, size, limit, after })` | Pictures in the media library. |
+| `content.media.upload({ from, path, filename, alt })` | Saves an image from a service. |
+
+`size` is `"small"`, `"medium"`, `"large"`, `"original"` or a width such as `800`. It gives the smallest copy the site already made that's at least that wide, so asking never makes a new file. To bring the pictures of a list along, use `with: { cover: { size: 300 } }` on `find`.
 
 ## Where each thing works
 

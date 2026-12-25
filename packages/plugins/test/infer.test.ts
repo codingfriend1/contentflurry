@@ -97,7 +97,7 @@ describe("what a plugin needs, from its code", () => {
     ["who the members are", "return people.members.find();", ["see members"]],
     ["who's signed in", "return user.me?.name;", ["see me"]],
     ["signing someone up", "await user.subscribe(email);", ["create subscribers"]],
-    ["images", 'await media.create({ from: "a", path: "/b" });', ["create images"]],
+    ["images", 'await content.media.upload({ from: "a", path: "/b" });', ["create images"]],
     ["its groups, which need nothing", 'await groups.vip.add("a@example.com");', []],
     [
       "its own events, which need nothing",

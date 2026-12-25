@@ -1,5 +1,5 @@
 import { type Doc, formatDate, plainText, readingTime, ShowMore } from "@contentflurry/theme-sdk";
-import { type Counts, type Find, mainCategory, type Page, pictureOf } from "./data.ts";
+import { along, type Counts, type Find, mainCategory, type Page, pictureOf } from "./data.ts";
 
 export function Meta({ post, by }: { post: Doc; by?: string }) {
   return (
@@ -24,16 +24,14 @@ export function Card({
   post,
   counts,
   id,
-  media,
   title: Title = "h3",
 }: {
   post: Doc;
-  media: Page["media"];
   counts: Counts;
   id?: string;
   title?: CardTitle | undefined;
 }) {
-  const picture = pictureOf(media, post);
+  const picture = pictureOf(post);
   const category = mainCategory(post, counts);
   const excerpt = post.excerpt || plainText(post.body, picture ? 160 : 260);
   return (
@@ -64,12 +62,10 @@ export function CardGrid({
   find,
   counts,
   step,
-  media,
   title,
 }: {
   find: Find;
   counts: Counts;
-  media: Page["media"];
   step: number;
   title?: CardTitle;
 }) {
@@ -78,11 +74,9 @@ export function CardGrid({
       name="articles"
       step={step}
       class="card-grid"
-      items={(limit) => find({ limit, with: { categories: true } })}
+      items={(limit) => find({ limit, with: along })}
     >
-      {(post, id) => (
-        <Card key={post.id} id={id} post={post} media={media} counts={counts} title={title} />
-      )}
+      {(post, id) => <Card key={post.id} id={id} post={post} counts={counts} title={title} />}
     </ShowMore>
   );
 }

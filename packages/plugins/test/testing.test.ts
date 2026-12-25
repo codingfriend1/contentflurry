@@ -103,8 +103,8 @@ export default definePlugin({
   services: { pictures: { host: "img.example.com", why: "keep pictures" } },
   content: { kept: { fields: { picture: f.media() } } },
   actions: {
-    keep: async ({ media, content }: any) => {
-      const r = await media.create({ from: "pictures", path: "/a.jpg", headers: { "If-None-Match": "x" } });
+    keep: async ({ content }: any) => {
+      const r = await content.media.upload({ from: "pictures", path: "/a.jpg", headers: { "If-None-Match": "x" } });
       await content.plugins.pics.kept.create({ picture: r.image.id });
       return { message: r.headers.etag };
     },

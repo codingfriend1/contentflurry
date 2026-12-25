@@ -182,7 +182,7 @@ type InPlugin<All> = {
 type BuiltIn = "posts" | "pages" | "categories" | "tags" | "menus";
 
 /** A picture from the media library: what an `<img>` needs. */
-export interface Picture {
+export interface MediaData {
   id: string;
   url: string;
   alt: string;
@@ -204,14 +204,15 @@ export type PictureSize = "small" | "medium" | "large" | "original" | number;
 
 /** `content.media`: the pictures in the media library. */
 export interface MediaOf {
-  get(id: string, options?: { size?: PictureSize }): Promise<Picture | null>;
+  /** Null for an empty field, such as a post without a cover, and for one this visitor can't see. */
+  get(id: string | null | undefined, options?: { size?: PictureSize }): Promise<MediaData | null>;
   find(options?: {
     query?: { folder?: string; tag?: string };
     size?: PictureSize;
     limit?: number;
     /** The id of the last one seen, for the next ones. */
     after?: string;
-  }): PromiseLike<Picture[]> & { count(): Promise<number> };
+  }): PromiseLike<MediaData[]> & { count(): Promise<number> };
 }
 
 /** Every kind of content by its name: `content.posts`, or `content.plugins.shop.order` for a plugin's. */
@@ -281,14 +282,21 @@ export function itemsFor(call: ContentCall) {
   };
 }
 
-export function contentFor(call: ContentCall): Content {
+export function contentFor(
+  call: ContentCall,
+  /** What only some code can do to pictures, such as a plugin saving one from its services. */
+  media: Record<string, unknown> = {},
+): Content {
   const item = itemsFor(call);
   const of = collections(call, {
     record: item,
-    more: (type) => ({
-      related: async (id: string, to: string, options?: FindOptions) =>
-        item(call(type, "related", { id, to, options })),
-    }),
+    more: (type) =>
+      type === "media"
+        ? media
+        : {
+            related: async (id: string, to: string, options?: FindOptions) =>
+              item(call(type, "related", { id, to, options })),
+          },
     found: (every) => ({ insights: async () => every("insights").map(counted) }),
   }) as unknown as (type: string) => ContentOf;
   // `then` would make `await content` hang, and nothing is called by a symbol.

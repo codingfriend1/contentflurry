@@ -1,6 +1,6 @@
 import { Comments, headings, type LayoutProps, RichText, Slot } from "@contentflurry/theme-sdk";
 import { CardGrid, Meta } from "../components/Card.tsx";
-import { categoryCounts, mainCategory } from "../components/data.ts";
+import { along, categoryCounts, mainCategory } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
 export async function Article({ doc, ...page }: LayoutProps) {
@@ -8,14 +8,14 @@ export async function Article({ doc, ...page }: LayoutProps) {
   const counts = await categoryCounts(page);
   const categories = await doc.related("categories");
   const category = mainCategory({ ...doc, categories }, counts);
-  const cover = page.media.get(doc.cover);
+  const cover = await page.content.media.get(doc.cover);
   const toc = headings(doc.body);
   const related = category
     ? await page.content.posts.find({
         query: { categories: category.id, id: { $ne: doc.id } },
         sort: { publishedAt: -1 },
         limit: 3,
-        with: { categories: true },
+        with: along,
       })
     : [];
   const topics = [...categories, ...(await doc.related("tags"))];
@@ -75,7 +75,7 @@ export async function Article({ doc, ...page }: LayoutProps) {
             <h2 class="section-title" id="more-in">
               More in {category?.name}
             </h2>
-            <CardGrid find={async () => related} counts={counts} step={3} media={page.media} />
+            <CardGrid find={async () => related} counts={counts} step={3} />
           </section>
         ) : null}
       </Slot>
