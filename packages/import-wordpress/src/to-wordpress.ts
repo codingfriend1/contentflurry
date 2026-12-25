@@ -286,7 +286,7 @@ export function toWordPress(broker: Broker, me: Principal, address: string): Wor
   // The order someone gave all of each type. Ids are the same nowhere else.
   const order = new Map(
     [...kinds.keys()].flatMap((type) =>
-      broker.order(me, type).map((id, i) => [id, i + 1] as const),
+      broker.order.get(me, type).map((id, i) => [id, i + 1] as const),
     ),
   );
   const items: string[] = [];

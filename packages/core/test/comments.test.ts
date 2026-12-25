@@ -382,10 +382,10 @@ describe("a member's own comments", () => {
   it("go when the page is deleted for good", () => {
     broker.comments.approve(owner, say(join_("a@example.com"), "Hi").id);
     broker.unpublish(owner, post);
-    broker.trash(owner, post);
+    broker.trash.put(owner, post);
     expect(broker.comments.list(owner, { show: "shown" }).comments).toEqual([]);
     minutes(31 * 1440);
-    broker.pruneTrash();
+    broker.trash.prune();
     const a = join_("a@example.com");
     expect(broker.comments.own(broker.members.session(a)?.member ?? { id: "" })).toEqual([]);
   });

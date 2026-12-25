@@ -20,7 +20,6 @@ import { Offsite } from "../offsite.ts";
 import { Staff } from "../staff/staff.ts";
 import { Updates } from "../updates.ts";
 import { Documents } from "./documents.ts";
-import { trashCutoff, trashJob } from "./helpers.ts";
 
 /**
  * The subjects that stand on their own and need content to be written first: images, staff, themes
@@ -57,17 +56,6 @@ export abstract class Subjects extends Documents {
     publish: (p, id) => this.publish(p, id),
     discardDraft: (p, id) => this.discardDraft(p, id),
   });
-
-  /** Delete what has been in the trash for `trashDays`. Returns how many went. */
-  pruneTrash(): number {
-    // Removed comments go on their own (`comments.prune`).
-    const rows = this.db.documents
-      .find({ deletedAt: { $lt: trashCutoff(this.now()) }, type: { $ne: "comments" } })
-      .all();
-    if (rows.length) this.purgeRows(trashJob, rows);
-    const plain = this.plain.prune(trashCutoff(this.now()));
-    return rows.length + plain + this.images.pruneTrash();
-  }
 
   // Staff, with what they made here.
   /** The people who run the site. */

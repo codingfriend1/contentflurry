@@ -103,7 +103,7 @@ describe("custom roles", () => {
     expect(broker.history(sam, mine.id)).toHaveLength(2);
     // Their role says nothing about publishing or deleting, and a share can't be passed on.
     expect(() => broker.publish(sam, mine.id)).toThrow(denied);
-    expect(() => broker.trash(sam, mine.id)).toThrow(denied);
+    expect(() => broker.trash.put(sam, mine.id)).toThrow(denied);
     expect(() => broker.share(sam, mine.id, [])).toThrow(denied);
 
     expect(broker.sharing(sam, { id: mine.id })).toBeNull();
@@ -167,7 +167,7 @@ describe("custom roles", () => {
     expect(edit(ann, "From Ann").data.title).toBe("From Ann");
     broker.publish(ann, doc.id);
     for (const p of [ann, con]) {
-      expect(() => broker.trash(p, doc.id)).toThrow();
+      expect(() => broker.trash.put(p, doc.id)).toThrow();
       // It can't be passed on.
       expect(broker.sharing(p, { id: doc.id })).toBeNull();
     }
@@ -504,7 +504,7 @@ describe("checking access", () => {
             ),
           ).toBe(said.write);
           expect(works(() => broker.publish(them, doc.id))).toBe(said.publish);
-          expect(works(() => broker.trash(them, doc.id))).toBe(said.delete);
+          expect(works(() => broker.trash.put(them, doc.id))).toBe(said.delete);
         }
     }
   });

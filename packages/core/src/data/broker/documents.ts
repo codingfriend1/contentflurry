@@ -5,8 +5,8 @@ import type { Operation } from "../../access/role.ts";
 import { slugify } from "../../content/slugify.ts";
 import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { purgeDocuments } from "../erase.ts";
 import { isGroupName } from "../groups.ts";
+import { ItemOrder } from "../item-order.ts";
 import { oneLine } from "../mail.ts";
 import { buildPath, freeSlug } from "../paths.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
@@ -14,7 +14,8 @@ import { Publishing } from "../rules/publishing.ts";
 import { Rules } from "../rules/rules.ts";
 import { Scheduling } from "../scheduling.ts";
 import { announce } from "../subscribers.ts";
-import { dateField, minutes, originOf, sameData, scheduler, siteOrder, uuidv7 } from "./helpers.ts";
+import { Trash } from "../trash.ts";
+import { dateField, minutes, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
 import { Search } from "./search.ts";
 import type { Audience, Data, Doc, DocRow, VersionInfo } from "./types.ts";
 
@@ -28,10 +29,7 @@ function slugOf(def: ContentType, data: Data): string | null {
 /** An empty slug is none, so the item gets one from its title. */
 const emptySlugOut = ({ slug, ...rest }: Data): Data => (slug ? { ...rest, slug } : rest);
 
-/** Writing content: drafts, versions, publishing now or later, who can open it, and the trash. */
-/** The most items one list can be put in order with. */
-const mostInOrder = 10_000;
-
+/** Writing content: drafts, versions, publishing now or later, and who can open it. */
 export abstract class Documents extends Search {
   /** What has to be right first (D-155). */
   readonly rules = new Rules({
@@ -51,6 +49,42 @@ export abstract class Documents extends Search {
     ownerMail: this.ownerMail,
     pluginJobs: this.pluginJobs,
     isCollected: (type) => this.collectedTypes.has(type),
+  });
+
+  /** The order of a type's items, put in by hand. */
+  readonly order = new ItemOrder({
+    ...this.context(),
+    find: (...asked) => this.find(...asked),
+    may: (...asked) => this.may(...asked),
+    permissionsAbout: (...asked) => this.permissionsAbout(...asked),
+    typeDef: (type) => this.typeDef(type),
+    one: (type) => this.one(type),
+    plural: (type) => this.plural(type),
+    emitTags: (tags) => this.emitTags(tags),
+  });
+
+  /** What people deleted. */
+  readonly trash = new Trash({
+    ...this.context(),
+    types: this.types,
+    plain: this.plain,
+    typeDef: (type) => this.typeDef(type),
+    titleOf: (type) => this.titleOf(type),
+    one: (type) => this.one(type),
+    plainTypeOf: (id) => this.plainTypeOf(id),
+    drafts: (type) => this.drafts(type),
+    asKind: (...asked) => this.asKind(...asked),
+    holds: (...asked) => this.holds(...asked),
+    unlessRefused: (ask) => this.unlessRefused(ask),
+    row: (id) => this.row(id),
+    versionData: (id) => this.versionData(id),
+    versionEditedAt: (id) => this.versionEditedAt(id),
+    whereUsed: (id) => this.whereUsed(id),
+    livePath: (id) => this.livePath(id),
+    erase: (run) => this.erase(run),
+    notifyContent: (...about) => this.notifyContent(...about),
+    emit: (type, id) => this.emit(type, id),
+    pruneImages: () => this.images.pruneTrash(),
   });
 
   private forPublishing() {
@@ -456,96 +490,6 @@ export abstract class Documents extends Search {
     return this.view(p, this.load(id, "head"));
   }
 
-  /** The order someone put all of a type in by hand, as `sort: { order: 1 }` follows. Only ids `p` may see. */
-  order(p: Principal, type: string): string[] {
-    this.typeDef(type);
-    const ids = this.placed(type);
-    // Only what they may see: what's live, or drafts too for someone who works on them.
-    const drafts = this.may(p, "see", type);
-    const seen = new Set<string>();
-    for (let n = 0; n < ids.length; n += 500) {
-      const part = ids.slice(n, n + 500);
-      const found = this.find(p, type, {
-        query: { id: { $in: part } },
-        drafts,
-        fields: [],
-        limit: 500,
-      });
-      for (const doc of found) seen.add(doc.id);
-    }
-    return ids.filter((id) => seen.has(id));
-  }
-
-  /**
-   * Put all of a type in this order, which themes follow with `sort: { order: 1 }`. It's live at once.
-   * What isn't in `ids` comes after, as if it had no place, and an empty list goes by date again. It's
-   * for whoever may change the `order` field of any of that type (D-197).
-   */
-  reorder(p: Principal, type: string, ids: readonly string[]): void {
-    this.typeDef(type);
-    const to = `put all ${this.plural(type)} in order`;
-    this.allow(p, { can: "write", table: type, to });
-    if (!this.mayReorder(p, type))
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action: to,
-        permission: `write the order of any ${this.one(type)}`,
-      });
-    const wrong = (reason: string) => new ContentFlurryError("CF-DOC018", { reason });
-    if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string"))
-      throw wrong("give a list of ids");
-    if (new Set(ids).size !== ids.length) throw wrong("an id is in the list twice");
-    if (ids.length > mostInOrder) throw wrong(`a list can have at most ${mostInOrder}`);
-    const known = new Set(
-      this.db.documents
-        .find({ id: { $in: [...ids] }, type })
-        .only("id")
-        .all()
-        .map((d) => d.id),
-    );
-    const other = ids.find((id) => !known.has(id));
-    if (other) throw wrong(`${other} isn't one of the ${this.plural(type)}`);
-    // What was placed that they can't see, or that's in the trash, keeps its place, unless they go by date.
-    const before = this.placed(type);
-    const seen = new Set(ids.length ? this.order(p, type) : []);
-    const placed = [...ids];
-    if (ids.length)
-      for (const [at, item] of before.entries())
-        if (!seen.has(item) && !placed.includes(item))
-          placed.splice(Math.min(at, placed.length), 0, item);
-    this.change(() => {
-      this.db.documents.find({ type, place: { $exists: true } }).set({ place: null });
-      for (const [place, id] of placed.entries())
-        this.db.documents.find({ id, type }).set({ place });
-      this.audit(p, "content.order", type, `Put the ${this.plural(type)} in order`);
-    });
-    this.emitTags([`type:${type}`]);
-  }
-
-  /** Whether `p` may change the `order` field of any item of a type, which is what putting them in order is. */
-  mayReorder(p: Principal, type: string): boolean {
-    if (p.kind === "system") return true;
-    return (
-      this.may(p, "write", type) &&
-      this.permissionsAbout(p, "write", type).some(
-        (s) =>
-          s.whose === "any" &&
-          s.if === true &&
-          (s.fields?.includes("all") || s.fields?.includes(siteOrder)),
-      )
-    );
-  }
-
-  /** The ids of a type that have a place, in order, whoever may see them. */
-  private placed(type: string): string[] {
-    return this.db.documents
-      .find({ type, place: { $exists: true } })
-      .oldest("place")
-      .only("id")
-      .all()
-      .map((d) => d.id);
-  }
-
   /**
    * Make an item someone else's, such as after they leave. Visitors see the new name at once, and
    * what a role opens as “own” follows. Only for who manages people, since it gives and takes access.
@@ -660,107 +604,6 @@ export abstract class Documents extends Search {
     });
   }
 
-  /** Move an item to the trash. One of a kind that's never published has none, and goes for good. */
-  trash(p: Principal, id: string): void {
-    const plain = this.plainTypeOf(id);
-    if (plain) {
-      this.plain.trash(p, plain, id);
-      return;
-    }
-    const row = this.row(id);
-    this.allow(p, {
-      can: "delete",
-      table: row.type,
-      to: `move this ${this.one(row.type)} to the trash`,
-      record: row,
-    });
-    const users = this.whereUsed(id);
-    if (users.length) throw new ContentFlurryError("CF-DOC006", { count: users.length });
-    const path = this.livePath(id);
-    this.change(() => {
-      this.db.routes.find({ documentId: id }).remove();
-      this.db.schedules.find({ documentId: id }).remove();
-      this.drafts(row.type).trash(id);
-      this.audit(p, "content.trash", id, `Moved ${this.one(row.type)} to the trash`);
-      this.notifyContent("content.trashed", row, path);
-    });
-    if (row.publishedVersionId) this.emit(row.type, id);
-  }
-
-  /**
-   * Take something out of the trash. It comes back as a draft, even if it was live: putting a page
-   * in front of visitors is always its own step. If its address was taken meanwhile, it gets the next free one.
-   */
-  untrash(p: Principal, id: string): { type: string; slug: string | null; moved: boolean } {
-    const plain = this.plainTypeOf(id);
-    if (plain) return { ...this.plain.untrash(p, plain, id), moved: false };
-    const row = this.trashedRow(p, id, "bring back");
-    const def = this.typeDef(row.type);
-    if (
-      def.single === true &&
-      this.db.documents
-        .find({ type: row.type, locale: row.locale, deletedAt: { $exists: false } })
-        .any()
-    )
-      throw new ContentFlurryError("CF-DOC011", { type: row.type });
-    const head = (row.draftVersionId ?? row.publishedVersionId) as string;
-    const { type, locale } = row;
-    const slug = row.slug && freeSlug(this.db, { type, locale, route: def.route, id }, row.slug);
-    const moved = slug !== row.slug;
-    this.change(() => {
-      // A new address is a change of what it says, so it's a version of its own.
-      const changed = moved
-        ? {
-            data: { ...this.versionData(head), slug },
-            by: p.id,
-            message: "Brought back with a new address",
-          }
-        : undefined;
-      // Its free address first, so it doesn't meet the one that took its old address.
-      this.db.documents.find({ id }).set({ slug });
-      const versionId = this.drafts(type).untrash(id, changed);
-      if (moved)
-        this.db.versions.find({ id: versionId }).set({ editedAt: this.versionEditedAt(head) });
-      this.audit(p, "content.untrash", id, `Took ${this.one(row.type)} out of the trash`);
-    });
-    return { type: row.type, slug, moved };
-  }
-
-  /**
-   * Delete something in the trash for good: every version of it. Only people can, and it asks for a
-   * passkey, because it can't be taken back.
-   */
-  purge(p: Principal, ids: readonly string[]): void {
-    const plain = new Map<string, string[]>();
-    const docs: string[] = [];
-    for (const id of ids) {
-      const type = this.plainTypeOf(id);
-      if (type) plain.set(type, [...(plain.get(type) ?? []), id]);
-      else docs.push(id);
-    }
-    const rows = docs.map((id) => this.trashedRow(p, id, "delete forever"));
-    if (!ids.length) return;
-    this.able(p, "trash.purge", { count: ids.length });
-    for (const [type, some] of plain) this.plain.purge(p, type, some);
-    if (rows.length) this.purgeRows(p, rows);
-  }
-
-  protected purgeRows(p: Principal, rows: readonly DocRow[]): void {
-    this.erase(() => {
-      purgeDocuments(
-        this.db,
-        rows.map((row) => row.id),
-      );
-      for (const row of rows)
-        this.audit(
-          p,
-          "content.purge",
-          row.id,
-          `Deleted ${this.one(row.type)} from the trash forever`,
-        );
-    });
-  }
-
   /** Make a change after which deleted text can't be read back out of the database file. */
   protected erase(run: () => void): void {
     this.db.exec("PRAGMA secure_delete = ON");
@@ -772,7 +615,6 @@ export abstract class Documents extends Search {
     }
   }
 
-  /** Saying when something last changed, other than now, is for who manages people. */
   /**
    * An item's drafts and versions, kept in documents and versions (D-253). Saving the same is the
    * same as the type's fields compare it. Who may do it is checked before.
@@ -842,6 +684,7 @@ export abstract class Documents extends Search {
     });
   }
 
+  /** Saying when something last changed, other than now, is for who manages people. */
   private mayDate(p: Principal): void {
     this.allow(p, "say when something was last changed");
   }

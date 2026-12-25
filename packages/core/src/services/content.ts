@@ -191,14 +191,14 @@ export class ContentService {
         order: {
           run: (type) => {
             this.options.onRead?.(`type:${type}`);
-            return this.broker.order(this.p, type);
+            return this.broker.order.get(this.p, type);
           },
         },
         reorder: {
           run: (type, ask) => {
             if (!Array.isArray(ask.ids))
               throw wrong(type, "reorder", "give the ids in the order you want");
-            return this.broker.reorder(this.p, type, ask.ids as string[]);
+            return this.broker.order.set(this.p, type, ask.ids as string[]);
           },
         },
         update: one("update"),
@@ -356,7 +356,7 @@ export class ContentService {
     if (verb === "remove") {
       const drafts = this.broker.seesDraftsOf(this.p, this.broker.typeOf(id));
       const doc = this.broker.get(this.p, id, { drafts });
-      this.broker.trash(this.p, id);
+      this.broker.trash.put(this.p, id);
       return doc;
     }
     // Who may not change it at all is told that, not asked for a version.

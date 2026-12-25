@@ -39,7 +39,7 @@ it("lets one person add only so many of a type in a while, and says when they ca
   const first = add(ann);
   add(ann);
   // Removing one doesn't make room: it still happened.
-  broker.trash(ann, first.id);
+  broker.trash.put(ann, first.id);
   expect(() => add(ann)).toThrow(/at most 2 reviews in 10 minutes/);
   expect(() => add(ann)).toThrow(
     expect.objectContaining({ fix: expect.stringMatching(/^Wait 10 minutes,/) }),

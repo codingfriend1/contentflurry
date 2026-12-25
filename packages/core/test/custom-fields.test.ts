@@ -198,7 +198,7 @@ describe("choices that become content of their own", () => {
     }
     // It's still in use, so it can't just go.
     const crime = broker.bySlug(visitor, "genres", "crime");
-    expect(() => broker.trash(owner, String(crime?.id))).toThrow();
+    expect(() => broker.trash.put(owner, String(crime?.id))).toThrow();
   });
 
   it("keeps a sensitive field sensitive, also from search", () => {

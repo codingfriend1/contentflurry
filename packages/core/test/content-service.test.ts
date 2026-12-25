@@ -290,7 +290,7 @@ describe("content", () => {
     expect(await posts?.find({ query: dinner, limit: 1 }).remove()).toBe(1);
     expect(await posts?.find({ query: dinner }).count()).toBe(1);
     expect(await posts?.remove({ query: { slug: "roses" } })).toMatchObject({ title: "Roses" });
-    expect(broker.trashed(owner)).toHaveLength(2);
+    expect(broker.trash.find(owner)).toHaveLength(2);
   });
 
   it("goes back to an earlier version, which waits to be published", async () => {

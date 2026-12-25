@@ -50,7 +50,7 @@ beforeAll(async () => {
   ids.comment = broker.comments.list(owner, { show: "waiting" }).comments[0]?.id as string;
   keepsCustomers(base);
   ids.customer = broker.users.create(owner, "shop:customers", "sam@example.com").id;
-  ids.trashed = broker.trashed(owner)[0]?.id as string;
+  ids.trashed = broker.trash.find(owner)[0]?.id as string;
   ids.person = person("Someone", "writer").principal.id;
   ids.key = broker.keys.find(owner)[0]?.id as string;
   ids.theme = broker.extensions.find(owner, "theme")[0]?.id as string;

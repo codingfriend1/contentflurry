@@ -479,15 +479,15 @@ describe("admin", () => {
       live("posts", { title: slug, slug, publishedAt: date });
     const knead = article("knead-it", "2026-01-01T00:00:00.000Z");
     const mix = article("mix-it", "2026-01-02T00:00:00.000Z");
-    const order = () => broker.order(ownerPrincipal, "posts");
+    const order = () => broker.order.get(ownerPrincipal, "posts");
     const save = (fields: Record<string, string | string[]>) =>
       post("/admin/content/posts/order", fields);
 
     await save({ order_on: "1", order_id: [knead, mix], order_place: ["1", "2"] });
     expect(order()).toEqual([knead, mix]);
-    broker.trash(ownerPrincipal, mix);
+    broker.trash.put(ownerPrincipal, mix);
     await save({ order_on: "1", order_id: [knead], order_place: ["1"] });
-    broker.untrash(ownerPrincipal, mix);
+    broker.trash.takeOut(ownerPrincipal, mix);
     expect(order()).toEqual([knead, mix]);
 
     await save({ order_id: [knead, mix], order_place: ["1", "2"] });
@@ -501,7 +501,7 @@ describe("admin", () => {
       live("posts", { title: slug, slug, publishedAt: date });
     const older = article("older-one", "2026-01-01T00:00:00.000Z");
     const newer = article("newer-one", "2026-01-02T00:00:00.000Z");
-    const order = () => broker.order(ownerPrincipal, "posts");
+    const order = () => broker.order.get(ownerPrincipal, "posts");
 
     expect((await get("/admin/content/posts")).text).toContain("/admin/content/posts/order");
     const before = (await get("/admin/content/posts/order")).text;
@@ -539,13 +539,13 @@ describe("admin", () => {
     expect(before.indexOf("First page")).toBeLessThan(before.indexOf("Second page"));
     await arrange("pages", [first, second]);
     await arrange("tags", [tag]);
-    expect(broker.order(ownerPrincipal, "pages")).toEqual([second, first]);
-    expect(broker.order(ownerPrincipal, "tags")).toEqual([tag]);
+    expect(broker.order.get(ownerPrincipal, "pages")).toEqual([second, first]);
+    expect(broker.order.get(ownerPrincipal, "tags")).toEqual([tag]);
     expect(broker.find(ownerPrincipal, "pages", { sort: { order: 1 } })[0]?.id).toBe(second);
     // Going by date again forgets only that type's order.
     await post("/admin/content/tags/order", { order_id: [tag], order_place: ["1"] });
-    expect(broker.order(ownerPrincipal, "tags")).toEqual([]);
-    expect(broker.order(ownerPrincipal, "pages")).toEqual([second, first]);
+    expect(broker.order.get(ownerPrincipal, "tags")).toEqual([]);
+    expect(broker.order.get(ownerPrincipal, "pages")).toEqual([second, first]);
     expect((await get("/admin/content/menus/order")).status).toBe(404);
   });
 
@@ -2380,13 +2380,13 @@ describe("the trash page", () => {
     make("New second", "second");
     const asked = await (await post("/admin/trash", { forever: "selected", ids: [b.id] })).text();
     expect(asked).toContain("Delete this forever?");
-    expect(broker.trashed(ownerPrincipal)).toHaveLength(1);
+    expect(broker.trash.find(ownerPrincipal)).toHaveLength(1);
     const renamed = await (await post("/admin/trash", { restore: b.id })).text();
     expect(renamed).toContain("second-2");
 
-    broker.trash(ownerPrincipal, b.id);
+    broker.trash.put(ownerPrincipal, b.id);
     await post("/admin/trash", { forever: "selected", confirm: "yes", ids: [b.id, a.id] });
-    expect(broker.trashed(ownerPrincipal)).toHaveLength(0);
+    expect(broker.trash.find(ownerPrincipal)).toHaveLength(0);
     // Only what's in the trash goes, whatever the form asks for.
     expect(broker.get(ownerPrincipal, a.id, { drafts: true }).id).toBe(a.id);
   });

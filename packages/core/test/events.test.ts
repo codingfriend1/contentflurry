@@ -159,9 +159,9 @@ describe("events", () => {
       [b, 2],
       [a, 1],
     ]);
-    broker.trash(owner, b);
+    broker.trash.put(owner, b);
     expect(top()).toHaveLength(1);
-    broker.purge(owner, [b]);
+    broker.trash.purge(owner, [b]);
     expect(broker.insights.now([b]).size).toBe(0);
     expect(db.eventMarks.find({ documentId: b }).any()).toBe(false);
   });

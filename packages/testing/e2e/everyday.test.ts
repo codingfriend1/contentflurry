@@ -1083,7 +1083,7 @@ describe("looking after the site", () => {
     await page.getByRole("button", { name: "Back up now" }).click();
     await page.getByRole("listitem").filter({ hasText: "Made by you" }).nth(1).waitFor();
     const { id } = s.site.broker.find(s.owner, "posts")[0] ?? { id: "" };
-    s.site.broker.trash(s.owner, id);
+    s.site.broker.trash.put(s.owner, id);
     expect((await visit("/blog/planting-garlic")).status).toBe(404);
     await page
       .getByRole("listitem")

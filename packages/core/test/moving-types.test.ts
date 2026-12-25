@@ -163,7 +163,7 @@ describe("moving everything to another content type", () => {
       expect(b.whereUsed(one)).toEqual([post]);
     }
     expect(db.versions.find({ documentId: one }).count()).toBe(before);
-    expect(broker.untrash(owner, gone)).toMatchObject({ type: "novels" });
+    expect(broker.trash.takeOut(owner, gone)).toMatchObject({ type: "novels" });
     expect(broker.get(owner, there, { drafts: true }).data.slug).toBe("one");
   });
 

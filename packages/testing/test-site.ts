@@ -247,7 +247,10 @@ We're open on Saturdays from nine to noon.
     { baseVersionId: post.versionId },
   );
   broker.createDraft(owner, "posts", { title: "Not ready yet", slug: "not-ready" });
-  broker.trash(owner, broker.createDraft(owner, "posts", { title: "Old idea", slug: "old" }).id);
+  broker.trash.put(
+    owner,
+    broker.createDraft(owner, "posts", { title: "Old idea", slug: "old" }).id,
+  );
   broker.backups.create(owner);
 
   const editor = broker.invites.accept(

@@ -22,7 +22,7 @@ const kinds = (c: Context<AdminEnv>) => {
 const inTrash = (c: Context<AdminEnv>) => {
   const { broker, me } = c.var;
   return [
-    ...broker.trashed(me),
+    ...broker.trash.find(me),
     ...broker.images.trashed(me).map((m) => ({
       id: m.id,
       type: imageKind,
@@ -129,7 +129,7 @@ trash.post("/", (c) => {
           done++;
           continue;
         }
-        const { slug, moved } = broker.untrash(me, item.id);
+        const { slug, moved } = broker.trash.takeOut(me, item.id);
         done++;
         if (moved)
           notes.push(
@@ -178,7 +178,7 @@ trash.post("/", (c) => {
   const ids = (images: boolean) =>
     items.filter((item) => (item.type === imageKind) === images).map((item) => item.id);
   broker.images.purge(me, ids(true));
-  broker.purge(me, ids(false));
+  broker.trash.purge(me, ids(false));
   return c.redirect("/admin/trash?done=purged", 303);
 });
 

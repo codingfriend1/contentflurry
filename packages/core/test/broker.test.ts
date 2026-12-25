@@ -252,11 +252,11 @@ describe("references", () => {
       categories: [cat.id],
     });
     expect(broker.whereUsed(cat.id)).toEqual([post.id]);
-    expect(() => broker.trash(owner, cat.id)).toThrow(
+    expect(() => broker.trash.put(owner, cat.id)).toThrow(
       expect.objectContaining({ code: "CF-DOC006" }),
     );
-    broker.trash(owner, post.id);
-    broker.trash(owner, cat.id);
+    broker.trash.put(owner, post.id);
+    broker.trash.put(owner, cat.id);
     expect(() => broker.get(owner, cat.id)).toThrow(expect.objectContaining({ code: "CF-DOC001" }));
   });
 });
@@ -267,7 +267,7 @@ describe("permissions (checked in the broker)", () => {
     expect(() => broker.publish(agent, d.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH011" }),
     );
-    expect(() => broker.trash(agent, d.id)).toThrow(
+    expect(() => broker.trash.put(agent, d.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH011" }),
     );
     broker.publish(owner, d.id);
@@ -306,7 +306,7 @@ describe("permissions (checked in the broker)", () => {
     };
     const d = broker.createDraft(granted, "posts", { title: "Ok", slug: "ok" });
     expect(broker.publish(granted, d.id).status).toBe("published");
-    broker.trash(granted, d.id);
+    broker.trash.put(granted, d.id);
     for (const part of ["people", "settings", "backups", "activity", "plugins"])
       expect(broker.may(granted, "write", part)).toBe(false);
   });
@@ -483,7 +483,7 @@ it("says so when a slug is taken, and lets an item keep its own", () => {
   const at = { baseVersionId: stew.versionId };
   expect(() => broker.updateDraft(owner, stew.id, { slug: "soup" }, at)).toThrow(taken);
   expect(broker.updateDraft(owner, stew.id, { title: "Stew!" }, at).slug).toBe("stew");
-  broker.trash(owner, soup.id);
+  broker.trash.put(owner, soup.id);
   expect(broker.createDraft(owner, "posts", { title: "New", slug: "soup" }).slug).toBe("soup");
 });
 

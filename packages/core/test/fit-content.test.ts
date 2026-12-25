@@ -50,10 +50,10 @@ describe("when a content type changes", () => {
     const open = site();
     const before = open(event({ place: f.text() }));
     const { id } = save(before, { place: "Barn" });
-    before.trash(owner, id);
+    before.trash.put(owner, id);
     const after = open(event({ venue: f.text({ renamedFrom: "place" }) }));
     expect(after.fitting.apply()).toBe(1);
-    after.untrash(owner, id);
+    after.trash.takeOut(owner, id);
     expect(after.get(owner, id, { drafts: true }).data.venue).toBe("Barn");
   });
 

@@ -83,7 +83,7 @@ describe("two sites in one process", () => {
     });
     expect(hook.status).toBe(200);
     const draft = one.broker.createDraft(ownerPrincipal, "posts", { title: "Soup", slug: "soup" });
-    one.broker.trash(ownerPrincipal, draft.id);
+    one.broker.trash.put(ownerPrincipal, draft.id);
 
     expect(await one.get("/admin/keys")).toContain("Team chat");
     expect(await one.get("/admin/trash")).toContain("Soup");

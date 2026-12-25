@@ -264,7 +264,7 @@ describe("a page only members can open", () => {
     expect(told()).toEqual([]);
     broker.setAudience(owner, id, "everyone");
     broker.setAudience(owner, id, "members");
-    broker.trash(owner, id);
+    broker.trash.put(owner, id);
     expect(told()).toEqual(["content.published", "content.unpublished"]);
   });
 
