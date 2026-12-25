@@ -137,6 +137,8 @@ function contentRisk(ask: string, known?: Kinds): Judged {
       : high(
           "It comes off your live site at once, without asking you. You can bring it back from the trash for 30 days.",
         );
+  if (can.includes("write") && p.fields?.includes("order"))
+    return medium("The order on your live site changes at once, without asking you.");
   if (can.includes("create") || can.includes("write"))
     return known?.isPrivate(table)
       ? medium("There's no draft to check first, so a change counts at once.")

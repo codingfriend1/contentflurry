@@ -33,6 +33,33 @@ export default definePlugin({
 });
 `;
 
+it("lets a plugin put posts in order, and go back to an earlier version", async () => {
+  const p = await testPlugin(
+    folder({
+      "plugin.ts": `import { definePlugin } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "turner",
+  version: "1.0.0",
+  description: "For tests.",
+  schedules: {
+    turn: { every: "hour", run: async ({ content }) => {
+      const posts = await content.posts.find({ fields: { title: true } });
+      posts.sort((a, b) => a.title.localeCompare(b.title));
+      await content.posts.reorder(posts.map((post) => post.id));
+      const [first] = await content.posts.order();
+      if (first !== posts[0]?.id) throw new Error("It isn't in that order.");
+      const [last] = await content.posts.versions(first);
+      if (last) await content.posts.revert(first, last.id);
+    } },
+  },
+});`,
+    }),
+  );
+  p.add("posts", { title: "B" });
+  p.add("posts", { title: "A" });
+  await p.run("turn");
+});
+
 describe("what a plugin brings", () => {
   const of = (content: string, imports = "definePlugin, f") =>
     folder({

@@ -593,6 +593,7 @@ class Look {
         this.needs("delete", table);
         break;
       case "versions":
+      case "version":
         this.read(table, everything(true));
         break;
       case "revert":
@@ -600,7 +601,7 @@ class Look {
         this.change(table, "write", undefined, used);
         break;
       case "order":
-        this.read(table, everything());
+        this.read(table, { ...everything(), fields: ["order"] });
         break;
       case "reorder":
         // The order of all of a type, kept as each one's `order` field.
@@ -792,6 +793,10 @@ const isAmount = (v: Plain | object) =>
   (typeof v === "string" && /^\d{4}-\d\d-\d\d/.test(v));
 
 const withoutSeeing = new Set(["email", "ban", "unban", "remove", "unsubscribe"]);
-const verbs = new Set("get find related create update upsert publish remove upload".split(" "));
+const verbs = new Set(
+  "get find related create update upsert publish remove upload order reorder versions version revert".split(
+    " ",
+  ),
+);
 /** Whether it's a call to the site, and not a list that's called `content` too. */
 const isVerb = (verb: string, node: Call) => verbs.has(verb) && !isFunction(node.arguments[0]);
