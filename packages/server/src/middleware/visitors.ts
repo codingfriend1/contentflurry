@@ -21,8 +21,8 @@ export function limitBodies(app: Hono, signedIn: (c: Context) => boolean): void 
     "That's more than can be sent at once. An image can be up to 25 MB. Add fewer at a time.",
   );
   app.use((c, next) => {
-    // Outside tools have limits of their own, after their key is checked.
-    if (c.req.path.startsWith("/api/v1/") || c.req.path === "/mcp") return next();
+    // Outside tools have limits of their own, after their key is checked, and so do services' messages.
+    if (/^\/(api\/v1\/|_hook\/|mcp$)/.test(c.req.path)) return next();
     return (c.req.path.startsWith("/admin/") && signedIn(c) ? admin : form)(c, next);
   });
 }

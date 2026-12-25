@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,17 @@ import { createSite } from "../src/index.ts";
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
 
 describe("site server", () => {
+  it("makes a data folder that nobody else on the server can open", async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "cf-closed-")), "data");
+    const site = await createSite(
+      fixture,
+      readEnv({ CONTENTFLURRY_DATA_DIR: dir }),
+      createLogger({ sink: () => {} }),
+    );
+    expect(statSync(dir).mode & 0o077).toBe(0);
+    site.close();
+  });
+
   it("moves content along when the settings file changes, and says in Site health what it couldn't", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cf-fit-"));
     const start = (fields: string) => {

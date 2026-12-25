@@ -1,7 +1,17 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.36.0",
+  "version": "0.36.1",
   "releases": [
+    {
+      "version": "0.36.1",
+      "changes": [
+        "Security: a sign-in link that a manager made for someone stops working when that person becomes a manager. Only the owner can make links for managers. Update soon if your site has managers.",
+        "Security: hono, nodemailer and markdown-it are updated to the releases that fix their published problems.",
+        "When a plugin can change every field of your posts, its approval says that it can also change their order on your live site.",
+        "A new site's data folder can't be opened by other accounts on the same server. To do the same for a site you have, run `chmod 700` on its data folder.",
+        "For plugin makers: a message from an outside service can be up to 512 KB, as the guide says. Anything over 64 KB was refused before."
+      ]
+    },
     {
       "version": "0.36.0",
       "changes": [

@@ -53,6 +53,11 @@ describe("how risky a permission is", () => {
     expect(describePermission(may("write", { fields: ["title", "order"] }))).toBe(
       "Change the title and order of your posts, as a draft, and the order live at once",
     );
+    // All fields are the order too, unless it can only change some of the posts.
+    expect(describePermission(may("write"))).toBe(
+      "Change drafts of your posts, and the order live at once",
+    );
+    expect(describePermission(may("write", { whose: "own" }))).not.toContain("live at once");
   });
 
   it("is high for what's private on this site", () => {

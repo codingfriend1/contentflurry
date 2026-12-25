@@ -1,5 +1,5 @@
 import { type Can, published } from "@contentflurry/core";
-import { docAsk, type Kinds, permissionIn } from "./permissions.ts";
+import { docAsk, type Kinds, ordersLive, permissionIn } from "./permissions.ts";
 
 /**
  * How much harm a permission could do if the plugin had bad code in it. `high` is for what can't be
@@ -137,8 +137,12 @@ function contentRisk(ask: string, known?: Kinds): Judged {
       : high(
           "It comes off your live site at once, without asking you. You can bring it back from the trash for 30 days.",
         );
-  if (can.includes("write") && p.fields?.includes("order"))
-    return medium("The order on your live site changes at once, without asking you.");
+  if (ordersLive(p, known))
+    return medium(
+      p.fields?.length === 1 && p.fields[0] === "order"
+        ? "The order on your live site changes at once, without asking you."
+        : "The order on your live site can change at once. The rest waits until someone publishes it, so look at its drafts before you do.",
+    );
   if (can.includes("create") || can.includes("write"))
     return known?.isPrivate(table)
       ? medium("There's no draft to check first, so a change counts at once.")

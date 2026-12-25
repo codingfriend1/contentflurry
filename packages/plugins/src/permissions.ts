@@ -242,6 +242,18 @@ interface AboutFields {
   isPrivate(table: string): boolean;
 }
 
+/** Whether it can put all of a kind in another order, which is live at once (D-197). */
+export function ordersLive(p: Permission, known?: Kinds): boolean {
+  const fields = p.fields ?? [all];
+  return (
+    (p.can as readonly Can[]).includes("write") &&
+    (fields.includes(all) || fields.includes("order")) &&
+    p.whose !== "own" &&
+    p.if === true &&
+    !p.tables.some((table) => known?.isPrivate(table))
+  );
+}
+
 /** A permission about content, in words for the owner. */
 function contentWordsOf(p: Permission, known?: Kinds): string {
   const [asked = ""] = p.tables;
@@ -270,14 +282,14 @@ function contentWordsOf(p: Permission, known?: Kinds): string {
   if (p.fields?.length === 1 && p.fields[0] === published)
     return `Publish and unpublish ${things(table)}${ends}`;
   if (can.includes("delete")) return `Move ${things(table)} to the trash${ends}`;
+  // Where each one is in the order of them all isn't part of a draft.
+  const orders = ordersLive(p, known) ? ", and the order live at once" : "";
   if (can.includes("create"))
-    return `${can.includes("write") ? "Create and change" : "Create"} drafts of ${things(table)}${ends}`;
+    return `${can.includes("write") ? "Create and change" : "Create"} drafts of ${things(table)}${orders}${ends}`;
   if (can.includes("write")) {
-    if (p.fields?.includes(all)) return `Change drafts of ${things(table)}${ends}`;
-    // Where each one is in the order of them all isn't part of a draft.
+    if (p.fields?.includes(all)) return `Change drafts of ${things(table)}${orders}${ends}`;
     if (named.length === 1 && named[0] === "order")
       return `Change the order of ${things(table)}, live at once${ends}`;
-    const orders = named.includes("order") ? ", and the order live at once" : "";
     return `Change ${of}, as a draft${orders}${ends}`;
   }
   if (table === "comments" || known?.isPrivate(table)) return `Read ${of}${ends}`;
