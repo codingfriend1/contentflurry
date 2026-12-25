@@ -28,6 +28,10 @@
       "@contentflurry/schema/insights": ["./types/schema/src/insights.d.ts"],
       "@contentflurry/schema/people": ["./types/schema/src/people.d.ts"],
       "@contentflurry/plugins": ["./types/plugins/src/testing.d.ts"],
+      "@contentflurry/collections/schema": ["./types/collections/src/schema/define.d.ts"],
+      "@contentflurry/collections/client": ["./types/collections/src/query/client.d.ts"],
+      "@contentflurry/collections/formats": ["./types/collections/src/formats/formats.d.ts"],
+      "@contentflurry/collections/validation": ["./types/collections/src/validation/validate.d.ts"],
       "contentflurry/testing": ["./types/cli/src/testing.d.ts"],
       "preact": ["./node_modules/preact/src/index.d.ts", "../preact/src/index.d.ts"],
       "preact/*": ["./node_modules/preact/*/src/index.d.ts", "../preact/*/src/index.d.ts"]

@@ -1,92 +1,38 @@
 // How code asks for content: the same in a theme, a plugin and the admin. It runs in the sandbox too, so
-// it imports only types, and one helper that the sandbox has too. Every call goes to the site as a type, a verb and what it's about, and the site
-// checks who asks (see `ContentService` in the core).
+// it imports only what the sandbox has too: the collections library's client, and one helper. Every call
+// goes to the site as a type, a verb and what it's about, and the site checks who asks (see
+// `ContentService` in the core).
 
+import {
+  type AnyKind as AnyCollection,
+  type Call,
+  type Kind as Collection,
+  collections,
+  type FindOptions,
+  type GetOptions,
+  type Has,
+  type Version,
+  type Which,
+  type With,
+} from "@contentflurry/collections/client";
 // By the package's own name, which the sandbox knows it by too.
 import { counted, type Insights } from "@contentflurry/schema/insights";
 
-type Plain = string | number | boolean;
+export type {
+  Fields,
+  FindOptions,
+  GetOptions,
+  Query,
+  Test,
+  Version,
+  With,
+} from "@contentflurry/collections/client";
 
-/** Ways to compare a field, in MongoDB's words, such as `{ $gt: "2026-12-01" }`. All of them must be true. */
-export interface Test {
-  $gt?: Plain;
-  $gte?: Plain;
-  $lt?: Plain;
-  $lte?: Plain;
-  /** Any of these. */
-  $in?: readonly Plain[];
-  $ne?: Plain;
-  /** Whether there's a value at all. */
-  $exists?: boolean;
-}
-
-/**
- * What items have to have: a value in an indexed field, the id of an item they link to, or what that
- * item has to have, such as `{ categories: { slug: "dinner" } }`. `id` and `status` work too.
- */
-export interface Query {
-  [field: string]: Plain | Test | Query;
-}
-
-/** Which fields come along: `{ title: true }` is only those, and `{ body: false }` is all but those. */
-export type Fields = Record<string, boolean>;
-
-/**
- * Linked items that come along in place of their ids, such as `{ categories: true }`. `comments` and
- * `insights` work for everything.
- */
-export interface With {
-  [field: string]:
-    | boolean
-    | {
-        fields?: Fields;
-        with?: With;
-        /** For what links back, such as a category's posts: how many, and in which order. */
-        limit?: number;
-        sort?: Record<string, 1 | -1>;
-      };
-}
-
+// Declared here, so code that adds to this module's kinds can name them.
 /** What a kind of content holds: its fields, and what those that link to other content bring. */
-export interface Kind {
-  fields: object;
-  links: object;
-  /** What an item's address is: text in a kind with pages, and null in others. */
-  url?: string | null;
-}
+export interface Kind extends Collection {}
 /** A kind nobody described. `contentflurry types` describes every kind a site has. */
-export interface AnyKind extends Kind {
-  // biome-ignore lint/suspicious/noExplicitAny: whoever wrote the type knows what its fields hold
-  fields: { [field: string]: any };
-  // biome-ignore lint/suspicious/noExplicitAny: as above
-  links: { [field: string]: any };
-}
-/** Names to suggest while someone types. Others are fine too. */
-type Named<K extends Kind, V> = { [field in keyof K["fields"]]?: V };
-
-export interface GetOptions<K extends Kind = AnyKind, W extends With = With> {
-  fields?: Fields & Named<K, boolean>;
-  with?: W & { [field in keyof K["links"]]?: With[string] };
-  /** With the changes that aren't live yet, and what never was. It needs permission to see drafts. */
-  drafts?: boolean;
-  /** In this language, such as `"fr"`. */
-  locale?: string;
-}
-
-export interface FindOptions<K extends Kind = AnyKind, W extends With = With>
-  extends GetOptions<K, W> {
-  query?: Query & Named<K, Query[string]>;
-  /**
-   * By an indexed field: 1 is A to Z and oldest first, -1 the other way around. `{ "insights.reads": -1 }`
-   * is what's read most, and `views`, `likes` and an event such as `"insights.hearts"` work too.
-   * `{ order: 1 }` is the order the owner gave all of a type, unless it has a field called `order`, and
-   * `{ categories: 1 }` the one they gave the posts of the category in `query`.
-   */
-  sort?: Record<string, 1 | -1> & Named<K, 1 | -1>;
-  /** Default 50, and at most 500. After `find`, `update`, `publish` and `remove` act on every match without one. */
-  limit?: number;
-  skip?: number;
-}
+export interface AnyKind extends AnyCollection {}
 
 /** What the site says about every item. */
 export interface ItemBase {
@@ -149,22 +95,6 @@ export interface Found<K extends Kind = AnyKind, W = unknown> extends PromiseLik
   count(): Promise<number>;
   /** What's counted about each, such as `(await content.posts.find().insights())[0].views`. */
   insights(): Promise<({ id: string } & Insights)[]>;
-}
-
-type Which<K extends Kind> = string | { query: Query & Named<K, Query[string]> };
-/** What one that may not be there yet has, such as `{ query: { slug: "soup" } }`. Only plain values. */
-type Has<K extends Kind> = { query: Record<string, Plain> & Named<K, Plain> };
-
-/** One saved version of an item, newest first. What's live and what's being worked on can be two of them. */
-export interface Version {
-  id: string;
-  createdBy: string;
-  createdAt: string;
-  message: string | null;
-  /** It's what visitors see. */
-  published: boolean;
-  /** It's what's being worked on. */
-  current: boolean;
 }
 
 /** One kind of content. A verb on it acts on one item, by its id or the first that matches a query. */
@@ -269,7 +199,7 @@ export type Content = {
 };
 
 /** What the site is asked. It answers with items, one, a number or nothing. */
-export type ContentCall = (type: string, verb: string, ask: Record<string, unknown>) => unknown;
+export type ContentCall = Call;
 
 /** Words every item has, so a field can't be called one of them. `slug` can only be the address. */
 export const itemWords = [
@@ -317,68 +247,20 @@ export function itemsFor(call: ContentCall) {
 
 export function contentFor(call: ContentCall): Content {
   const item = itemsFor(call);
-  const kinds = new Map<string, ContentOf>();
-  const kind = (type: string): ContentOf => ({
-    get: async (which, options) =>
-      item(
-        call(
-          type,
-          "get",
-          typeof which === "string"
-            ? { which, options }
-            : { which, options: { ...which, ...options } },
-        ),
-      ),
-    find: (options = {}, ...more: unknown[]) => {
-      // As in MongoDB. Leaving it out would ask for everything.
-      if (more.length)
-        throw new Error(
-          `content.${type}.find takes one object, such as { query: { … }, sort: { … }, limit: 3 }`,
-        );
-      // biome-ignore lint/suspicious/noExplicitAny: each verb below says what it gives
-      const all = (verb: string, data?: unknown): any =>
-        call(type, verb, { every: true, options, data });
-      return {
-        // biome-ignore lint/suspicious/noThenProperty: awaiting it is how the list is fetched
-        then: (done, failed) =>
-          // biome-ignore lint/suspicious/noExplicitAny: which links came along is only known in the types
-          new Promise<any>((resolve) => resolve(item(call(type, "find", { options })))).then(
-            done,
-            failed,
-          ),
-        count: async () => all("count"),
-        insights: async () => all("insights").map(counted),
-        update: async (data) => all("update", data),
-        publish: async () => all("publish"),
-        remove: async () => all("remove"),
-      };
-    },
-    create: async (data, options) => item(call(type, "create", { data, options })),
-    update: async (which, data, options) => item(call(type, "update", { which, data, options })),
-    upsert: async (which, data, options) => item(call(type, "upsert", { which, data, options })),
-    publish: async (which, options) => item(call(type, "publish", { which, options })),
-    remove: async (which) => item(call(type, "remove", { which })),
-    versions: async (which) => call(type, "versions", { which }) as Version[],
-    version: async (which, version) =>
-      call(type, "version", { which, version }) as Partial<AnyKind["fields"]>,
-    revert: async (which, version) => item(call(type, "revert", { which, version })),
-    order: async () => call(type, "order", {}) as string[],
-    reorder: async (ids) => {
-      call(type, "reorder", { ids });
-    },
-    related: async (id, to, options) => item(call(type, "related", { id, to, options })),
-  });
+  const of = collections(call, {
+    record: item,
+    more: (type) => ({
+      related: async (id: string, to: string, options?: FindOptions) =>
+        item(call(type, "related", { id, to, options })),
+    }),
+    found: (every) => ({ insights: async () => every("insights").map(counted) }),
+  }) as unknown as (type: string) => ContentOf;
   // `then` would make `await content` hang, and nothing is called by a symbol.
   const named = <T extends object>(one: (name: string) => unknown): T =>
     new Proxy({} as T, {
       get: (_, name) =>
         typeof name !== "string" || name === "then" || name === "toJSON" ? undefined : one(name),
     });
-  const of = (type: string) => {
-    const one = kinds.get(type) ?? kind(type);
-    kinds.set(type, one);
-    return one;
-  };
   const plugins = named((plugin) => named((name) => of(`plugins.${plugin}.${name}`)));
   return named<Content>((type) => (type === "plugins" ? plugins : of(type)));
 }

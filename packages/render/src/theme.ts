@@ -128,6 +128,10 @@ export function compileTheme(
     "video.js",
   ]);
   modules["@contentflurry/schema/code"] = shared("@contentflurry/schema", ["code.ts", "code.js"]);
+  modules["@contentflurry/collections/client"] = shared("@contentflurry/collections", [
+    "query/client.ts",
+    "query/client.js",
+  ]);
   modules["@contentflurry/schema/content"] = shared("@contentflurry/schema", [
     "content.ts",
     "content.js",

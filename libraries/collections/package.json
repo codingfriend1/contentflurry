@@ -6,9 +6,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./client": "./src/query/client.ts",
+    "./formats": "./src/formats/formats.ts",
     "./schema": "./src/schema/define.ts",
     "./validation": "./src/validation/validate.ts",
-    "./formats": "./src/formats/formats.ts",
     "./package.json": "./package.json"
   },
   "dependencies": {

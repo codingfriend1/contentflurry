@@ -5,7 +5,7 @@
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "rootDir": "../packages"
+    "rootDir": ".."
   },
   "include": [
     "../packages/cli/src/testing.ts",
@@ -13,6 +13,10 @@
     "../packages/plugin-sdk/src",
     "../packages/schema/src",
     "../packages/theme-sdk/src",
-    "../packages/*/src/**/*.d.ts"
+    "../packages/*/src/**/*.d.ts",
+    "../libraries/collections/src/schema/define.ts",
+    "../libraries/collections/src/query/client.ts",
+    "../libraries/collections/src/formats/formats.ts",
+    "../libraries/collections/src/validation/validate.ts"
   ]
 }
