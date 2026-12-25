@@ -272,10 +272,14 @@ function contentWordsOf(p: Permission, known?: Kinds): string {
   if (can.includes("delete")) return `Move ${things(table)} to the trash${ends}`;
   if (can.includes("create"))
     return `${can.includes("write") ? "Create and change" : "Create"} drafts of ${things(table)}${ends}`;
-  if (can.includes("write"))
-    return p.fields?.includes(all)
-      ? `Change drafts of ${things(table)}${ends}`
-      : `Change ${of}, as a draft${ends}`;
+  if (can.includes("write")) {
+    if (p.fields?.includes(all)) return `Change drafts of ${things(table)}${ends}`;
+    // Where each one is in the order of them all isn't part of a draft.
+    if (named.length === 1 && named[0] === "order")
+      return `Change the order of ${things(table)}, live at once${ends}`;
+    const orders = named.includes("order") ? ", and the order live at once" : "";
+    return `Change ${of}, as a draft${orders}${ends}`;
+  }
   if (table === "comments" || known?.isPrivate(table)) return `Read ${of}${ends}`;
   return live ? `Read ${of} (published)${ends}` : `Read ${of}, also in unpublished drafts${ends}`;
 }

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { contentAsk, type Risk, riskOf, riskOfAll, typesNamed, worstFirst } from "../src/index.ts";
+import {
+  contentAsk,
+  describePermission,
+  type Risk,
+  riskOf,
+  riskOfAll,
+  typesNamed,
+  worstFirst,
+} from "../src/index.ts";
 
 const may = (can: string, more: object = {}) =>
   contentAsk({
@@ -18,6 +26,7 @@ describe("how risky a permission is", () => {
     ["reading the page it's on", "low", "doc"],
     ["reading drafts", "medium", may("see")],
     ["writing drafts", "medium", may("write")],
+    ["putting them in order", "medium", may("write", { fields: ["order"] })],
     ["publishing", "high", may("write", { fields: ["published"] })],
     ["publishing what it made", "medium", may("write", { fields: ["published"], whose: "own" })],
     ["deleting anything", "high", may("delete")],
@@ -35,6 +44,15 @@ describe("how risky a permission is", () => {
   ])("%s is %s", (_, risk, ask) => {
     expect(riskOf(ask).risk).toBe(risk);
     expect(riskOf(ask).why).toMatch(/\.$/);
+  });
+
+  it("says that an order is live at once, and nothing about a draft", () => {
+    const order = may("write", { fields: ["order"] });
+    expect(describePermission(order)).toBe("Change the order of your posts, live at once");
+    expect(riskOf(order).why).toContain("changes at once");
+    expect(describePermission(may("write", { fields: ["title", "order"] }))).toBe(
+      "Change the title and order of your posts, as a draft, and the order live at once",
+    );
   });
 
   it("is high for what's private on this site", () => {

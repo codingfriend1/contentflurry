@@ -88,6 +88,15 @@ describe("what a plugin needs, from its code", () => {
       ["write posts (title)"],
     ],
     ["going live", "await content.posts.publish(id);", ["write posts (published)"]],
+    ["the order they're put in", "return content.posts.order();", ["see posts (order)"]],
+    [
+      "putting them in order",
+      "await content.posts.reorder([a.id, b.id]);",
+      ["write posts (order)"],
+    ],
+    ["earlier versions", "return content.posts.versions(id);", ["see posts true"]],
+    ["one earlier version", "return content.posts.version(id, v);", ["see posts true"]],
+    ["going back to an earlier version", "await content.posts.revert(id, v);", ["write posts"]],
     ["removing", "await content.posts.remove(id);", ["delete posts"]],
     [
       "an email to the owner, without seeing who that is",
