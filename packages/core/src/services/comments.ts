@@ -1,4 +1,4 @@
-import { strangeOption } from "@contentflurry/collections";
+import { chosenFields, readOptions, strangeOption } from "@contentflurry/collections";
 import { isTest } from "@contentflurry/query/compare";
 import type { Principal } from "../access/principal.ts";
 import type { Data } from "../data/broker/types.ts";
@@ -12,19 +12,6 @@ import type { ContentServiceOptions } from "./content.ts";
 export const mostAtOnce = 1000;
 /** The most that come along with a list of pages, newest first. */
 export const mostComments = 1000;
-
-/** The fields that `fields` brings, out of `all`, or null for every one. */
-export function namesIn(type: string, fields: unknown, all: readonly string[]): string[] | null {
-  if (fields === undefined) return null;
-  if (!isRecord(fields) || !Object.values(fields).every((v) => typeof v === "boolean"))
-    throw new ContentFlurryError("CF-QRY006", {
-      type,
-      verb: "find",
-      reason: "`fields` says true or false for each, such as { title: true }",
-    });
-  const only = Object.keys(fields).filter((name) => fields[name]);
-  return only.length ? only : all.filter((name) => fields[name] !== false);
-}
 
 const wrong = (verb: string, reason: string) =>
   new ContentFlurryError("CF-QRY006", { type: "comments", verb, reason });
@@ -57,7 +44,8 @@ export class CommentContent {
   }
 
   call(verb: string, ask: Ask): unknown {
-    const options = isRecord(ask.options) ? ask.options : {};
+    const options = ask.options === undefined ? {} : ask.options;
+    if (!isRecord(options)) throw wrong(verb, "its options aren't an object");
     const strange = strangeOption(options, adminOptionNames, fieldsOfOne, optionNames);
     if (strange) throw wrong(verb, strange);
     if (ask.every) {
@@ -146,14 +134,10 @@ export class CommentContent {
 
   /** `most` is for what the site asks itself. Others get 50, or up to 500 with a `limit`. */
   private find(options: Ask, most?: number): CommentItem[] {
-    const { query = {}, sort = {}, limit = most ?? 50, skip = 0 } = options;
-    if (!isRecord(query)) throw wrong("find", "`query` isn't an object");
-    const sorts = isRecord(sort) && Object.entries(sort);
-    if (!sorts || sorts.some(([name, way]) => name !== "publishedAt" || (way !== 1 && way !== -1)))
+    const asked = readOptions(options, (reason) => wrong("find", reason));
+    const { query, sort, limit = most ?? 50, skip = 0 } = asked;
+    if (sort.some(([name]) => name !== "publishedAt"))
       throw wrong("find", "comments sort by `publishedAt`, 1 or -1");
-    for (const [name, n] of Object.entries({ limit, skip }))
-      if (n !== most && !(Number.isInteger(n) && (n as number) >= 0))
-        throw wrong("find", `\`${name}\` isn't a whole number`);
     if (this.options.live && query.status !== undefined && query.status !== "published")
       throw wrong("find", "a page only shows what's live, so `status` can only be `published`");
     for (const [name, value] of Object.entries(query))
@@ -164,14 +148,14 @@ export class CommentContent {
     this.options.onRead?.(typeof query.doc === "string" ? `comments:${query.doc}` : "comments:all");
     return this.broker.comments.find(this.p, {
       query: query as NonNullable<AskedComments["query"]>,
-      oldest: isRecord(sort) && sort.publishedAt === 1,
-      limit: Math.min(limit as number, most ?? 500),
-      skip: skip as number,
+      oldest: sort[0]?.[1] === 1,
+      limit: Math.min(limit, most ?? 500),
+      skip,
     });
   }
 
   private shown(found: readonly CommentItem[], options: Ask): Data[] {
-    const wanted = namesIn("comments", options.fields, fieldsOfOne);
+    const wanted = chosenFields(options.fields, fieldsOfOne, (reason) => wrong("find", reason));
     const along = options.with ?? {};
     if (!isRecord(along) || Object.keys(along).some((name) => name !== "doc"))
       throw wrong("find", "`with` can bring the page a comment is on: { doc: true }");

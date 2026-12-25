@@ -24,6 +24,7 @@ export {
   relatedTo,
   relation,
 } from "./query/related.ts";
+export { chosenFields, type ReadOptions, readOptions, upsertQuery } from "./query/request.ts";
 export { type Request, type Serving, serve, strangeOption, type Verb } from "./query/serve.ts";
 export {
   columnOf,
