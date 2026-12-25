@@ -2,7 +2,17 @@
 // import are `f` and what JSX becomes.
 import type { ContentType, Field, Holds } from "@contentflurry/schema";
 
-import type { Content, ContentOf, Item, Test } from "@contentflurry/schema/content";
+import type {
+  Content,
+  ContentOf,
+  Item,
+  MediaData,
+  MediaOf,
+  Test,
+} from "@contentflurry/schema/content";
+
+export type { MediaData } from "@contentflurry/schema/content";
+
 import type { InsightsApi } from "@contentflurry/schema/insights";
 import type { GroupsApi, People } from "@contentflurry/schema/people";
 import type { ComponentChildren, VNode } from "preact";
@@ -30,18 +40,6 @@ export type {
  */
 // biome-ignore lint/suspicious/noExplicitAny: it has fields of any kind
 export type Doc = Item<any>;
-
-/** An image, as `media.get` gives it. */
-export interface MediaData {
-  id: string;
-  url: string;
-  alt: string;
-  width: number | null;
-  height: number | null;
-  mime: string;
-  /** Smaller copies and the original for `<img srcset>`, or "" when there are none. */
-  srcset: string;
-}
 
 /** A plugin's own content: `T` is the plugin and the name it gives it, such as `opening_hours.day`. */
 type OwnContent<T extends string> = {
@@ -74,19 +72,19 @@ export interface PluginContext<
    * a kind acts on one item, and the same verb after `find` on every match. Your plugin's own needs
    * no permission. A page or a check can only read.
    */
-  content: Content & { plugins: OwnContent<T> };
-  media: {
-    /** An image by its id, such as `media.get(doc.cover)`, or null. */
-    get(id: unknown): MediaData | null;
-    /**
-     * Save an image from one of your `services` to the media library, such as a video's picture, so
-     * pages show your own copy: `await media.create({ from: "pictures", path: "/vi/abc/hq.jpg", alt: "…" })`.
-     * The same picture saved again is the same image. Send `If-None-Match` with
-     * the last answer's `etag` header, and an unchanged picture answers 304 with no image.
-     */
-    create(
-      image: ServiceOptions & { from: V; path: string; filename?: string; alt?: string },
-    ): Promise<SavedImage>;
+  content: Content & {
+    plugins: OwnContent<T>;
+    media: MediaOf & {
+      /**
+       * Save an image from one of your `services` to the media library, such as a video's picture, so
+       * pages show your own copy: `await content.media.upload({ from: "pictures", path: "/vi/abc/hq.jpg", alt: "…" })`.
+       * The same picture saved again is the same image. Send `If-None-Match` with
+       * the last answer's `etag` header, and an unchanged picture answers 304 with no image.
+       */
+      upload(
+        image: ServiceOptions & { from: V; path: string; filename?: string; alt?: string },
+      ): Promise<SavedImage>;
+    };
   };
   /** What the owner chose in the plugin's settings, or your defaults. */
   options: Readonly<S>;

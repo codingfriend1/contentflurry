@@ -23,8 +23,7 @@ export function Post({ doc }: LayoutProps) {
 | Name | What it is |
 |---|---|
 | `doc` | What the page is about, with its fields on it. Null on `home`, `search` and `notFound` |
-| `content` | [The site's content](/docs/content-api), to read what's live |
-| `media.get(id)` | `url`, `alt`, `width`, `height`, `mime` and `srcset`, or null |
+| `content` | [The site's content](/docs/content-api), to read what's live. `content.media` has the pictures |
 | `options` | What the owner chose in your theme's settings. |
 | `branding` | What visitors see about the site: `title`, `tagline`, `logo` |
 | `user.isSignedIn` | True or false. Null on a site without members |

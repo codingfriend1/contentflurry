@@ -81,9 +81,9 @@ A **layout** is a function. It gets the recipe as `doc` and returns HTML, writte
 ```tsx theme/layouts/Recipe.tsx
 import { type LayoutProps, RichText, Slot } from "@contentflurry/theme-sdk";
 
-export function Recipe({ doc, media }: LayoutProps) {
+export async function Recipe({ doc, content }: LayoutProps) {
   if (!doc) return null;
-  const cover = media.get(doc.cover);
+  const cover = await content.media.get(doc.cover);
 
   return (
     <article>
@@ -121,9 +121,9 @@ Let's suggest quick recipes under each one. A layout can be `async`, and `conten
 ```tsx theme/layouts/Recipe.tsx
 import { type LayoutProps, RichText, Slot } from "@contentflurry/theme-sdk";
 
-export async function Recipe({ doc, content, media }: LayoutProps) {
+export async function Recipe({ doc, content }: LayoutProps) {
   if (!doc) return null;
-  const cover = media.get(doc.cover);
+  const cover = await content.media.get(doc.cover);
   const quick = await content.recipes.find({
     query: { minutes: { $lte: 20 }, id: { $ne: doc.id } },
     sort: { minutes: 1 },

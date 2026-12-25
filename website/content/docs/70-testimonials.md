@@ -38,14 +38,16 @@ Draw them:
 ```tsx theme/components/Testimonials.tsx
 import type { LayoutProps } from "@contentflurry/theme-sdk";
 
-export async function Testimonials({ content, media }: Pick<LayoutProps, "content" | "media">) {
+export async function Testimonials({ content }: Pick<LayoutProps, "content">) {
   const all = await content.testimonials.find({ limit: 3 });
   if (all.length === 0) return null;
+  // The smallest copy of each photo that's at least 64 pixels wide.
+  const photos = await Promise.all(all.map((one) => content.media.get(one.photo, { size: 64 })));
 
   return (
     <section class="testimonials">
-      {all.map((one) => {
-        const photo = media.get(one.photo);
+      {all.map((one, i) => {
+        const photo = photos[i];
         return (
           <figure key={one.id}>
             {photo && <img src={photo.url} alt="" width={64} height={64} />}
@@ -72,7 +74,7 @@ function Home(props: LayoutProps) {
   return (
     <>
       <StarterHome {...props} />
-      <Testimonials content={props.content} media={props.media} />
+      <Testimonials content={props.content} />
     </>
   );
 }

@@ -91,12 +91,12 @@ describe("contacting outside services", () => {
   it("saves a picture from a service to the media library, once", async () => {
     const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
     const keep = (
-      create = '"create"',
+      upload = '"upload"',
     ) => `services: { pictures: { host: "img.example.com", why: "keep video pictures" } },
       actions: {
-        keep: async ({ req, media }) => {
+        keep: async ({ req, content }) => {
           const tag = req.query("tag");
-          const r = await media[${create}]({
+          const r = await content.media[${upload}]({
             from: "pictures", path: "/vi/abc/hq.jpg?x=1", alt: "A video", headers: tag ? { "If-None-Match": tag } : {},
           });
           return [r.status, r.ok, r.headers.etag ?? "", r.image];
@@ -128,7 +128,7 @@ describe("contacting outside services", () => {
     ]);
     expect(sent.at(-1)?.headers["if-none-match"]).toBe("e1");
 
-    const refused = await site(keep('"cre" + "ate"'), async () => ({
+    const refused = await site(keep('"up" + "load"'), async () => ({
       status: 200,
       headers: {},
       body: "",

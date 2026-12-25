@@ -207,7 +207,7 @@ async function look(cookie: string) {
   };
 }
 
-/** The release notes' "what to write now" for this version, as changes to a theme's files. */
+/** What the release notes say to write now, as changes to a theme's files. */
 const changes: [RegExp, string][] = [
   [/settings\.site\b/g, "branding"],
   [/\{ doc, search, settings \}/g, "{ doc, search, branding }"],
@@ -215,13 +215,19 @@ const changes: [RegExp, string][] = [
   [/\{ content, settings, options, media \}/g, "{ content, branding, options, media }"],
   [/^ {2}settings,$/gm, "  branding,"],
 ];
+/**
+ * Those changes, done to a theme made from Editorial. Pictures are `content.media` now, so each file
+ * that still uses `media` becomes Editorial's file as it is now.
+ */
 function writeNow(dir: string) {
+  const editorial = join(import.meta.dirname, "../themes/editorial");
   for (const file of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
     if (!/\.(tsx?|jsx?)$/.test(file)) continue;
     const path = join(dir, file);
     const was = readFileSync(path, "utf8");
     const now = changes.reduce((text, [from, to]) => text.replace(from, to), was);
-    if (now !== was) writeFileSync(path, now);
+    if (/\bmedia\.get\b|\bmedia\b[,}]/.test(now)) cpSync(join(editorial, file), path);
+    else if (now !== was) writeFileSync(path, now);
   }
 }
 

@@ -47,8 +47,11 @@ It works without JavaScript too.
 
 ## Pictures
 
+Ask for each post's cover as a picture with `with`, in one go for the whole list:
+
 ```tsx
-const cover = media.get(post.cover);
+const posts = await content.posts.find({ limit: 10, with: { cover: { size: "medium" } } });
+const cover = post.cover;
 
 {cover && (
   <img src={cover.url} srcset={cover.srcset} sizes="(max-width: 40rem) 100vw, 20rem" alt={cover.alt} />

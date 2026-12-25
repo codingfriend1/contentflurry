@@ -1,6 +1,7 @@
 import { type LayoutProps, plainText, Video } from "@contentflurry/theme-sdk";
 import { CardGrid, listStep, Meta } from "../components/Card.tsx";
 import {
+  along,
   categoryCounts,
   mainCategory,
   pictureOf,
@@ -18,10 +19,10 @@ const withoutLinks = (text: string) =>
     .replace(/[\s:]+$/, "");
 
 export async function Home({ doc: _, ...page }: LayoutProps) {
-  const { content, branding, options, media } = page;
+  const { content, branding, options } = page;
   const find = postsInOrder(page);
   const counts = await categoryCounts(page);
-  const [lead] = await find({ limit: 1, with: { categories: true } });
+  const [lead] = await find({ limit: 1, with: along });
   if (!lead) {
     return (
       <section class="wrap empty">
@@ -31,7 +32,10 @@ export async function Home({ doc: _, ...page }: LayoutProps) {
     );
   }
   const video = videoOf(lead);
-  const picture = video ? null : (pictureOf(media, lead) ?? media.get(options.fallbackImage));
+  const fallback = await content.media.get(
+    typeof options.fallbackImage === "string" ? options.fallbackImage : null,
+  );
+  const picture = video ? null : (pictureOf(lead) ?? fallback);
   const latestTitle =
     typeof options.latestTitle === "string" && options.latestTitle.trim()
       ? options.latestTitle
@@ -102,7 +106,6 @@ export async function Home({ doc: _, ...page }: LayoutProps) {
             find={async (how) => (await find({ ...how, limit: how.limit + 1 })).slice(1)}
             counts={counts}
             step={listStep(page)}
-            media={media}
           />
         </section>
       ) : null}

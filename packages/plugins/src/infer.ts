@@ -25,7 +25,7 @@ type Known =
   | { is: "option"; name: string };
 type Plain = string | number | boolean;
 
-const parts = ["content", "people", "media", "groups", "insights", "user"] as const;
+const parts = ["content", "people", "groups", "insights", "user"] as const;
 type Part = (typeof parts)[number];
 
 /** Names in the code around here. One that's hidden by another is there as undefined. */
@@ -527,8 +527,6 @@ class Look {
     [first, second]: readonly AnyNode[],
     scope: Scope,
   ): void {
-    if (part === "media" && verb === "get") this.needs("see", "images");
-    if (part === "media" && verb === "create") this.needs("create", "images");
     if (part === "groups" && /^(create|update|remove)$/.test(verb)) this.needs("create", "groups");
     if (part === "user" && verb === "subscribe") this.needs("create", "subscribers");
     if (part !== "insights") return;
@@ -550,6 +548,11 @@ class Look {
   }
 
   private asksContent(node: Call, table: string, verb: string, scope: Scope): void {
+    // Pictures are the media library's: seeing those not on a live page, or adding one.
+    if (table === "media") {
+      this.needs(verb === "upload" ? "create" : "see", "images");
+      return;
+    }
     const used = !this.dropped.has(node);
     const asked = this.asked(this.options(node, verb), scope);
     switch (verb) {
@@ -789,6 +792,6 @@ const isAmount = (v: Plain | object) =>
   (typeof v === "string" && /^\d{4}-\d\d-\d\d/.test(v));
 
 const withoutSeeing = new Set(["email", "ban", "unban", "remove", "unsubscribe"]);
-const verbs = new Set("get find related create update upsert publish remove".split(" "));
+const verbs = new Set("get find related create update upsert publish remove upload".split(" "));
 /** Whether it's a call to the site, and not a list that's called `content` too. */
 const isVerb = (verb: string, node: Call) => verbs.has(verb) && !isFunction(node.arguments[0]);

@@ -1,10 +1,29 @@
 import type { Doc, LayoutProps } from "@contentflurry/theme-sdk";
 
 /** What most components here need from the page. */
-export type Page = Pick<LayoutProps, "content" | "options" | "media">;
+export type Page = Pick<LayoutProps, "content" | "options">;
 
-/** How to find posts for a list. `how` says how many, and brings each post's categories along. */
-export type Find = (how: { limit: number; with: { categories: true } }) => PromiseLike<Doc[]>;
+/** What comes along with each post of a list: its categories, and its cover as a picture. */
+export const along = { categories: true, cover: true } as const;
+
+/** How to find posts for a list. `how` says how many, and brings `along` with each post. */
+export type Find = (how: { limit: number; with: typeof along }) => PromiseLike<Doc[]>;
+
+/**
+ * For a list of any kind, where not every kind has a cover: each item's categories, and its cover
+ * as a picture when it has one.
+ */
+export const anyKind =
+  (
+    { content }: Page,
+    find: (how: { limit: number; with: { categories: true } }) => PromiseLike<Doc[]>,
+  ): Find =>
+  async ({ limit }) => {
+    const items = await find({ limit, with: { categories: true } });
+    for (const item of items)
+      if (typeof item.cover === "string") item.cover = await content.media.get(item.cover);
+    return items;
+  };
 
 /** Posts in the order the owner put them, with new ones first; newest first if they didn't. */
 export const postsInOrder =
@@ -53,13 +72,10 @@ function first(node: Node | undefined, type: string): Node | undefined {
   return undefined;
 }
 
-/** A picture for a post: its cover, else the first image in its text. */
-export function pictureOf(
-  media: Page["media"],
-  post: Doc,
-): { url: string; alt: string; srcset: string } | null {
-  const cover = media.get(post.cover);
-  if (cover) return { url: cover.url, alt: cover.alt, srcset: cover.srcset ?? "" };
+/** A picture for a post read with its cover along: the cover, else the first image in its text. */
+export function pictureOf(post: Doc): { url: string; alt: string; srcset: string } | null {
+  const cover = post.cover;
+  if (cover?.url) return { url: cover.url, alt: cover.alt, srcset: cover.srcset ?? "" };
   const img = first(post.body as Node | undefined, "image");
   return typeof img?.attrs?.src === "string"
     ? {

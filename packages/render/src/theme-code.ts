@@ -30,7 +30,6 @@ const options = Object.freeze(input.options ?? {});
 const ctx = Object.freeze({
   content, options,
   branding: Object.freeze(input.branding),
-  media: Object.freeze({ get: (id) => (id ? call("media", { id: String(id) }) : null) }),
   user: Object.freeze({ isSignedIn: input.signedIn }),
   insights: Object.freeze({ get: insightsFor((_, { id }) => call("insights", { id })).get }),
   path: input.path, locale: input.locale, now: input.now, today: input.today,

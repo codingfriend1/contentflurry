@@ -111,7 +111,7 @@ Return early to ignore a message, and let errors throw, so you get another try. 
 Save your own copy, so pages don't send visitors to another site for it. The owner approves that your plugin adds images:
 
 ```ts
-const { image } = await media.create({ from: "pictures", path: "/vi/abc/hq.jpg", alt: "The video" });
+const { image } = await content.media.upload({ from: "pictures", path: "/vi/abc/hq.jpg", alt: "The video" });
 ```
 
 Put `image.id` in a `media` field. The same picture saved again is the same image. `image` is null when the service answers that nothing changed (304).

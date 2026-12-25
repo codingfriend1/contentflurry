@@ -7,16 +7,16 @@ import {
   readingTime,
   Slot,
 } from "@contentflurry/theme-sdk";
-import { type Find, PostList } from "../components/PostList.tsx";
+import { anyKind, type Find, PostList } from "../components/PostList.tsx";
 
-export async function Home({ content, branding, options, media }: LayoutProps) {
+export async function Home({ content, branding, options }: LayoutProps) {
   // In the order the owner put them on the Posts page, with new ones first.
   const find: Find = (how) => content.posts.find({ ...how, sort: { order: 1 } });
   return (
     <section>
       <h1 class="visually-hidden">{branding.title ?? "My site"}</h1>
       {(await content.posts.find({ limit: 1 }).count()) ? (
-        <PostList find={find} options={options} media={media} />
+        <PostList find={find} options={options} />
       ) : (
         <p>No posts yet.</p>
       )}
@@ -24,10 +24,10 @@ export async function Home({ content, branding, options, media }: LayoutProps) {
   );
 }
 
-export async function Article({ doc, media }: LayoutProps) {
+export async function Article({ doc, content }: LayoutProps) {
   if (!doc) return NotFound();
   const filed = [...(await doc.related("categories")), ...(await doc.related("tags"))];
-  const cover = media.get(doc.cover);
+  const cover = await content.media.get(doc.cover);
   const authors = await doc.authors();
   return (
     <article class="article">
@@ -88,7 +88,7 @@ export function Page({ doc }: LayoutProps) {
 }
 
 /** Everything of a kind, such as `/books`, or the posts that link to one of the owner's own, such as a genre. */
-export function List({ doc, options, media }: LayoutProps) {
+export function List({ doc, content, options }: LayoutProps) {
   if (!doc) return NotFound();
   return (
     <section>
@@ -100,13 +100,13 @@ export function List({ doc, options, media }: LayoutProps) {
           <RichText value={doc.body} />
         </>
       )}
-      <PostList find={(how) => doc.related("items", how)} options={options} media={media} />
+      <PostList find={anyKind({ content }, (how) => doc.related("items", how))} options={options} />
     </section>
   );
 }
 
 /** The posts in a category or with a tag. */
-export function Archive({ doc, content, options, media }: LayoutProps) {
+export function Archive({ doc, content, options }: LayoutProps) {
   if (!doc) return NotFound();
   const field = doc.type === "tags" ? "tags" : "categories";
   const find: Find = (how) =>
@@ -120,7 +120,7 @@ export function Archive({ doc, content, options, media }: LayoutProps) {
     <section>
       <h1>{doc.name}</h1>
       {doc.description ? <p class="lede">{doc.description}</p> : null}
-      <PostList find={find} options={options} media={media} />
+      <PostList find={find} options={options} />
     </section>
   );
 }

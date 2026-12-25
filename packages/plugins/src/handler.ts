@@ -79,14 +79,12 @@ const value = await run(Object.freeze({
   missing: [],
   ...about,
   doc: itemsFor(read)(doc),
-  content: contentFor(read),
+  content: contentFor(read, {
+    upload: async ({ from, path, ...options }) =>
+      later("saveImage", "content.media.upload", { service: from, path, options }),
+  }),
   groups: groupsFor((verb, ask) => call("groups", { verb, ask })),
   people: peopleFor((kind, verb, ask) => call("people", { kind, verb, ask })),
-  media: Object.freeze({
-    get: (id) => (id ? call("media", { id }) : null),
-    create: ({ from, path, ...options }) =>
-      later("saveImage", "media.create", { service: from, path, options }),
-  }),
   options,
   get branding() { return call("branding"); },
   user: Object.freeze({

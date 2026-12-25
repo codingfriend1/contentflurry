@@ -2,6 +2,9 @@
 import { type DateStyle, formatDate as formatDay } from "@contentflurry/collections/formats";
 import { codeParts } from "@contentflurry/schema/code";
 import type { Content, Item } from "@contentflurry/schema/content";
+
+export type { MediaData } from "@contentflurry/schema/content";
+
 import type { Insights } from "@contentflurry/schema/insights";
 import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/schema/video";
 
@@ -12,17 +15,6 @@ export type { Insights } from "@contentflurry/schema/insights";
 import { type ComponentChildren, h, type VNode } from "preact";
 
 // Runs inside the theme sandbox: no Node APIs, and only imports the renderer puts there.
-
-export interface MediaData {
-  id: string;
-  url: string;
-  alt: string;
-  width: number | null;
-  height: number | null;
-  mime: string;
-  /** Smaller copies and the original for `<img srcset>`, or "" when there are none. */
-  srcset: string;
-}
 
 /** A comment under a page. Show `text` as text: it's whatever a reader typed. */
 export interface CommentData {
@@ -64,23 +56,19 @@ export interface EmailProps extends PageContext {
 export interface Branding {
   title?: string;
   tagline?: string;
-  /** The id of an image, for `media.get`. */
+  /** The id of an image, for `content.media.get`. */
   logo?: string;
   // biome-ignore lint/suspicious/noExplicitAny: each field has a type of its own
   [field: string]: any;
 }
 
-/** What every layout gets, beside its `doc`: take what you need, such as `({ doc, content, media })`. */
+/** What every layout gets, beside its `doc`: take what you need, such as `({ doc, content, options })`. */
 export interface PageContext {
   /**
    * The site's content, by the name of each kind: `await content.posts.find({ limit: 5 })`. A theme only
    * reads, and only what's live.
    */
   content: Content;
-  media: {
-    /** An image by its id, such as `media.get(doc.cover)`, or null when there's none. */
-    get(id: unknown): MediaData | null;
-  };
   /** The owner's choices for the options this theme declares in theme.json, or their defaults. */
   options: Readonly<Record<string, string | number | boolean | string[]>>;
   /** What visitors see about the site, such as `branding.title`. */

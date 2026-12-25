@@ -82,11 +82,6 @@ export class Asks {
       const ask = { limit: 1, locale: broker.defaultLocale };
       return broker.find(systemPrincipal, "branding", ask)[0]?.data ?? {};
     },
-    media: ({ p, tags }, args) => {
-      const id = text(given(args).id);
-      tags?.add(`media:${id}`);
-      return this.picture(p, id);
-    },
     money: (_, args) => {
       const { amount, currency } = given(args);
       if (currencyProblem(text(currency)) || !Number.isSafeInteger(amount))
@@ -207,7 +202,7 @@ export class Asks {
   }> {
     const principal = this.host.principalOf(name);
     if (!this.host.broker.may(principal, "create", "images"))
-      throw mistake(needing("media.create", "create", "images"));
+      throw mistake(needing("content.media.upload", "create", "images"));
     const a = isRecord(args) ? args : {};
     const { filename, alt, ...options } = isRecord(a.options) ? a.options : {};
     const answer = await (this.host.outside as Services).fetch(
@@ -231,7 +226,7 @@ export class Asks {
       );
       return { status, headers, image: this.picture(systemPrincipal, media.id) };
     } catch (err) {
-      if (isContentFlurryError(err)) throw mistake(`media.create: ${err.message}`);
+      if (isContentFlurryError(err)) throw mistake(`content.media.upload: ${err.message}`);
       throw err;
     }
   }
