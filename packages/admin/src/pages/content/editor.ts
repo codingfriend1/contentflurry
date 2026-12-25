@@ -47,6 +47,22 @@ const sideGroups: [SideGroup, string, boolean][] = [
   ["address", "Address and date", false],
 ];
 
+/**
+ * The parts of the form for an item of `type` (the collections library's `formOf`). A kind that's
+ * never published has no Publishing section, so no publish buttons, schedule or history.
+ */
+const formFor = (broker: Broker, type: string, shown?: (field: string) => boolean) =>
+  formOf(
+    type,
+    Object.fromEntries(
+      Object.entries(broker.types).map(([name, def]) => [
+        name,
+        { ...def, drafts: broker.keepsVersions(name) },
+      ]),
+    ),
+    shown,
+  );
+
 /** Writing: the page for one item, saving it, and everything that decides when and for whom it's live. */
 export const editorPages = new Hono<AdminEnv>();
 type Broker = AdminEnv["Variables"]["broker"];
@@ -268,12 +284,17 @@ editorPages.post("/save/:type", async (c) => {
     else all[currentThemeId()] = themeOptionsFrom(body);
     data.themeSettings = all;
   }
+  // What's never published keeps no versions, so a save names none and has no message.
+  const versioned = broker.keepsVersions(type);
   const doc = id
-    ? await content.of(type).update(id, data, {
-        version: String(body._version),
-        message: "Edited in the admin",
-      })
-    : await content.of(type).create(data, { message: "Created in the admin" });
+    ? await content
+        .of(type)
+        .update(
+          id,
+          data,
+          versioned ? { version: String(body._version), message: "Edited in the admin" } : {},
+        )
+    : await content.of(type).create(data, versioned ? { message: "Created in the admin" } : {});
   saveSharing(c, doc.id, body);
   saveAudience(c, doc.id, body);
   saveAuthor(c, doc.id, body);
@@ -318,7 +339,7 @@ editorPages.post("/autosave/:type", (c) => {
       edit: `/admin/edit/${doc.id}`,
       status: doc.status,
       statusLabel: statusLabel(doc.status),
-      checks: String(checksPanel(c, doc)),
+      checks: broker.keepsVersions(type) ? String(checksPanel(c, doc)) : "",
       slug: doc.data.slug ?? "",
     });
   } catch (err) {
@@ -395,9 +416,10 @@ function editor(
     settingsPicker,
     who,
   } = c.var;
-  const history = doc ? broker.history(me, doc.id) : [];
-  const schedule = doc ? broker.schedule.of(me, doc.id) : null;
-  const live = doc?.publishedVersionId ? broker.get(me, doc.id) : null;
+  const { publishing } = formFor(broker, type);
+  const history = doc && publishing ? broker.history(me, doc.id) : [];
+  const schedule = doc && publishing ? broker.schedule.of(me, doc.id) : null;
+  const live = publishing && doc?.publishedVersionId ? broker.get(me, doc.id) : null;
   const access = broker.fieldAccess(me, doc ? { id: doc.id } : type);
   const previewUrl =
     doc && broker.showsPage(me, doc.id)
@@ -446,6 +468,7 @@ function editor(
       previewUrl,
       back,
       access,
+      publishing,
     });
   return html`<div class="edit-head">
       <div>
@@ -481,7 +504,7 @@ function editor(
                     })}</div>`
                   : ""
               }`
-            : html`${formOf(type, broker.types, (n) => fields.some(([m]) => m === n)).groups.map(
+            : html`${formFor(broker, type, (n) => fields.some(([m]) => m === n)).groups.map(
                 ({ heading, fields: mine }) =>
                   html`${heading ? html`<h2 class="field-group">${heading}</h2>` : ""}${mine.map((n) => render([n, def.fields[n] as FieldDef]))}`,
               )}${shareField(c, type, doc)}${limitedNote(c, type, def, access)}`
@@ -489,14 +512,18 @@ function editor(
         <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
           ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
           <button name="_then" value="save">Save draft</button>
-          ${broker.may(me, "publish", doc ? { id: doc.id } : type) ? html`<button name="_then" value="publish" class="primary">Save and publish</button>` : ""}
+          ${publishing && broker.may(me, "publish", doc ? { id: doc.id } : type) ? html`<button name="_then" value="publish" class="primary">Save and publish</button>` : ""}
           ${type === "design" ? html`<button name="_reset" value="1" formnovalidate class="quiet" data-confirm="Go back to this theme's default settings? You can still restore the old ones from the history." data-confirm-action="Reset to defaults">Reset to defaults</button>` : ""}
         </div>
       </form>
       ${type === "design" ? designPanel(c, doc) : ""}
       ${
         doc
-          ? html`<aside class="card status-panel">
+          ? !publishing
+            ? broker.may(me, "delete", doc)
+              ? html`<aside class="card status-panel">${button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? You can bring it back from Content, Trash for 30 days.")}</aside>`
+              : ""
+            : html`<aside class="card status-panel">
             <h2>Publishing</h2>
             <div class="stack">
               ${doc.draftVersionId && broker.may(me, "publish", doc) ? button(c, `/admin/publish/${doc.id}`, "Publish draft", "primary") : ""}
@@ -552,12 +579,13 @@ function writer(
     previewUrl: string | null;
     back: { href: string; label: string } | null;
     access: ReturnType<Broker["fieldAccess"]>;
+    publishing: boolean;
   },
 ): Html {
   const { broker, fieldInput, fieldShown, hidden, manages, me, options, who } = c.var;
-  const { history, schedule, live, previewUrl, back, access } = ctx;
+  const { history, schedule, live, previewUrl, back, access, publishing } = ctx;
   const people = [authorField(c, doc), shareField(c, type, doc)].filter(Boolean);
-  const mayPublish = broker.may(me, "publish", doc ? { id: doc.id } : type);
+  const mayPublish = publishing && broker.may(me, "publish", doc ? { id: doc.id } : type);
   const fields = Object.entries(def.fields).filter(([n]) => covers(access.read, n));
   const value = (n: string) => (doc?.data ?? startingData(def))[n];
   const titleName =
@@ -570,7 +598,7 @@ function writer(
   const inWriting = ([n, f]: [string, FieldDef]) =>
     n === titleName || f.kind === "richText" || isSummary(n, f);
   // The fields under a heading of their own, which get a section each.
-  const own = formOf(type, broker.types, (n) =>
+  const own = formFor(broker, type, (n) =>
     fields.some(([m, f]) => m === n && f.kind !== "richText"),
   ).groups.filter(({ heading }) => heading);
   const rest = fields.filter((e) => !inWriting(e) && !e[1].group);
@@ -676,22 +704,26 @@ function writer(
     <div class="pane pane-publish">
       ${addressShown ? section("Address", html`<div class="address-shown">${addressShown}</div>`) : ""}
       ${/* Chosen before publishing, so it comes before the button that does. */ audience && !doc?.publishedVersionId ? section("Who can open it", audience) : ""}
-      ${section(
-        "Status",
-        html`<p class="publish-state">${
-          !doc
-            ? "Not on your site yet."
-            : schedule
-              ? html`Scheduled. Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, including your save from <strong>${localTime(history.find((v) => v.id === schedule.versionId)?.createdAt ?? schedule.publishAt)}</strong>. Saving again updates what goes live. If Claude changes it, the schedule is cancelled.`
-              : doc.publishedVersionId
-                ? doc.draftVersionId
-                  ? "Live, with saved changes that aren't live yet."
-                  : "Live. Everything saved is on the site."
-                : "Draft. Not on your site yet."
-        }${doc ? html` <span class="muted">Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}.</span>` : ""}</p>
+      ${
+        !publishing
+          ? ""
+          : section(
+              "Status",
+              html`<p class="publish-state">${
+                !doc
+                  ? "Not on your site yet."
+                  : schedule
+                    ? html`Scheduled. Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, including your save from <strong>${localTime(history.find((v) => v.id === schedule.versionId)?.createdAt ?? schedule.publishAt)}</strong>. Saving again updates what goes live. If Claude changes it, the schedule is cancelled.`
+                    : doc.publishedVersionId
+                      ? doc.draftVersionId
+                        ? "Live, with saved changes that aren't live yet."
+                        : "Live. Everything saved is on the site."
+                      : "Draft. Not on your site yet."
+              }${doc ? html` <span class="muted">Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}.</span>` : ""}</p>
         ${mayPublish ? html`<button name="_then" value="publish" class="primary big">${doc?.publishedVersionId ? "Update the live page" : "Publish now"}</button>` : html`<p class="muted">Your role can't publish this. Save your draft, and someone who can publish will take it from there.</p>`}`,
-      )}
-      ${section("Worth a look", html`<div data-checks>${checksPanel(c, doc)}</div>`)}
+            )
+      }
+      ${publishing ? section("Worth a look", html`<div data-checks>${checksPanel(c, doc)}</div>`) : ""}
       ${audience && doc?.publishedVersionId ? section("Who can open it", audience) : ""}
       ${doc && mayPublish && options.sendMail && broker.comments.isOn(type) ? section("Comments", commentChoice(c, doc, act)) : ""}
       ${doc && mayPublish && options.sendMail && broker.subscribers.hearAbout(type) ? section("Subscribers", subscriberChoice(c, doc, act)) : ""}
@@ -719,9 +751,12 @@ function writer(
                 ${broker.may(me, "delete", { id: doc.id }) ? act(`/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site. You can bring it back from Content, Trash for 30 days.") : ""}
               </div>`,
             )}
-            ${section(
-              `History (${history.length})`,
-              html`<ol class="history">
+            ${
+              !publishing
+                ? ""
+                : section(
+                    `History (${history.length})`,
+                    html`<ol class="history">
                 ${history.map(
                   (v) => html`<li>
                     <span>${v.message ?? "Saved"}${v.published ? html` <span class="badge published">live</span>` : ""}${v.current ? html` <span class="badge draft">current</span>` : ""}</span>
@@ -731,7 +766,8 @@ function writer(
                   </li>`,
                 )}
               </ol>`,
-            )}`
+                  )
+            }`
           : ""
       }
     </div>

@@ -12,6 +12,7 @@ import { testsOf } from "../../query/asked.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import type { Images } from "../images/images.ts";
 import { mostSql } from "../insights.ts";
+import type { PlainItem } from "../plain-kinds.ts";
 import { PlainKinds } from "../plain-kinds.ts";
 import { dateField, originOf, siteOrder, trashDays } from "./helpers.ts";
 import { People } from "./people.ts";
@@ -117,7 +118,8 @@ export abstract class Reading extends People {
 
   /** Whether `p` can see everything a page shows. Nothing sensitive is ever on one. */
   showsPage(p: Principal, id: string): boolean {
-    return this.opensAPage(this.fieldAccess(p, { id }).read, this.row(id).type);
+    const type = this.plainItem(id)?.type ?? this.row(id).type;
+    return this.opensAPage(this.fieldAccess(p, { id }).read, type);
   }
 
   /** Who a preview link is made by. One an agent makes for someone stops working when either loses access. */
@@ -482,7 +484,8 @@ export abstract class Reading extends People {
     on: string | { id: string },
   ): { id: string; name: string; shared: boolean; can: string[] }[] | null {
     const id = typeof on === "string" ? "" : on.id;
-    const row = typeof on === "string" ? { type: on, createdBy: p.id } : this.row(id);
+    const row =
+      typeof on === "string" ? { type: on, createdBy: p.id } : (this.plainItem(id) ?? this.row(id));
     if (!this.mayShare(p, row)) return null;
     const shared = new Set(
       this.db.shares
@@ -671,6 +674,11 @@ export abstract class Reading extends People {
       things: wordsFor(type, this.types[type]).many,
       what,
     });
+  }
+
+  protected override plainItem(id: string): PlainItem | null {
+    const type = this.plainTypeOf(id);
+    return (type && this.plain.kept(type, id)?.item) || null;
   }
 
   /** The kind of an item kept in the table of a kind that's never published, or null for any other. */
