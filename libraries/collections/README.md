@@ -80,6 +80,8 @@ inputOf("price", f.money({ currency: "USD" }), 1250);
 // { control: "money", label: "Price", currency: "USD", value: "12.50", … }
 ```
 
+`formOf(name, collections)` gives the parts of a form for one record: its fields under the headings they ask for (`group`), the fields that link to other records, the fields elsewhere that link to it, and whether it has a Publishing, Languages or Who can see it section.
+
 ## Answering requests
 
 Code asks a collection with the client (`collections(call)` from `./client`), which turns `posts.find({ … })` into a request: the collection, a verb, and what it's about. `serve()` is the other end. It checks each request before anything runs: the collection is one there is, the verb one it has, every option one there is (an unknown option would otherwise ask for everything), and a version named where the verb needs one. Then it hands the request to the app's handler for that verb.
