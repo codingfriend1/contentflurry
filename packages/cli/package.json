@@ -1,7 +1,14 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.36.1",
+  "version": "0.37.0",
   "releases": [
+    {
+      "version": "0.37.0",
+      "changes": [
+        "In Insights, press a heading under What's read to sort your pages by views, reads, read rate, time or how far people got. Insights 1.4.0 has it.",
+        "For plugin makers: `insights.find({ by: \"page\", sort: { reads: -1 } })` puts the most of another number first: `views`, `visits`, `reads`, `readRate`, `seconds` or `depth`. A column of `Layout.Table` can have `href`, which makes its heading a link, and `sorted`, which marks the one the rows are sorted by."
+      ]
+    },
     {
       "version": "0.36.1",
       "changes": [
