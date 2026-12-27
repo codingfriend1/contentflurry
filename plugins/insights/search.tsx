@@ -206,9 +206,12 @@ const share = (part: number, whole: number) =>
 const place = (n: number) => (n ? n.toFixed(1) : "–");
 
 /** A table with its first column words and the rest numbers. */
-export const Numbers = (props: { head: string[]; rows: ComponentChildren[][] }) => (
+type Column = string | { label: string; href?: string; sorted?: boolean };
+export const Numbers = (props: { head: Column[]; rows: ComponentChildren[][] }) => (
   <Layout.Table
-    columns={props.head.map((label, i) => (i ? { label, numbers: true } : label))}
+    columns={props.head.map((column, i) =>
+      i ? { ...(typeof column === "string" ? { label: column } : column), numbers: true } : column,
+    )}
     rows={props.rows}
   />
 );

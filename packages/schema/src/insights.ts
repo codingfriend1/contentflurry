@@ -61,6 +61,9 @@ export type GroupBy =
   /** What wasn't counted: `robot`, or `many` from one place. How many is in `views`. */
   | "leftOut";
 
+/** What groups of views can be sorted by. `readRate` is how many of the views were reads. */
+export type GroupSort = "views" | "visits" | "reads" | "readRate" | "seconds" | "depth";
+
 /** What one event can be grouped by. */
 export type EventBy = "day" | "page" | "choice" | `details.${string}`;
 
@@ -75,6 +78,8 @@ export interface GroupOptions<B extends GroupBy = GroupBy> extends Which, Days {
   source?: string;
   /** Only views that came from this path of the site: what people read next. */
   cameFrom?: string;
+  /** Another number to put the most of first, such as `{ readRate: -1 }`. Days and ranges stay in order. */
+  sort?: { [by in GroupSort]?: -1 };
   /** The most rows. Default every one there is for `day` and the two ranges, and 50 otherwise. */
   limit?: number;
 }
@@ -89,7 +94,7 @@ export interface EventOptions<E extends string = string, B extends EventBy = Eve
   limit?: number;
 }
 
-/** One group of views. Days and ranges come in order, the rest the most viewed first. */
+/** One group of views. Days and ranges come in order, the rest the most viewed first unless you `sort` them. */
 export type InsightsRow<B extends GroupBy = GroupBy> = InsightsOfDays & { [by in B]: string } & {
   /** With `by: "page"`: what it's called and its address. `id` is only there when anyone may open it. */
   id?: string;

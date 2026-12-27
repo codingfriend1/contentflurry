@@ -12,7 +12,7 @@ import {
   type Total,
   type Totals,
 } from "../data/insights.ts";
-import { type ViewsBy, viewGroups } from "../data/views.ts";
+import { type ViewsBy, type ViewsSort, viewGroups } from "../data/views.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { type Ask, isRecord } from "./ask.ts";
 import { ContentService } from "./content.ts";
@@ -290,6 +290,7 @@ export class InsightsService {
       ...only,
       ...(by ? { by } : {}),
       ...(ids ? { ids } : {}),
+      ...(ask.sort === undefined ? {} : { sort: this.sortOf(ask.sort) }),
       ...(limit === undefined ? {} : { limit: Number(limit) }),
     });
     if (by === "leftOut") return rows.map(({ key, views }) => ({ leftOut: key, views }));
@@ -323,6 +324,14 @@ export class InsightsService {
         : sum.n;
     }
     return by === "day" ? found.sort((a, b) => (String(a.day) < String(b.day) ? -1 : 1)) : found;
+  }
+
+  /** The one number groups are sorted by. Whether there is such a number is for `views` to say. */
+  private sortOf(asked: unknown): ViewsSort {
+    const [[by, way] = [], ...more] = Object.entries(isRecord(asked) ? asked : {});
+    if (!by || more.length || way !== -1)
+      return wrong("`sort` is one number, the most first, such as { reads: -1 }");
+    return by as ViewsSort;
   }
 
   private notOnPages(what: string): void {

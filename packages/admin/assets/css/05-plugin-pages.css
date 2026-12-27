@@ -99,6 +99,26 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+.plugin-page .cf-table th a {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.3em;
+}
+.plugin-page .cf-table th a:hover {
+  color: var(--text);
+  text-decoration-style: solid;
+}
+/* So the bar at the top of a phone doesn't cover what a link goes to. */
+.plugin-page [id] {
+  scroll-margin-top: 5rem;
+}
+.plugin-page .cf-table th[aria-sort] {
+  color: var(--text);
+  white-space: nowrap;
+}
+.plugin-page .cf-table th[aria-sort]::after {
+  content: " ↓" / "";
+}
 .plugin-page .cf-table tbody tr:hover {
   background: var(--soft);
 }

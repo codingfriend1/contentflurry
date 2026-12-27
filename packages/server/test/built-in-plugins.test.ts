@@ -1001,6 +1001,17 @@ describe("the insights plugin", () => {
     expect(await p.adminPage("insights", { days: "7" })).toContain(
       '<span class="cf-choice" aria-current="true">7 days</span>',
     );
+    // Roses was read every time, and half of the views of the soup were reads.
+    const first = (page: string) => page.indexOf(">Garlic soup</a>") < page.indexOf(">Roses</a>");
+    expect(first(html)).toBe(true);
+    expect(html).toContain(
+      'aria-sort="descending"><a href="/admin/plugins/insights/pages/insights?days=30#read">Views',
+    );
+    const byRate = await p.adminPage("insights", { sort: "readRate" });
+    expect(first(byRate)).toBe(false);
+    expect(byRate).toContain('?days=30&amp;sort=readRate#read">Read rate');
+    expect(byRate).toContain(`?days=30&amp;sort=readRate&amp;page=${soup.id}`);
+    expect(first(await p.adminPage("insights", { sort: "nothing" }))).toBe(true);
     // The year before isn't kept, so there's nothing to compare with.
     const year = await p.adminPage("insights", { days: "365" });
     expect(year).toContain("<strong>4</strong>");
