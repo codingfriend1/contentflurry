@@ -84,6 +84,8 @@ Group them with `by`. Each row has what it's about under that name, such as `row
 | `depthRange`, `timeRange` | How far down, and how many minutes |
 | `leftOut` | What wasn't counted, such as robots |
 
+The rows with the most views come first. Put something else first with `sort`: `{ reads: -1 }`, or `visits`, `readRate`, `seconds` or `depth`. Days and ranges stay in order.
+
 With `day` and `page`, each row has your events too.
 
 Narrow it with `query`, such as `{ type: "posts" }` or `{ id: doc.id }`, and with `source` or `cameFrom`. This doesn't work in a widget, which would be out of date after every reader.

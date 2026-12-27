@@ -182,6 +182,8 @@ export class Views {
     this.checkDays(q);
     if (q.by !== undefined && !(viewGroups as readonly string[]).includes(q.by))
       wrong(`there's no \`by: "${String(q.by)}"\``);
+    const { sort = "views" } = q;
+    if (!Object.hasOwn(viewSorts, sort)) wrong(`views can't be sorted by \`${String(sort)}\``);
     const inOrder = q.by === "day" || q.by === "depthRange" || q.by === "timeRange";
     // A chart of days would lose its last ones without a word.
     const limit = Math.min(
@@ -226,7 +228,7 @@ export class Views {
         COALESCE(SUM(read), 0) AS reads, COALESCE(ROUND(AVG(seconds)), 0) AS seconds,
         COALESCE(ROUND(AVG(depth)), 0) AS depth
        FROM views WHERE ${where.join(" AND ")}${q.by ? " GROUP BY 1" : ""}
-       ORDER BY ${inOrder ? "1" : "views DESC, 1"} LIMIT ${limit}`,
+       ORDER BY ${inOrder ? "1" : `${viewSorts[sort]} DESC, views DESC, 1`} LIMIT ${limit}`,
       ...args,
     );
     return rows.map(({ key: k, id, path, ...counts }) => ({
@@ -307,6 +309,17 @@ export const viewGroups = [
 ] as const;
 export type ViewsBy = (typeof viewGroups)[number];
 
+/** What groups can be sorted by, the most first. */
+export const viewSorts = {
+  views: "views",
+  visits: "visits",
+  reads: "reads",
+  readRate: "SUM(read) * 1.0 / COUNT(*)",
+  seconds: "seconds",
+  depth: "depth",
+} as const;
+export type ViewsSort = keyof typeof viewSorts;
+
 interface ViewsQuestion {
   /** The first and last day, such as `2026-12-01`, by the site's clock. */
   from: string;
@@ -319,6 +332,8 @@ interface ViewsQuestion {
   cameFrom?: string;
   /** Only views that came this way, such as `search`. */
   source?: VisitSource;
+  /** What to put the most of first, which is `views` when it's left out. Days and ranges stay in order. */
+  sort?: ViewsSort;
   /** The most rows. Default every one there is for `day` and the two ranges, and 50 otherwise. */
   limit?: number;
 }

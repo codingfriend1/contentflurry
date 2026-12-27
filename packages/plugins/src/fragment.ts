@@ -49,7 +49,7 @@ const allowed: Record<string, readonly string[]> = {
   thead: common,
   tbody: common,
   tr: common,
-  th: [...common, "scope"],
+  th: [...common, "scope", "aria-sort"],
   td: common,
 };
 /** What JSX also calls them. Others differ only in their capitals, such as `maxLength`. */

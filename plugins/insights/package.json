@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.4.0",
+      "changes": [
+        "Press a heading under What's read to sort your pages by views, reads, read rate, time or how far people got."
+      ]
+    },
+    {
       "version": "1.3.0",
       "changes": [
         "See what people did, such as hearts and downloads, for the whole site or one page.",

@@ -4,6 +4,7 @@ import {
   definePlugin,
   f,
   type GroupBy,
+  type GroupSort,
   grouped,
   type InsightsRow,
   Layout,
@@ -45,6 +46,24 @@ const times: Record<string, string> = {
   "10+": "More than 10 minutes",
 };
 const devices: Record<string, string> = { phone: "Phone", tablet: "Tablet", computer: "Computer" };
+
+/** What the pages can be sorted by, in the order of their columns. */
+const sorts: [GroupSort, string][] = [
+  ["views", "Views"],
+  ["reads", "Reads"],
+  ["readRate", "Read rate"],
+  ["seconds", "Time on it"],
+  ["depth", "How far"],
+];
+
+/** What the address of the page says: which days, sorted by what, and one page alone. */
+interface At {
+  days: string;
+  sort: GroupSort;
+  page?: string | undefined;
+}
+const link = ({ days, sort, page }: At) =>
+  `?days=${days}${sort === "views" ? "" : `&sort=${sort}`}${page ? `&page=${encodeURIComponent(page)}` : ""}`;
 
 type Ranges = { now: Days; before: Days | null; all: string[] };
 
@@ -118,13 +137,13 @@ const Events = ({ rows }: { rows: { event: string; label: string; total: number 
     </Layout.Card>
   );
 
-const RangeLinks = ({ days, page }: { days: string; page?: string }) => (
+const RangeLinks = ({ at }: { at: At }) => (
   <Layout.Choices
     label="Range of days"
     choices={Object.entries(ranges).map(([key, words]) => ({
       label: words,
-      href: `?days=${key}${page ? `&page=${encodeURIComponent(page)}` : ""}`,
-      current: key === days,
+      href: link({ ...at, days: key }),
+      current: key === at.days,
     }))}
   />
 );
@@ -180,12 +199,12 @@ async function headline({ insights }: Ctx, range: Ranges, id?: string) {
   };
 }
 
-async function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Ranges }) {
+async function Whole({ ctx, at, range }: { ctx: Ctx; at: At; range: Ranges }) {
   const top = await headline(ctx, range);
   if (!top.now.views)
     return (
       <>
-        <RangeLinks days={days} />
+        <RangeLinks at={at} />
         <Layout.Card title="Nothing counted in these days">
           <p>
             A view counts once a visitor has stayed on a page for 30 seconds. Your own visits don't
@@ -199,7 +218,13 @@ async function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Rang
   const { insights } = ctx;
   const parts = async <B extends GroupBy>(by: B) =>
     partsOf(await insights.find({ ...range.now, by }), by);
-  const pages = await insights.find({ ...range.now, by: "page", limit: 25 });
+  const pages = await insights.find({
+    ...range.now,
+    by: "page",
+    sort: { [at.sort]: -1 },
+    limit: 25,
+  });
+  const mostViews = Math.max(...pages.map((p) => p.views));
   const sites = (await insights.find({ ...range.now, by: "site", limit: 10 })).filter(
     (r) => r.site,
   );
@@ -209,31 +234,35 @@ async function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Rang
   const leftOut = (await parts("leftOut")).reduce((t, r) => t + r.views, 0);
   return (
     <>
-      <RangeLinks days={days} />
+      <RangeLinks at={at} />
       {top.tiles}
       {top.trend}
-      <Layout.Card title="What's read">
-        <Numbers
-          head={["Page", "Views", "Reads", "Read rate", "Time on it", "How far"]}
-          rows={pages.map((p) => [
-            p.id ? (
-              <a href={`?days=${days}&page=${encodeURIComponent(p.id)}`}>{p.title ?? p.page}</a>
-            ) : (
-              (p.title ?? p.page)
-            ),
-            <Chart.Meter
-              key="views"
-              value={p.views}
-              max={pages[0]?.views ?? 1}
-              shown={grouped(p.views)}
-            />,
-            p.reads,
-            `${share(p.reads, p.views)}%`,
-            minutes(p.seconds),
-            `${p.depth}%`,
-          ])}
-        />
-      </Layout.Card>
+      <div id="read">
+        <Layout.Card title="What's read">
+          <Numbers
+            head={[
+              "Page",
+              ...sorts.map(([sort, label]) => ({
+                label,
+                href: `${link({ ...at, sort })}#read`,
+                sorted: sort === at.sort,
+              })),
+            ]}
+            rows={pages.map((p) => [
+              p.id ? (
+                <a href={link({ ...at, page: p.id })}>{p.title ?? p.page}</a>
+              ) : (
+                (p.title ?? p.page)
+              ),
+              <Chart.Meter key="views" value={p.views} max={mostViews} shown={grouped(p.views)} />,
+              p.reads,
+              `${share(p.reads, p.views)}%`,
+              minutes(p.seconds),
+              `${p.depth}%`,
+            ])}
+          />
+        </Layout.Card>
+      </div>
       <Layout.Columns>
         <Layout.Card title="Where readers came from">
           <Bars label="How they found you" rows={await parts("source")} words={sources} />
@@ -272,8 +301,8 @@ async function Whole({ ctx, days, range }: { ctx: Ctx; days: string; range: Rang
   );
 }
 
-async function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: string }) {
-  const { ctx, days, range, id } = props;
+async function OnePage(props: { ctx: Ctx; at: At; range: Ranges; id: string }) {
+  const { ctx, at, range, id } = props;
   const { insights } = ctx;
   const one = { ...range.now, query: { id } };
   const parts = async <B extends GroupBy>(by: B) =>
@@ -282,14 +311,14 @@ async function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: strin
   const [about] = await insights.find({ ...one, by: "page", limit: 1 });
   const back = (
     <p>
-      <a href={`?days=${days}`}>← All pages</a>
+      <a href={link({ ...at, page: undefined })}>← All pages</a>
     </p>
   );
   if (!about)
     return (
       <>
         {back}
-        <RangeLinks days={days} page={id} />
+        <RangeLinks at={at} />
         <Layout.Card title="No views of this page in these days" />
         {top.happened}
       </>
@@ -305,7 +334,7 @@ async function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: strin
       <h2>
         <a href={path}>{about.title ?? path}</a>
       </h2>
-      <RangeLinks days={days} page={id} />
+      <RangeLinks at={at} />
       {top.tiles}
       {top.trend}
       <Layout.Columns>
@@ -346,7 +375,7 @@ async function OnePage(props: { ctx: Ctx; days: string; range: Ranges; id: strin
 
 export default definePlugin({
   name: "insights",
-  version: "1.3.0",
+  version: "1.4.0",
   description:
     "Adds a page of charts to the admin: what's read, where readers came from, how far they got and on what, and how people find you in Google if you connect Search Console.",
   settings: {
@@ -394,10 +423,12 @@ export default definePlugin({
         const days = Object.hasOwn(ranges, asked) ? asked : "30";
         const range = rangeOf(ctx.today, Number(days));
         const page = ctx.req.query("page")?.slice(0, 80);
+        const sort = sorts.find(([key]) => key === ctx.req.query("sort"))?.[0] ?? "views";
+        const at = { days, sort, page };
         return page ? (
-          <OnePage ctx={ctx} days={days} range={range} id={page} />
+          <OnePage ctx={ctx} at={at} range={range} id={page} />
         ) : (
-          <Whole ctx={ctx} days={days} range={range} />
+          <Whole ctx={ctx} at={at} range={range} />
         );
       },
     },

@@ -28,6 +28,7 @@ export type {
   EventRow,
   GroupBy,
   GroupOptions,
+  GroupSort,
   Insights,
   InsightsOfDays,
   InsightsRow,
@@ -775,7 +776,16 @@ export const Chart = {
 export const grouped = (n: number): string =>
   String(n).replace(/^(-?\d+)/, (d) => d.replace(/\B(?=(\d{3})+$)/g, ","));
 
-type Column = string | { label: string; numbers?: boolean };
+type Column =
+  | string
+  | {
+      label: string;
+      numbers?: boolean;
+      /** Where a press on the heading goes, to sort by this column, such as `?sort=views`. */
+      href?: string;
+      /** Whether the rows are sorted by this column, the most first. */
+      sorted?: boolean;
+    };
 
 /**
  * How an admin page is laid out, with the admin's own look.
@@ -840,13 +850,15 @@ export const Layout = {
       const c = columns[i];
       return typeof c === "object" && c.numbers ? { class: "cf-num" } : {};
     };
+    const sortedBy = (c: Column) =>
+      typeof c === "object" && c.sorted ? { "aria-sort": "descending" as const } : {};
     return (
       <table class="cf-table">
         <thead>
           <tr>
             {columns.map((c, i) => (
-              <th key={i} scope="col" {...cls(i)}>
-                {typeof c === "string" ? c : c.label}
+              <th key={i} scope="col" {...cls(i)} {...sortedBy(c)}>
+                {typeof c === "string" ? c : c.href ? <a href={c.href}>{c.label}</a> : c.label}
               </th>
             ))}
           </tr>

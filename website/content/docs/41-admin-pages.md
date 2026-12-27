@@ -65,7 +65,7 @@ Each has its numbers in a table too, for screen readers.
 | `<Layout.Card title more>` | A card with a title, and a link for more |
 | `<Layout.Columns>` | Cards side by side on wide screens |
 | `<Layout.Choices label choices />` | A row of links where one is chosen |
-| `<Layout.Table columns rows />` | A table. `{ label: "Views", numbers: true }` lines numbers up on the right |
+| `<Layout.Table columns rows />` | A table. `{ label: "Views", numbers: true }` lines numbers up on the right. Add `href: "?sort=views"` to make the heading a link, and `sorted: true` to the column it's sorted by |
 
 ## Good to know
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import type { ViewsSort } from "../src/data/views.ts";
 import {
   Broker,
   isRobot,
@@ -337,6 +338,15 @@ describe("views in groups", () => {
       "1-3",
       "10+",
     ]);
+    const sorted = (sort: ViewsSort) =>
+      broker.views.group(owner, { ...range, by: "page", sort }).map((r) => r.title);
+    expect(sorted("seconds")[0]).toBe("/tags/x");
+    // Of all pages, not only of the ones with the most views, and the most viewed first where it's the same.
+    expect(
+      broker.views.group(owner, { ...range, by: "page", sort: "readRate", limit: 1 })[0]?.title,
+    ).toBe("b");
+    expect(sorted("reads")).toEqual(["a", "b", "/tags/x"]);
+    expect(() => sorted("path; DROP TABLE views" as never)).toThrow(/can't be sorted by/);
     // What people read after a page.
     expect(
       broker.views.group(owner, { ...range, by: "page", cameFrom: "/a" }).map((r) => r.title),
