@@ -184,7 +184,7 @@ export { storageTag } from "./data/plugin-storage.ts";
 export { prefixProblem } from "./data/prefix.ts";
 export { mostRememberedDays } from "./data/remembered.ts";
 export { latestVersion } from "./data/schema.ts";
-export { accessPrefix, redirectProblem } from "./data/staff/connections.ts";
+export { accessPrefix } from "./data/staff/connections.ts";
 export {
   type Mailing,
   mailingWaitMinutes,

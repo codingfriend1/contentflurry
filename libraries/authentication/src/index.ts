@@ -1,4 +1,13 @@
 export {
+  AppConnections,
+  type AppRow,
+  type AskedByApp,
+  type ConnectedApp,
+  type ConnectionRow,
+  redirectProblem,
+  type Tokens,
+} from "./app-connections.ts";
+export {
   type CodeRow,
   codeLength,
   codeMinutes,

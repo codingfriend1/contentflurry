@@ -93,6 +93,33 @@ Mail programs open links to check them. So show a button on the page the link op
 
 The first word is what it's for. One made to sign in can't confirm a change, and the other way round.
 
+## Apps that work for someone
+
+`AppConnections` lets an outside app, such as an AI assistant, work for a person without their passkey or a key to copy (OAuth 2.1, with PKCE).
+
+```ts
+const apps = new AppConnections({
+  apps: recordsOf(db.apps),
+  connections: recordsOf(db.connections),
+  now,
+  prefixes: { access: "app_", refresh: "ref_", code: "code_" },
+  hash,
+  mayGetIn: (personId) => !paused(personId),
+  together: (work) => db.transaction(work),
+  copied: ({ personId }) => log.warn("A refresh token was used twice", { personId }),
+  refuse: (why) => new Error(why),
+});
+
+const app = apps.register({ client_name, redirect_uris }); // the app introduces itself
+const id = apps.ask(query, "https://example.com/api"); // it sends someone here
+const code = apps.allow(person.id, { clientId, redirectUri, codeChallenge }); // they say yes
+apps.answer(id, code, "https://example.com"); // the address to send them back to; null says no
+apps.trade({ code, clientId, redirectUri, verifier }); // { access_token, refresh_token, … }
+apps.who(accessToken); // { personId, app }, or null
+```
+
+Make sure it's them before you call `allow`, with `fresh` above. Someone is only ever sent back to an address the app registered. A code works once, for ten minutes, an access token for an hour, and a refresh token once, for 30 days. One that's sent twice was copied, so the connection ends.
+
 ## What's kept
 
 Tokens, codes and links are random, and only a hash of each is stored, so a copy of the database can't be used to sign in. Sign-ins last 30 days, codes and links 10 minutes, and none of them come back with a backup.
