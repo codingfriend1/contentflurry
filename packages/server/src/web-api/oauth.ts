@@ -1,4 +1,5 @@
-import { type Broker, isContentFlurryError, redirectProblem } from "@contentflurry/core";
+import { redirectProblem } from "@contentflurry/authentication";
+import { type Broker, isContentFlurryError } from "@contentflurry/core";
 import { Limit } from "@contentflurry/limits";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";

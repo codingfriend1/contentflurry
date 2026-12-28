@@ -46,7 +46,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [WordPress](../packages/import-wordpress/README.md) | Bringing a site in, and taking one back |
 | [Tests](../packages/testing/README.md) | Running and writing them |
 | **Libraries** | General parts, in `libraries/`, that know nothing about ContentFlurry |
-| [Authentication](../libraries/authentication/README.md) | Who is this? Sign-ins, passkeys, and codes by email, for each list of people |
+| [Authentication](../libraries/authentication/README.md) | Who is this? Sign-ins, passkeys, codes by email, and apps that work for someone |
 | [Authorization](../libraries/authorization/README.md) | Roles, and what they open: yes, no, or only these records and fields |
 | [Cache](../libraries/cache/README.md) | Keeps what was slow to make until something it was made from changes |
 | [Collections](../libraries/collections/README.md) | What an app keeps, described with fields and asked as someone, each request checked |
