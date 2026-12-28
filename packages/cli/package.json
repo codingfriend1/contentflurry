@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.38.0",
+  "version": "0.38.1",
   "releases": [
+    {
+      "version": "0.38.1",
+      "changes": [
+        "Security: nodemailer and markdown-it are updated to the releases that fix their published problems."
+      ]
+    },
     {
       "version": "0.38.0",
       "changes": [
