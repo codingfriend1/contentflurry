@@ -151,4 +151,4 @@ What's in an item is JSON in `versions`, so a new content type needs no new tabl
 
 ## Backups
 
-[`files.ts`](backups/files.ts) copies the database, compresses it, and links the images beside it, so images that didn't change take no extra space where the disk supports it. [`offsite.ts`](offsite.ts) and the [server](../../../server/README.md) lock the files and send them to storage the owner has. A restore replaces everything in one step, except people and how they sign in. Anyone erased since stays erased.
+[`files.ts`](backups/files.ts) copies the database, compresses it, and links the images beside it, so images that didn't change take no extra space where the disk supports it. [`offsite.ts`](offsite.ts) and the [server](../../../server/README.md) lock the files and send them to storage the owner has. [`restore.ts`](backups/restore.ts) puts one back. A restore replaces everything in one step, except people and how they sign in. Anyone erased since stays erased.

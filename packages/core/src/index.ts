@@ -92,10 +92,9 @@ export {
   backupDatabase,
   createBackup,
   oldBackups,
-  putBackDatabase,
   readBackupName,
-  recoverSite,
 } from "./data/backups/files.ts";
+export { putBackDatabase, recoverSite } from "./data/backups/restore.ts";
 export { autosaveMessage } from "./data/broker/documents.ts";
 export { trashDays } from "./data/broker/helpers.ts";
 export type {
