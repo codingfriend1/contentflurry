@@ -1,6 +1,6 @@
 {
   "name": "create-contentflurry",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "description": "Make a ContentFlurry site with one command: a WordPress alternative built with security in mind.",
   "keywords": [
     "cms",
