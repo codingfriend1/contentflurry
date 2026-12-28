@@ -48,6 +48,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | **Libraries** | General parts, in `libraries/`, that know nothing about ContentFlurry |
 | [Authentication](../libraries/authentication/README.md) | Who is this? Sign-ins, passkeys, codes by email, and apps that work for someone |
 | [Authorization](../libraries/authorization/README.md) | Roles, and what they open: yes, no, or only these records and fields |
+| [Backups](../libraries/backups/README.md) | Packing a database, copying files without using space twice, and which old copies may go |
 | [Cache](../libraries/cache/README.md) | Keeps what was slow to make until something it was made from changes |
 | [Collections](../libraries/collections/README.md) | What an app keeps, described with fields and asked as someone, each request checked |
 | [Errors](../libraries/errors/README.md) | Codes, plain messages, fixes, and the answer to send |

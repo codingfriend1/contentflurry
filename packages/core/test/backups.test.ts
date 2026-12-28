@@ -14,7 +14,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
-import { pruneBackups, recoverSite } from "../src/data/backups/files.ts";
+import { pruneBackups } from "../src/data/backups/files.ts";
+import { recoverSite } from "../src/data/backups/restore.ts";
 import { Broker, ContentFlurryError, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };

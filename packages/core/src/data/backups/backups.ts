@@ -11,9 +11,8 @@ import {
   createBackup,
   listBackups,
   pruneBackups,
-  restoreBackup,
-  unpackDatabase,
 } from "./files.ts";
+import { restoreBackup, unpackDatabase } from "./restore.ts";
 
 /** Takes the daily automatic backup. */
 const backupJob: Principal = {
