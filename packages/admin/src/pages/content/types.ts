@@ -1,4 +1,4 @@
-import { type CustomField, isContentFlurryError, oneOf } from "@contentflurry/core";
+import { type CustomField, isContentFlurryError } from "@contentflurry/core";
 import type { FieldDef } from "@contentflurry/schema";
 import { isCollection } from "@contentflurry/schema";
 import { type Context, Hono } from "hono";
@@ -13,7 +13,6 @@ import {
   kindWords,
 } from "../../field-kinds.ts";
 import { typeWords } from "../../html.ts";
-import { countOf } from "../../role-words.ts";
 import { formData } from "../../session.ts";
 import { changedNotice } from "./change-type.ts";
 
@@ -28,43 +27,12 @@ const hasText = (c: Context<AdminEnv>, type: string) => {
   const { broker } = c.var;
   return Object.values(broker.types[type]?.fields ?? {}).some((f) => f.kind === "richText");
 };
-const otherwise = (c: Context<AdminEnv>, type: string) => {
-  const { broker } = c.var;
-  return [
-    ...(broker.kinds.canCall(type) ? ["Rename"] : []),
-    ...(broker.moving.to(type).length ? ["Move all to another type"] : []),
-  ]
-    .join(" or ")
-    .replace("or Move", "or move");
-};
 const about = (type: string, name = "") =>
   `type=${encodeURIComponent(type)}${name ? `&name=${encodeURIComponent(name)}` : ""}`;
 
 const address = (c: Context<AdminEnv>, type: string) => {
   const { broker } = c.var;
   return broker.types[type]?.route?.replace(":slug", "…");
-};
-
-/** Said after a field's choices became a list of their own (D-187). */
-const madeList = (c: Context<AdminEnv>, linked: CustomField, list: string) => {
-  const waiting = Number(c.req.query("waiting"));
-  return html`<section class="card theme-updated" role="status">
-    <h2>“${linked.field.label}” is a list of its own now</h2>
-    <p>
-      You find it under Content, as <a href="/admin/content/${list}">${typeWords(c.var.broker).plural(list)}</a>. Each has a page
-      at <code>${address(c, list)}</code>${linked.type === "posts" ? " that lists its posts" : ""}, and every
-      ${typeWords(c.var.broker).singular(linked.type)} still has what was chosen.
-    </p>
-    ${
-      waiting
-        ? html`<p>
-            ${countOf(waiting, "item")} can't go live yet, because of <a href="/admin/rules">a rule you made</a>.
-            You find them there as drafts.
-          </p>`
-        : ""
-    }
-    <p>Only the owner and managers can work with them, until you <a href="/admin/roles/type/${list}">choose who else</a>.</p>
-  </section>`;
 };
 
 /** Said after a type was made. */
@@ -123,11 +91,6 @@ typePages.get("/", (c) => {
   };
   const own = broker.kinds.find(me);
   const made = own.find((type) => type === c.req.query("made"));
-  const linked = all.find((f) => `${f.type}/${f.name}` === c.req.query("linked"));
-  const list =
-    linked?.field.kind === "reference" && typeof linked.field.to === "string"
-      ? linked.field.to
-      : "";
   const card = (type: string) => {
     const shown = all.filter((f) => f.type === type && !f.removed);
     const removed = all.filter((f) => f.type === type && f.removed);
@@ -146,11 +109,11 @@ typePages.get("/", (c) => {
       ? html`<div class="actions">
           <span class="muted grow">At <code>${address(c, type)}</code></span>
           <a class="button small quiet" href="/admin/roles/type/${type}" aria-label="Who works with these: ${words}">Who works with these</a>
-          <a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="Rename, move or remove ${words}">Rename, move or remove</a>
+          <a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="Rename or remove ${words}">Rename or remove</a>
         </div>`
-      : broker.kinds.canCall(type) || broker.moving.to(type).length
+      : broker.kinds.canCall(type)
         ? html`<div class="actions">
-            <a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="${otherwise(c, type)}: ${words}">${otherwise(c, type)}</a>
+            <a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="Rename ${words}">Rename</a>
           </div>`
         : "";
     const back = (f: CustomField) =>
@@ -180,7 +143,7 @@ typePages.get("/", (c) => {
     title: "Content types",
     lede: "What you can write here. Add fields to any of them, such as a subtitle, or a type of your own, such as books.",
     actions: html`<a class="button primary" href="/admin/types/new">Add a content type</a>`,
-    body: html`${linked && list ? madeList(c, linked, list) : ""}${made ? madeType(c, made) : ""}${changedNotice(c)}${done ? saved(c, done) : ""}
+    body: html`${made ? madeType(c, made) : ""}${changedNotice(c)}${done ? saved(c, done) : ""}
       ${takesFields(c).map(card)}
       <p class="muted">Your theme decides where a field shows on the page.
         If it doesn't show yours yet, give Claude the name in <code>code letters</code> and say where you want it.
@@ -239,39 +202,6 @@ typePages.post("/new", (c) => {
     throw err;
   }
 });
-
-/** Turn the choices of a field into content (D-187). */
-const ownList = (
-  c: Context<AdminEnv>,
-  { type, name, field }: CustomField,
-  sent: Record<string, unknown>,
-) => {
-  const { broker, hidden } = c.var;
-  const n = field.kind === "choice" ? Object.keys(field.choices).length : 0;
-  const fits = broker.linkedChoices.fits(type).filter((to) => to !== "posts" && to !== "pages");
-  const into = String(sent.into ?? "new");
-  return html`<section class="card"><h2>Make it a list of its own</h2>
-    <p>
-      Its ${countOf(n, "choice")} ${n === 1 ? "becomes an item" : "become items"} you manage under
-      <strong>Content</strong>, the way you manage categories. Each gets a page and room for a description.
-      Every ${typeWords(broker).singular(type)} keeps what was chosen. This can't be turned back.
-    </p>
-    <form method="post" action="/admin/types/link?${about(type, name)}" class="import-type">${hidden(c)}
-      ${
-        fits.length
-          ? html`<div class="field">
-              <label for="into">Where they go</label>
-              <select id="into" name="into">
-                <option value="new" ${into === "new" ? "selected" : ""}>A new content type</option>
-                ${fits.map((to) => html`<option value="${to}" ${into === to ? "selected" : ""}>${typeWords(broker).plural(to)}</option>`)}
-              </select>
-            </div>`
-          : ""
-      }
-      <div class="field ${fits.length ? "kind-name" : ""}"><label for="one">What is one of them called?</label><input id="one" name="one" value="${String(sent.one ?? oneOf(field.label))}" maxlength="40" /></div>
-      <div class="actions"><button>Make it a list</button></div>
-    </form></section>`;
-};
 
 const form = (
   c: Context<AdminEnv>,
@@ -352,7 +282,6 @@ const form = (
         </div>
         <div class="actions"><button class="primary">${saved ? "Save field" : "Add field"}</button><a class="button quiet" href="/admin/types">Cancel</a></div>
       </form></section>
-      ${saved?.field.kind === "choice" ? ownList(c, saved, sent) : ""}
       ${
         saved
           ? html`<section class="card">
@@ -421,26 +350,6 @@ typePages.post("/field", (c) => {
   } catch (err) {
     // Stay on the page, with everything as it was typed.
     if (isContentFlurryError(err, "CF-DOC014")) return form(c, type, saved, body, err);
-    throw err;
-  }
-});
-
-typePages.post("/link", (c) => {
-  const { broker, me } = c.var;
-  const { type, name, saved } = which(c);
-  if (!saved) return c.notFound();
-  const body = formData(c);
-  const into = String(body.into ?? "new");
-  try {
-    const where = into === "new" ? { add: String(body.one ?? "") } : into;
-    const { waiting } = broker.linkedChoices.create(me, type, name, where);
-    return c.redirect(
-      `/admin/types?linked=${encodeURIComponent(`${type}/${name}`)}${waiting ? `&waiting=${waiting}` : ""}`,
-      303,
-    );
-  } catch (err) {
-    if (isContentFlurryError(err, "CF-DOC014") || isContentFlurryError(err, "CF-DOC015"))
-      return form(c, type, saved, body, err);
     throw err;
   }
 });

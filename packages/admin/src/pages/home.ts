@@ -258,13 +258,6 @@ home.get("/", async (c) => {
           <div><strong>Email isn't going out.</strong> <span class="muted">${mail.problem}.</span></div>
           <a class="button" href="/admin/email">Check it</a></li>`,
       );
-    const cdn = options.cdn ? broker.cdn.get(p) : null;
-    if (cdn?.problem)
-      wrong.push(
-        html`<li>
-          <div><strong>Cloudflare may show old pages.</strong> <span class="muted">${cdn.problem}.</span></div>
-          <a class="button" href="/admin/cdn">Check it</a></li>`,
-      );
     const away = options.offsite ? broker.offsite.get(p) : null;
     if (away?.problem || (away && !away.on))
       (away.on ? wrong : todo).push(

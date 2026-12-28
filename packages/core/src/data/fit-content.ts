@@ -187,12 +187,6 @@ export function renameType(db: Database, from: string, to: string | null): void 
   if (to) importedAs(db, from, to);
 }
 
-/** What was on for one kind of content is on for where it moved. */
-export function followType(db: Database, from: string, to: string): void {
-  onFor(db, from, (types) => [...new Set([...types, to])]);
-  importedAs(db, from, to);
-}
-
 /** Change which kinds comments and emails are on for, where this one is among them. */
 function onFor(db: Database, type: string, change: (types: string[]) => string[]): void {
   const comments = part(db, "comments").get();

@@ -21,7 +21,7 @@ export function siteFiles(
   },
 ): Hono {
   const app = new Hono();
-  const { broker, renderer, secret, who, answers, plugins } = site;
+  const { broker, renderer, secret, who, plugins } = site;
   // Browsers ask again before each use, and a fingerprint lets the site answer "unchanged" in a few bytes.
   app.use("/_theme/styles.css", etag());
   app.use("/_theme/tokens.css", etag());
@@ -38,7 +38,6 @@ export function siteFiles(
         : {
             "Content-Type": "text/css; charset=utf-8",
             "Cache-Control": "no-cache",
-            ...answers.keptByCdn([]),
           },
     ),
   );
@@ -47,7 +46,6 @@ export function siteFiles(
     c.body(site.design(), 200, {
       "Content-Type": "text/css; charset=utf-8",
       "Cache-Control": "no-cache",
-      ...answers.keptByCdn(["type:design"]),
     }),
   );
   app.get("/_interactive/:name", (c) => {

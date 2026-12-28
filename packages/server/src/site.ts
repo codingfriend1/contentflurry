@@ -18,7 +18,6 @@ import { type OutsideRequest, PluginHost } from "@contentflurry/plugins";
 import { Renderer } from "@contentflurry/render";
 import type { S3Options } from "@contentflurry/storage";
 import type { Hono } from "hono";
-import { type Cdn, type CdnRequest, startCdn } from "./background/cdn.ts";
 import { fillSizes, startChores } from "./background/chores.ts";
 import { type Mailer, type SendMail, startMail } from "./background/mail.ts";
 import { type Offsite, startOffsite } from "./background/offsite.ts";
@@ -86,8 +85,6 @@ export interface SiteOptions {
   outside?: false | OutsideRequest;
   /** How email goes out. `false` sends none, and doesn't offer to set it up. */
   mail?: false | SendMail;
-  /** A content delivery network, and how Cloudflare and the site's own address are asked. */
-  cdn?: false | CdnRequest;
   /**
    * Where ContentFlurry itself comes from npm: this version, what installs a newer one, and how npm is
    * asked. Without it, the admin doesn't offer updates, also not of themes and plugins from npm.
@@ -185,13 +182,8 @@ export async function createSite(
     gallery: builtInThemes.map((t) => ({ ...t, folder: themeDir(siteDir, t.pkg) })),
     ...npm,
   });
-  const cdn: Cdn | undefined =
-    options.staticSite || options.cdn === false
-      ? undefined
-      : startCdn({ broker, secret, log, ...(options.cdn ? { send: options.cdn } : {}) });
   const renderer = new Renderer({
     broker,
-    ...(cdn ? { onPurge: cdn.changed } : {}),
     theme: themes.live(),
     log,
     slots: async (slot, path, page, inText, visitor) => {
@@ -301,7 +293,6 @@ export async function createSite(
     letterTo,
     siteName,
     publicUrl,
-    cdn,
     offsite,
     backups: options.backups !== false && !options.staticSite,
     webhooks,
@@ -315,14 +306,13 @@ export async function createSite(
     pluginProblems: () => [...folders.problems.values()],
     agents: !options.staticSite,
   });
-  startChores({ broker, renderer, log, timers, offsite, backups: options.backups !== false });
+  startChores({ broker, log, timers, offsite, backups: options.backups !== false });
   if (!options.staticSite) fillSizes(broker, log, timers.ending);
 
   const close = () => {
     timers.stop();
     plugins.stop();
     offsite?.stop();
-    cdn?.stop();
     stopWatching?.();
     stopPlugins?.();
     stopTheme?.();

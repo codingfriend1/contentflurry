@@ -14,7 +14,6 @@ import { approvableActions } from "./approvable-actions.ts";
 import { Approvals } from "./approvals.ts";
 import type { BrokerOptions } from "./broker/store.ts";
 import { Subjects } from "./broker/subjects.ts";
-import { Cdn } from "./cdn.ts";
 import { type CommentHost, Comments } from "./comments.ts";
 import { Counts } from "./counts.ts";
 import { endKeys } from "./erase.ts";
@@ -193,9 +192,6 @@ export class Broker extends Subjects {
     record: (event) => this.recordSecurity(event),
     log: this.errorLog,
   });
-
-  /** Letting Cloudflare keep copies of pages. */
-  readonly cdn = new Cdn(this.context());
 
   /** Numbers plugins keep, such as stock, changed all or nothing (D-207). */
   readonly counts = new Counts(this.context());

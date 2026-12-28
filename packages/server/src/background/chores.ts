@@ -1,26 +1,22 @@
 import { type Broker, errorFields, fillMediaSizes, type Logger } from "@contentflurry/core";
-import type { Renderer } from "@contentflurry/render";
 import type { Offsite } from "./offsite.ts";
 import { hours, minutes, seconds, type Timers } from "./timers.ts";
 
 /** What the site does by itself: publishing on schedule, tidying up and backups. */
 export function startChores(site: {
   broker: Broker;
-  renderer: Renderer;
   log: Logger;
   timers: Timers;
   /** Absent where backups aren't sent anywhere. */
   offsite: Offsite | undefined;
   backups: boolean;
 }): void {
-  const { broker, renderer, log, timers, offsite } = site;
+  const { broker, log, timers, offsite } = site;
   // The first time at once, for what came due while the site was off.
   timers.every(
     30 * seconds,
     "Publishing on schedule",
     () => {
-      // With pages kept elsewhere, nobody may ask for one, which is when this is noticed otherwise.
-      if (broker.cdn.isOn()) renderer.kept.checkOutside();
       for (const r of broker.schedule.publishDue()) {
         if (r.published) log.info("Published on schedule", { id: r.id });
         else if (r.error)

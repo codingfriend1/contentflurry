@@ -104,8 +104,8 @@ export const lockedAsking: Readonly<
   // Only when one is set up or changed: turning it off stops trouble, which never asks.
   settings: {
     ops: ["create", "write"],
-    fields: ["mail", "cdn", "offsite"],
-    why: "Setting up email, Cloudflare or backups off the server hands the site's keys to another service, so it asks for a passkey.",
+    fields: ["mail", "offsite"],
+    why: "Setting up email or backups off the server hands the site's keys to another service, so it asks for a passkey.",
   },
 };
 

@@ -35,4 +35,4 @@ cache<Page>({
 });
 ```
 
-`get(name, make, { seconds: 60 })` lets one go after a time, for a part such as "Open now". `made(…)` gives the same with what it used and `current()`, for whoever keeps a copy, and `onChange(listener)` is told what changed, such as to tell a CDN.
+`get(name, make, { seconds: 60 })` lets one go after a time, for a part such as "Open now". `changes` is another number whenever something changed, for whoever keeps something else made from the same.

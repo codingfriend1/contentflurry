@@ -55,11 +55,6 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/backups/stored/restore | sent on | sent on | sent on | sent on | sent on | sent on | sent on | sign in |
 | POST /admin/backups/stored/restore | asks | asks | no | no | no | no | no | sign in |
 | POST /admin/bulk/:type | yes | yes | yes | nothing | no | no | asks | sign in |
-| GET /admin/cdn | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/cdn | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/cdn/:action | yes | yes | no | no | no | no | no | sign in |
-| GET /admin/cdn/edit | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/cdn/edit | nothing | nothing | no | no | no | no | no | sign in |
 | GET /admin/claude | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/claude | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/claude/admin | yes | yes | no | no | no | no | no | sign in |
@@ -267,10 +262,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/types/change | not there | not there | no | no | no | no | no | sign in |
 | GET /admin/types/field | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/field | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/types/link | not there | not there | no | no | no | no | no | sign in |
 | POST /admin/types/move | nothing | nothing | no | no | no | no | no | sign in |
-| GET /admin/types/move-items | not there | not there | not there | not there | not there | not there | not there | sign in |
-| POST /admin/types/move-items | not there | not there | no | no | no | no | no | sign in |
 | GET /admin/types/new | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/new | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/remove | yes | yes | no | no | no | no | no | sign in |

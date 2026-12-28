@@ -11,10 +11,7 @@ const mostMadeUp = 200;
  * gathered while it was drawn; the broker says what each change touched.
  */
 export class KeptPages {
-  private readonly clock: () => Date;
-  private readonly on: boolean;
   private readonly pages: Cache<RenderResult>;
-  private purges = 0;
 
   constructor(options: {
     broker: Broker;
@@ -23,11 +20,8 @@ export class KeptPages {
     on: boolean;
     /** Most memory for them. */
     most?: number | undefined;
-    onPurge?: ((tags: readonly string[]) => void) | undefined;
   }) {
     const { broker } = options;
-    this.clock = options.clock;
-    this.on = options.on;
     this.pages = new Cache<RenderResult>({
       on: options.on,
       maxMemory: options.most ?? pageMemory,
@@ -38,10 +32,8 @@ export class KeptPages {
       limit: { most: mostMadeUp, when: (key, page) => page.status === 404 || key.includes("?") },
       // Changes made here purge their own pages; another process can't tell this one which.
       outside: () => broker.dataVersion(),
-      clock: () => this.clock().getTime(),
+      clock: () => options.clock().getTime(),
     });
-    if (options.onPurge) this.pages.onChange(options.onPurge);
-    this.pages.onChange(() => this.purges++);
     broker.onPublicChange((tags) => this.purge(tags));
   }
 
@@ -54,24 +46,9 @@ export class KeptPages {
     });
   }
 
-  /** Another process may have changed something, so everything goes if the database says so. */
-  checkOutside(): void {
-    this.pages.lookOutside();
-  }
-
-  /** Changes with everything that can change a page. Ask before drawing one, for `mayKeep`. */
+  /** Another number whenever something that can be on a page changed. */
   get changes(): number {
-    return this.purges;
-  }
-
-  /**
-   * How many seconds something else may keep a page drawn since `changes`. None if the site changed
-   * meanwhile, since whoever keeps it was told about that before it had the page.
-   */
-  mayKeep(result: RenderResult, changes: number, most: number): number {
-    if (!this.on || !mayStore(result) || this.purges !== changes) return 0;
-    const left = result.fresh?.left(this.clock().getTime()) ?? most;
-    return Math.max(0, Math.min(most, left));
+    return this.pages.changes;
   }
 
   /** These changed, so every page that read them goes. "*" means everything, as after a restore. */

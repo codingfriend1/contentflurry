@@ -1,7 +1,6 @@
 import type {
   BackupReason,
   Broker,
-  CdnAccount,
   Data,
   ExtensionUpdate,
   NewOffsiteSettings,
@@ -153,12 +152,6 @@ export interface AdminOptions {
   };
   /** False where the site makes no backups, such as a copy in the demo: then nobody is told to make one. */
   backups?: boolean;
-  /** Copies of pages kept by Cloudflare. Without it, it isn't offered. */
-  cdn?: {
-    /** Clear every copy, or try an account before it's saved. Says what's wrong, if anything. */
-    clear(account?: CdnAccount): Promise<string | null>;
-    look(url: string): Promise<{ found: string; problem?: string }>;
-  };
   /** Backups kept off the server. Without it, they aren't offered. */
   offsite?: {
     sending(): boolean;

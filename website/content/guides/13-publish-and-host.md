@@ -96,20 +96,6 @@ node --env-file="$HOME/domains/example.com/hbuilds/config/.env" node_modules/.bi
 
 Then [keep a copy of your backups off the server](/guides/backups#keep-a-copy-off-the-server).
 
-### Let Cloudflare keep your pages
-
-This is optional, and works with the free plan. Cloudflare keeps copies near your visitors, so pages open faster and a crowd hardly reaches your server.
-
-1. [Add your website to Cloudflare](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/), and turn on **Proxied** for its [DNS record](https://dash.cloudflare.com/?to=/:account/:zone/dns/records).
-2. Set `CONTENTFLURRY_PROXIES=1`.
-3. In your admin, open **Settings → Cloudflare** and choose **Set it up**. It asks for your Zone ID and a [token](https://dash.cloudflare.com/profile/api-tokens) that can only clear copies.
-4. Make the [Cache Rule](https://dash.cloudflare.com/?to=/:account/:zone/caching/cache-rules) it shows you.
-5. Choose **Check it**.
-
-When you publish, your site tells Cloudflare which pages changed. If it can't be reached, an old page can show for up to an hour.
-
-The admin, drafts, searches and pages for members are never kept there. Cloudflare sees who visits, so say that in your privacy notice.
-
 ## Encrypt the disk
 
 ContentFlurry doesn't encrypt its files. Disk encryption protects them if a disk is stolen or thrown away, but not from someone who gets into the running server.

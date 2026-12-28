@@ -2495,27 +2495,6 @@ describe("content types of your own", () => {
     expect((await get(`/admin/new/${type}`)).text).toContain('name="body"');
   });
 
-  it("makes the choices of a field a list of its own", async () => {
-    const field = { label: "Flavor", kind: "choice", choices: "Sweet\nSour" };
-    await post("/admin/types/field?type=posts", { ...field, help: "", many: "1" });
-    const form = (await get("/admin/types/field?type=posts&name=flavor")).text;
-    expect(form).toContain("Its 2 choices become items");
-    const refused = await post("/admin/types/link?type=posts&name=flavor", { one: "Page" });
-    expect(refused.status).toBe(422);
-    expect(await refused.text()).toContain("already one called “Page”");
-    const made = await post("/admin/types/link?type=posts&name=flavor", { one: "Flavor" });
-    expect(made.headers.get("location")).toBe("/admin/types?linked=posts%2Fflavor");
-    const { text } = await get("/admin/types?linked=posts%2Fflavor");
-    expect(text).toContain("“Flavor” is a list of its own now");
-    expect(text).toContain('href="/admin/content/flavors"');
-    expect((await get("/admin/content/flavors")).text).toContain("Sour");
-    // It has no choices any more, so there's nothing left to turn into a list.
-    expect((await get("/admin/types/field?type=posts&name=flavor")).text).not.toContain(
-      "Make it a list",
-    );
-    broker.fields.remove(ownerPrincipal, "posts", "flavor");
-  });
-
   it("asks whether visitors see a new kind, and keeps it from them when told no", async () => {
     await post("/admin/types/new", { name: "Lesson", visitors: "no" });
     expect(broker.roles.visitors(ownerPrincipal)).toMatchObject({ everything: false });
@@ -2575,7 +2554,7 @@ describe("content types of your own", () => {
     expect((await get("/admin/content/categories")).text).toContain("New category");
   });
 
-  it("renames one, moves what's in it, and deletes the rest once someone is sure", async () => {
+  it("renames one, and deletes what's in it once someone is sure", async () => {
     broker.kinds.create(ownerPrincipal, "Tale");
     broker.fields.create(ownerPrincipal, "tales", { kind: "text", label: "Teller" });
     const data = { title: "A fox", slug: "a-fox", teller: "Ann" };
@@ -2592,33 +2571,11 @@ describe("content types of your own", () => {
     expect((await get("/admin/types/change?type=fabulae")).text).toContain('value="Fabulae"');
     await post("/admin/types/rename?type=fabulae", { name: "Fable" });
 
-    broker.kinds.create(ownerPrincipal, "Legend");
-    const { text } = await get("/admin/types/move-items?type=fables&to=legends");
-    expect(text).toContain('<option value="into:title" selected>Title</option>');
-    expect(text).toContain('<option value="new" selected>A new field like it</option>');
-    const sent = { to_title: "into:title", to_teller: "", remove: "1" };
-    const missing = await post("/admin/types/move-items?type=fables&to=legends", sent);
-    expect(missing.status).toBe(422);
-    expect(await missing.text()).toContain("choose where “Teller” goes");
-    const moved = await post("/admin/types/move-items?type=fables&to=legends", {
-      ...sent,
-      to_teller: "new",
-    });
-    expect(moved.headers.get("location")).toBe("/admin/types?moved=1&to=legends");
-    expect((await get("/admin/types?moved=1&to=legends")).text).toContain(
-      "1 item moved to legends",
-    );
-    expect(broker.get(ownerPrincipal, id, { drafts: true })).toMatchObject({
-      type: "legends",
-      data,
-    });
-    expect(broker.types).not.toHaveProperty("fables");
-
-    const unsure = await post("/admin/types/remove-type?type=legends", { sure: "yes" });
+    const unsure = await post("/admin/types/remove-type?type=fables", { sure: "yes" });
     expect(unsure.status).toBe(422);
     expect(await unsure.text()).toContain("Nothing was deleted");
-    await post("/admin/types/remove-type?type=legends", { sure: "Legends" });
-    expect(broker.types).not.toHaveProperty("legends");
+    await post("/admin/types/remove-type?type=fables", { sure: "Fables" });
+    expect(broker.types).not.toHaveProperty("fables");
     expect(() => broker.get(ownerPrincipal, id, { drafts: true })).toThrow();
   });
 });

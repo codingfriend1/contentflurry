@@ -1,4 +1,4 @@
-import { isContentFlurryError, type Place, severalOf, wordsFor } from "@contentflurry/core";
+import { isContentFlurryError, severalOf, wordsFor } from "@contentflurry/core";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import type { AdminEnv } from "../../env.ts";
@@ -6,12 +6,11 @@ import type { Html } from "../../html.ts";
 import { typeWords } from "../../html.ts";
 import { countOf } from "../../role-words.ts";
 import { formData } from "../../session.ts";
-import { alike } from "../settings/import-types.ts";
 
 type Problem = { message: string; fix: string };
 
 /**
- * At /admin/types: renaming a content type, moving everything in it to another one, and removing it
+ * At /admin/types: renaming a content type, and removing it
  * (D-190).
  */
 export const changeType = new Hono<AdminEnv>();
@@ -48,11 +47,8 @@ const change = (
 ) => {
   const { broker, hidden, me, page } = c.var;
   const own = broker.kinds.find(me).includes(type);
-  const places = broker.moving.to(type);
   const calls = broker.kinds.canCall(type);
-  if (!own && !calls && !places.length) return c.notFound();
-  // A plugin's books are what books most often go to.
-  const likely = alike(places, type);
+  if (!own && !calls) return c.notFound();
   const now = broker.kinds.called(type);
   const first = wordsFor(type, broker.types[type]);
   const inside = own ? broker.kinds.contents(me, type) : null;
@@ -79,16 +75,6 @@ const change = (
         <div class="actions"><button class="primary">Rename</button>${now.many === first.many ? "" : html`<button class="quiet" name="first" value="1" formnovalidate>Call them ${first.many.toLowerCase()} again</button>`}</div>
           </form>
           </section>`
-          : ""
-      }
-      ${
-        places.length
-          ? html`<section class="card">
-            <h2>Move everything to another type</h2>
-            <p>Their drafts, history and comments come along, and old addresses redirect. Next, you choose where each field goes.</p>
-        <form method="get" action="/admin/types/move-items"><input type="hidden" name="type" value="${type}" />
-        <div class="field"><label for="to">Move them to</label><select id="to" name="to">${places.map((to) => html`<option value="${to}" ${to === likely ? "selected" : ""}>${typeWords(broker).plural(to)}</option>`)}</select></div>
-        <div class="actions"><button>Choose the fields</button></div></form></section>`
           : ""
       }
       ${
@@ -154,7 +140,7 @@ changeType.post("/remove-type", (c) => {
   if (items && sure !== many(c, type))
     return change(c, type, {
       message: `Nothing was deleted. To be sure, type “${typeWords(broker).plural(type)}” first.`,
-      fix: "It's at the bottom of this page. To keep what's in it, move everything to another type.",
+      fix: "It's at the bottom of this page.",
     });
   return orAgain(
     () => {
@@ -166,88 +152,10 @@ changeType.post("/remove-type", (c) => {
   );
 });
 
-const move = (
-  c: Context<AdminEnv>,
-  type: string,
-  to: string,
-  sent: Record<string, unknown> | null,
-  problem?: Problem,
-) => {
-  const { broker, hidden, me, page } = c.var;
-  if (!broker.moving.to(type).includes(to)) return c.notFound();
-  const fields = broker.moving.fields(me, type, to);
-  const own = broker.kinds.find(me).includes(type);
-  const removed = broker.fields.find(me).filter((f) => f.type === type && f.removed);
-  return page(c, {
-    title: `Move ${many(c, type)} to ${many(c, to)}`,
-    back: [typeWords(broker).plural(type), `/admin/types/change?${query({ type })}`],
-    status: problem ? 422 : 200,
-    body: html`${wrong(problem)}<section class="card">
-      <form method="post" action="/admin/types/move-items?${query({ type, to })}" data-busy="Moving…">${hidden(c)}
-      ${
-        fields.length
-          ? html`<p>Choose where what's in each field goes.
-        Fields with nothing in them aren't listed.</p>`
-          : html`<p>No field has anything in it, so there's nothing to choose.</p>`
-      }
-      ${fields.map(({ name, label: called, items, fits, canAdd, suggested }, i) => {
-        const start =
-          suggested === undefined
-            ? ""
-            : typeof suggested === "string"
-              ? `into:${suggested}`
-              : "new";
-        const chosen = sent ? String(sent[`to_${name}`] ?? "") : start;
-        const option = (value: string, says: string) =>
-          html`<option value="${value}" ${value === chosen ? "selected" : ""}>${says}</option>`;
-        return html`<div class="field"><label for="field-${i}">${called}</label><select id="field-${i}" name="to_${name}" required aria-describedby="field-about-${i}">
-          ${chosen ? "" : option("", "Choose")}
-          ${fits.map((f) => option(`into:${f.name}`, f.label))}
-          ${canAdd ? option("new", "A new field like it") : ""}
-          ${option("none", "Leave it out, for good")}
-        </select><small id="field-about-${i}" class="muted">In ${countOf(items, "item")}</small></div>`;
-      })}
-      ${
-        removed.length
-          ? html`<p>What's in fields you removed
-        doesn't come along: ${removed.map((f) => `“${f.field.label}”`).join(", ")}. <a href="/admin/types">Bring them back</a> first if you need it.</p>`
-          : ""
-      }
-      ${own ? html`<label class="check"><input type="checkbox" name="remove" value="1" ${!sent || sent.remove ? "checked" : ""} /> Remove ${many(c, type)} as a content type afterwards</label>` : ""}
-      <p class="muted">${at(c, type) === at(c, to) ? "Pages keep their address." : html`Pages move to <code>${at(c, to)}</code>, and their old addresses redirect.`} Whoever works with ${many(c, to)} can work with these from then on, drafts too. The site is backed up first.</p>
-      <div class="actions"><button class="primary">Move ${many(c, type)}</button><a class="button quiet" href="/admin/types">Cancel</a></div>
-    </form></section>`,
-  });
-};
-changeType.get("/move-items", (c) => move(c, asked(c), c.req.query("to") ?? "", null));
-changeType.post("/move-items", (c) => {
-  const { broker, me } = c.var;
-  const [type, to] = [asked(c), c.req.query("to") ?? ""];
-  const body = formData(c);
-  const places = Object.fromEntries(
-    Object.entries(body).flatMap(([key, value]): [string, Place][] => {
-      const place = String(value);
-      if (!key.startsWith("to_") || !place) return [];
-      const there =
-        place === "new" ? { add: true as const } : place === "none" ? null : place.slice(5);
-      return [[key.slice(3), there]];
-    }),
-  );
-  return orAgain(
-    () => {
-      const { moved } = broker.moving.move(me, type, to, places, {
-        remove: body.remove === "1",
-      });
-      return c.redirect(`/admin/types?${query({ moved: String(moved), to })}`, 303);
-    },
-    (problem) => move(c, type, to, body, problem),
-  );
-});
-
 /** What the Content types page says once a change is done. */
 export const changedNotice = (c: Context<AdminEnv>): Html | "" => {
   const { broker } = c.var;
-  const { renamed = "", called = "", gone = "", items = "", moved = "", to = "" } = c.req.query();
+  const { renamed = "", called = "", gone = "", items = "" } = c.req.query();
   const n = (text: string) => Number.parseInt(text, 10) || 0;
   const done = (title: string, body: Html) =>
     html`<section class="card theme-updated" role="status"><h2>${title}</h2><p>${body}</p></section>`;
@@ -260,12 +168,6 @@ export const changedNotice = (c: Context<AdminEnv>): Html | "" => {
     return done(
       `They're called ${many(c, called)} now`,
       html`You find them under Content, as <a href="/admin/content/${called}">${typeWords(broker).plural(called)}</a>.`,
-    );
-  if (broker.types[to])
-    return done(
-      `${countOf(n(moved), "item")} moved to ${many(c, to)}`,
-      html`You find them under <a href="/admin/content/${to}">${typeWords(broker).plural(to)}</a>, and their old addresses still work.
-        Only those who work with ${many(c, to)} can edit them: <a href="/admin/roles/type/${to}">see who</a>.`,
     );
   if (gone)
     return done(

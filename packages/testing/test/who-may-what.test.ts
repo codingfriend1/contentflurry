@@ -162,7 +162,6 @@ function address({ path }: Route): string {
     "/admin/comments/:id/:action": "approve",
     "/admin/webhooks/:id/:action": "delete",
     "/admin/email/:action": "test",
-    "/admin/cdn/:action": "off",
     "/admin/readers/:action": "on",
   };
   return path
@@ -211,7 +210,6 @@ function fillForms(): void {
     "/admin/save/:type": { fields: { title: "New", slug: "new" } },
     "/admin/backups/restore": { fields: { confirm: "yes", name: ids.backup } },
     "/admin/bulk/:type": { fields: { confirm: "yes", action: "trash", ids: ids.post } },
-    "/admin/cdn": { fields: { zone: "1".repeat(32), token: "y".repeat(40) } },
     "/admin/claude": { fields: { role: "editor" } },
     "/admin/claude/pause": { fields: { paused: "yes" } },
     "/admin/comments/settings": { fields: { type: "posts", approve: "every" } },

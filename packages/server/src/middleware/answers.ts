@@ -1,7 +1,6 @@
 import { type Broker, pagePolicy, signedToken } from "@contentflurry/core";
 import { originMarker, type Renderer, type RenderResult } from "@contentflurry/render";
 import type { Context } from "hono";
-import { type Cdn, cdnSeconds } from "../background/cdn.ts";
 import { developerPage, mayShowDetails } from "./errors.ts";
 import type { WhoAsks } from "./who-asks.ts";
 
@@ -30,7 +29,6 @@ export class Answers {
     secret: string;
     who: WhoAsks;
     publicUrl: string | undefined;
-    cdn: Cdn | undefined;
     /** Show the full error to someone on this computer (see `mayShowDetails`). */
     showErrors: boolean;
   };
@@ -72,12 +70,6 @@ export class Answers {
           ? { "Cache-Control": "private, no-cache", Vary: "Cookie" }
           : {}),
     };
-  }
-
-  /** Browsers ask each time, and Cloudflare answers them if it's set up. */
-  keptByCdn(tags: readonly string[], seconds = cdnSeconds, always = false): Record<string, string> {
-    const headers = this.site.cdn?.headers(tags, seconds, always) ?? {};
-    return Object.keys(headers).length ? { "Cache-Control": "no-cache", ...headers } : {};
   }
 
   /** A page the theme failed to draw, for whoever is building the theme. */

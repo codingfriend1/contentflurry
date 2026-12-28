@@ -87,15 +87,17 @@ describe("backups", () => {
     const { dir, broker } = site();
     broker.records.save(owner, "us", 7);
     const db = openDatabase(join(dir, "site.db"));
-    const cdn = { zone: "z1", token: "locked-before", problem: null };
-    db.prepare("UPDATE settings SET cdn = ?").run(JSON.stringify(cdn));
+    const mail = { host: "mail.example.com", password: "locked-before" };
+    db.prepare("UPDATE settings SET mail = ?").run(JSON.stringify(mail));
     const backup = broker.backups.create(owner);
     broker.records.save(owner, "us", 10);
-    db.prepare("UPDATE settings SET cdn = ?").run(JSON.stringify({ ...cdn, token: "locked-now" }));
+    db.prepare("UPDATE settings SET mail = ?").run(
+      JSON.stringify({ ...mail, password: "locked-now" }),
+    );
     await broker.backups.restore(owner, backup.name);
     expect(broker.records.get().years).toBe(7);
-    const now = db.prepare("SELECT cdn FROM settings").get() as { cdn: string };
-    expect(JSON.parse(now.cdn).token).toBe("locked-now");
+    const now = db.prepare("SELECT mail FROM settings").get() as { mail: string };
+    expect(JSON.parse(now.mail).password).toBe("locked-now");
     db.close();
   });
 

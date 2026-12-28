@@ -136,7 +136,6 @@ export type {
   AccessSummary,
   ActivityEntry,
   Audience,
-  CdnAccount,
   Data,
   Doc,
   EraseChoice,
@@ -174,7 +173,6 @@ export {
   type VoterKey,
 } from "./data/insights.ts";
 export type { CustomField } from "./data/kinds/fields.ts";
-export type { Place } from "./data/kinds/moving.ts";
 export {
   isMailAddress,
   keepMailDays,
