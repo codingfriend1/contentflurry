@@ -735,7 +735,7 @@ const Plain = ({ children }) => <i>{children}{++drawn}</i>;
 ${rest}
 export default defineTheme({
   Document: async ({ title, doc, children }) => <html><head><title>{title}</title></head><body>{children}</body></html>,
-  layouts: { home: ${home}, notFound: () => <p>Nothing here</p>, posts: async ({ doc }) => <p>{doc.title} by {(await doc.authors()).map((a) => a.name)}, {(await doc.related("categories")).map((c) => c.name)}, {(await doc.comments()).length}</p> },
+  layouts: { home: ${home}, notFound: () => <p>Nothing here</p>, posts: async ({ doc }) => <p>{doc.title} by {(await doc.related("authors")).map((a) => a.name)}, {(await doc.related("categories")).map((c) => c.name)}, {(await doc.related("comments")).length}</p> },
   title: async ({ doc, branding }) => doc?.title ?? branding.title ?? "Home",
 });`,
   });

@@ -496,7 +496,6 @@ class Look {
       // Following a link from it, such as `doc.related("categories")`.
       const [to] = node.arguments;
       const name = to && this.know(to, scope);
-      if (verb === "comments") this.reads.push({ table: "comments", asked: everything() });
       if (verb === "related" && name?.is === "text")
         this.follows(on.types[0] ?? "", String(name.value), node.arguments[1], scope);
       return;
@@ -622,7 +621,6 @@ class Look {
   ): void {
     const { name: table } = on;
     if (verb === "insights") this.counts = true;
-    if (verb === "comments") this.read("comments", everything());
     if (verb === "update") this.change(table, "write", node.arguments[0], false);
     if (verb === "publish") this.changes.push({ table, can: "write", fields: ["published"] });
     if (verb === "remove") this.needs("delete", table);

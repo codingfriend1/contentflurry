@@ -177,15 +177,6 @@ export class ContentService {
             return this.related(type, ask.id, ask.to, options, ask.drafts);
           },
         },
-        authors: {
-          run: (type, ask) => {
-            this.options.onRead?.("names");
-            this.options.onRead?.(`doc:${ask.id}`);
-            const doc = this.read(type, String(ask.id), this.seesDrafts(type, asRead(ask.drafts)));
-            const name = doc && this.broker.staff.byline(doc.createdBy);
-            return name ? [{ name }] : [];
-          },
-        },
         create: {
           run: (type, ask, options) =>
             this.one(this.create(type, data(type, "create", ask), options)),
@@ -542,7 +533,7 @@ export class ContentService {
     if (to === "comments" && !doc) return [];
     this.options.onRead?.(`doc:${id}`);
     const item = { ...doc?.data, id };
-    const found = this.relatedTo(type, [item], to, options).get(id) ?? [];
+    const found = this.relatedTo(type, [item], to, options, drafts).get(id) ?? [];
     return to === "insights" ? found.map((one) => one.numbers as Data) : found;
   }
 
@@ -551,7 +542,13 @@ export class ContentService {
    * types' fields: the ones a link field holds, or the ones whose link field holds it. One request
    * for all of them (`relatedTo`).
    */
-  private relatedTo(type: string, items: readonly Data[], to: string, options: Ask) {
+  private relatedTo(
+    type: string,
+    items: readonly Data[],
+    to: string,
+    options: Ask,
+    drafts: boolean,
+  ) {
     const types = this.collections();
     let how: Relation;
     try {
@@ -581,6 +578,8 @@ export class ContentService {
           ...(added && fields ? { fields: { ...fields, [added]: true } } : {}),
         };
         if (collection === "comments") return this.comments.related(query, ask, mostComments);
+        if (collection === "authors")
+          return this.authors(type, (query as { item: { $in: string[] } }).item.$in, drafts);
         if (collection === "insights") {
           const { item } = query as { item: { $in: string[] } };
           const found = this.insights().of(item.$in);
@@ -604,8 +603,20 @@ export class ContentService {
             : {}),
       },
     );
-    if (added) for (const list of found.values()) for (const one of list) delete one[added];
+    // Which item a name belongs to is only for putting it in place.
+    const extra = to === "authors" ? "item" : added;
+    if (extra) for (const list of found.values()) for (const one of list) delete one[extra];
     return found;
+  }
+
+  /** Who each item is by, as they want to be shown. Nobody gets the id of who that is. */
+  private authors(type: string, ids: readonly string[], drafts: boolean): Data[] {
+    this.options.onRead?.("names");
+    return ids.flatMap((item) => {
+      const doc = this.read(type, item, drafts);
+      const name = doc && this.broker.staff.byline(doc.createdBy);
+      return name ? [{ item, name }] : [];
+    });
   }
 
   /** Items of one type by id, in the order of `ids`, without those that aren't there for whoever asks. */
@@ -677,26 +688,27 @@ export class ContentService {
       return this.item(doc, wanted, drafts ? doc.status : "published");
     });
     if (this.options.admin) this.addSaved(docs, items);
-    if (options.with !== undefined) this.bring(type, items, options.with);
+    if (options.with !== undefined) this.bring(type, items, options.with, drafts);
     return items;
   }
 
   /**
-   * Every collection content relates to: the kinds of content, and the comments on them and what's
-   * counted about them, each linking to the item it's about.
+   * Every collection content relates to: the kinds of content, and who made them, the comments on them
+   * and what's counted about them, each linking to the item it's about.
    */
   private collections(): Definitions {
     const types = this.broker.types;
     const any = f.reference(Object.keys(types));
     return {
       ...types,
+      authors: { fields: { item: any } },
       comments: { fields: { doc: any, replyTo: f.reference("comments") } },
       insights: { fields: { item: any } },
     };
   }
 
   /** Put linked items where their ids are, all of one field in one go. */
-  private bring(type: string, items: Data[], along: unknown): void {
+  private bring(type: string, items: Data[], along: unknown, drafts: boolean): void {
     const wrong = (reason: string) =>
       new ContentFlurryError("CF-QRY006", { type, verb: "find", reason });
     if (!isRecord(along)) throw wrong("`with` isn't an object, such as { categories: true }");
@@ -723,7 +735,7 @@ export class ContentService {
       const field = this.broker.types[type]?.fields[name];
       if (!field && !Object.hasOwn(this.collections(), name))
         throw wrong(`\`with.${name}\` isn't a field that links to other content`);
-      const found = this.relatedTo(type, items, name, ask);
+      const found = this.relatedTo(type, items, name, ask, drafts);
       // What's counted about an item is one set of numbers.
       const one = (field?.kind === "reference" && !field.many) || name === "insights";
       for (const item of items) {

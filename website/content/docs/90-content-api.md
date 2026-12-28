@@ -88,8 +88,8 @@ Its fields are right on it. These are on every one:
 | `item.editedAt` | When it last said something else |
 | `item.version` | Which saved version it is, in a kind that keeps versions |
 | `item.related("categories", options)` | What's linked to it |
-| `item.comments(options)` | Its comments, newest first |
-| `item.authors()` | Who it's by: `[{ name: "Ada" }]` |
+| `item.related("comments", options)` | Its comments, newest first |
+| `item.related("authors")` | Who it's by: `[{ name: "Ada" }]` |
 | `item.summary`, `item.words`, `item.embeds` | Worked out from its text, when `fields` asks for them |
 
 A comment has `doc`, `replyTo`, `name`, `text`, `role` and `publishedAt`.

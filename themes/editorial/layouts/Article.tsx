@@ -19,7 +19,7 @@ export async function Article({ doc, ...page }: LayoutProps) {
       })
     : [];
   const topics = [...categories, ...(await doc.related("tags"))];
-  const by = (await doc.authors()).map((a) => a.name).join(", ");
+  const by = (await doc.related("authors")).map((a) => a.name).join(", ");
   return (
     <article class="article">
       <header class="wrap narrow article-head">

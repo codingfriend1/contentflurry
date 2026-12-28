@@ -262,8 +262,11 @@ describe("content", () => {
     const by = broker.staff.create(owner, { name: "ada", publicName: "Ada", role: "editor" }).id;
     const { id } = broker.createDraft(owner, "posts", { title: "Hers", slug: "hers" }, { by });
     const post = await content().posts?.get(id, { drafts: true });
-    expect(await post?.authors()).toEqual([{ name: "Ada" }]);
-    expect(await post?.comments()).toEqual([]);
+    expect(await post?.related("authors")).toEqual([{ name: "Ada" }]);
+    expect(await post?.related("comments")).toEqual([]);
+    const [found] = (await content().posts?.find({ drafts: true, with: { authors: true } })) ?? [];
+    expect(found).toMatchObject({ authors: [{ name: "Ada" }] });
+    expect(JSON.stringify(found)).not.toContain(by);
   });
 
   it("changes one, or everything that matches", async () => {
