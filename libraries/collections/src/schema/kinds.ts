@@ -1,17 +1,17 @@
-import { fieldToZod } from "@contentflurry/collections/validation";
 import { z } from "zod";
-import type { FieldDef } from "./f.ts";
+import { fieldToZod } from "../validation/validate.ts";
+import type { FieldDef } from "./define.ts";
 
 /**
- * A kind of content, as a site's settings file or a plugin describes it, under the name code uses
- * for several of them, such as `products`.
+ * A kind of content, as an app describes it, under the name code uses for several of them, such as
+ * `products`.
  *
  *     products: { label: "Products", one: "Product", route: "/shop/:slug", fields: { … } }
  */
 export interface ContentType {
-  /** What the admin calls several of them, such as "Products". Default: made from the key. */
+  /** What forms and lists call several of them, such as "Products". Default: made from the key. */
   label?: string;
-  /** What it calls one, such as "Product". */
+  /** What they call one, such as "Product". */
   one?: string;
   /** Which field names an item in lists and search, such as `title`. */
   titleField?: string;
@@ -26,21 +26,10 @@ export interface ContentType {
   single?: boolean;
   /**
    * How many one person can add in a while, such as `{ most: 5, minutes: 10 }`, for what strangers
-   * add: reviews, messages. Whoever manages the site isn't counted.
+   * add: reviews, messages. The app decides who isn't counted.
    */
   rateLimit?: RateLimit;
   fields: Record<string, FieldDef>;
-}
-
-/** A kind of content a plugin brings. */
-export interface PluginContentType extends Omit<ContentType, "single"> {
-  /**
-   * Where the owner finds it. `admin`, the default, puts it under Content, where people add and edit
-   * it in a form made from its fields. `plugin` puts it under Plugins, to read, download and clear
-   * out: the plugin fills it itself, such as with messages from a form. It says nothing about who may
-   * see it, or whether it's published.
-   */
-  managedBy?: "admin" | "plugin";
 }
 
 /** Why a type can't be used because of a field with `explicit`, or null. What names an item always shows. */

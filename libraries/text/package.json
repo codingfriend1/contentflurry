@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./code": "./src/code.ts",
     "./video": "./src/video.ts",
     "./package.json": "./package.json"
   },

@@ -7,7 +7,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./admin": "./src/admin.ts",
-    "./code": "./src/code.ts",
     "./content": "./src/content.ts",
     "./f": "./src/f.ts",
     "./insights": "./src/insights.ts",
@@ -15,7 +14,6 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@contentflurry/collections": "workspace:*",
-    "zod": "4.6.7"
+    "@contentflurry/collections": "workspace:*"
   }
 }

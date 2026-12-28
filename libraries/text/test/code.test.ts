@@ -1,5 +1,5 @@
-import { codeParts } from "@contentflurry/schema/code";
 import { describe, expect, it } from "vitest";
+import { codeParts } from "../src/code.ts";
 
 const marked = (code: string, language: string) =>
   codeParts(code, language)

@@ -15,7 +15,7 @@ asAnn.update({ id }, { text: "Hi" }); // refused unless she may change `text` in
 
 | Folder | What's there | Imported as |
 | --- | --- | --- |
-| `schema/` | The fields a collection is described with, and the table columns made from them | `@contentflurry/collections/schema`, and `columnsOf` from the library |
+| `schema/` | The fields a collection is described with, and the table columns made from them | `@contentflurry/collections/schema`, and the rest from the library |
 | `validation/` | Whether values are what their fields say, with a sentence about each that isn't | `@contentflurry/collections/validation` |
 | `formats/` | Values shown to people: amounts, days, choices | `@contentflurry/collections/formats` |
 | `drafts/` | Drafts, versions, publishing and the trash | the library |
@@ -31,7 +31,7 @@ The library never opens a database. The app passes in how to read and save rows,
 import { f, type HoldsAll } from "@contentflurry/collections/schema";
 
 const orders = {
-  email: f.email({ eraseOnRequest: true }),
+  email: f.email({ eraseOnRequest: true, autoEraseAfterDays: 365 }),
   total: f.money({ currency: "USD", required: true }),
   status: f.choice({ open: "Open", paid: "Paid" }, { default: "open" }),
 };
@@ -39,6 +39,21 @@ type Order = HoldsAll<typeof orders>; // { email: string; total: number; status:
 ```
 
 Code that runs in a sandbox loads this file too, so it imports nothing. A number of days can name a setting of the app instead (`settings.…`), which the app looks up each time.
+
+## Kinds of content
+
+A `ContentType` is a kind of content: its fields, what people call it, and whether it has pages (`route`), drafts or a limit on how fast someone adds to it. `typeToZod(type)` checks a whole item, and `startingData(type)` is what a new one starts with.
+
+## Erasing what's about someone
+
+A field with `eraseOnRequest` is emptied when the person it's about asks, and after `autoEraseAfterDays` when nobody does. `requiredPreservationDays` keeps it at least that long:
+
+```ts
+erasableFields({ fields: orders }); // which fields, and the one with the address that finds the person
+erasableProblem(fields, ["settings.taxDays"]); // what's wrong with how they're described, or null
+```
+
+The app does the emptying. It also names the settings a field can point at instead of a number of days.
 
 ## Checking values
 

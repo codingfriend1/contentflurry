@@ -1,7 +1,7 @@
 /** An amount from a money field for people to read: `formatMoney(1250, "USD")` → `$12.50`. */
 import { type DateStyle, formatDate as formatDay } from "@contentflurry/collections/formats";
-import { codeParts } from "@contentflurry/schema/code";
 import type { Content, Item } from "@contentflurry/schema/content";
+import { codeParts } from "@contentflurry/text/code";
 
 export type { MediaData } from "@contentflurry/schema/content";
 
