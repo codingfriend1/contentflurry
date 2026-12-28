@@ -1,7 +1,18 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "releases": [
+    {
+      "version": "0.38.0",
+      "changes": [
+        "Comments are kept more simply: each as it reads now. Updating brings yours along and deletes the earlier wordings of comments that people edited, which nobody could see.",
+        "The contact form, Insights and Mailchimp have new versions that go with this one. Update them under Plugins right after. Until you do, what they collected is listed under Content instead of Plugins.",
+        "Moving everything from one content type to another is gone, and so is making a field's choices a list of its own. You can still rename and remove a type, and an import can still make a list of its own.",
+        "ContentFlurry no longer keeps copies of its pages at Cloudflare, and deletes the token it had for that. Did you set that up? Remove the cache rule you made at Cloudflare, or visitors can get old pages. Cloudflare still works in front of your site.",
+        "For plugin makers: `managedBy` says where the owner finds a kind of content. `managedBy: \"plugin\"` lists it under Plugins, to read, download and clear out. Without it, content is under Content, where people can edit it, private or not. So add `managedBy: \"plugin\"` to what your plugin fills itself, such as what visitors send. `route` and `drafts` no longer change where it's listed.",
+        "For theme and plugin makers: write `item.related(\"comments\")` for `item.comments()`, and `item.related(\"authors\")` for `item.authors()`. The old ones are gone."
+      ]
+    },
     {
       "version": "0.37.0",
       "changes": [
