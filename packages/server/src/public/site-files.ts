@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Principal } from "@contentflurry/core";
+import { type Principal, pdfType } from "@contentflurry/core";
 import type { PluginHost } from "@contentflurry/plugins";
 import { checkToken } from "@contentflurry/security";
 import { Hono } from "hono";
@@ -110,7 +110,10 @@ export function siteFiles(
         ? "public, max-age=31536000, s-maxage=3600, immutable"
         : "private, no-store",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; sandbox",
+      // A browser's PDF viewer doesn't open in a sandbox. It keeps a PDF's own scripts apart from the
+      // site, and `nosniff` keeps the file from being read as a page.
+      "Content-Security-Policy":
+        file.mime === pdfType ? "frame-ancestors 'self'" : "default-src 'none'; sandbox",
     });
   });
   return app;

@@ -39,7 +39,7 @@ export function prepareSiteDir(dir: string): boolean {
   return true;
 }
 
-/** A picture on this computer. Whether it really is one is checked from its bytes when it's added. */
+/** An image or PDF on this computer. Whether it really is one is checked from its bytes when it's added. */
 async function readPicture(path: string) {
   const full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
   const filename = basename(full);

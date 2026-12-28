@@ -1,5 +1,6 @@
-// Sending pictures to the library, one at a time with a progress bar each, so one that's refused
-// doesn't take the others with it. Used by the Images page and the editor's chooser.
+// Sending pictures and PDFs to the library, one at a time with a progress bar each, so one that's refused
+// doesn't take the others with it. Used by the Media page and the editor's chooser.
+/** An image, or a PDF, whose `alt` is its title. */
 export interface LibraryImage {
   id: string;
   url: string;
@@ -59,7 +60,7 @@ const draw = async (file: File, canvas: HTMLCanvasElement) => {
     canvas.getContext("2d")?.drawImage(picture, 0, 0);
     picture.close();
   } catch {
-    // Not something the browser can draw; the server says why if it isn't an image.
+    // Not something the browser can draw; a PDF has no picture, and the server says why if it isn't either.
   }
 };
 
@@ -95,7 +96,7 @@ export const uploadAll = async (files: File[], token: string, list: HTMLElement,
       bar.hidden = false;
       try {
         if (file.size > maxBytes)
-          throw new Error("It's over 25 MB. Make it smaller in a photo app, then add it again.");
+          throw new Error("It's over 25 MB. Make it smaller, then add it again.");
         void draw(file, canvas);
         status.textContent = "Uploading";
         added.push(

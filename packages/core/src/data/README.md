@@ -107,7 +107,7 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`sensitiveActions`](staff/sensitive-actions.ts) | The actions the owner chose to ask for a passkey before |
 | [`members`](members/members.ts), [`groups`](groups.ts), [`subscribers`](subscribers.ts), [`users`](users.ts) | The site's audience: people who can sign in, who they are together, who gets new posts by email, and the kinds of person plugins add |
 | [`comments`](comments/comments.ts), [`views`](views.ts), [`insights`](insights.ts) | What visitors write, press and read, and totals about an item. Only `Comments` reads and changes comments, with its own rules (D-251). `members` and `comments` are each in two files: what members do themselves, and what those who look after them do |
-| [`images`](images/images.ts) | The image library: describing, sorting, replacing and deleting them |
+| [`images`](images/images.ts) | The media library, images and PDFs: describing, sorting, replacing and deleting them |
 | [`backups`](backups/backups.ts), [`offsite`](offsite.ts), [`updates`](updates.ts) | Copies of the whole site, where they're also sent, and new versions of ContentFlurry |
 | [`mail`](mail.ts), [`ownerMail`](owner-mail.ts), [`pluginMail`](plugin-mail.ts) | The account email goes through, and what waits to be sent |
 | [`webhooks`](webhooks.ts), [`pluginJobs`](plugin-jobs.ts) | Tools and plugins that are told when something happens |

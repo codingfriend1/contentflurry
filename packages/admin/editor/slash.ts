@@ -15,7 +15,10 @@ export interface SlashItem {
   run: (e: Editor) => void;
 }
 
-export function slashItems(pickImage: (e: Editor) => void): SlashItem[] {
+export function slashItems(
+  pickImage: (e: Editor) => void,
+  pickPdf: (e: Editor) => void,
+): SlashItem[] {
   return [
     {
       label: "Heading",
@@ -71,6 +74,12 @@ export function slashItems(pickImage: (e: Editor) => void): SlashItem[] {
       hint: "From your library",
       keywords: "image picture photo media",
       run: (e) => pickImage(e),
+    },
+    {
+      label: "PDF",
+      hint: "A link to one from your library",
+      keywords: "pdf file document download attachment media",
+      run: (e) => pickPdf(e),
     },
     videoItem,
     ...themeItems(),

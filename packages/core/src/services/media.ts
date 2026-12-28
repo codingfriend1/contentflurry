@@ -3,6 +3,7 @@ import { sizedName } from "@contentflurry/images";
 import type { Principal } from "../access/principal.ts";
 import type { Media } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
+import { isPicture } from "../data/images/file-kinds.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { type Ask, isRecord, whole } from "./ask.ts";
 import type { ContentServiceOptions } from "./content.ts";
@@ -111,7 +112,7 @@ export class MediaContent {
     return ids.flatMap((id) => {
       this.options.onRead?.(`media:${id}`);
       const m = this.broker.images.get(this.p, id);
-      return m ? [picture(m, width)] : [];
+      return m && isPicture(m) ? [picture(m, width)] : [];
     });
   }
 
@@ -122,7 +123,7 @@ export class MediaContent {
     for (const value of Object.values(query))
       if (typeof value !== "string") throw wrong('a folder or a tag is a name, such as "Garden"');
     return {
-      query: query as { folder?: string; tag?: string },
+      query: { ...(query as { folder?: string; tag?: string }), kind: "image" as const },
       limit: whole(limit, 60, 1, 1000),
       ...(typeof asked.after === "string" ? { after: asked.after } : {}),
     };

@@ -129,7 +129,8 @@ export {
 export { openDatabase } from "./data/database.ts";
 export { siteTheme } from "./data/extensions/versions.ts";
 export type { Group, GroupWords } from "./data/groups.ts";
-export { maxMediaBytes, sniffImage } from "./data/images/images.ts";
+export { isPicture, pdfType, sniffImage } from "./data/images/file-kinds.ts";
+export { maxMediaBytes } from "./data/images/images.ts";
 export {
   type CountedEvent,
   type EventName,

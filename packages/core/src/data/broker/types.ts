@@ -212,6 +212,7 @@ export interface FindOptions {
   fields?: readonly string[];
 }
 
+/** An image in the library, or a PDF, whose `alt` is its title. */
 export interface Media {
   id: string;
   filename: string;
@@ -308,6 +309,8 @@ export interface NewMedia {
   alt?: string;
   width?: number;
   height?: number;
+  /** Accept a PDF too. Left out, only an image is, for what shows it as a picture. */
+  pdfs?: boolean;
 }
 
 export type PathMatch =

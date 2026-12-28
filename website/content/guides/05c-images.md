@@ -1,14 +1,23 @@
 ---
-title: Images
+title: Images and PDFs
 section: Write and publish
 order: 3
-summary: Add pictures, keep them tidy, and replace one everywhere.
+summary: Add pictures and PDFs, keep them tidy, and replace one everywhere.
 ---
-**Content → Images** has every picture. Drop files on the page, paste one, or choose **Add images**. Each can be up to 25 MB.
+**Content → Media** has every picture and PDF. Drop files on the page, paste one, or choose **Add files**. Each can be up to 25 MB.
 
-![The Images page, with three pictures, a search box and the Add images button.](../images/images.png)
+![The Media page, with three pictures, a PDF, a search box and the Add files button.](../images/images.png)
 
 Choose a picture to change its description and caption, and see which pages use it. **Save and next** is the quick way through many.
+
+## Link to a PDF
+
+1. Add the PDF under **Content → Media**. Open it to give it a title.
+2. In the editor, select the words to link, then choose **PDF** above the text and pick it. With nothing selected, its title becomes the link.
+
+Visitors open it in their browser, and can download it from there. Like a picture, it's private until a live page links to it.
+
+> A PDF is kept exactly as you made it. It can carry its author's name and other details, so check it before you add it.
 
 ## Tidy up
 
@@ -35,9 +44,9 @@ A deleted picture waits under **Content → Trash** for 30 days. Restoring it pu
 
 You can delete pictures you added. The owner, managers and editors can delete any.
 
-## Who can open an image
+## Who can open a file
 
-A new image is private until a live page uses it. If no live page uses it anymore, it's private again within about an hour.
+A new image or PDF is private until a live page uses it. If no live page uses it anymore, it's private again within about an hour.
 
 **To link to one from an email or another site**, open it and set **Who can open it** to **Anyone with its address**.
 

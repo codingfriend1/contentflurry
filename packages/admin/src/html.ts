@@ -42,6 +42,7 @@ const iconPaths: Record<string, string> = {
   Add: '<path d="M12 5v14M5 12h14"/>',
   Check: '<path d="m4 12.5 5 5L20 6.5"/>',
   More: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  PDF: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
   Search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
   Filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
 };

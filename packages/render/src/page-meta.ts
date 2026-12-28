@@ -1,4 +1,4 @@
-import type { Broker, Doc } from "@contentflurry/core";
+import { type Broker, type Doc, isPicture } from "@contentflurry/core";
 import { feedUrl, type PageMeta, plainText } from "./seo.ts";
 import type { SitePages } from "./site-pages.ts";
 import { renderPrincipal } from "./viewers.ts";
@@ -18,7 +18,8 @@ export function pageMeta(
     if (typeof id !== "string") return null;
     tags.add(`media:${id}`);
     const m = broker.images.get(renderPrincipal, id);
-    return m && { url: m.url, alt: m.alt, width: m.width, height: m.height };
+    if (!m || !isPicture(m)) return null;
+    return { url: m.url, alt: m.alt, width: m.width, height: m.height };
   };
   const home = path === "/";
   const feed = { title: siteTitle, url: "/feed.xml" };

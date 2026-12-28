@@ -78,6 +78,7 @@ Add a decision to the subject it belongs to, with the next number: **D-259**. Wh
 - **D-046. Where a photo was taken is removed before it's stored.** The picture itself isn't touched.
 - **D-074. An image is private until something live uses it.** Privacy follows publishing, so nobody has to remember it.
 - **D-107. The library's own page is the only source of images.** The editor and fields open the same one, so permissions are in one place.
+- **D-259. PDFs share the image library.** One place decides who may open a file, and a link in a live page makes a PDF public as it does a picture. Only what offers links accepts one: image fields, themes, plugins and the WordPress importer still get pictures only.
 - **D-108. Replacing an image changes the pages, not the file.** An address always gives the same bytes, and each page's history can undo the swap.
 - **D-131. The owner marks the part that matters.** The core keeps it in view in every theme, so themes do nothing for it.
 - **D-192. An image in the text has a side and a size in words, not in pixels.** Left or right, and small, medium or large. The theme says how wide that is, so it fits every theme and a phone, and Markdown can say it too.

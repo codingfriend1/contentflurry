@@ -404,6 +404,17 @@ export default definePlugin({
     expect(res.headers.get("content-type")).toBe("image/jpeg");
     expect(res.headers.get("content-security-policy")).toContain("sandbox");
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+    // A sandbox would stop the browser's PDF viewer.
+    const pdf = broker.images.create(owner, {
+      bytes: new TextEncoder().encode("%PDF-1.7"),
+      filename: "notes.pdf",
+      pdfs: true,
+    });
+    broker.images.update(owner, pdf.id, { open: true });
+    const opened = await app.request(pdf.url);
+    expect(opened.headers.get("content-type")).toBe("application/pdf");
+    expect(opened.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(opened.headers.get("content-security-policy")).toBe("frame-ancestors 'self'");
     expect((await app.request(`/media/${m.id}/other.jpg`)).status).toBe(404);
     expect((await app.request("/media/not-an-id/coin.jpg")).status).toBe(404);
 

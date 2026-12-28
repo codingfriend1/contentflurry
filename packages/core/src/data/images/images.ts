@@ -14,6 +14,7 @@ import { trashCutoff, trashJob, uuidv7 } from "../broker/helpers.ts";
 import type { ImageSwap, Media, NewMedia, Origin } from "../broker/types.ts";
 import type { Database } from "../database.ts";
 import type { RowOf } from "../tables.ts";
+import { isPdf, pdfType, safeFilename, sniffImage, withExtension } from "./file-kinds.ts";
 import { type SwapHost, swapEverywhere } from "./swap-everywhere.ts";
 
 interface ImageHost extends SwapHost {
@@ -32,6 +33,8 @@ type MediaFind = Find<RowOf<"media">>;
 
 interface AskedImages {
   query?: {
+    /** Only pictures, or only PDFs. */
+    kind?: "image" | "pdf";
     /** In this folder, or with "" in none. */
     folder?: string;
     tag?: string;
@@ -59,46 +62,7 @@ const likeThere = (name: string, there: readonly string[], except?: string): str
 
 export const maxMediaBytes = 25 * 1024 * 1024;
 
-/** Identify an image by its bytes, never by name or claimed type. SVG is refused: it can carry scripts. */
-export function sniffImage(b: Uint8Array): string | null {
-  const ascii = (start: number, end: number) => String.fromCharCode(...b.subarray(start, end));
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
-  if (ascii(0, 8) === "\x89PNG\r\n\x1a\n") return "image/png";
-  if (ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a") return "image/gif";
-  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
-  if (ascii(4, 8) === "ftyp" && /^avi[fs]$/.test(ascii(8, 12))) return "image/avif";
-  return null;
-}
-
-const extensions: Record<string, string[]> = {
-  "image/jpeg": ["jpg", "jpeg"],
-  "image/png": ["png"],
-  "image/gif": ["gif"],
-  "image/webp": ["webp"],
-  "image/avif": ["avif"],
-};
-
-function safeFilename(name: string): string {
-  const base = name.split(/[\\/]/).pop() ?? "";
-  const clean = base
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/-+\./g, ".")
-    .replace(/^[.-]+|-+$/g, "")
-    .slice(-100);
-  return clean || "image";
-}
-
-/** The served type comes from the extension, so it must match the sniffed type. */
-function withExtension(name: string, mime: string): string {
-  const allowed = extensions[mime] as string[];
-  const dot = name.lastIndexOf(".");
-  const ext = dot > 0 ? name.slice(dot + 1) : "";
-  if (allowed.includes(ext)) return name;
-  return `${dot > 0 ? name.slice(0, dot) : name}.${allowed[0]}`;
-}
-
-/** The image library. */
+/** The media library: images, and PDFs that pages link to. */
 export class Images {
   private readonly host: ImageHost;
 
@@ -155,6 +119,9 @@ export class Images {
     const publicOnly = this.seesPublicOnly(p);
     const all: MediaFind = {
       deletedAt: { $exists: false },
+      // A PDF has a title instead, and its file name does without one.
+      ...(query.missingAlt || query.kind === "image" ? { mime: { $ne: pdfType } } : {}),
+      ...(query.kind === "pdf" ? { mime: pdfType } : {}),
       ...(query.missingAlt ? { alt: "" } : {}),
       ...(query.folder !== undefined && !publicOnly ? { folder: query.folder } : {}),
       ...(query.tag !== undefined && !publicOnly ? { tags: { $has: query.tag } } : {}),
@@ -181,7 +148,10 @@ export class Images {
     return searched.flatMap((one) => opened.map((open) => ({ ...all, ...one, ...open })));
   }
 
-  /** Store an image. The same bytes added twice give the same media item. */
+  /**
+   * Store an image, or a PDF when `pdfs` says one is fine too. The same bytes added twice give the
+   * same media item.
+   */
   create(p: Principal, input: NewMedia): Media {
     this.host.allow(p, "add images");
     const filename = safeFilename(input.filename);
@@ -192,8 +162,8 @@ export class Images {
         max: String(maxMediaBytes / 1024 / 1024),
       });
     }
-    const mime = sniffImage(input.bytes);
-    if (!mime) throw new ContentFlurryError("CF-MED001", { filename });
+    const mime = sniffImage(input.bytes) ?? (input.pdfs && isPdf(input.bytes) ? pdfType : null);
+    if (!mime) throw new ContentFlurryError(input.pdfs ? "CF-MED012" : "CF-MED001", { filename });
     // Where a photo was taken never reaches the site: it's removed before the file is stored.
     const bytes = stripLocation(input.bytes, mime);
     const hash = createHash("sha256").update(bytes).digest("hex");
@@ -223,7 +193,12 @@ export class Images {
         createdAt: this.host.now(),
         open: false,
       });
-      this.host.audit(p, "media.add", id, `Added image ${name}`);
+      this.host.audit(
+        p,
+        "media.add",
+        id,
+        `Added ${mime === pdfType ? "the PDF" : "image"} ${name}`,
+      );
       this.host.notify("media.added", { id });
     });
     return this.asSeenBy(p, this.byId(id));
