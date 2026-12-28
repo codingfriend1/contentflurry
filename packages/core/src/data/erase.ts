@@ -1,4 +1,3 @@
-import { CommentStore } from "./comment-store.ts";
 import type { Database } from "./database.ts";
 
 /**
@@ -34,7 +33,7 @@ export function scrubPerson(db: Database, id: string, placeholder: string, now: 
   db.shares.find({ principalId: id }).remove();
   dropViews(db, id);
   // Their answers to comments stay, as the site's.
-  new CommentStore(db, () => now).change({ principalId: id }, { principalId: null });
+  db.comments.find({ principalId: id }).set({ principalId: null });
   db.roleHolders.find({ holder: id }).remove();
   db.teamMembers.find({ principalId: id }).remove();
   // Used and expired invites hold the name they were made for and have no further purpose.
@@ -67,7 +66,7 @@ export function purgeDocuments(db: Database, ids: readonly string[]): void {
     db.routes.find({ documentId: id }).remove();
     db.shares.find({ documentId: id }).remove();
     db.refs.find({ fromDocumentId: id }, { toId: id }).remove();
-    new CommentStore(db, () => new Date().toISOString()).remove({ documentId: id });
+    db.comments.find({ documentId: id }).remove();
     db.commentsClosed.find({ documentId: id }).remove();
     db.views.find({ documentId: id }).remove();
     db.popularity.find({ documentId: id }).remove();

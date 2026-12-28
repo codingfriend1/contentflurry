@@ -1,6 +1,5 @@
 import type { Principal } from "../../access/principal.ts";
 import { Backups } from "../backups/backups.ts";
-import { commentType } from "../comment-store.ts";
 import { purgeDocuments, scrubPerson } from "../erase.ts";
 import { NpmPackages } from "../extensions/npm.ts";
 import { PluginCalls, PluginServices } from "../extensions/plugin-services.ts";
@@ -176,8 +175,7 @@ export abstract class Subjects extends Documents {
       Object.fromEntries(
         [...this.ownTypes, ...this.made].map((t) => [t, this.typeDef(t)] as const),
       ),
-    // Comments are items too, kept by `Comments` rather than as a type of the site (D-251).
-    known: () => new Set([...Object.keys(this.types), commentType]),
+    known: () => new Set(Object.keys(this.types)),
     removedByOwner: (type, field) => this.removedFields.get(type)?.has(field) ?? false,
     backUp: (p) => {
       if (this.backups.on) this.backups.create(p, "before-change");

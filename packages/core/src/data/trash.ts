@@ -186,9 +186,8 @@ export class Trash {
 
   /** Delete what has been in the trash for `trashDays`. Returns how many went. */
   prune(): number {
-    // Removed comments go on their own (`comments.prune`).
     const rows = this.host.db.documents
-      .find({ deletedAt: { $lt: trashCutoff(this.host.now()) }, type: { $ne: "comments" } })
+      .find({ deletedAt: { $lt: trashCutoff(this.host.now()) } })
       .all();
     if (rows.length) this.purgeRows(trashJob, rows);
     const plain = this.host.plain.prune(trashCutoff(this.host.now()));
@@ -197,9 +196,7 @@ export class Trash {
 
   /** Something in the trash, when `p` may delete that. */
   private rowIn(p: Principal, id: string, action: string): DocRow {
-    const row = this.host.db.documents
-      .find({ id, type: { $ne: "comments" }, deletedAt: { $exists: true } })
-      .first();
+    const row = this.host.db.documents.find({ id, deletedAt: { $exists: true } }).first();
     if (!row) throw new ContentFlurryError("CF-DOC010");
     this.host.allow(p, {
       can: "delete",

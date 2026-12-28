@@ -7,7 +7,6 @@ import { part } from "../collections/settings.ts";
 import { typeName } from "../content/type-names.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { testsOf } from "../query/asked.ts";
-import { type CommentRow, type CommentStatus, CommentStore, commentType } from "./comment-store.ts";
 import type { Database } from "./database.ts";
 import type { BrokerHost, Member, Members } from "./members.ts";
 import type { RowOf } from "./tables.ts";
@@ -43,7 +42,7 @@ export interface CommentSettings {
   approve: "first" | "every";
 }
 
-export type { CommentStatus };
+export type CommentStatus = Row["status"];
 
 /** `team` is for everyone else who runs the site: that an account is the owner's is nobody's business. */
 type StaffRole = "author" | "editor" | "team";
@@ -158,6 +157,7 @@ export interface ImportedComment {
 }
 
 type PageRow = RowOf<"documents">;
+type Row = RowOf<"comments">;
 
 /** What comments need from the broker, besides what it lends everyone. */
 export interface CommentHost extends BrokerHost {
@@ -182,8 +182,6 @@ export interface CommentHost extends BrokerHost {
   hearAbout(): void;
   changed(tags: string[]): void;
 }
-
-type Row = CommentRow;
 
 const stop = (reason: string) => new ContentFlurryError("CF-COM001", { reason });
 const tagOf = (documentId: string) => `comments:${documentId}`;
@@ -239,11 +237,9 @@ export class Comments {
   private readonly host: CommentHost;
   /** When each member last wrote, in memory only. */
   private readonly wrote = new Map<string, number[]>();
-  private readonly store: CommentStore;
 
   constructor(host: CommentHost) {
     this.host = host;
-    this.store = new CommentStore(host.db, () => host.now());
   }
 
   private get db(): Database {
@@ -304,7 +300,7 @@ export class Comments {
   forPage(documentId: string): PageComments | null {
     const page = this.page(documentId);
     if (!page || !this.isOn(page.type)) return null;
-    const rows = this.store
+    const rows = this.db.comments
       .find({ documentId, status: "shown" })
       .newest("at")
       .limit(mostShown)
@@ -381,7 +377,7 @@ export class Comments {
         (status === "waiting" || (this.isOn(page.type) && this.host.opens(p, page)))
       );
     };
-    const found = this.store.find(wanted);
+    const found = this.db.comments.find(wanted);
     const items: CommentItem[] = [];
     let passed = 0;
     if (limit < 1) return items;
@@ -428,7 +424,7 @@ export class Comments {
 
   /** The name a member last used, to fill in for them. */
   lastName(member: Member): string {
-    return this.store.find({ memberId: member.id }).newest("at").first()?.name ?? "";
+    return this.db.comments.find({ memberId: member.id }).newest("at").first()?.name ?? "";
   }
 
   /** Refuse what couldn't be posted anyway, before someone signs in for it. */
@@ -450,7 +446,7 @@ export class Comments {
     const name = nameOf(input.name);
     const to = input.to ? this.answered(input.on, input.to) : null;
     // Pressing the button twice isn't two comments.
-    const twice = this.store
+    const twice = this.db.comments
       .find({
         memberId: member.id,
         documentId: input.on,
@@ -461,19 +457,19 @@ export class Comments {
       .first();
     if (twice)
       return { id: twice.id, status: twice.status === "shown" ? "shown" : "waiting", path };
-    const n = this.store.find({ memberId: member.id, status: "waiting" }).count();
+    const n = this.db.comments.find({ memberId: member.id, status: "waiting" }).count();
     if (n >= mostWaiting)
       throw new ContentFlurryError("CF-COM002", {
         reason: `${n} of your comments are waiting to be approved`,
         wait: "Once they are, you can write more",
       });
     this.pace(member.id);
-    const known = this.store.find({ memberId: member.id, status: "shown" }).any();
+    const known = this.db.comments.find({ memberId: member.id, status: "shown" }).any();
     const status = known ? this.statusOf(text) : "waiting";
     const id = randomUUID();
     this.host.tx(() => {
       const before = this.count("waiting");
-      this.store.add({
+      this.db.comments.add({
         id,
         documentId: input.on,
         parentId: to ? (to.parentId ?? to.id) : null,
@@ -495,7 +491,7 @@ export class Comments {
   // ---------- a member's own ----------
 
   own(member: { id: string }): OwnComment[] {
-    const rows = this.store
+    const rows = this.db.comments
       .find({ memberId: member.id, status: { $ne: "removed" } })
       .newest("at")
       .all();
@@ -529,10 +525,9 @@ export class Comments {
     const status = wasShown ? this.statusOf(text) : "waiting";
     this.host.tx(() => {
       const before = this.count("waiting");
-      this.store.change(
-        { id },
-        { name, body: text, status, ...(wasShown ? { editedAt: this.host.now() } : {}) },
-      );
+      this.db.comments
+        .find({ id })
+        .set({ name, body: text, status, ...(wasShown ? { editedAt: this.host.now() } : {}) });
       if (status === "waiting" && !before) this.tellWaiting(row.documentId);
     });
     if (wasShown) this.host.changed([tagOf(row.documentId)]);
@@ -548,7 +543,7 @@ export class Comments {
 
   /** Someone showed that an address is theirs, and so is what was written with it on an old site. */
   claim(memberId: string, email: string): void {
-    this.store.change({ email }, { memberId, email: null });
+    this.db.comments.find({ email }).set({ memberId, email: null });
   }
 
   private ownOne(session: string, id: string): { row: Row; member: Member } {
@@ -564,7 +559,7 @@ export class Comments {
   exported(
     memberId: string,
   ): { at: string; name: string; text: string; status: CommentStatus; page: string }[] {
-    const rows = this.store.find({ memberId }).oldest("at").all();
+    const rows = this.db.comments.find({ memberId }).oldest("at").all();
     return rows.map((r) => ({
       at: r.at,
       name: r.name,
@@ -583,7 +578,7 @@ export class Comments {
 
   /** A member is gone, and so is all they wrote. Called inside the step that deletes them. */
   forget(memberId: string): void {
-    const rows = this.store.find({ memberId }).all();
+    const rows = this.db.comments.find({ memberId }).all();
     this.drop(rows);
     this.wrote.delete(memberId);
     this.host.changed([...new Set(rows.map((r) => tagOf(r.documentId)))]);
@@ -591,10 +586,9 @@ export class Comments {
 
   /** Someone was banned: what they have waiting won't be looked at. What's shown stays. */
   banned(memberId: string): void {
-    this.store.change(
-      { memberId, status: "waiting" },
-      { status: "removed", removedAt: this.host.now() },
-    );
+    this.db.comments
+      .find({ memberId, status: "waiting" })
+      .set({ status: "removed", removedAt: this.host.now() });
   }
 
   // ---------- looking after them ----------
@@ -629,7 +623,7 @@ export class Comments {
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
     const there = this.pagesThere();
     const comments: CommentForReview[] = [];
-    const found = this.store.find({
+    const found = this.db.comments.find({
       status: show,
       ...(options.on ? { documentId: options.on } : {}),
     });
@@ -665,8 +659,8 @@ export class Comments {
     const text = textOf(input.text);
     const reply = randomUUID();
     this.host.change(() => {
-      if (row.status === "waiting") this.store.change({ id }, { status: "shown" });
-      this.store.add({
+      if (row.status === "waiting") this.db.comments.find({ id }).set({ status: "shown" });
+      this.db.comments.add({
         id: reply,
         documentId: row.documentId,
         parentId: row.parentId ?? row.id,
@@ -690,13 +684,12 @@ export class Comments {
   /** Take everything one member wrote off the site, such as after banning a spammer. */
   removeAllBy(p: Principal, memberId: string): number {
     this.host.allow(p, "remove a member's comments");
-    const rows = this.store.find({ memberId, status: { $ne: "removed" } }).all();
+    const rows = this.db.comments.find({ memberId, status: { $ne: "removed" } }).all();
     let n = 0;
     this.host.change(() => {
-      n = this.store.change(
-        { memberId, status: { $ne: "removed" } },
-        { status: "removed", removedAt: this.host.now() },
-      );
+      n = this.db.comments
+        .find({ memberId, status: { $ne: "removed" } })
+        .set({ status: "removed", removedAt: this.host.now() });
       if (n)
         this.host.audit(
           p,
@@ -754,7 +747,7 @@ export class Comments {
         const address = row.role ? "" : (row.email ?? "").trim().toLowerCase();
         const email = isMailAddress(address) ? address : null;
         const memberId = email && this.host.members().ownerOfAddress(email);
-        const added = this.store.addOnce({
+        const added = this.db.comments.addOnce({
           id,
           documentId: row.on,
           parentId: parent && idOf(parent),
@@ -788,7 +781,7 @@ export class Comments {
   /** How many comments still have the address they came with, or were written with this one. */
   withAddress(p: Principal, address?: string): number {
     this.host.allow(p, "see how many comments have an address");
-    return this.store
+    return this.db.comments
       .find({ email: address === undefined ? { $exists: true } : address.trim().toLowerCase() })
       .count();
   }
@@ -801,7 +794,7 @@ export class Comments {
     this.host.allow(p, "forget the addresses of old comments");
     if (address === undefined)
       return this.host.change(() => {
-        const n = this.store.change({ email: { $exists: true } }, { email: null });
+        const n = this.db.comments.find({ email: { $exists: true } }).set({ email: null });
         this.host.audit(
           p,
           "comment.addresses",
@@ -810,7 +803,7 @@ export class Comments {
         );
         return n;
       });
-    const rows = this.store.find({ email: address.trim().toLowerCase() }).all();
+    const rows = this.db.comments.find({ email: address.trim().toLowerCase() }).all();
     if (!rows.length) return 0;
     this.host.change(() => {
       this.drop(rows);
@@ -827,7 +820,7 @@ export class Comments {
 
   countBy(p: Principal, memberId: string): number {
     this.host.allow(p, "see a member's comments");
-    return this.store.find({ memberId, status: { $ne: "removed" } }).count();
+    return this.db.comments.find({ memberId, status: { $ne: "removed" } }).count();
   }
 
   isClosed(documentId: string): boolean {
@@ -856,7 +849,7 @@ export class Comments {
   /** Delete what was removed long ago. Returns how many went. */
   prune(): number {
     const cutoff = new Date(this.ms() - removedCommentDays * 86_400_000).toISOString();
-    const rows = this.store.find({ status: "removed", removedAt: { $lt: cutoff } }).all();
+    const rows = this.db.comments.find({ status: "removed", removedAt: { $lt: cutoff } }).all();
     if (rows.length) this.host.tx(() => this.drop(rows));
     return rows.length;
   }
@@ -881,7 +874,7 @@ export class Comments {
   private tellWriter(id: string): void {
     const answer = this.byId(id);
     if (!answer?.tells) return;
-    this.store.change({ id }, { tells: null });
+    this.db.comments.find({ id }).set({ tells: null });
     const to = this.byId(answer.tells);
     const { title, path } = this.forWriter(answer.documentId);
     if (!to?.memberId || to.memberId === answer.memberId || to.status !== "shown" || !path) return;
@@ -893,9 +886,7 @@ export class Comments {
   }
 
   private page(documentId: string): PageRow | null {
-    return this.db.documents
-      .find({ id: documentId, type: { $ne: commentType }, deletedAt: { $exists: false } })
-      .first();
+    return this.db.documents.find({ id: documentId, deletedAt: { $exists: false } }).first();
   }
 
   /** A live page that takes comments now. */
@@ -916,7 +907,7 @@ export class Comments {
   }
 
   private byId(id: string): Row | null {
-    return this.store.find({ id }).first();
+    return this.db.comments.find({ id }).first();
   }
 
   private answered(documentId: string, id: string): Row {
@@ -946,10 +937,9 @@ export class Comments {
     const row = this.mine(p, id, action);
     if (row.status === status) return;
     this.host.change(() => {
-      this.store.change(
-        { id },
-        { status, removedAt: status === "removed" ? this.host.now() : null },
-      );
+      this.db.comments
+        .find({ id })
+        .set({ status, removedAt: status === "removed" ? this.host.now() : null });
       if (status === "shown") this.tellWriter(id);
       this.host.audit(
         p,
@@ -974,13 +964,16 @@ export class Comments {
   private counts(on?: string): Record<CommentStatus, number> {
     const counts = { waiting: 0, shown: 0, removed: 0 };
     const may = this.pagesThere();
-    for (const r of this.store.find(on ? { documentId: on } : undefined).all())
+    for (const r of (on
+      ? this.db.comments.find({ documentId: on })
+      : this.db.comments.every()
+    ).all())
       if (may(r.documentId)) counts[r.status]++;
     return counts;
   }
 
   private count(status: CommentStatus): number {
-    return this.store.find({ status }).count();
+    return this.db.comments.find({ status }).count();
   }
 
   private forReview(p: Principal, row: Row): CommentForReview {
@@ -1003,7 +996,7 @@ export class Comments {
       memberId: this.host.seesMembers(p) ? row.memberId : null,
       first:
         row.memberId !== null &&
-        !this.store.find({ memberId: row.memberId, status: "shown" }).any(),
+        !this.db.comments.find({ memberId: row.memberId, status: "shown" }).any(),
     };
   }
 
@@ -1027,7 +1020,7 @@ export class Comments {
 
   /** Delete comments for good. Answers to them stay; a page shows that what they answer is gone. */
   private drop(rows: readonly Row[]): void {
-    if (rows.length) this.store.remove({ id: { $in: rows.map((row) => row.id) } });
+    if (rows.length) this.db.comments.find({ id: { $in: rows.map((row) => row.id) } }).remove();
   }
 
   private pace(memberId: string): void {

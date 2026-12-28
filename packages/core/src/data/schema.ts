@@ -201,6 +201,41 @@ CREATE INDEX IF NOT EXISTS ability_uses_by_ability_at ON ability_uses (ability, 
     const columns = db.prepare("PRAGMA table_info(settings)").all() as { name: string }[];
     if (columns.some((c) => c.name === "cdn")) db.exec("ALTER TABLE settings DROP COLUMN cdn");
   },
+  // 0.38.0: comments are rows of their own table again, each as it reads now (D-251). The id stays, so
+  // links to one and what was imported still fit. Earlier wordings go.
+  `CREATE TABLE IF NOT EXISTS comments (
+  id TEXT NOT NULL,
+  document_id TEXT NOT NULL,
+  parent_id TEXT,
+  member_id TEXT,
+  email TEXT,
+  principal_id TEXT,
+  staff INTEGER NOT NULL,
+  staff_role TEXT CHECK (staff_role IN ('author', 'editor', 'team')),
+  name TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('waiting', 'shown', 'removed')),
+  at TEXT NOT NULL,
+  edited_at TEXT,
+  removed_at TEXT,
+  tells TEXT,
+  PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS comments_by_document_id_at ON comments (document_id, at);
+CREATE INDEX IF NOT EXISTS comments_by_member_id_at ON comments (member_id, at);
+CREATE INDEX IF NOT EXISTS comments_by_status_at ON comments (status, at);
+CREATE INDEX IF NOT EXISTS comments_by_email ON comments (email);
+INSERT INTO comments
+  SELECT d.id, v.data ->> '$.on', v.data ->> '$.replyTo', v.data ->> '$.member', v.data ->> '$.email',
+    v.data ->> '$.principal', coalesce(v.data ->> '$.staff', 0), v.data ->> '$.role',
+    coalesce(v.data ->> '$.name', ''), v.data ->> '$.text',
+    CASE WHEN d.deleted_at IS NOT NULL THEN 'removed'
+      WHEN d.published_version_id IS NOT NULL THEN 'shown' ELSE 'waiting' END,
+    d.created_at, v.data ->> '$.editedAt', d.deleted_at, v.data ->> '$.tells'
+  FROM documents d JOIN versions v ON v.id = coalesce(d.published_version_id, d.draft_version_id)
+  WHERE d.type = 'comments' ORDER BY d.created_at, d.rowid;
+DELETE FROM versions WHERE document_id IN (SELECT id FROM documents WHERE type = 'comments');
+DELETE FROM documents WHERE type = 'comments';`,
 ];
 
 /** The version of a database that has everything. */

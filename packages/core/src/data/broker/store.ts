@@ -308,10 +308,7 @@ export abstract class Store {
   }
 
   protected row(id: string): DocRow {
-    // Comments are items too, and only `comments` reads and changes them, with its own rules.
-    const row = this.db.documents
-      .find({ id, type: { $ne: "comments" }, deletedAt: { $exists: false } })
-      .first();
+    const row = this.db.documents.find({ id, deletedAt: { $exists: false } }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "document", id });
     return row;
   }

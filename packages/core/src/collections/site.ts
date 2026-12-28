@@ -59,3 +59,40 @@ export const activity = collection({
     seal: f.text({ required: true, about: "nothing" }),
   },
 });
+
+/**
+ * What members write under a page (D-251). Only `Comments` reads and changes them, with its own rules,
+ * so they aren't asked for like the rest: nobody but it knows whose each one is.
+ */
+export const comments = collection({
+  one: "Comment",
+  label: "Comments",
+  whose: "memberId",
+  managedBy: "internal",
+  about: "comments",
+  // They belong to members, who stay as they are now when a backup is put back.
+  restore: "members",
+  index: [["documentId", "at"], ["memberId", "at"], ["status", "at"], "email"],
+  fields: {
+    /** The page it's under. */
+    documentId: f.text({ required: true }),
+    /** The comment that started the conversation, for an answer. */
+    parentId: f.text(),
+    memberId: f.text(),
+    /** From an old site, until someone signs in with this address. */
+    email: f.text(),
+    /** Someone who runs the site wrote it. */
+    principalId: f.text(),
+    staff: f.boolean({ required: true }),
+    staffRole: f.choice(["author", "editor", "team"]),
+    /** What its writer chose to be called, or "". */
+    name: f.text({ required: true }),
+    body: f.text({ required: true }),
+    status: f.choice(["waiting", "shown", "removed"], { required: true }),
+    at: f.datetime({ required: true }),
+    editedAt: f.datetime(),
+    removedAt: f.datetime(),
+    /** What it answers, until whoever wrote that has been told. */
+    tells: f.text(),
+  },
+});
