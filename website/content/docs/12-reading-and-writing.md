@@ -52,8 +52,8 @@ And it can tell you what belongs to it:
 ```ts
 await post.related("categories"); // what a field links to
 await category.related("posts", { limit: 5 }); // and the other way around
-await post.authors(); // [{ name: "Ada" }]
-await post.comments(); // newest first
+await post.related("authors"); // who it's by: [{ name: "Ada" }]
+await post.related("comments"); // newest first
 ```
 
 ## Count

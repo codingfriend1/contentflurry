@@ -155,7 +155,9 @@ export function compileTheme(
     recommends,
     blocks: parseThemeBlocks(sources["theme.json"]),
     places: themePlaces(sources),
-    comments: says(/<Comments\b|\bcommentsOf\(|\.comments\b|\bcomments:\s*true/),
+    comments: says(
+      /<Comments\b|\bcommentsOf\(|\.comments\b|\bcomments:\s*true|\brelated\(\s*["']comments["']/,
+    ),
     mostRead: says(/\binsights\.(?:reads|views)["']\s*:\s*-1/),
     interactive: interactiveFiles("theme", modules, css),
   };

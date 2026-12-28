@@ -1,7 +1,11 @@
 {
   "id": "editorial",
-  "version": "2.7.0",
+  "version": "2.7.1",
   "releases": [
+    {
+      "version": "2.7.1",
+      "changes": ["It asks who a post is by the new way. Nothing looks different."]
+    },
     {
       "version": "2.7.0",
       "changes": ["Code in a text has colors when you say its language, such as ```js."]

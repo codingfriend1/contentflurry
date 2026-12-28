@@ -662,7 +662,7 @@ const commentStep = 25;
 
 /**
  * The comments under a page in their threads, to draw them yourself. Null when it doesn't take any.
- * `<Comments>` shows them, and `doc.comments()` gives them as a plain list.
+ * `<Comments>` shows them, and `doc.related("comments")` gives them as a plain list.
  */
 export function commentsOf(doc: { id: string }): CommentsData | null {
   return page().call("comments", { id: doc.id }) as CommentsData | null;

@@ -28,7 +28,7 @@ export async function Article({ doc, content }: LayoutProps) {
   if (!doc) return NotFound();
   const filed = [...(await doc.related("categories")), ...(await doc.related("tags"))];
   const cover = await content.media.get(doc.cover);
-  const authors = await doc.authors();
+  const authors = await doc.related("authors");
   return (
     <article class="article">
       <header class="article-head">

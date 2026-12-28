@@ -34,6 +34,15 @@ export interface Kind extends Collection {}
 /** A kind nobody described. `contentflurry types` describes every kind a site has. */
 export interface AnyKind extends AnyCollection {}
 
+/** What `related` gives. */
+export interface RelatedTo {
+  /** The comments on it, newest first. On a comment, the answers to it. */
+  (to: "comments", options?: FindOptions<CommentKind>): Promise<Item<CommentKind>[]>;
+  /** Who it's by, as they want to be shown. Empty when there's nobody to name. */
+  (to: "authors"): Promise<{ name: string }[]>;
+  (to: string, options?: FindOptions): Promise<Item[]>;
+}
+
 /** What the site says about every item. */
 export interface ItemBase {
   id: string;
@@ -51,11 +60,7 @@ export interface ItemBase {
    */
   version?: string;
   /** What's linked to it: the items in one of its fields, or those that link to it, such as a category's `posts`. */
-  related(to: string, options?: FindOptions): Promise<Item[]>;
-  /** The comments on it, newest first. On a comment, the answers to it. */
-  comments(options?: FindOptions<CommentKind>): Promise<Item<CommentKind>[]>;
-  /** Who it's by, as they want to be shown. Empty when there's nobody to name. */
-  authors(): Promise<{ name: string }[]>;
+  related: RelatedTo;
 }
 
 /**
@@ -77,7 +82,7 @@ type Url<K extends Kind> = K extends { url: infer U } ? U : any;
 
 /** One item, such as a post. Its fields are on it: `post.title`. With `W`, links hold the items themselves. */
 export type Item<K extends Kind = AnyKind, W = unknown> = (W extends { comments: unknown }
-  ? Omit<ItemBase, "comments" | "url"> & { comments: Item<CommentKind>[] }
+  ? Omit<ItemBase, "url"> & { comments: Item<CommentKind>[] }
   : Omit<ItemBase, "url">) & { url: Url<K> } & (W extends { insights: unknown }
     ? { insights: Insights }
     : unknown) &
@@ -269,15 +274,12 @@ export function itemsFor(call: ContentCall) {
     const drafts = status !== "published";
     const related = async (to: string, options?: FindOptions) =>
       item(call(type, "related", { id, to, options, drafts }));
-    const can = {
-      related,
-      comments: (options?: FindOptions) => related("comments", options),
-      authors: async () => call(type, "authors", { id, drafts }),
-    };
-    // `with: { comments: true }` already put them there.
-    for (const [name, value] of Object.entries(can))
-      if (!Object.hasOwn(found, name))
-        Object.defineProperty(found, name, { value, configurable: true, writable: true });
+    if (!Object.hasOwn(found, "related"))
+      Object.defineProperty(found, "related", {
+        value: related,
+        configurable: true,
+        writable: true,
+      });
     return found;
   };
 }
