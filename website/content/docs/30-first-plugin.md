@@ -23,6 +23,7 @@ export default definePlugin({
   // What it keeps: a new content type, which stays when the plugin is removed.
   content: {
     entry: {
+      managedBy: "plugin",
       titleField: "message",
       fields: { message: f.text({ required: true, multiline: true }) },
     },

@@ -34,9 +34,11 @@ export default definePlugin({
   // The owner reads this before approving the plugin. Say what it does in one plain sentence.
   description: "Adds a small form to the bottom of every page and keeps the notes people send.",
 
-  // What it keeps. Only people who manage the site can read it, under Plugins in the admin.
+  // What it keeps, private. It's what visitors sent, so the plugin manages it: people read it under
+  // Plugins in the admin, and don't edit it.
   content: {
     note: {
+      managedBy: "plugin",
       titleField: "message",
       fields: { message: f.text({ required: true, multiline: true }) },
     },

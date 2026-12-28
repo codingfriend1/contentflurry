@@ -34,7 +34,7 @@ const audience = (ctx: PluginContext<{ audience: string }>) => {
 
 export default definePlugin({
   name: "mailchimp",
-  version: "1.0.4",
+  version: "1.0.5",
   description:
     "Adds a signup form for your Mailchimp audience, and makes an email in Mailchimp for each new post.",
   services: {
@@ -47,6 +47,7 @@ export default definePlugin({
   content: {
     // So a post never has a second email, even when it goes live again or Mailchimp answered late.
     email: {
+      managedBy: "plugin",
       titleField: "title",
       fields: {
         title: f.text({ required: true, label: "Post" }),

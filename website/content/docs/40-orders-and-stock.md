@@ -59,6 +59,7 @@ An order says who bought something. Say on each field that tells who it is when 
 ```ts
 content: {
   order: {
+    managedBy: "plugin",
     titleField: "number",
     fields: {
       number: f.text(),

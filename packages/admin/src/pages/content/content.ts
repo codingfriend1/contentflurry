@@ -63,8 +63,8 @@ const bulkVerbs = { publish: "Publish", unpublish: "Unpublish", trash: "Move to 
 /** Lists of content: searching, sorting, saved views, and doing one thing to many items. */
 export const contentPages = new Hono<AdminEnv>();
 
-// What people sent through a plugin's form, such as messages. It's read and cleared out here, never
-// edited or published, so it's a list of its own with everything in view.
+// What a plugin manages, such as the messages people send through its form. It's read and cleared out
+// here, never edited or published, so it's a list of its own with everything in view.
 const collectedFields = (c: Context<AdminEnv>, type: string) => {
   const { broker, me } = c.var;
   const def = broker.types[type];
@@ -80,7 +80,7 @@ const collectedFields = (c: Context<AdminEnv>, type: string) => {
 contentPages.get("/collected/:type", (c) => {
   const { broker, me, csv } = c.var;
   const type = c.req.param("type").replace(/\.csv$/, "");
-  if (!broker.isCollected(type)) return c.notFound();
+  if (!broker.isCollected(type) && broker.managedBy(type) !== "plugin") return c.notFound();
   const { title, rest, name } = collectedFields(c, type);
   const fields = [title, ...rest];
   return csv(c, type.replaceAll("_", "-"), [
@@ -91,7 +91,7 @@ contentPages.get("/collected/:type", (c) => {
   ]);
 });
 
-const collected = async (c: Context<AdminEnv>, type: string) => {
+const managedByPlugin = async (c: Context<AdminEnv>, type: string) => {
   const { broker, content, page, hidden } = c.var;
   const q = c.req.query("q") ?? "";
   const step = 50;
@@ -101,10 +101,11 @@ const collected = async (c: Context<AdminEnv>, type: string) => {
   const items = await content.of(type).find({ ...listed, limit: shown });
   const { title, rest, name } = collectedFields(c, type);
   const many = typeWords(broker).plural(type).toLowerCase();
+  const kept = broker.isCollected(type);
   const view = new URLSearchParams(q ? { q } : {}).toString();
   return page(c, {
     title: typeWords(broker).plural(type),
-    lede: html`${total === 1 ? `1 ${typeWords(broker).singular(type)}` : `${total} ${many}`}${q ? ` for “${q}”` : ""}. Only people who manage the site can see ${total === 1 ? "it" : "them"}.`,
+    lede: html`${total === 1 ? `1 ${typeWords(broker).singular(type)}` : `${total} ${many}`}${q ? ` for “${q}”` : ""}. ${kept ? `Only people who manage the site can see ${total === 1 ? "it" : "them"}.` : "A plugin adds and changes these."}`,
     actions: total
       ? html`<a class="button" href="/admin/collected/${type}.csv" download>Download CSV</a>`
       : "",
@@ -131,7 +132,7 @@ const collected = async (c: Context<AdminEnv>, type: string) => {
               ${items.length < total ? html`<p><a class="button" href="/admin/content/${type}?${new URLSearchParams({ ...(q ? { q } : {}), shown: String(shown + step) }).toString()}">Load more</a></p>` : ""}`
             : html`<section class="card empty">
               <p><strong>${q ? "Nothing matches." : `No ${many} yet.`}</strong></p>
-              <p class="muted">${q ? "Try another search, or clear it to see all." : "They show up here as soon as someone fills in the form on your site."}</p>
+              <p class="muted">${q ? "Try another search, or clear it to see all." : "They show up here as soon as the plugin adds one."}</p>
               </section>`
         }`,
   });
@@ -219,7 +220,9 @@ contentPages.post("/content/:type/order", async (c) => {
 contentPages.get("/content/:type", async (c) => {
   const { broker, content, me, page, hidden, who } = c.var;
   const type = c.req.param("type");
-  if (broker.isCollected(type)) return collected(c, type);
+  if (broker.managedBy(type) === "plugin") return managedByPlugin(c, type);
+  // What's never published has no status to show, choose or change.
+  const versioned = broker.keepsVersions(type);
   const fieldLabel = (name: string) => broker.types[type]?.fields[name]?.label ?? label(name);
   const q = c.req.query("q") ?? "";
   const status = statuses.find(([v]) => v === c.req.query("status"))?.[0] ?? "";
@@ -381,6 +384,7 @@ contentPages.get("/content/:type", async (c) => {
     counts[state] = await content.of(type).find(listed(state)).count();
   const total = counts[status] ?? 0;
   const mayArrangeAll = !filters.some((f) => f.value) && !q && !author && ordering(c, type);
+  const mayDownload = broker.isCollected(type) && Boolean(counts[""]);
   const narrowedBy = Object.keys(narrowed).length;
   const filtered = Boolean(q || status || author || Object.keys(linked).length || narrowedBy);
   // One can be changed right here in the list.
@@ -415,7 +419,7 @@ contentPages.get("/content/:type", async (c) => {
     });
   return page(c, {
     title: typeWords(broker).plural(type),
-    lede: html`${counts[""] === 1 ? `1 ${typeWords(broker).singular(type).toLowerCase()}` : `${counts[""]} ${typeWords(broker).plural(type).toLowerCase()}`}${counts.draft ? ` · ${counts.draft} draft${counts.draft === 1 ? "" : "s"}` : ""}${counts.scheduled ? ` · ${counts.scheduled} scheduled` : ""}`,
+    lede: html`${counts[""] === 1 ? `1 ${typeWords(broker).singular(type).toLowerCase()}` : `${counts[""]} ${typeWords(broker).plural(type).toLowerCase()}`}${versioned && counts.draft ? ` · ${counts.draft} draft${counts.draft === 1 ? "" : "s"}` : ""}${counts.scheduled ? ` · ${counts.scheduled} scheduled` : ""}`,
     actions: broker.mayCreate(me, type)
       ? html`<a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${typeWords(broker).singular(type).toLowerCase()}</a>`
       : "",
@@ -463,16 +467,25 @@ contentPages.get("/content/:type", async (c) => {
           ${filtered || sort !== "updated" || dir ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
         </form>
         <div data-results>
-        ${mayArrangeAll ? html`<p><a class="button small" href="/admin/content/${type}/order">Put all ${typeWords(broker).plural(type).toLowerCase()} in order</a></p>` : ""}
+        ${
+          mayArrangeAll || mayDownload
+            ? html`<p>${mayArrangeAll ? html`<a class="button small" href="/admin/content/${type}/order">Put all ${typeWords(broker).plural(type).toLowerCase()} in order</a>` : ""}
+              ${mayDownload ? html`<a class="button small" href="/admin/collected/${type}.csv" download>Download CSV</a>` : ""}</p>`
+            : ""
+        }
         ${views(c, type, link({ shown: step }).split("?")[1] ?? "")}
-        <nav class="chips" aria-label="Show">
+        ${
+          versioned
+            ? html`<nav class="chips" aria-label="Show">
           ${statuses
             .filter(([v]) => !v || counts[v] || v === status)
             .map(
               ([v, l]) =>
                 html`<a data-swap href="${link({ status: v, shown: step })}" ${v === status ? html`aria-current="true"` : ""}>${l} <b>${counts[v]}</b></a>`,
             )}
-        </nav>
+        </nav>`
+            : ""
+        }
         ${
           docs.length
             ? html`<form method="post" action="${editing ? `/admin/quick/${editing.id}` : `/admin/bulk/${type}`}" class="card flush">
@@ -482,13 +495,13 @@ contentPages.get("/content/:type", async (c) => {
                     <tr>
                     <th class="pick"><label><input type="checkbox" data-select-all ${editing ? "disabled" : ""} /> <span>Select all ${docs.length} shown</span></label></th>
                     <th>Title</th>
-                    <th>Status</th>
+                    ${versioned ? html`<th>Status</th>` : ""}
                     <th>Author</th>${columns.map((f) => html`<th>${fieldLabel(f.field)}</th>`)}<th>Updated</th>
                     </tr>
                     </thead>
                   <tbody>${docs.map((d, i) =>
                     d === editing
-                      ? quickRow(c, d, 5 + columns.length, link({}))
+                      ? quickRow(c, d, (versioned ? 5 : 4) + columns.length, link({}))
                       : row(c, d, i + 1, filedUnder(d), editing ? null : link({ edit: d.id })),
                   )}</tbody>
                 </table>
@@ -498,8 +511,7 @@ contentPages.get("/content/:type", async (c) => {
                     : html`<div class="bulk">
                   <span class="bulk-count" aria-hidden="true"></span>
                   <label>With selected <select name="action">
-                    <option value="publish">Publish</option>
-                    <option value="unpublish">Unpublish</option>
+                    ${versioned ? html`<option value="publish">Publish</option><option value="unpublish">Unpublish</option>` : ""}
                     ${organizers(c, type).map(
                       (o) => html`<option value="add:${o.field}">Add ${o.one}</option>
                         <option value="remove:${o.field}">Remove ${o.one}</option>`,
@@ -587,7 +599,10 @@ const changeInList = async (
   const { broker, content, me } = c.var;
   const live = goesLive(c, d);
   if (live) broker.confirmBefore(me, [["publish", d.type]], "change live items");
-  await content.of(d.type).update(d.id, data, { version, message });
+  // What's never published keeps no versions, so a save names none.
+  await content
+    .of(d.type)
+    .update(d.id, data, broker.keepsVersions(d.type) ? { version, message } : {});
   if (live) await content.of(d.type).publish(d.id);
   return d.saved.live && !live;
 };
@@ -810,13 +825,14 @@ function row(
   filed: Html[] = [],
   quick: string | null = null,
 ): Html {
-  const { who } = c.var;
-  const title = String(d.title ?? d.name ?? "(untitled)");
+  const { broker, who } = c.var;
+  const versioned = broker.keepsVersions(d.type);
+  const title = typeWords(broker).titleOf(d);
   const by = who(d.saved.createdBy);
   return html`<tr ${n ? html`id="n${n}"` : ""}>
     <td class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" ${quick === null ? "disabled" : ""} /></td>
     <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}${quick && quickFields(c, d) ? html`<a class="quick-link" data-swap href="${quick}">Quick edit<span class="visually-hidden">: ${title}</span></a>` : ""}</td>
-    <td>${d.saved.scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}${d.saved.audience === "everyone" ? "" : html` <span class="badge">${d.saved.audience === "members" ? "Members" : "Team"}</span>`}</td>
+    ${versioned ? html`<td>${d.saved.scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}${d.saved.audience === "everyone" ? "" : html` <span class="badge">${d.saved.audience === "members" ? "Members" : "Team"}</span>`}</td>` : ""}
     <td class="${by === "Claude" ? "by-claude" : "muted"}">${by}</td>
     ${filed}
     <td class="muted nowrap"><time datetime="${d.saved.updatedAt}" title="${localTime(d.saved.updatedAt)}">${shortDate(d.saved.updatedAt)}</time></td>

@@ -375,7 +375,7 @@ async function OnePage(props: { ctx: Ctx; at: At; range: Ranges; id: string }) {
 
 export default definePlugin({
   name: "insights",
-  version: "1.4.0",
+  version: "1.4.1",
   description:
     "Adds a page of charts to the admin: what's read, where readers came from, how far they got and on what, and how people find you in Google if you connect Search Console.",
   settings: {
@@ -386,6 +386,7 @@ export default definePlugin({
   },
   content: {
     search_day: {
+      managedBy: "plugin",
       titleField: "title",
       fields: {
         title: f.text({ required: true }),

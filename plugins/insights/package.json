@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.4.1",
+      "changes": [
+        "What it saves from Google stays under Plugins. Update it together with ContentFlurry 0.38.0: until then it's under Content."
+      ]
+    },
+    {
       "version": "1.4.0",
       "changes": [
         "Press a heading under What's read to sort your pages by views, reads, read rate, time or how far people got."

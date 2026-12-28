@@ -14,7 +14,7 @@ export default definePlugin({
   version: "1.0.0",
   description: "Adds people who sign up to your mailing list.",
   content: {
-    person: { titleField: "email", fields: { email: f.email() } },
+    person: { managedBy: "plugin", titleField: "email", fields: { email: f.email() } },
   },
   services: {
     mailer: {

@@ -12,7 +12,7 @@ import {
   type View,
 } from "@contentflurry/core";
 import type { ActionResponse, EventName, WebhookResponse } from "@contentflurry/plugin-sdk";
-import type { ContentType } from "@contentflurry/schema";
+import type { ContentType, PluginContentType } from "@contentflurry/schema";
 import type { Given } from "./handler.ts";
 import { widgetGiven } from "./host/widgets.ts";
 import { PluginHost } from "./host.ts";
@@ -26,7 +26,7 @@ export interface TestPluginOptions {
   /** Which of its permissions the owner approved. Default: all it asks for. */
   approved?: string[];
   /** More kinds of content, beside posts, pages and those in the site's settings file. */
-  content?: Record<string, ContentType>;
+  content?: Record<string, PluginContentType>;
   /** What the owner chose in the plugin's settings. Default: the plugin's own defaults. */
   settings?: Record<string, string | number | boolean | string[]>;
   /** The time the plugin sees as `now`. Default: the real time. */

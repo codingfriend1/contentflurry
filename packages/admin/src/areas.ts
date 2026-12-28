@@ -78,9 +78,10 @@ export function adminAreas(admin: Session) {
   const { broker, signedIn, options, manages, me } = admin;
   const { plural } = typeWords(broker);
 
+  // What people look after, wherever it comes from. A plugin's own is under Plugins.
   const contentTypes = () =>
     Object.entries(broker.types).filter(
-      ([t, d]) => isCollection(d) && t !== "menus" && !broker.isCollected(t),
+      ([t, d]) => isCollection(d) && t !== "menus" && broker.managedBy(t) === "admin",
     );
   // The ones this person works with: a kind of content kept to chosen roles stays out of sight.
   const workTypes = () => contentTypes().filter(([t]) => opens("see", t));
@@ -202,7 +203,7 @@ export function adminAreas(admin: Session) {
           blurb: "What each plugin may do, and its versions.",
         },
         ...Object.keys(broker.types)
-          .filter((t) => broker.isCollected(t) && pluginDataShown(t))
+          .filter((t) => broker.managedBy(t) === "plugin" && pluginDataShown(t))
           .map((t) => ({
             label: plural(t),
             href: `/admin/content/${t}`,

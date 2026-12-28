@@ -1,6 +1,12 @@
 import { check } from "@contentflurry/collections/validation";
 import { shortIp } from "@contentflurry/middleware";
-import { type ContentType, type FieldDef, isCollection, typeToZod } from "@contentflurry/schema";
+import {
+  type ContentType,
+  type FieldDef,
+  isCollection,
+  type PluginContentType,
+  typeToZod,
+} from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
 import {
@@ -76,7 +82,7 @@ export abstract class Store {
   /** The types this site made (D-165). */
   protected readonly made = new Set<string>();
   /** The types plugins own, as they describe them. */
-  protected readonly pluginDefs = new Map<string, ContentType>();
+  protected readonly pluginDefs = new Map<string, PluginContentType>();
   readonly defaultLocale: string;
   protected readonly db: Database;
   protected readonly mediaDir: string | undefined;

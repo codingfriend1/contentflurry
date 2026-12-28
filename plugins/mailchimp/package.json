@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.0.5",
+      "changes": [
+        "Its list of emails stays under Plugins. Update it together with ContentFlurry 0.38.0: until then it's under Content."
+      ]
+    },
+    {
       "version": "1.0.4",
       "changes": [
         "It describes what it keeps the new way. Nothing works differently."

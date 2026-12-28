@@ -250,7 +250,15 @@ export abstract class Access extends Store {
     return this.permissionsOf(role);
   }
 
-  /** Whether a plugin keeps this kind to itself, such as the messages its form collects. */
+  /**
+   * Who looks after a kind: people, in the admin, or the plugin that brings it. It only decides where
+   * the admin lists it. Who may see it is up to roles, and whether it's private to `isCollected`.
+   */
+  managedBy(type: string): "admin" | "plugin" {
+    return this.pluginDefs.get(type)?.managedBy ?? "admin";
+  }
+
+  /** Whether a plugin keeps this kind private, such as the messages its form collects: never published. */
   isCollected(type: string): boolean {
     return this.collectedTypes.has(type);
   }

@@ -32,6 +32,17 @@ export interface ContentType {
   fields: Record<string, FieldDef>;
 }
 
+/** A kind of content a plugin brings. */
+export interface PluginContentType extends Omit<ContentType, "single"> {
+  /**
+   * Where the owner finds it. `admin`, the default, puts it under Content, where people add and edit
+   * it in a form made from its fields. `plugin` puts it under Plugins, to read, download and clear
+   * out: the plugin fills it itself, such as with messages from a form. It says nothing about who may
+   * see it, or whether it's published.
+   */
+  managedBy?: "admin" | "plugin";
+}
+
 /** Why a type can't be used because of a field with `explicit`, or null. What names an item always shows. */
 export const explicitProblem = (def: ContentType): string | null => {
   const title = def.titleField ?? "title";

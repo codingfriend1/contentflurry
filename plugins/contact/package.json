@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.3.6",
+      "changes": [
+        "Messages stay under Plugins, to read, download and clear out. Update it together with ContentFlurry 0.38.0: until then they're under Content."
+      ]
+    },
+    {
       "version": "1.3.5",
       "changes": [
         "It describes what it keeps the new way. Nothing works differently."

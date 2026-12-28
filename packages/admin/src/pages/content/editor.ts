@@ -67,6 +67,13 @@ const formFor = (broker: Broker, type: string, shown?: (field: string) => boolea
 export const editorPages = new Hono<AdminEnv>();
 type Broker = AdminEnv["Variables"]["broker"];
 
+const titled = (broker: Broker, { data, slug, type }: Doc): string =>
+  typeWords(broker).titleOf({ ...data, slug, type });
+
+/** A kind people edit here. A plugin fills what it manages itself, so that has no form. */
+const typeToEdit = (broker: Broker, type: string): ContentType | undefined =>
+  broker.managedBy(type) === "admin" ? broker.types[type] : undefined;
+
 editorPages.get("/singleton/:type", async (c) => {
   const { content } = c.var;
   const type = c.req.param("type");
@@ -77,7 +84,7 @@ editorPages.get("/singleton/:type", async (c) => {
 editorPages.get("/new/:type", (c) => {
   const { broker, me, notFor, page } = c.var;
   const type = c.req.param("type");
-  const def = broker.types[type];
+  const def = typeToEdit(broker, type);
   if (!def) return c.notFound();
   if (!broker.mayCreate(me, type))
     return notFor(
@@ -215,10 +222,11 @@ editorPages.get("/preview/:id", (c) => {
 editorPages.get("/edit/:id", (c) => {
   const { broker, me, page } = c.var;
   const doc = broker.get(me, c.req.param("id"), { drafts: true });
-  const def = broker.types[doc.type] as ContentType;
+  const def = typeToEdit(broker, doc.type);
+  if (!def) return c.redirect(`/admin/content/${doc.type}`);
   const visual = c.req.query("markdown") === undefined;
   return page(c, {
-    title: String(doc.data.title ?? doc.data.name ?? "Edit"),
+    title: titled(broker, doc),
     heading: false,
     frames: doc.type === "design",
     script: visual && "editor",
@@ -272,7 +280,7 @@ editorPages.post("/save/:type", async (c) => {
   const { broker, content, currentThemeId, themeOptionsFrom, confirmFirst } = c.var;
   const type = c.req.param("type");
   const body = formData(c);
-  const def = broker.types[type];
+  const def = typeToEdit(broker, type);
   if (!def) return c.notFound();
   const id = typeof body._id === "string" && body._id ? body._id : undefined;
   const data = editable(c, type, id, describePictures(readFields(def, body), body));
@@ -309,7 +317,7 @@ editorPages.post("/save/:type", async (c) => {
     }
   }
   return c.redirect(
-    `/admin/edit/${doc.id}?done=${body._then === "publish" ? "published" : body._reset === "1" ? "reset" : "saved"}`,
+    `/admin/edit/${doc.id}?done=${body._then === "publish" ? "published" : body._reset === "1" ? "reset" : versioned ? "saved" : "updated"}`,
   );
 });
 
@@ -320,7 +328,7 @@ editorPages.post("/autosave/:type", (c) => {
   const { broker, me } = c.var;
   const type = c.req.param("type");
   const body = formData(c);
-  const def = broker.types[type];
+  const def = typeToEdit(broker, type);
   if (!def) return c.notFound();
   try {
     const id = typeof body._id === "string" && body._id ? body._id : undefined;
@@ -422,7 +430,7 @@ function editor(
   const live = publishing && doc?.publishedVersionId ? broker.get(me, doc.id) : null;
   const access = broker.fieldAccess(me, doc ? { id: doc.id } : type);
   const previewUrl =
-    doc && broker.previews.shows(me, doc.id)
+    doc && publishing && broker.previews.shows(me, doc.id)
       ? previewPath(secret, doc.id, me.id, now() + 86_400_000)
       : null;
   // Writing fields stay in the main column; settings such as the address, dates, categories and
@@ -452,7 +460,7 @@ function editor(
       : type === "branding"
         ? "Site settings"
         : doc
-          ? String(doc.data.title ?? doc.data.name ?? label(type))
+          ? titled(broker, doc)
           : `New ${typeWords(c.var.broker).singular(type).toLowerCase()}`;
   const back =
     type === "design"
@@ -476,7 +484,7 @@ function editor(
         <h1>${title}</h1>
         ${
           doc
-            ? html`<p class="meta">${schedule ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${doc.status}">${statusLabel(doc.status)}</span>`}
+            ? html`<p class="meta">${!publishing ? "" : schedule ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${doc.status}">${statusLabel(doc.status)}</span>`}
               <span>Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}</span></p>`
             : ""
         }
@@ -511,7 +519,7 @@ function editor(
         }
         <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
           ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
-          <button name="_then" value="save">Save draft</button>
+          <button name="_then" value="save" ${publishing ? "" : html`class="primary"`}>${publishing ? "Save draft" : "Save"}</button>
           ${publishing && broker.may(me, "publish", doc ? { id: doc.id } : type) ? html`<button name="_then" value="publish" class="primary">Save and publish</button>` : ""}
           ${type === "design" ? html`<button name="_reset" value="1" formnovalidate class="quiet" data-confirm="Go back to this theme's default settings? You can still restore the old ones from the history." data-confirm-action="Reset to defaults">Reset to defaults</button>` : ""}
         </div>
@@ -657,12 +665,12 @@ function writer(
       <nav class="writer-tabs" aria-label="Edit sections">
         <label for="tab-write">Write</label>
         <label for="tab-details">Details</label>
-        <label for="tab-publish">Status${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc ? html` <span class="badge ${doc.status}" data-doc-status>${statusLabel(doc.status)}</span>` : ""}</label>
+        <label for="tab-publish">Status${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc && publishing ? html` <span class="badge ${doc.status}" data-doc-status>${statusLabel(doc.status)}</span>` : ""}</label>
       </nav>
       <span class="autosave-status muted" data-autosave="/admin/autosave/${type}" role="status" aria-live="polite"></span>
       <span class="writer-actions">
         ${doc && previewUrl ? html`<a class="button" href="/admin/preview/${doc.id}">Preview</a>` : ""}
-        <button name="_then" value="save">Save draft</button>
+        <button name="_then" value="save" ${publishing ? "" : html`class="primary"`}>${publishing ? "Save draft" : "Save"}</button>
         ${!mayPublish ? "" : live ? html`<button name="_then" value="publish" class="primary">Update</button>` : html`<label for="tab-publish" class="button primary to-publish">Publish</label>`}
       </span>
     </div></div>

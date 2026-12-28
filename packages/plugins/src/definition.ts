@@ -28,6 +28,7 @@ import {
   type ContentType,
   erasableProblem,
   explicitProblem,
+  type PluginContentType,
   rateLimitProblem,
 } from "@contentflurry/schema";
 import { z } from "zod";
@@ -60,7 +61,7 @@ export interface PluginInfo {
   description: string;
   /** What the owner approves: what its code needs, what it reacts to and how often it runs. */
   permissions: string[];
-  types: Record<string, ContentType>;
+  types: Record<string, PluginContentType>;
   settings: Record<string, SettingField>;
   /** What it shows on pages. Here and below, `run` is the group and name a handler has in the definition. */
   widgets: Record<string, PluginWidget>;
@@ -246,6 +247,8 @@ export const manifestSchema = z.strictObject({
             .optional(),
           /** Written and published like a post, without pages, such as videos from another site that a theme shows. */
           drafts: z.boolean().optional(),
+          /** Who looks after it: people, under Content in the admin, or this plugin. */
+          managedBy: z.enum(["admin", "plugin"]).optional(),
           /** How many one person can add in a while, such as reviews: `{ most: 5, minutes: 10 }`. */
           rateLimit: z
             .unknown()
@@ -267,7 +270,7 @@ export const manifestSchema = z.strictObject({
               path: ["fields", problem.field],
             });
         })
-        .transform((t) => t as ContentType),
+        .transform((t) => t as PluginContentType),
     )
     .default({}),
   /** What the owner can change in the admin; handlers read it as `options`. */
