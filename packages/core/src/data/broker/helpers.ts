@@ -134,3 +134,16 @@ export function checkRate(
     wait: minutes(wait),
   });
 }
+
+/** How many a list gives, and how many it leaves out first: 50 unless asked, and at most 1000 for a person and 500 for code. */
+export const partOf = (
+  p: Principal,
+  { limit = 50, skip = 0 }: { limit?: number; skip?: number },
+): { limit: number; skip: number } => ({
+  limit: Math.min(Math.max(Math.trunc(limit) || 1, 1), p.kind === "user" ? 1000 : 500),
+  skip: Math.max(Math.trunc(skip) || 0, 0),
+});
+
+/** When something that went in the trash then is deleted for good. */
+export const goesAt = (deletedAt: string): string =>
+  new Date(Date.parse(deletedAt) + trashDays * 86_400_000).toISOString();

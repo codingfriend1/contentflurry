@@ -21,10 +21,10 @@ import { type ContentType, startingData } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import type { Operation } from "../access/role.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { checkRate, originOf, uuidv7 } from "./broker/helpers.ts";
+import { checkRate, originOf, partOf, uuidv7 } from "./broker/helpers.ts";
 import type { Data, Doc, FindOptions } from "./broker/types.ts";
 import type { Database } from "./database.ts";
-import { purgeDocuments } from "./erase.ts";
+import { keepWhereTheyBelong } from "./plain-moves.ts";
 
 type Row = Record<string, unknown>;
 
@@ -39,10 +39,10 @@ const itemColumns = {
   /** When it went to the trash. It's deleted for good `trashDays` after. */
   deletedAt: time().optional(),
 };
-type ItemRow = RowOfColumns<typeof itemColumns>;
+export type ItemRow = RowOfColumns<typeof itemColumns>;
 const plainItemWords = Object.keys(itemColumns);
 
-const always = table({ columns: itemColumns, index: ["createdAt", "createdBy"] });
+export const always = table({ columns: itemColumns, index: ["createdAt", "createdBy"] });
 
 /** What isn't in the trash. */
 const notTrashed = { deletedAt: { $exists: false } } as const;
@@ -168,12 +168,11 @@ export class PlainKinds {
   find(p: Principal, type: string, options: FindOptions = {}): Doc[] {
     const asked = this.question(p, type, options);
     if (!asked) return [];
-    const limit = Math.min(
-      Math.max(Math.trunc(options.limit ?? 50) || 1, 1),
-      p.kind === "user" ? 1000 : 500,
-    );
-    const skip = Math.max(Math.trunc(options.skip ?? 0) || 0, 0);
-    const rows = this.asked(p, type).find({ query: asked.query, sort: asked.sort, limit, skip });
+    const rows = this.asked(p, type).find({
+      query: asked.query,
+      sort: asked.sort,
+      ...partOf(p, options),
+    });
     const picked = options.fields && new Set([...plainItemWords, "slug", ...options.fields]);
     return rows.map((row) =>
       this.asDoc(
@@ -336,89 +335,16 @@ export class PlainKinds {
     return row;
   }
 
-  /**
-   * Keep each kind's items where its kind is kept now: one that's never published in its own table,
-   * and any other as documents, with versions. An item that moves to a table keeps what it says now,
-   * without its earlier versions, and stays in the trash if it was there (D-255). Each move is all or
-   * nothing.
-   */
+  /** Keep each kind's items where its kind is kept now (see `keepWhereTheyBelong`). */
   settle(): void {
-    const { db } = this.host;
-    for (const type of this.host.plainTypes()) {
-      // A kind whose fields can't be columns is told when the site starts, not when it's first used.
-      openTable(type, this.host.typeDef(type).fields, always);
-      const docs = db.documents.find({ type }).all();
-      if (!docs.length) continue;
-      this.within(() => {
-        const rows = this.rows(type);
-        for (const doc of docs) {
-          const version = doc.draftVersionId ?? doc.publishedVersionId;
-          if (!version) continue;
-          const data = db.versions.find({ id: version }).first()?.data ?? {};
-          rows.create({
-            ...this.columnsOf(type, data),
-            id: doc.id,
-            locale: doc.locale,
-            createdBy: doc.createdBy,
-            agentId: doc.agentId ?? null,
-            createdAt: doc.createdAt,
-            updatedAt: doc.updatedAt,
-            deletedAt: doc.deletedAt ?? null,
-          });
-        }
-        purgeDocuments(
-          db,
-          docs.map((d) => d.id),
-        );
-      });
-    }
-    // A kind that's published now, such as one the owner let a plugin give pages, has its items back.
-    const known = this.host.knownTypes();
-    for (const type of this.tables.find()) {
-      if (!known.includes(type) || this.has(type)) continue;
-      this.within(() => {
-        for (const row of this.rows(type).find()) {
-          const versionId = uuidv7();
-          const { id, slug } = row;
-          const at = String(row.updatedAt);
-          const { createdBy, agentId, locale, createdAt, deletedAt } = row as unknown as ItemRow;
-          db.documents.add({
-            id: String(id),
-            type,
-            locale,
-            status: "draft",
-            slug: typeof slug === "string" ? slug : null,
-            draftVersionId: versionId,
-            createdBy,
-            agentId,
-            createdAt,
-            updatedAt: at,
-            deletedAt,
-          });
-          db.versions.add({
-            id: versionId,
-            documentId: String(id),
-            data: this.fieldsIn(type, row),
-            createdBy,
-            createdAt: at,
-          });
-        }
-        this.tables.drop(type);
-      });
-    }
-  }
-
-  /** Do it all, or nothing, inside a change that's already being made or on its own. */
-  private within(run: () => void): void {
-    const { db } = this.host;
-    db.exec("SAVEPOINT plain_kinds");
-    try {
-      run();
-      db.exec("RELEASE plain_kinds");
-    } catch (err) {
-      db.exec("ROLLBACK TO plain_kinds; RELEASE plain_kinds");
-      throw err;
-    }
+    keepWhereTheyBelong({
+      ...this.host,
+      tables: this.tables,
+      has: (type) => this.has(type),
+      rows: (type) => this.rows(type),
+      columnsOf: (type, data) => this.columnsOf(type, data),
+      fieldsIn: (type, row) => this.fieldsIn(type, row),
+    });
   }
 
   /** Whether anything of a kind is kept in its table, even when nothing on the site knows the kind now. */
