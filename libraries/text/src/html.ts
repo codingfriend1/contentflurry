@@ -5,6 +5,10 @@ import { parseDocument } from "htmlparser2";
 // so it's never trusted: it's cleaned each time a page is drawn. Nothing of the input
 // is copied through. It's parsed, and a new piece of HTML is written with only the elements and
 // attributes listed here, so anything not listed, or invented later, is left out.
+//
+// Not the sanitize-html package: it cleans one element at a time without knowing what it's inside, so a
+// stray list item or table cell gets through and can break the page around it. It also brings a CSS
+// parser and a date library.
 
 interface HtmlRewrite {
   /** A link's new address, e.g. an old-site address moved to its new path. */

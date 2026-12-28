@@ -169,15 +169,31 @@ async function send(
     throw new Error(`${action} answered ${res.status}:\n${text(await res.text())}`);
 }
 
-/** How much is stored of what people wrote. */
+/** How much is stored of what people wrote, and what each comment says and whether it shows. */
 function stored() {
   const db = new DatabaseSync(join(site, "data/site.db"), { readOnly: true });
   try {
-    return Object.entries({
-      documents: "SELECT COUNT(*) AS n FROM documents",
-      versions: "SELECT COUNT(*) AS n FROM versions",
+    // Until 0.38.0 comments were documents with versions.
+    const asRows = db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'comments'").get();
+    const comments = asRows
+      ? "SELECT id, name, body, email, status = 'shown' AS shown, at FROM comments ORDER BY id"
+      : `SELECT d.id, v.data ->> '$.name' AS name, v.data ->> '$.text' AS body, v.data ->> '$.email' AS email,
+           d.published_version_id IS NOT NULL AS shown, d.created_at AS at
+         FROM documents d JOIN versions v ON v.id = coalesce(d.published_version_id, d.draft_version_id)
+         WHERE d.type = 'comments' ORDER BY d.id`;
+    const counted = Object.entries({
+      documents: "SELECT COUNT(*) AS n FROM documents WHERE type != 'comments'",
+      versions:
+        "SELECT COUNT(*) AS n FROM versions v JOIN documents d ON d.id = v.document_id WHERE d.type != 'comments'",
       media: "SELECT COUNT(*) AS n FROM media",
     }).map(([what, sql]) => `${db.prepare(sql).get()?.n} ${what}`);
+    return [
+      ...counted,
+      ...db
+        .prepare(comments)
+        .all()
+        .map((one) => JSON.stringify(one)),
+    ];
   } finally {
     db.close();
   }

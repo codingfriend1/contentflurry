@@ -90,27 +90,81 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"111 e58531d1068b"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"112 69625b3cc985"`);
 });
 
-it("removes the table comments were in before they were items, and keeps the items", () => {
+it("moves comments from items to a table of their own, each as it reads now", () => {
   const path = file();
   const old = openDatabase(path);
   const at = "2026-01-01T00:00:00.000Z";
+  const said = (text: string, more = {}) =>
+    JSON.stringify({
+      on: "p1",
+      replyTo: null,
+      member: "m1",
+      staff: false,
+      name: "Ann",
+      text,
+      ...more,
+    });
+  const item = (id: string, columns: string, values: string) =>
+    `INSERT INTO documents (id, type, locale, status, created_by, created_at, updated_at, ${columns})
+      VALUES ('${id}', 'comments', 'en', 'draft', 'system:comments', '${at}', '${at}', ${values});`;
+  const version = (id: string, comment: string, data: string) =>
+    `INSERT INTO versions (id, document_id, data, created_by, created_at)
+      VALUES ('${id}', '${comment}', '${data}', 'system:comments', '${at}');`;
   old.exec(`
-    CREATE TABLE comments (id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (id));
-    INSERT INTO comments VALUES ('c1', 'Nice');
-    INSERT INTO documents (id, type, locale, status, created_by, created_at, updated_at)
-      VALUES ('c1', 'comments', 'en', 'published', 'system:comments', '${at}', '${at}');
-    PRAGMA user_version = ${firstVersion};
+    DROP TABLE comments;
+    PRAGMA foreign_keys = OFF;
+    ${item("c1", "published_version_id", "'v2'")}
+    ${version("v1", "c1", said("First words"))}
+    ${version("v2", "c1", said("Second words", { editedAt: at, tells: "c0" }))}
+    ${item("c2", "draft_version_id", "'v3'")}
+    ${version("v3", "c2", said("Waiting", { replyTo: "c1", member: null, email: "a@example.com" }))}
+    ${item("c3", "published_version_id, deleted_at", `'v4', '${at}'`)}
+    ${version("v4", "c3", said("Gone", { member: null, principal: "u1", staff: true, role: "editor" }))}
+    PRAGMA user_version = ${firstVersion + 7};
   `);
   old.close();
   const now = openDatabase(path);
-  const table = "SELECT count(*) AS n FROM sqlite_master WHERE name = 'comments'";
-  expect(now.prepare(table).get()).toEqual({ n: 0 });
-  expect(now.prepare("SELECT id FROM documents WHERE type = 'comments'").all()).toEqual([
-    { id: "c1" },
+  const row = {
+    documentId: "p1",
+    parentId: null,
+    memberId: "m1",
+    email: null,
+    principalId: null,
+    staff: false,
+    staffRole: null,
+    name: "Ann",
+    at,
+    editedAt: null,
+    removedAt: null,
+    tells: null,
+  };
+  expect(now.comments.every().oldest("at").all()).toEqual([
+    { ...row, id: "c1", body: "Second words", status: "shown", editedAt: at, tells: "c0" },
+    {
+      ...row,
+      id: "c2",
+      body: "Waiting",
+      status: "waiting",
+      parentId: "c1",
+      memberId: null,
+      email: "a@example.com",
+    },
+    {
+      ...row,
+      id: "c3",
+      body: "Gone",
+      status: "removed",
+      memberId: null,
+      principalId: "u1",
+      staff: true,
+      staffRole: "editor",
+      removedAt: at,
+    },
   ]);
+  expect(now.documents.every().any() || now.versions.every().any()).toBe(false);
   now.close();
 });
 
@@ -184,7 +238,7 @@ it("lets every role that could delete things delete them forever", () => {
     `INSERT INTO roles (id, name, description, permissions, created_at, updated_at)
       VALUES ('${id}', '${id}', '', '${JSON.stringify([{ can, tables: ["posts"], fields: ["all"] }])}', '${at}', '${at}');`;
   old.exec(`${role("deletes", ["see", "delete"])} ${role("reads", ["see"])}
-    PRAGMA user_version = ${latestVersion - 3};`);
+    PRAGMA user_version = ${firstVersion + 4};`);
   old.close();
   const now = openDatabase(path);
   const opens = (id: string) =>
@@ -210,7 +264,7 @@ it("lets every role that could see or change groups still do so", () => {
       VALUES ('${id}', '${id}', '', '${JSON.stringify([{ can, tables: [table], fields: ["all"] }])}', '${at}', '${at}');`;
   old.exec(`${role("looks", ["see"], "members")} ${role("manages", ["see", "write"], "members")}
     ${role("adds", ["create"], "members")} ${role("writes", ["see", "write"], "posts")}
-    PRAGMA user_version = ${latestVersion - 2};`);
+    PRAGMA user_version = ${firstVersion + 5};`);
   old.close();
   const now = openDatabase(path);
   const given = (id: string) =>
@@ -242,7 +296,7 @@ it("keeps one order for each kind as each item's place, with a category's own or
     ${doc("a", "pages", { title: "About" })}
     ${doc("site", "branding", { title: "Bakery", orders: { posts: ["p1", "p2", "p3"], pages: ["a"] } })}
     ${doc("bread", "categories", { name: "Bread", postOrder: ["p3", "p1", "p4", 3] })}
-    PRAGMA user_version = ${latestVersion - 3};
+    PRAGMA user_version = ${firstVersion + 4};
   `);
   old.close();
   const now = openDatabase(path);
@@ -263,7 +317,7 @@ it("forgets the token for Cloudflare, which no longer keeps copies of pages", ()
   old.exec(`
     ALTER TABLE settings ADD COLUMN cdn TEXT;
     INSERT INTO settings (id, records, cdn) VALUES (1, '{"place":"us","years":7}', '{"token":"locked"}');
-    PRAGMA user_version = ${latestVersion - 1};
+    PRAGMA user_version = ${firstVersion + 6};
   `);
   old.close();
   const now = openDatabase(path);

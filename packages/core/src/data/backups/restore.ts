@@ -43,9 +43,8 @@ export function restoreBackup(
   try {
     // Members stay as they are now: a restore can't bring back someone who deleted their account, lift
     // a ban or undo a change to how someone signs in. Only a site that never had any, such as a new
-    // server, gets them from the backup. Comments belong to members, so the same goes for them: they're
-    // items, and the ones there are now are kept, so a comment someone deleted, or one of an account
-    // that's gone, can't come back.
+    // server, gets them from the backup. Comments belong to members, so the same goes for them: one that
+    // someone deleted, or one of an account that's gone, can't come back.
     const unused = !db.members.any() && !part(db, "members").get();
     const restored = tablesThat("replace", ...(unused ? (["members"] as const) : []));
     const idsFor = (audience: "members" | "team") =>
@@ -59,14 +58,6 @@ export function restoreBackup(
     try {
       db.exec("PRAGMA defer_foreign_keys = ON");
       // All of them are emptied first, because deleting an item also deletes its versions.
-      if (!unused) {
-        db.exec(
-          "CREATE TEMP TABLE kept_comments AS SELECT * FROM main.documents WHERE type = 'comments'",
-        );
-        db.exec(
-          "CREATE TEMP TABLE kept_said AS SELECT * FROM main.versions WHERE document_id IN (SELECT id FROM temp.kept_comments)",
-        );
-      }
       // Fields of settings that stay as they are now while the rest comes back, kept aside first.
       const apart = fieldsApart(
         restored.map((t) => t.name),
@@ -89,16 +80,6 @@ export function restoreBackup(
           db.exec(`UPDATE main.${name} SET (${bring}) = (SELECT ${bring} FROM backup.${name})
             WHERE EXISTS (SELECT 1 FROM backup.${name})`);
         }
-      }
-      if (!unused) {
-        db.exec(
-          "DELETE FROM main.versions WHERE document_id IN (SELECT id FROM main.documents WHERE type = 'comments')",
-        );
-        db.exec("DELETE FROM main.documents WHERE type = 'comments'");
-        db.exec("INSERT INTO main.documents SELECT * FROM temp.kept_comments");
-        db.exec("INSERT INTO main.versions SELECT * FROM temp.kept_said");
-        db.exec("DROP TABLE temp.kept_comments");
-        db.exec("DROP TABLE temp.kept_said");
       }
       restorePlainKinds(db);
       // Who can open what stays as it is now, so a restore can't bring back access someone lost.

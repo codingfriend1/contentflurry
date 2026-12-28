@@ -684,6 +684,9 @@ const memberMail = queue({
   },
 });
 
+const comments = tableOf(site.comments);
+
+/** Pages that take no new comments. */
 const commentsClosed = table({
   about: "nothing",
   restore: "members",
@@ -894,6 +897,7 @@ export const tables = {
   memberCodes,
   memberHelp,
   memberMail,
+  comments,
   commentsClosed,
   oauthClients,
   connections,
