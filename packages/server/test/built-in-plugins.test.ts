@@ -5,13 +5,13 @@ import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import {
   createLogger,
-  markdownToDoc,
   openDatabase,
   parseThemeReleases,
   readEnv,
   siteTheme,
 } from "@contentflurry/core";
 import { loadPlugin, readPluginSources, testPlugin } from "@contentflurry/plugins";
+import { markdownToDoc } from "@contentflurry/text";
 import { describe, expect, it } from "vitest";
 import { createSite, type SiteOptions } from "../src/index.ts";
 

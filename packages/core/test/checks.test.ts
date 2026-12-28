@@ -1,5 +1,6 @@
+import { markdownToDoc } from "@contentflurry/text";
 import { describe, expect, it } from "vitest";
-import { Broker, checkContent, markdownToDoc, openDatabase, type Principal } from "../src/index.ts";
+import { Broker, checkContent, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 

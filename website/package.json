@@ -14,6 +14,7 @@
     "@contentflurry/core": "workspace:*",
     "@contentflurry/errors": "workspace:*",
     "@contentflurry/server": "workspace:*",
+    "@contentflurry/text": "workspace:*",
     "@contentflurry/theme-sdk": "workspace:*"
   }
 }

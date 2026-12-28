@@ -1,6 +1,7 @@
 import { asking, type Checks } from "@contentflurry/collections";
 import { type Records, recordsOf, singleOf } from "@contentflurry/query";
 import { type ContentType, startingData } from "@contentflurry/schema";
+import { htmlBlocksIn } from "@contentflurry/text";
 import { type AbilityName, type SiteAbility, siteAbilities } from "../../access/abilities.ts";
 import type { Action } from "../../access/action.ts";
 import { type CheckName, siteChecks } from "../../access/checks.ts";
@@ -32,7 +33,6 @@ import {
   tableFor,
 } from "../../collections/asking.ts";
 import { itemFields, KindViews, type Stage } from "../../collections/kinds.ts";
-import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { Decisions } from "../decisions.ts";

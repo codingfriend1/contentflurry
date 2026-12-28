@@ -11,6 +11,7 @@
   "dependencies": {
     "@contentflurry/collections": "workspace:*",
     "@contentflurry/schema": "workspace:*",
+    "@contentflurry/text": "workspace:*",
     "preact": "11.3.0"
   }
 }

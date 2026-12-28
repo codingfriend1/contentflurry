@@ -1,4 +1,4 @@
-import { videoEmbed, videoPlayer } from "@contentflurry/schema/video";
+import { videoEmbed, videoPlayer } from "@contentflurry/text/video";
 import { type Editor, Node } from "@tiptap/core";
 import { NodeSelection, Plugin } from "@tiptap/pm/state";
 import { fits, place } from "./sections.ts";

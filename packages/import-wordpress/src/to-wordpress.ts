@@ -1,11 +1,6 @@
-import {
-  type Broker,
-  ContentFlurryError,
-  type Doc,
-  type PMNode,
-  type Principal,
-} from "@contentflurry/core";
+import { type Broker, ContentFlurryError, type Doc, type Principal } from "@contentflurry/core";
 import type { ContentType, FieldDef } from "@contentflurry/schema";
+import type { PMNode } from "@contentflurry/text";
 import { zoneOffset } from "@contentflurry/time-zones";
 import { docToBlocks, escapeHtml } from "./blocks.ts";
 import { writePhpList } from "./php.ts";

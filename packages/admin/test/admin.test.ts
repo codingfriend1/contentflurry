@@ -1,14 +1,9 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  Broker,
-  markdownToDoc,
-  openDatabase,
-  type Principal,
-  parseThemeOptions,
-} from "@contentflurry/core";
+import { Broker, openDatabase, type Principal, parseThemeOptions } from "@contentflurry/core";
 import { f } from "@contentflurry/schema";
+import { markdownToDoc } from "@contentflurry/text";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createLoginLink, mountAdmin, ownerPrincipal } from "../src/index.ts";

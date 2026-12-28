@@ -10,7 +10,6 @@ import {
   type Data,
   isContentFlurryError,
   loadConfig,
-  markdownToDoc,
   type Principal,
   readEnv,
   sharedPlaces,
@@ -21,6 +20,7 @@ import { isThemeSource, maxFontBytes, type RenderResult } from "@contentflurry/r
 import type { ContentType, FieldDef } from "@contentflurry/schema";
 import { isCollection, linksTo } from "@contentflurry/schema";
 import { createSite, type Site, themeDir } from "@contentflurry/server";
+import { markdownToDoc } from "@contentflurry/text";
 import { t } from "./messages.ts";
 import { pageProblems } from "./page-checks.ts";
 

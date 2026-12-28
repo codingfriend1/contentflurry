@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { videoPlayers } from "@contentflurry/schema/video";
+import { videoPlayers } from "@contentflurry/text/video";
 
 /**
  * A script of `assets/page`, as it's put in a page: without its comments, indents and empty lines, which

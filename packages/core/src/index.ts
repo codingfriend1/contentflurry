@@ -55,16 +55,7 @@ export {
   themeSettingsFor,
   themesWithSettings,
 } from "./content/design.ts";
-export { blockHtml, cleanHtml, htmlToText } from "./content/html-blocks.ts";
 export { logoIcon, logoMark } from "./content/logo.ts";
-export type { PMMark, PMNode } from "./content/markdown.ts";
-export {
-  docToMarkdown,
-  foreignMarkdownToHtml,
-  linkifyInline,
-  markdownToDoc,
-  normalizeInline,
-} from "./content/markdown.ts";
 export {
   inTheText,
   placeId,

@@ -62,6 +62,7 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [Query](../libraries/query/README.md) | Describing tables and asking them questions, in the words permissions use |
 | [Sandbox](../libraries/sandbox/README.md) | Runs code you didn't write, with only what you hand it and limits on time and memory |
 | [Storage](../libraries/storage/README.md) | Put, get, list and remove in S3 and storage like it, and help with each provider's form |
+| [Text](../libraries/text/README.md) | Markdown to a document and back, HTML made safe, and video addresses |
 | [Time zones](../libraries/time-zones/README.md) | Between a moment and what the clock on the wall shows somewhere |
 | [Visits](../libraries/visits/README.md) | Where a visit came from and on what device, without keeping who it was |
 

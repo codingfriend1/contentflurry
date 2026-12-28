@@ -13,12 +13,12 @@ import {
   logCrashes,
   logFormatFor,
   fillMediaSizes,
-  markdownToDoc,
   readEnv,
 } from "@contentflurry/core";
 import { newReference } from "@contentflurry/errors";
 import { visitorAddress } from "@contentflurry/middleware";
 import { createSite } from "@contentflurry/server";
+import { markdownToDoc } from "@contentflurry/text";
 import { serve } from "@hono/node-server";
 import { barCss, limits, page, pageCss, Sandboxes } from "./sandbox.mjs";
 

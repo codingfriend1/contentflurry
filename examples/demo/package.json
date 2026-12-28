@@ -15,6 +15,7 @@
     "@contentflurry/limits": "workspace:*",
     "@contentflurry/middleware": "workspace:*",
     "@contentflurry/server": "workspace:*",
+    "@contentflurry/text": "workspace:*",
     "@contentflurry/theme-editorial": "workspace:*",
     "@hono/node-server": "2.1.13"
   }

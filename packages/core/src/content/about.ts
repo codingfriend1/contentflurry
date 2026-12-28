@@ -1,5 +1,5 @@
 import type { ContentType } from "@contentflurry/schema";
-import { blockHtml, htmlToText } from "./html-blocks.ts";
+import { blockHtml, htmlToText } from "@contentflurry/text";
 
 // What a theme's list needs from an item's text without carrying the text itself into the sandbox,
 // where 200 posts' bodies take a second to read (D-202).

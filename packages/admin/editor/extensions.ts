@@ -4,7 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { attribute, sectionNodes } from "./sections.ts";
 import { Embed } from "./video.ts";
 
-// The editor's schema must match how rich text is stored (packages/core/src/content/markdown.ts):
+// The editor's schema must match how rich text is stored (libraries/text/src/markdown.ts):
 // same node names, same attributes. Anything it can't represent exactly falls back to Markdown
 // (see `fitsEditor`), so editing never loses content.
 

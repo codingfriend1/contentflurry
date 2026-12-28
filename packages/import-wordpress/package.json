@@ -12,6 +12,7 @@
     "@contentflurry/core": "workspace:*",
     "@contentflurry/outbound": "workspace:*",
     "@contentflurry/schema": "workspace:*",
+    "@contentflurry/text": "workspace:*",
     "@contentflurry/time-zones": "workspace:*",
     "domhandler": "6.0.1",
     "htmlparser2": "12.0.0"

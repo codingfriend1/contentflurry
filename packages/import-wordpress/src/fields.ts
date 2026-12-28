@@ -1,6 +1,7 @@
 import { slugify } from "@contentflurry/collections";
-import { type Data, type EventName, htmlToText, typeName } from "@contentflurry/core";
+import { type Data, type EventName, typeName } from "@contentflurry/core";
 import { type FieldDef, f, linksTo } from "@contentflurry/schema";
+import { htmlToText } from "@contentflurry/text";
 import { fromZoned } from "@contentflurry/time-zones";
 import { readPhp } from "./php.ts";
 import { plainText } from "./plain-text.ts";

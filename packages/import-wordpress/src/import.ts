@@ -4,7 +4,6 @@ import {
   type Data,
   type Doc,
   existing,
-  htmlToText,
   type ImportedComment,
   isContentFlurryError,
   type Logger,
@@ -13,6 +12,7 @@ import {
   prefixProblem,
 } from "@contentflurry/core";
 import { type FieldDef, f, routeParams } from "@contentflurry/schema";
+import { htmlToText } from "@contentflurry/text";
 import { fromZoned, isTimeZone } from "@contentflurry/time-zones";
 import { rawToHtml } from "./classic.ts";
 import { type ExportFile, readExport } from "./export-file.ts";

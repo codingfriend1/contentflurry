@@ -1,4 +1,4 @@
-import { htmlToText } from "@contentflurry/core";
+import { htmlToText } from "@contentflurry/text";
 
 /** HTML as plain text, with its lines and paragraphs. */
 export function plainText(source: string): string {

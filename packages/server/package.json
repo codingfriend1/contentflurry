@@ -29,6 +29,7 @@
     "@contentflurry/render": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/storage": "workspace:*",
+    "@contentflurry/text": "workspace:*",
     "@contentflurry/theme-editorial": "workspace:*",
     "@contentflurry/theme-starter": "workspace:*",
     "@contentflurry/visits": "workspace:*",

@@ -1,13 +1,6 @@
+import { docToMarkdown, markdownToDoc, type PMNode } from "@contentflurry/text";
 import { describe, expect, it } from "vitest";
-import {
-  Broker,
-  checkContent,
-  docToMarkdown,
-  markdownToDoc,
-  openDatabase,
-  type PMNode,
-  type Principal,
-} from "../src/index.ts";
+import { Broker, checkContent, openDatabase, type Principal } from "../src/index.ts";
 
 const same = (doc: PMNode) => expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
 const text = (words: string): PMNode => ({ type: "text", text: words });

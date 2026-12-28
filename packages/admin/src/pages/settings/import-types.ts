@@ -1,10 +1,11 @@
-import { type Broker, htmlToText, oneOf, typeNames as plural } from "@contentflurry/core";
+import { type Broker, oneOf, typeNames as plural } from "@contentflurry/core";
 import {
   canHold,
   type KindChoice,
   type WordPressSite,
   type WpKind,
 } from "@contentflurry/import-wordpress";
+import { htmlToText } from "@contentflurry/text";
 import { html } from "hono/html";
 import type { Html } from "../../html.ts";
 import { countOf } from "../../role-words.ts";

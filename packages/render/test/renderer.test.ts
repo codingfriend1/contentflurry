@@ -2,14 +2,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  Broker,
-  markdownToDoc,
-  openDatabase,
-  type Principal,
-  playScript,
-} from "@contentflurry/core";
+import { Broker, openDatabase, type Principal, playScript } from "@contentflurry/core";
 import { f } from "@contentflurry/schema";
+import { markdownToDoc } from "@contentflurry/text";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { compileTheme, type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
 

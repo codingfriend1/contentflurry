@@ -10,7 +10,6 @@ import {
   covers,
   type Data,
   type Doc,
-  docToMarkdown,
   gettingInTheWay,
   isContentFlurryError,
   typeName as label,
@@ -21,6 +20,7 @@ import {
   type Unmet,
 } from "@contentflurry/core";
 import { type ContentType, type FieldDef, isCollection, startingData } from "@contentflurry/schema";
+import { docToMarkdown } from "@contentflurry/text";
 import { fromZoned } from "@contentflurry/time-zones";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";

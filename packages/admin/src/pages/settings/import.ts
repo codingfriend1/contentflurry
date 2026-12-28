@@ -1,6 +1,5 @@
 import {
   ContentFlurryError,
-  htmlToText,
   isContentFlurryError,
   isOwner,
   typeName as label,
@@ -17,6 +16,7 @@ import {
   writersOf,
 } from "@contentflurry/import-wordpress";
 import type { FieldDef } from "@contentflurry/schema";
+import { htmlToText } from "@contentflurry/text";
 import { type Context, Hono } from "hono";
 import { html, raw } from "hono/html";
 import { deviceOf as device } from "../../device.ts";

@@ -5,7 +5,6 @@ import {
   keepJobDays,
   keepMailDays,
   typeName as label,
-  markdownToDoc,
   personalData,
   type RecordPlace,
   recordPlaces,
@@ -15,6 +14,7 @@ import {
   viewDays,
 } from "@contentflurry/core";
 import { erasableFields, settings } from "@contentflurry/schema";
+import { markdownToDoc } from "@contentflurry/text";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import type { AdminEnv } from "../../env.ts";

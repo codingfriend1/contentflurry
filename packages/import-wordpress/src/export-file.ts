@@ -1,4 +1,5 @@
-import { ContentFlurryError, htmlToText, typeName } from "@contentflurry/core";
+import { ContentFlurryError, typeName } from "@contentflurry/core";
+import { htmlToText } from "@contentflurry/text";
 import { Parser } from "htmlparser2";
 import { isMarkdown, rawToHtml } from "./classic.ts";
 import type { Fetcher } from "./fetch.ts";

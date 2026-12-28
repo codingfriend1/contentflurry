@@ -2,8 +2,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflurry/core";
+import { Broker, openDatabase, type Principal } from "@contentflurry/core";
 import { loadTheme, Renderer } from "@contentflurry/render";
+import { markdownToDoc } from "@contentflurry/text";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   contentAsk,

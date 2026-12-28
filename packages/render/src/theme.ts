@@ -123,10 +123,7 @@ export function compileTheme(
   };
   modules["@contentflurry/theme-sdk"] = shared("@contentflurry/theme-sdk", ["index.tsx"]);
   // The package on npm has this one compiled already.
-  modules["@contentflurry/schema/video"] = shared("@contentflurry/schema", [
-    "video.ts",
-    "video.js",
-  ]);
+  modules["@contentflurry/text/video"] = shared("@contentflurry/text", ["video.ts", "video.js"]);
   modules["@contentflurry/schema/code"] = shared("@contentflurry/schema", ["code.ts", "code.js"]);
   modules["@contentflurry/collections/client"] = shared("@contentflurry/collections", [
     "query/client.ts",

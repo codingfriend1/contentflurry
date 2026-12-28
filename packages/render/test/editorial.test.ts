@@ -2,11 +2,11 @@ import { fileURLToPath } from "node:url";
 import {
   Broker,
   contrastRatio,
-  markdownToDoc,
   openDatabase,
   type Principal,
   themeOptionVars,
 } from "@contentflurry/core";
+import { markdownToDoc } from "@contentflurry/text";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
 
