@@ -19,9 +19,6 @@ import { dirname, join, relative, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
-  AgeError,
-  ageDecrypt,
-  ageEncrypt,
   type BackupInfo,
   type Broker,
   backupDatabase,
@@ -34,6 +31,7 @@ import {
   type Principal,
   readBackupName,
 } from "@contentflurry/core";
+import { AgeError, ageDecrypt, ageEncrypt } from "@contentflurry/security";
 import {
   type S3,
   type S3Account,

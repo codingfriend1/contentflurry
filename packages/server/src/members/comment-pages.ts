@@ -2,14 +2,13 @@ import { randomBytes } from "node:crypto";
 import {
   type Broker,
   type ContentFlurryError,
-  checkToken,
   commentLength,
   commentNameLength,
   heldCommentMinutes as heldMinutes,
   isContentFlurryError,
   type MemberSession,
-  signedToken,
 } from "@contentflurry/core";
+import { checkToken, signedToken } from "@contentflurry/security";
 import { type Context, Hono, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";

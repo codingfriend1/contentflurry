@@ -1,10 +1,10 @@
 import { Decrypter, Encrypter, generateX25519Identity, identityToRecipient } from "age-encryption";
 
 /**
- * Backups are locked in the age file format (age-encryption.org/v1) with X25519 keys, by the reference
+ * Files are locked in the age file format (age-encryption.org/v1) with X25519 keys, by the reference
  * library its author wrote. Whoever holds the recipient ("age1…") can lock a file, and only the
- * identity ("AGE-SECRET-KEY-1…") opens it. A published format means a backup can be opened with the
- * `age` program, without ContentFlurry.
+ * identity ("AGE-SECRET-KEY-1…") opens it. A published format means a file can be opened with the
+ * `age` program too.
  */
 const identityStart = "AGE-SECRET-KEY-1";
 

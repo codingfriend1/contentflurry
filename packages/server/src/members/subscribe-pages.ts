@@ -1,14 +1,7 @@
-import {
-  type Broker,
-  checkToken,
-  isContentFlurryError,
-  sign,
-  signedToken,
-  unconfirmedDays,
-  verify,
-} from "@contentflurry/core";
+import { type Broker, isContentFlurryError, unconfirmedDays } from "@contentflurry/core";
 import { problemFor } from "@contentflurry/errors";
 import { Limit } from "@contentflurry/limits";
+import { checkToken, sign, signedToken, verify } from "@contentflurry/security";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import type { Letter } from "../background/mail.ts";

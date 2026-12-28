@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { checkToken, type Principal } from "@contentflurry/core";
+import type { Principal } from "@contentflurry/core";
 import type { PluginHost } from "@contentflurry/plugins";
+import { checkToken } from "@contentflurry/security";
 import { Hono } from "hono";
 import { etag } from "hono/etag";
 import type { Answering } from "../middleware/answers.ts";

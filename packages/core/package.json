@@ -21,11 +21,11 @@
     "@contentflurry/proofreading": "workspace:*",
     "@contentflurry/query": "workspace:*",
     "@contentflurry/schema": "workspace:*",
+    "@contentflurry/security": "workspace:*",
     "@contentflurry/storage": "workspace:*",
     "@contentflurry/text": "workspace:*",
     "@contentflurry/time-zones": "workspace:*",
     "@contentflurry/visits": "workspace:*",
-    "age-encryption": "0.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

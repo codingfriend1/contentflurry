@@ -1,5 +1,6 @@
-import { type Broker, pagePolicy, signedToken } from "@contentflurry/core";
+import { type Broker, pagePolicy } from "@contentflurry/core";
 import { originMarker, type Renderer, type RenderResult } from "@contentflurry/render";
+import { signedToken } from "@contentflurry/security";
 import type { Context } from "hono";
 import { developerPage, mayShowDetails } from "./errors.ts";
 import type { WhoAsks } from "./who-asks.ts";

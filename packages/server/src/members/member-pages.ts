@@ -3,16 +3,13 @@ import { codeMinutes, sessionDays } from "@contentflurry/authentication";
 import {
   type Broker,
   ContentFlurryError,
-  checkToken,
   isContentFlurryError,
   type MemberMail,
   type MemberSession,
   memberConfirmMinutes,
-  sign,
-  signedToken,
-  verify,
 } from "@contentflurry/core";
 import { problemFor } from "@contentflurry/errors";
+import { checkToken, sign, signedToken, verify } from "@contentflurry/security";
 import { type Context, Hono, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";

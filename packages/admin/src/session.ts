@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { sessionDays } from "@contentflurry/authentication";
-import { ContentFlurryError, type Principal, sign } from "@contentflurry/core";
+import { ContentFlurryError, type Principal } from "@contentflurry/core";
 import type { Problem } from "@contentflurry/errors";
+import { sign } from "@contentflurry/security";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { sessionCookie } from "./login-link.ts";

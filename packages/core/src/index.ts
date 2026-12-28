@@ -263,15 +263,7 @@ export {
   type SavedRule,
   type Unmet,
 } from "./proofreading/rules.ts";
-export { AgeError, ageDecrypt, ageEncrypt, recipientOf } from "./security/age.ts";
-export {
-  checkToken,
-  ensureSecret,
-  previewPath,
-  sign,
-  signedToken,
-  verify,
-} from "./security/signing.ts";
+export { ensureSecret, previewPath } from "./security/site-secret.ts";
 export { isRecord } from "./services/ask.ts";
 export { ContentService, fieldsOf, siteContent } from "./services/content.ts";
 export { GroupService } from "./services/groups.ts";

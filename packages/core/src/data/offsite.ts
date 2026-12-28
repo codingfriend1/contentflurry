@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { oneLine } from "@contentflurry/mail";
+import { type AgeKeys, newAgeKeys, recipientOf } from "@contentflurry/security";
 import type { TypedStorage } from "@contentflurry/storage";
 import {
   checkStorage,
@@ -10,8 +11,7 @@ import {
 import type { Principal } from "../access/principal.ts";
 import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { type AgeKeys, newAgeKeys, recipientOf } from "../security/age.ts";
-import { openPassword, sealPassword } from "../security/sealed-password.ts";
+import { openPassword, sealPassword } from "../security/site-secret.ts";
 import { backupPath, listBackups } from "./backups/files.ts";
 import type { BrokerHost } from "./members.ts";
 
