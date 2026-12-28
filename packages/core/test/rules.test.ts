@@ -1,9 +1,9 @@
 import { type ContentType, f, type } from "@contentflurry/schema";
+import { markdownToDoc } from "@contentflurry/text";
 import { describe, expect, it } from "vitest";
 import { builtInTypes } from "../src/content/built-in-types.ts";
 import {
   Broker,
-  markdownToDoc,
   openDatabase,
   type Principal,
   type Rule,

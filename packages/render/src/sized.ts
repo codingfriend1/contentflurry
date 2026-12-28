@@ -1,4 +1,5 @@
-import { type Broker, blockHtml, cleanHtml, htmlToText } from "@contentflurry/core";
+import type { Broker } from "@contentflurry/core";
+import { blockHtml, cleanHtml, htmlToText } from "@contentflurry/text";
 import { renderPrincipal } from "./viewers.ts";
 
 /**

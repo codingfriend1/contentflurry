@@ -2,7 +2,6 @@ import { type Choice, inputOf } from "@contentflurry/collections/forms";
 import {
   contrastRatio,
   type Doc,
-  docToMarkdown,
   isContentFlurryError,
   typeName as label,
   type Media,
@@ -11,6 +10,7 @@ import {
 } from "@contentflurry/core";
 import { textWidgetName } from "@contentflurry/plugins";
 import type { FieldDef } from "@contentflurry/schema";
+import { docToMarkdown } from "@contentflurry/text";
 import { isTimeZone, timeZones, toZoned, zoneOffset } from "@contentflurry/time-zones";
 import { html } from "hono/html";
 import { shortDate, siteZone, when } from "./dates.ts";

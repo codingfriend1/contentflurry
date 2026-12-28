@@ -1,5 +1,5 @@
 import { createLoginLink } from "@contentflurry/admin";
-import { markdownToDoc } from "@contentflurry/core";
+import { markdownToDoc } from "@contentflurry/text";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { type TestSite, testSite } from "../test-site.ts";
 

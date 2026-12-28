@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { createLoginLink } from "@contentflurry/admin";
-import { markdownToDoc } from "@contentflurry/core";
+import { markdownToDoc } from "@contentflurry/text";
 import type { Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {

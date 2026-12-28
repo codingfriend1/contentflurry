@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { videoPlayers } from "@contentflurry/schema/video";
+import { videoPlayers } from "@contentflurry/text/video";
 import { describe, expect, it } from "vitest";
 import { viewAfterSeconds } from "../src/data/views.ts";
 import {

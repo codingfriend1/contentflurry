@@ -22,13 +22,10 @@
     "@contentflurry/query": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/storage": "workspace:*",
+    "@contentflurry/text": "workspace:*",
     "@contentflurry/time-zones": "workspace:*",
     "@contentflurry/visits": "workspace:*",
     "age-encryption": "0.4.0",
-    "domhandler": "6.0.1",
-    "htmlparser2": "12.0.0",
-    "markdown-it": "15.2.1",
-    "markdown-it-footnote": "4.1.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

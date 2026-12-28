@@ -2,8 +2,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ownerPrincipal } from "@contentflurry/admin";
-import { createLogger, markdownToDoc, readEnv } from "@contentflurry/core";
+import { createLogger, readEnv } from "@contentflurry/core";
 import { testPlugin } from "@contentflurry/plugins";
+import { markdownToDoc } from "@contentflurry/text";
 import { describe, expect, it, vi } from "vitest";
 import { createSite } from "../src/index.ts";
 

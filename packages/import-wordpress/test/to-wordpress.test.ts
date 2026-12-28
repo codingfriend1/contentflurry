@@ -1,14 +1,9 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  Broker,
-  docToMarkdown,
-  markdownToDoc,
-  openDatabase,
-  type Principal,
-} from "@contentflurry/core";
+import { Broker, openDatabase, type Principal } from "@contentflurry/core";
 import { f } from "@contentflurry/schema";
+import { docToMarkdown, markdownToDoc } from "@contentflurry/text";
 import { beforeEach, describe, expect, it } from "vitest";
 import { docToBlocks } from "../src/blocks.ts";
 import { readExport } from "../src/export-file.ts";

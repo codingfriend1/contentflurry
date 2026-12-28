@@ -15,6 +15,7 @@
     "@contentflurry/images": "workspace:*",
     "@contentflurry/sandbox": "workspace:*",
     "@contentflurry/schema": "workspace:*",
+    "@contentflurry/text": "workspace:*",
     "@contentflurry/theme-sdk": "workspace:*",
     "@contentflurry/time-zones": "workspace:*",
     "preact": "11.3.0",

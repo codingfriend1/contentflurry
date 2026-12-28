@@ -2,7 +2,7 @@ import { type ChildNode, type Element, isTag, isText } from "domhandler";
 import { parseDocument } from "htmlparser2";
 
 // Old HTML kept from another site (`legacyHtml` blocks). Whoever wrote the document wrote the HTML,
-// so it's never trusted: it's cleaned each time a page is drawn (invariant 7). Nothing of the input
+// so it's never trusted: it's cleaned each time a page is drawn. Nothing of the input
 // is copied through. It's parsed, and a new piece of HTML is written with only the elements and
 // attributes listed here, so anything not listed, or invented later, is left out.
 

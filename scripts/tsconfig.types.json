@@ -14,6 +14,7 @@
     "../packages/schema/src",
     "../packages/theme-sdk/src",
     "../packages/*/src/**/*.d.ts",
+    "../libraries/*/src/**/*.d.ts",
     "../libraries/collections/src/schema/define.ts",
     "../libraries/collections/src/query/client.ts",
     "../libraries/collections/src/formats/formats.ts",

@@ -1,5 +1,5 @@
-import { blockHtml, cleanHtml, type PMNode } from "@contentflurry/core";
-import { videoEmbed } from "@contentflurry/schema/video";
+import { blockHtml, cleanHtml, type PMNode } from "@contentflurry/text";
+import { videoEmbed } from "@contentflurry/text/video";
 
 // Formatted text as WordPress's editor saves it: HTML with a comment around each block. The HTML has to
 // be what that editor would write itself, or it says the block has a mistake in it.

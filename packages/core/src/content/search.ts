@@ -1,4 +1,4 @@
-import { blockHtml, htmlToText } from "./html-blocks.ts";
+import { blockHtml, htmlToText } from "@contentflurry/text";
 
 // Full-text search over published content, in SQLite's FTS5. Only the broker uses this.
 

@@ -1,5 +1,5 @@
 import type { ContentType } from "@contentflurry/schema";
-import { docToMarkdown, markdownToDoc } from "./markdown.ts";
+import { docToMarkdown, markdownToDoc } from "@contentflurry/text";
 
 type Fields = Record<string, unknown>;
 

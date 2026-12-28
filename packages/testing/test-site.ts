@@ -3,15 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ownerPrincipal } from "@contentflurry/admin";
-import {
-  createLogger,
-  markdownToDoc,
-  maxChain,
-  type Principal,
-  readEnv,
-  siteTheme,
-} from "@contentflurry/core";
+import { createLogger, maxChain, type Principal, readEnv, siteTheme } from "@contentflurry/core";
 import { createSite, type Site, type SiteOptions } from "@contentflurry/server";
+import { markdownToDoc } from "@contentflurry/text";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 

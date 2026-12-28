@@ -233,6 +233,9 @@ importers:
       '@contentflurry/server':
         specifier: workspace:*
         version: link:../../packages/server
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../../libraries/text
       '@contentflurry/theme-editorial':
         specifier: workspace:*
         version: link:../../themes/editorial
@@ -360,6 +363,21 @@ importers:
         specifier: 1.0.20
         version: 1.0.20
 
+  libraries/text:
+    dependencies:
+      domhandler:
+        specifier: 6.0.1
+        version: 6.0.1
+      htmlparser2:
+        specifier: 12.0.0
+        version: 12.0.0
+      markdown-it:
+        specifier: 15.2.1
+        version: 15.2.1
+      markdown-it-footnote:
+        specifier: 4.1.0
+        version: 4.1.0
+
   libraries/time-zones: {}
 
   libraries/visits:
@@ -406,6 +424,9 @@ importers:
       '@contentflurry/storage':
         specifier: workspace:*
         version: link:../../libraries/storage
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../../libraries/text
       '@contentflurry/time-zones':
         specifier: workspace:*
         version: link:../../libraries/time-zones
@@ -452,6 +473,9 @@ importers:
       '@contentflurry/server':
         specifier: workspace:*
         version: link:../server
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../../libraries/text
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@4.13.28)
@@ -500,6 +524,9 @@ importers:
       '@contentflurry/storage':
         specifier: workspace:*
         version: link:../../libraries/storage
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../../libraries/text
       '@contentflurry/time-zones':
         specifier: workspace:*
         version: link:../../libraries/time-zones
@@ -509,18 +536,6 @@ importers:
       age-encryption:
         specifier: 0.4.0
         version: 0.4.0
-      domhandler:
-        specifier: 6.0.1
-        version: 6.0.1
-      htmlparser2:
-        specifier: 12.0.0
-        version: 12.0.0
-      markdown-it:
-        specifier: 15.2.1
-        version: 15.2.1
-      markdown-it-footnote:
-        specifier: 4.1.0
-        version: 4.1.0
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -575,6 +590,9 @@ importers:
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../../libraries/text
       '@contentflurry/time-zones':
         specifier: workspace:*
         version: link:../../libraries/time-zones
@@ -637,6 +655,9 @@ importers:
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../../libraries/text
       acorn:
         specifier: 8.19.2
         version: 8.19.2
@@ -667,6 +688,9 @@ importers:
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../../libraries/text
       '@contentflurry/theme-sdk':
         specifier: workspace:*
         version: link:../theme-sdk
@@ -757,6 +781,9 @@ importers:
       '@contentflurry/storage':
         specifier: workspace:*
         version: link:../../libraries/storage
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../../libraries/text
       '@contentflurry/theme-editorial':
         specifier: workspace:*
         version: link:../../themes/editorial
@@ -791,6 +818,9 @@ importers:
       '@contentflurry/server':
         specifier: workspace:*
         version: link:../server
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../../libraries/text
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@4.13.28)
@@ -807,6 +837,9 @@ importers:
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../../libraries/text
       preact:
         specifier: 11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -891,6 +924,9 @@ importers:
       '@contentflurry/server':
         specifier: workspace:*
         version: link:../packages/server
+      '@contentflurry/text':
+        specifier: workspace:*
+        version: link:../libraries/text
       '@contentflurry/theme-sdk':
         specifier: workspace:*
         version: link:../packages/theme-sdk

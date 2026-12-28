@@ -1,4 +1,4 @@
-import { blockHtml, htmlToText } from "@contentflurry/core";
+import { blockHtml, htmlToText } from "@contentflurry/text";
 
 // Head tags, feeds and the sitemap. Core makes these for every theme, so a site doesn't lose its
 // search ranking or subscribers because a theme forgot them.

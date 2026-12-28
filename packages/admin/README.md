@@ -27,7 +27,7 @@ A page works first. Then a script in `client/` adds speed: results while typing,
 
 ## The editor
 
-Tiptap, with the same nodes and attributes as what's stored, in [`markdown.ts`](../core/src/content/markdown.ts). [`fits.ts`](editor/fits.ts) checks that a text comes out of the editor exactly as it went in. When one wouldn't, it's edited as Markdown, so opening something can never lose part of it.
+Tiptap, with the same nodes and attributes as what's stored, in [`markdown.ts`](../../libraries/text/src/markdown.ts). [`fits.ts`](editor/fits.ts) checks that a text comes out of the editor exactly as it went in. When one wouldn't, it's edited as Markdown, so opening something can never lose part of it.
 
 Adding a kind of block means adding it in both, and in the theme SDK's `RichText`, which draws it.
 

@@ -1,9 +1,9 @@
-import { videoEmbed } from "@contentflurry/schema/video";
 import MarkdownIt from "markdown-it";
 import footnotePlugin from "markdown-it-footnote";
-import { blockHtml } from "./html-blocks.ts";
+import { blockHtml } from "./html.ts";
+import { videoEmbed } from "./video.ts";
 
-// Agents and the simple admin editor write Markdown; content is stored as ProseMirror JSON (invariant 7).
+// People and agents write Markdown, and what's stored is ProseMirror JSON, never markup.
 // Node types: doc, paragraph, heading, bulletList, orderedList, listItem, blockquote, codeBlock,
 // horizontalRule, image, embed, table, tableRow, tableHeader, tableCell, footnotes, footnote,
 // legacyHtml, callout, banner, features, feature, themeBlock, button, plugin; inline: text, hardBreak, footnoteRef.
@@ -40,8 +40,8 @@ const foreign = new MarkdownIt({ html: true, linkify: true }).use(footnotePlugin
 export const foreignMarkdownToHtml = (markdown: string): string => foreign.render(markdown);
 
 /**
- * Blocks made of other blocks, written between `::: callout` and `:::` (D-123). Any other name is a
- * block of some theme's own (D-136).
+ * Blocks made of other blocks, written between `::: callout` and `:::`. Any other name is a
+ * block of some theme's own.
  */
 const sections = /^(:{3,})[ \t]*(?:callout[ \t]+(tip|warning)|([a-z][a-z0-9-]{0,39}))[ \t]*$/;
 const coreSections = new Set(["callout", "banner", "features"]);

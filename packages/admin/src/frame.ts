@@ -7,7 +7,7 @@ import {
   PublishStopped,
   toProblem,
 } from "@contentflurry/core";
-import { videoPlayers } from "@contentflurry/schema/video";
+import { videoPlayers } from "@contentflurry/text/video";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { html, raw } from "hono/html";

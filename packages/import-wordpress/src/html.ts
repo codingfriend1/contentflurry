@@ -4,8 +4,8 @@ import {
   normalizeInline,
   type PMMark,
   type PMNode,
-} from "@contentflurry/core";
-import { videoEmbed } from "@contentflurry/schema/video";
+} from "@contentflurry/text";
+import { videoEmbed } from "@contentflurry/text/video";
 import { type ChildNode, type Element, isTag, isText } from "domhandler";
 import { parseDocument } from "htmlparser2";
 

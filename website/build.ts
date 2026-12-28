@@ -17,9 +17,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ownerPrincipal } from "@contentflurry/admin";
 import { exportSite } from "@contentflurry/cli";
-import { createLogger, errorCodes, markdownToDoc, readEnv } from "@contentflurry/core";
+import { createLogger, errorCodes, readEnv } from "@contentflurry/core";
 import { statusMessages } from "@contentflurry/errors";
 import { createSite } from "@contentflurry/server";
+import { markdownToDoc } from "@contentflurry/text";
 import { apiPage, exampleApi } from "./api-page.ts";
 import { searchEntries } from "./search-entries.ts";
 

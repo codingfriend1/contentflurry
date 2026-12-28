@@ -6,7 +6,7 @@ import type { Content, Item } from "@contentflurry/schema/content";
 export type { MediaData } from "@contentflurry/schema/content";
 
 import type { Insights } from "@contentflurry/schema/insights";
-import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/schema/video";
+import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/text/video";
 
 export { formatMoney } from "@contentflurry/collections/formats";
 export type { Content, ContentOf, FindOptions, Item } from "@contentflurry/schema/content";

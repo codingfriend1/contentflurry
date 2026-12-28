@@ -1,4 +1,4 @@
-import { markdownToDoc } from "@contentflurry/core";
+import { markdownToDoc } from "@contentflurry/text";
 import { describe, expect, it } from "vitest";
 import { fitsEditor } from "../editor/fits.ts";
 import { normalizeDoc } from "../editor/normalize.ts";

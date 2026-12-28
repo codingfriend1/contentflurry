@@ -5,7 +5,6 @@ import { ownerPrincipal } from "@contentflurry/admin";
 import {
   configSchema,
   createLogger,
-  markdownToDoc,
   type Permission,
   type Principal,
   previewPath,
@@ -13,6 +12,7 @@ import {
 } from "@contentflurry/core";
 import type { PluginPermission } from "@contentflurry/plugins";
 import { f, type } from "@contentflurry/schema";
+import { markdownToDoc } from "@contentflurry/text";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSite, type Site } from "../src/index.ts";
 

@@ -1,4 +1,4 @@
-import { docToMarkdown, htmlToText, markdownToDoc, type PMNode } from "@contentflurry/core";
+import { docToMarkdown, htmlToText, markdownToDoc, type PMNode } from "@contentflurry/text";
 import { describe, expect, it } from "vitest";
 import { type ConvertContext, htmlToDoc, imageSources } from "../src/index.ts";
 

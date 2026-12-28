@@ -2,8 +2,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { f, type } from "@contentflurry/schema";
+import { markdownToDoc } from "@contentflurry/text";
 import { describe, expect, it } from "vitest";
-import { Broker, markdownToDoc, openDatabase, type Principal, toProblem } from "../src/index.ts";
+import { Broker, openDatabase, type Principal, toProblem } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };

@@ -1,4 +1,5 @@
-import { ContentFlurryError, htmlToText, isContentFlurryError } from "@contentflurry/core";
+import { ContentFlurryError, isContentFlurryError } from "@contentflurry/core";
+import { htmlToText } from "@contentflurry/text";
 import type { Fetcher } from "./fetch.ts";
 import {
   hasPage,

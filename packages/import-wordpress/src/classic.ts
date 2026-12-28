@@ -1,5 +1,5 @@
-import { foreignMarkdownToHtml } from "@contentflurry/core";
-import { videoEmbed } from "@contentflurry/schema/video";
+import { foreignMarkdownToHtml } from "@contentflurry/text";
+import { videoEmbed } from "@contentflurry/text/video";
 
 // An export file has posts as they were typed, not as WordPress shows them. This does what WordPress
 // would before showing one: paragraphs from empty lines, players from video addresses, and the
