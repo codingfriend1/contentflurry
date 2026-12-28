@@ -6,7 +6,7 @@ import type { Doc, FindOptions } from "./broker/types.ts";
 import type { BrokerHost } from "./members.ts";
 
 /** What the order of items needs from the broker. */
-export interface OrderHost extends BrokerHost {
+interface OrderHost extends BrokerHost {
   find(p: Principal, type: string, options: FindOptions): Doc[];
   may(p: Principal, op: Operation, type: string): boolean;
   permissionsAbout(p: Principal, op: Operation, type: string): DataPermission[];

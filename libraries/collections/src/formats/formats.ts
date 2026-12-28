@@ -42,7 +42,7 @@ const symbols: Record<string, string> = {
 };
 
 /** How many digits come after the point: 2 for USD, 0 for JPY. */
-export function moneyDigits(currency: string): number {
+function moneyDigits(currency: string): number {
   return noDigits.has(currency) ? 0 : threeDigits.has(currency) ? 3 : 2;
 }
 

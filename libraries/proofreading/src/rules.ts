@@ -38,7 +38,7 @@ export interface Rule<C extends string = string> {
 }
 
 /** What a rule's problem is checked against: the kinds, which of them rules may be about, and the ready-made checks each one has. */
-export interface RuleSite {
+interface RuleSite {
   types: Kinds;
   allowed: readonly string[];
   checksOf: (type: string) => readonly string[];

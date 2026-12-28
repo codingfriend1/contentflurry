@@ -6,7 +6,7 @@ import { type ContentType, f, type } from "@contentflurry/schema";
  */
 
 /** How dates look on the site, each written as the last day of 2026. */
-export const dateStyles = [
+const dateStyles = [
   "December 31, 2026",
   "31 December 2026",
   "Dec 31, 2026",

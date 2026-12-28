@@ -104,7 +104,7 @@ export const allSaid = (unmet: readonly Unmet[], verdicts: readonly PublishVerdi
   ].join(" ");
 
 /** What a plugin gave up on. */
-export interface PluginProblem {
+interface PluginProblem {
   plugin: string;
   count: number;
   last: string;

@@ -123,11 +123,11 @@ export interface MemberMail {
 }
 
 /** A notice waiting to go out. */
-export interface WaitingMemberMail extends MemberMail {
+interface WaitingMemberMail extends MemberMail {
   id: string;
 }
 
-export interface MemberExport {
+interface MemberExport {
   exportedAt: string;
   account: {
     id: string;

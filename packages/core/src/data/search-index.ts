@@ -1,15 +1,8 @@
+import { slips } from "@contentflurry/errors";
 import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import type { Fields, Operation } from "../access/role.ts";
-import {
-  forgiven,
-  ftsQuery,
-  matchEnd,
-  matchStart,
-  slips,
-  textOf,
-  wordsOf,
-} from "../content/search.ts";
+import { forgiven, ftsQuery, matchEnd, matchStart, textOf, wordsOf } from "../content/search.ts";
 import type { Doc, DocRow } from "./broker/types.ts";
 import type { BrokerHost } from "./members.ts";
 

@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { plainIssue } from "@contentflurry/errors";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { plainIssue } from "../errors/did-you-mean.ts";
 import { type ContentFlurryConfig, configSchema } from "./config-schema.ts";
 
 export const configFileName = "contentflurry.config.ts";

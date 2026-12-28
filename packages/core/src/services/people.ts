@@ -6,7 +6,7 @@ import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { existing } from "../errors/existing.ts";
 import { type Ask, whole } from "./ask.ts";
 
-export interface PeopleServiceOptions {
+interface PeopleServiceOptions {
   /** What the plugin's `emails` says, which each email to people ends with. */
   why?: string;
 }

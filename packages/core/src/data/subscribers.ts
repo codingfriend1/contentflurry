@@ -62,7 +62,7 @@ export interface SubscriberSettings {
   pictures: boolean;
 }
 
-export interface Subscriber {
+interface Subscriber {
   id: string;
   email: string;
   addedAt: string;

@@ -3,7 +3,7 @@ import type { Doc, DocRow, PathMatch } from "./broker/types.ts";
 import type { Database } from "./database.ts";
 
 /** What finding a page by its path needs from the broker. */
-export interface PathHost {
+interface PathHost {
   db: Database;
   defaultLocale: string;
   row(id: string): DocRow;

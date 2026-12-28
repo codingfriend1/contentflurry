@@ -20,7 +20,7 @@ export interface ApiInput {
   description?: string;
   schema?: Schema;
 }
-export interface ApiOperation {
+interface ApiOperation {
   operationId: string;
   summary: string;
   description?: string;

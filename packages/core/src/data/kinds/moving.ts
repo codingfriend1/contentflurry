@@ -33,7 +33,7 @@ import {
 export type Place = string | { add: true } | null;
 
 /** A field with something in it, and where that could go. */
-export interface FieldToPlace {
+interface FieldToPlace {
   name: string;
   label: string;
   /** How many items have something in it. */

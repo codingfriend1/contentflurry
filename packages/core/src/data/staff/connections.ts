@@ -26,7 +26,7 @@ const registrationsPerHour = 30;
 export const accessPrefix = "cfa_";
 const refreshPrefix = "cfr_";
 
-export interface ConnectionClient {
+interface ConnectionClient {
   id: string;
   name: string;
   redirectUris: string[];

@@ -1,3 +1,4 @@
+import { didYouMean } from "@contentflurry/errors";
 import { type Find, type Records, searching } from "@contentflurry/query";
 import { isTest } from "@contentflurry/query/compare";
 import { type ContentType, linksTo } from "@contentflurry/schema";
@@ -6,7 +7,6 @@ import type { Principal } from "../../access/principal.ts";
 import { builtInTypes } from "../../content/built-in-types.ts";
 import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { didYouMean } from "../../errors/did-you-mean.ts";
 import { testsOf } from "../../query/asked.ts";
 import type { Images } from "../images/images.ts";
 import { mostSql } from "../insights.ts";

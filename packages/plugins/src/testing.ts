@@ -56,7 +56,7 @@ interface SentRequest {
 }
 
 /** Something you `add`ed, for what happens to it or is drawn on its page. */
-export interface TestItem {
+interface TestItem {
   id: string;
   type?: string;
   locale?: string;
@@ -70,7 +70,7 @@ export interface TestView extends Partial<Omit<View, "id">> {
 }
 
 /** Who is looking or pressing. Each `name` counts once, as each browser does on a site. */
-export interface TestVisitor {
+interface TestVisitor {
   name?: string;
   member?: boolean;
   /** A member who's signed in with this address, for `user.me` and what counts once for each member. */

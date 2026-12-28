@@ -310,7 +310,7 @@ export const viewGroups = [
 export type ViewsBy = (typeof viewGroups)[number];
 
 /** What groups can be sorted by, the most first. */
-export const viewSorts = {
+const viewSorts = {
   views: "views",
   visits: "visits",
   reads: "reads",
@@ -376,7 +376,7 @@ const groupBy: Record<Exclude<ViewsBy, "leftOut">, string> = {
   timeRange: timeKey,
 };
 
-export interface ViewSummary {
+interface ViewSummary {
   views: number;
   reads: number;
   leftOut: number;

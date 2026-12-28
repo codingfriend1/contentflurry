@@ -31,7 +31,7 @@ const refuse = (reason: string): never => {
 };
 
 /** What goes when a type is removed with everything in it. */
-export interface TypeContents {
+interface TypeContents {
   items: number;
   live: number;
   trashed: number;

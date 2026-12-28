@@ -26,16 +26,7 @@ export interface AbilityPermission {
 }
 
 /** The eight kinds of limit. An ability says which it takes. */
-export const limitKinds = [
-  "to",
-  "for",
-  "carries",
-  "most",
-  "when",
-  "if",
-  "confirm",
-  "tell",
-] as const;
+const limitKinds = ["to", "for", "carries", "most", "when", "if", "confirm", "tell"] as const;
 export type LimitKind = (typeof limitKinds)[number];
 
 export interface Limits {
@@ -71,7 +62,7 @@ export type To =
   | { record: readonly string[] }
   | { addresses: readonly string[] };
 
-export type Per = "each" | "hour" | "day" | "month";
+type Per = "each" | "hour" | "day" | "month";
 /**
  * A count, or an amount of money. `per: "each"` is one request; the others are the last hour, 24
  * hours or 30 days, counted for each person or for the whole app.
@@ -136,7 +127,7 @@ export interface Use {
   at: Date;
 }
 
-export interface Deciding {
+interface Deciding {
   /** The app's time zone, for `when`. */
   timeZone: string;
   /** How much of a cap was used already in its period. */
@@ -145,7 +136,7 @@ export interface Deciding {
   table?(name: string): Table | undefined;
 }
 
-export type Decision =
+type Decision =
   | {
       ok: true;
       confirm: "none" | "passkey" | "secondPerson";

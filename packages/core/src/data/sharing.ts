@@ -10,7 +10,7 @@ import type { BrokerHost } from "./members.ts";
 type Item = Origin & { type: string };
 
 /** What sharing needs from the broker. */
-export interface SharingHost extends BrokerHost {
+interface SharingHost extends BrokerHost {
   row(id: string): DocRow;
   /** An item of a kind that's never published, or null. */
   plainItem(id: string): Item | null;

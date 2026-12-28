@@ -105,7 +105,7 @@ export interface Version {
 export type Call = (collection: string, verb: string, ask: Record<string, unknown>) => unknown;
 
 /** What an app adds to the client. */
-export interface ClientOptions {
+interface ClientOptions {
   /** Makes what came back into the app's records, such as giving each methods. Arrays come one by one. */
   // biome-ignore lint/suspicious/noExplicitAny: what comes back is the app's own JSON
   record?: (found: any) => any;

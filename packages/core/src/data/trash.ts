@@ -14,7 +14,7 @@ import { slugTaken } from "./paths.ts";
 import type { PlainKinds } from "./plain-kinds.ts";
 
 /** What the trash needs from the broker. */
-export interface TrashHost extends BrokerHost {
+interface TrashHost extends BrokerHost {
   types: Readonly<Record<string, ContentType>>;
   typeDef(type: string): ContentType;
   titleOf(type: string): string;

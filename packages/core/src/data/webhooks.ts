@@ -65,7 +65,7 @@ export const webhookEvents = {
 
 export type WebhookEvent = keyof typeof webhookEvents;
 /** What a message is about. `webhook.test` is the one sent by the test button. */
-export type DeliveryEvent = WebhookEvent | "webhook.test";
+type DeliveryEvent = WebhookEvent | "webhook.test";
 
 /** What a person fills in. The form, the check in the admin and the check here all come from it. */
 export const webhook = {
