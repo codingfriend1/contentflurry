@@ -1,4 +1,4 @@
-import type { ContentType } from "@contentflurry/schema";
+import type { ContentType, PluginContentType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { isPluginKind, pluralOf } from "../../content/type-names.ts";
 import { renameType } from "../fit-content.ts";
@@ -35,7 +35,7 @@ export class PluginKinds {
    * content like any other (D-140, D-199).
    * Returns the types that had to stay private.
    */
-  set(types: Record<string, ContentType>): string[] {
+  set(types: Record<string, PluginContentType>): string[] {
     const kept: string[] = [];
     // Looked at before anything changes, so it's all of a plugin's types or none.
     for (const [name, def] of Object.entries(types)) this.host.checkNames(name, def);
@@ -44,7 +44,7 @@ export class PluginKinds {
       const opening = Boolean(def.route || def.drafts);
       const open = opening && this.opens(name);
       if (opening && !open) kept.push(name);
-      const { route: _, drafts: __, ...hidden } = def;
+      const { route: _, drafts: __, managedBy: ___, ...hidden } = def;
       this.host.known.plugin.set(name, def);
       // A copy, since a site can add fields to one with pages.
       const own = this.host.addressed(name, { ...(open ? def : hidden) });

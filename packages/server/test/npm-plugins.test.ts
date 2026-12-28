@@ -9,13 +9,13 @@ import { entry, openWithNpm, signed } from "./npm-registry.ts";
 
 const pkg = "contentflurry-plugin-waves";
 
-const source = (over: { version?: string; text?: string; more?: string } = {}) =>
+const source = (over: { version?: string; text?: string; more?: string; content?: string } = {}) =>
   `import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "waves",
   version: "${over.version ?? "1.0.0"}",
   description: "Waves at everyone.",
-  content: { note: { titleField: "text", fields: { text: f.text() } } },
+  content: { ${over.content ?? 'note: { titleField: "text", fields: { text: f.text() } }'} },
   ${over.more ?? ""}
   widgets: { wave: { areas: ["footer"], render: () => "${over.text ?? "A friendly wave"}" } },
 });
@@ -175,6 +175,62 @@ describe("plugins from npm", () => {
 
     // The one that collected it may come back.
     expect((await s.add()).headers.get("location")).toContain("done=added");
+  });
+
+  it("lists its content where managedBy says, whether or not it's published", async () => {
+    const s = await open();
+    const fields =
+      'titleField: "text", fields: { text: f.text(), slug: f.slug({ from: "text", unique: true, required: true }) }';
+    s.publish("1.0.0", {
+      content: `kept: { ${fields} },
+        sent: { managedBy: "plugin", ${fields} },
+        page: { route: "/waves/:slug", ${fields} },
+        brought: { managedBy: "plugin", route: "/brought/:slug", ${fields} }`,
+    });
+    await s.post("/admin/plugins/npm/look", { package: pkg });
+    const offer = await s.look(`/admin/plugins/npm/look?package=${pkg}`);
+    expect(offer).toContain("which you find under Plugins");
+    expect(offer).toContain("which you find under Content");
+    await s.add();
+    const lists = (html: string) =>
+      [
+        ...new Set(
+          [...html.matchAll(/\/admin\/content\/plugins\.waves\.(\w+)"/g)].map((m) => m[1]),
+        ),
+      ].sort();
+    expect(lists(await s.look("/admin/area/content"))).toEqual(["kept", "page"]);
+    expect(lists(await s.look("/admin/plugins"))).toEqual(["brought", "sent"]);
+
+    // People add and change what's managed in the admin, private or not.
+    const kept = "plugins.waves.kept";
+    expect(await s.look(`/admin/new/${kept}`)).not.toContain("Save draft");
+    await s.post(`/admin/save/${kept}`, { text: "A swell" });
+    const owner = s.broker.principal(ownerPrincipal);
+    const [item] = s.broker.find(owner, kept, { drafts: true });
+    expect(item?.data.text).toBe("A swell");
+    await s.post(`/admin/save/${kept}`, { _id: item?.id ?? "", text: "A bigger swell" });
+    const list = await s.look(`/admin/content/${kept}`);
+    expect(list).toContain("A bigger swell");
+    expect(list).toContain(`/admin/collected/${kept}.csv`);
+    expect(list).not.toContain("Unpublish");
+    // It's still private: plugins' and agents' wildcards leave it out.
+    expect(s.broker.isCollected(kept)).toBe(true);
+
+    // What the plugin manages has no form, even when it's published.
+    for (const name of ["sent", "brought"]) {
+      const type = `plugins.waves.${name}`;
+      const { id } = s.broker.createDraft(owner, type, { text: "From far away" });
+      const seen = await s.look(`/admin/content/${type}`);
+      expect(seen).toContain("From far away");
+      expect(seen).not.toContain(`/admin/new/${type}`);
+      expect((await s.page(`/admin/new/${type}`)).status).toBe(404);
+      expect((await s.page(`/admin/edit/${id}`)).headers.get("location")).toBe(
+        `/admin/content/${type}`,
+      );
+      const saved = await s.post(`/admin/save/${type}`, { _id: id, text: "Changed" });
+      expect(saved.status).toBe(404);
+      expect(await s.look(`/admin/collected/${type}.csv`)).toContain("From far away");
+    }
   });
 
   it("gives one from before 0.24.0 what it kept, when its package has a version that runs here", async () => {

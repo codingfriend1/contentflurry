@@ -11,11 +11,12 @@ const maxMessage = 2000;
 
 export default definePlugin({
   name: "contact",
-  version: "1.3.5",
+  version: "1.3.6",
   description:
     "Adds a contact form to your contact page, keeps the messages on your site and tells you about each one.",
   content: {
     message: {
+      managedBy: "plugin",
       titleField: "email",
       fields: {
         email: f.email({ required: true, indexed: true, label: "Email" }),

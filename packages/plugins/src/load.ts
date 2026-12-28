@@ -9,7 +9,7 @@ import {
   readSources,
   runInSandbox,
 } from "@contentflurry/render";
-import { type ContentType, erasableFields } from "@contentflurry/schema";
+import { erasableFields, type PluginContentType } from "@contentflurry/schema";
 import { infoOf, type LoadedPlugin, manifestSchema, type PluginInfo } from "./definition.ts";
 import { inferPermissions } from "./infer.ts";
 import {
@@ -234,6 +234,6 @@ function notItsOwn(
 }
 
 /** Content types the plugins bring, to add to the site's own. */
-export function pluginTypes(plugins: readonly LoadedPlugin[]): Record<string, ContentType> {
+export function pluginTypes(plugins: readonly LoadedPlugin[]): Record<string, PluginContentType> {
   return Object.assign({}, ...plugins.map((p) => p.info.types));
 }

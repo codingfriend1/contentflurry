@@ -1,6 +1,6 @@
 // The plugin SDK runs inside the plugin sandbox (QuickJS in WebAssembly), where the only things it can
 // import are `f` and what JSX becomes.
-import type { ContentType, Field, Holds } from "@contentflurry/schema";
+import type { Field, Holds, PluginContentType } from "@contentflurry/schema";
 
 import type {
   Content,
@@ -18,7 +18,7 @@ import type { GroupsApi, People } from "@contentflurry/schema/people";
 import type { ComponentChildren, VNode } from "preact";
 import { jsx } from "preact/jsx-runtime";
 
-export type { ContentType, Field, FieldDef } from "@contentflurry/schema";
+export type { ContentType, Field, FieldDef, PluginContentType } from "@contentflurry/schema";
 export type { Content, ContentOf, Fields, FindOptions, Item } from "@contentflurry/schema/content";
 export { f, settings } from "@contentflurry/schema/f";
 export type {
@@ -477,7 +477,7 @@ export interface PluginDefinition<
    * With a `url`, such as `/books/:slug`, each item has a page that anyone can read, and people and
    * agents work with it like any content. Without one it's private, for what visitors send.
    */
-  content?: Record<string, Omit<ContentType, "single">>;
+  content?: Record<string, PluginContentType>;
   /** What the owner can change in the admin. Handlers read it as `options`. */
   settings?: S;
   /** What it shows on pages, e.g. `{ signup: { areas: ["footer", "*"], render: ({ options }) => <form>…</form> } }`. */
@@ -886,7 +886,7 @@ export function definePlugin<
   W = Record<never, never>,
   V extends string = never,
 >(
-  definition: { name: N; content?: Record<K, Omit<ContentType, "single">> } & PluginDefinition<
+  definition: { name: N; content?: Record<K, PluginContentType> } & PluginDefinition<
     S,
     `${InCode<N>}.${K}`,
     W,

@@ -10,6 +10,7 @@ import { html, raw } from "hono/html";
 import { localTime, when } from "../dates.ts";
 import type { AdminEnv } from "../env.ts";
 import { npmCard, npmLink, npmLookup, updateParts, whoMadeIt } from "../extensions.ts";
+import type { OwnList } from "../options.ts";
 import { askFirst, askList, riskLevel, riskSummary } from "../plugin-risk.ts";
 import { andList } from "../role-words.ts";
 import { formData } from "../session.ts";
@@ -19,11 +20,27 @@ const shown = (c: Context<AdminEnv>) => [formData(c).permission ?? []].flat().ma
 const permissionFields = (list: readonly string[]) =>
   list.map((x) => html`<input type="hidden" name="permission" value="${x}" />`);
 
+/** What a plugin keeps private, and where the owner finds it. */
+const keptBy = (lists: readonly OwnList[], named: (type: string) => string): string => {
+  const said = (
+    [
+      ["plugin", "Plugins"],
+      ["admin", "Content"],
+    ] as const
+  ).flatMap(([who, area]) => {
+    const mine = lists.filter((l) => l.managedBy === who).map((l) => named(l.type).toLowerCase());
+    return mine.length
+      ? [` It keeps its own list of ${andList(mine)}, which you find under ${area}.`]
+      : [];
+  });
+  return said.length ? `${said.join("")} Claude can't see that unless you allow it.` : "";
+};
+
 /** What a plugin may do, before it's added. */
-const mayDo = (asks: readonly PluginAsk[], keeps: string[]) =>
+const mayDo = (asks: readonly PluginAsk[], keeps: string) =>
   html`${riskSummary(asks)}${askList(asks)}
     <p class="muted">Like any plugin, it can also show things where your theme has a place for them, and take in
-      forms that visitors send.${keeps.length ? ` It keeps its own list of ${andList(keeps)}, which you find under Plugins. Claude can't see it unless you allow that.` : ""} It can't do anything else: it runs in a sandbox, with no access to your files, passwords or other sites.</p>`;
+      forms that visitors send.${keeps} It can't do anything else: it runs in a sandbox, with no access to your files, passwords or other sites.</p>`;
 
 /** A high risk is asked about once more, with what it is. */
 const asking = (label: string, asks: readonly PluginAsk[]) => {
@@ -273,7 +290,7 @@ pluginPages.get("/npm/look", async (c) => {
   const { hidden, me, page, options } = c.var;
   const offer = (await options.pluginShelf?.npmOffer(me, c.req.query("package") ?? "")) ?? null;
   if (!offer) return c.redirect("/admin/plugins");
-  const keeps = offer.types.map((t) => typeName(t).toLowerCase());
+  const keeps = keptBy(offer.types, typeName);
   return page(c, {
     title: `Add ${offer.name}`,
     back: ["Plugins", "/admin/plugins"],
@@ -327,7 +344,7 @@ pluginPages.get("/add/:name", async (c) => {
   const { broker, hidden, me, page, options } = c.var;
   const offer = (await options.pluginShelf?.offers(me))?.find((o) => o.id === c.req.param("name"));
   if (!offer) return c.redirect("/admin/plugins");
-  const keeps = offer.types.map((t) => plural(t).toLowerCase());
+  const keeps = keptBy(offer.types, plural);
   return page(c, {
     title: `Add ${offer.label}`,
     back: ["Plugins", "/admin/plugins"],

@@ -9,6 +9,7 @@ summary: Keep what people send, or bring a whole content type with pages of its 
 ```ts
 content: {
   entry: {
+    managedBy: "plugin",
     titleField: "message",
     fields: { message: f.text({ required: true, multiline: true }) },
   },
@@ -30,13 +31,30 @@ It's the same name in a theme and in `doc.type`, which is `"plugins.guestbook.en
 
 ## Where it is in the admin
 
-**Private content is under Plugins.** The owner can read, search, trash and download it, but not edit it, since it's what visitors sent.
+`managedBy` says who looks after it:
+
+| Write | Where the owner finds it |
+|---|---|
+| *nothing*, or `managedBy: "admin"` | Under **Content**, next to posts and pages. People add and edit it in a form made from its fields |
+| `managedBy: "plugin"` | Under **Plugins**. People read, search, trash and download it there, and only your plugin adds and changes it |
+
+**Use `"plugin"` for what your plugin fills itself**, such as what visitors sent or what it brought from a service:
+
+```ts
+entry: {
+  managedBy: "plugin",
+  titleField: "message",
+  fields: { message: f.text({ required: true, multiline: true }) },
+},
+```
 
 ![The admin's menu with Plugins open. Under it are Installed plugins and Guestbook entries, and beside it a list of three messages with a search and a Download CSV button.](../images/plugin-content-private.png)
 
-**Content with a `route`, or with `drafts: true`, is under Content**, next to posts and pages. People write and publish it like a post:
+**Leave it out for what people write**, such as recipes:
 
 ![The admin's menu with Content open. Cooked recipes is in it after Pages, Posts, Categories and Tags, and beside it a list of three live recipes with a New cooked recipe button.](../images/plugin-content-pages.png)
+
+It only changes where people work with it. [Who can see it](#who-can-see-it) and whether it has drafts don't depend on it.
 
 They're named after the plugin and the type. For another name, add `label: "Recipes"` and `one: "Recipe"` beside `titleField`.
 
@@ -47,7 +65,7 @@ What people sent is never deleted with a plugin:
 | Your plugin is | What's in its content |
 |---|---|
 | Turned off | Stays. The owner can read it, and your code doesn't run |
-| Removed in the admin | Stays, and the owner still finds it under **Plugins**. A type with nothing in it goes |
+| Removed in the admin | Stays, and the owner still finds it where it was. A type with nothing in it goes |
 | Added again | Your plugin finds everything as it was |
 | A folder that's taken out of the site | Stays in the database, and shows again when the folder is back |
 
@@ -57,7 +75,7 @@ What people sent is never deleted with a plugin:
 |---|---|
 | *nothing* | Private |
 | `route: "/recipes/:slug"` | A page for each one, in search, the sitemap and the web API |
-| `drafts: true` | No pages, but written and published like a post, such as testimonials |
+| `drafts: true` | No pages, but with drafts, versions and publishing like a post, such as testimonials |
 
 **Decide before anyone uses it.** A type that kept things in private stays private, even if a later version changes this, since what's there may be about people.
 

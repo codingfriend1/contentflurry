@@ -1,4 +1,4 @@
-import { type ContentType, linksTo } from "@contentflurry/schema";
+import { type ContentType, linksTo, type PluginContentType } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { Data, DocRow } from "../broker/types.ts";
@@ -16,7 +16,7 @@ export interface KnownKinds {
   /** The ones this site made. */
   readonly made: Set<string>;
   /** The ones plugins bring, as they describe them. */
-  readonly plugin: Map<string, ContentType>;
+  readonly plugin: Map<string, PluginContentType>;
   /** The ones only a plugin reads and writes. */
   readonly collected: Set<string>;
   /** Fields that were added and removed again. */

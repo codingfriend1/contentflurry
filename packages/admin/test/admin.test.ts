@@ -919,9 +919,12 @@ describe("admin", () => {
     expect(ids.every((id) => broker.get(ownerPrincipal, id).status === "published")).toBe(true);
   });
 
-  it("groups pages into task-based areas and keeps plugin data out of Content", async () => {
+  it("groups pages into task-based areas and keeps what a plugin manages out of Content", async () => {
     broker.pluginKinds.set({
-      newsletter_subscriber: { fields: { email: { kind: "text" } } } as never,
+      newsletter_subscriber: {
+        managedBy: "plugin",
+        fields: { email: { kind: "text" } },
+      } as never,
     });
     const home = (await get("/admin")).text;
     const bar = home.slice(home.indexOf('<nav aria-label="Admin">'), home.indexOf("</nav>"));

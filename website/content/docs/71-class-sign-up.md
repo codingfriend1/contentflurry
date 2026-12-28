@@ -23,6 +23,7 @@ export default definePlugin({
   // The guest list. Each guest is erased when they ask, or a year after the last change.
   content: {
     guest: {
+      managedBy: "plugin",
       titleField: "name",
       fields: {
         name: f.text({ required: true, eraseOnRequest: true, autoEraseAfterDays: 365 }),

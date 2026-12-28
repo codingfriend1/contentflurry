@@ -34,6 +34,7 @@ export default definePlugin({
 
   content: {
     order: {
+      managedBy: "plugin",
       titleField: "what",
       fields: {
         what: f.text(),

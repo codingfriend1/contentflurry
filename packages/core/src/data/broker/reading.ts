@@ -421,9 +421,9 @@ export abstract class Reading extends People {
     );
   }
 
-  /** Everything a plugin collected in one of its types, to take somewhere else. Kept in the activity log. */
+  /** Everything of a kind that's private or that a plugin manages, to take somewhere else. Kept in the activity log. */
   exportCollected(p: Principal, type: string): Doc[] {
-    if (!this.collectedTypes.has(type))
+    if (!this.collectedTypes.has(type) && this.managedBy(type) !== "plugin")
       throw new ContentFlurryError("CF-DOC005", {
         type,
         known: [...this.collectedTypes].join(", "),

@@ -44,13 +44,19 @@ interface ShelfEntry {
   page?: { title: string; slugs: string[] };
 }
 
+/** A private kind a plugin brings, and who looks after it (`PluginContentType.managedBy`). */
+interface OwnList {
+  type: string;
+  managedBy: "admin" | "plugin";
+}
+
 interface PluginOffer extends Omit<ShelfEntry, "folder"> {
   version: string;
   permissions: string[];
   /** The same in plain words, and how risky each is. */
   asks: PluginAsk[];
-  /** Content types it keeps its data in. */
-  types: string[];
+  /** The private kinds it keeps its data in. */
+  types: OwnList[];
 }
 
 /** A plugin on npm as the site last saw it, with what it would do here. */
@@ -59,7 +65,7 @@ export interface NpmOffer extends Omit<NpmPackage, "files" | "fonts"> {
   description: string;
   permissions: string[];
   asks: PluginAsk[];
-  types: string[];
+  types: OwnList[];
   /** Why it can't be added to this site, if it can't. */
   problem: string | null;
 }
@@ -447,6 +453,8 @@ export class SitePlugins extends SiteExtensions {
   }
 }
 
-/** What it keeps for itself. Types with pages are listed with what it may do. */
-const ownLists = (types: LoadedPlugin["info"]["types"]): string[] =>
-  Object.keys(types).filter((t) => !types[t]?.route);
+/** What it keeps private. Kinds that are published are listed with what it may do. */
+const ownLists = (types: LoadedPlugin["info"]["types"]): OwnList[] =>
+  Object.entries(types)
+    .filter(([, { route, drafts }]) => !route && !drafts)
+    .map(([type, { managedBy = "admin" }]) => ({ type, managedBy }));

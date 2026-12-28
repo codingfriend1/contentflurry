@@ -11,7 +11,7 @@ export {
   settings,
   type TaxRecordDays,
 } from "./f.ts";
-export type { ContentType, RateLimit } from "./types.ts";
+export type { ContentType, PluginContentType, RateLimit } from "./types.ts";
 export {
   explicitProblem,
   isCollection,

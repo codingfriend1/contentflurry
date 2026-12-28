@@ -26,6 +26,12 @@ interface ShelfPlugin {
   page?: { title: string; slugs: string[] };
 }
 
+/** A private kind a plugin brings, and who looks after it. */
+export interface OwnList {
+  type: string;
+  managedBy: "admin" | "plugin";
+}
+
 /** A plugin on npm, as the site last saw it, with what it would do here. */
 /** What its publisher says about a package. */
 export type NpmAbout = NpmPackage["about"];
@@ -37,7 +43,7 @@ export interface NpmOffer {
   description: string;
   permissions: string[];
   asks: PluginAsk[];
-  types: string[];
+  types: OwnList[];
   problem: string | null;
   about: NpmAbout;
 }
@@ -71,10 +77,13 @@ interface PluginShelf extends Extensions {
   ): Promise<string>;
   entry(name: string): ShelfPlugin | null;
   /** Those the site doesn't have yet. */
-  offers(
-    p: Principal,
-  ): Promise<
-    (ShelfPlugin & { version: string; permissions: string[]; asks: PluginAsk[]; types: string[] })[]
+  offers(p: Principal): Promise<
+    (ShelfPlugin & {
+      version: string;
+      permissions: string[];
+      asks: PluginAsk[];
+      types: OwnList[];
+    })[]
   >;
   add(p: Principal, name: string, permissions: readonly string[]): Promise<void>;
   remove(p: Principal, name: string): Promise<void>;
