@@ -90,7 +90,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"110 989feb1c1cdc"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"111 e58531d1068b"`);
 });
 
 it("removes the table comments were in before they were items, and keeps the items", () => {
@@ -159,7 +159,7 @@ it("puts the settings that were tables of their own in one record, then drops th
   old.exec("DROP TABLE settings");
   old.close();
   const now = openDatabase(path);
-  const row = now.prepare("SELECT mail, records, cdn FROM settings").get() as Record<
+  const row = now.prepare("SELECT mail, records, offsite FROM settings").get() as Record<
     string,
     string
   >;
@@ -170,7 +170,7 @@ it("puts the settings that were tables of their own in one record, then drops th
     signIn: true,
   });
   expect(JSON.parse(row.records as string)).toEqual({ place: "us", years: 7 });
-  expect(row.cdn).toBeNull();
+  expect(row.offsite).toBeNull();
   const table = "SELECT count(*) AS n FROM sqlite_master WHERE name = 'mail_settings'";
   expect(now.prepare(table).get()).toEqual({ n: 0 });
   now.close();
@@ -184,7 +184,7 @@ it("lets every role that could delete things delete them forever", () => {
     `INSERT INTO roles (id, name, description, permissions, created_at, updated_at)
       VALUES ('${id}', '${id}', '', '${JSON.stringify([{ can, tables: ["posts"], fields: ["all"] }])}', '${at}', '${at}');`;
   old.exec(`${role("deletes", ["see", "delete"])} ${role("reads", ["see"])}
-    PRAGMA user_version = ${latestVersion - 2};`);
+    PRAGMA user_version = ${latestVersion - 3};`);
   old.close();
   const now = openDatabase(path);
   const opens = (id: string) =>
@@ -210,7 +210,7 @@ it("lets every role that could see or change groups still do so", () => {
       VALUES ('${id}', '${id}', '', '${JSON.stringify([{ can, tables: [table], fields: ["all"] }])}', '${at}', '${at}');`;
   old.exec(`${role("looks", ["see"], "members")} ${role("manages", ["see", "write"], "members")}
     ${role("adds", ["create"], "members")} ${role("writes", ["see", "write"], "posts")}
-    PRAGMA user_version = ${latestVersion - 1};`);
+    PRAGMA user_version = ${latestVersion - 2};`);
   old.close();
   const now = openDatabase(path);
   const given = (id: string) =>
@@ -242,7 +242,7 @@ it("keeps one order for each kind as each item's place, with a category's own or
     ${doc("a", "pages", { title: "About" })}
     ${doc("site", "branding", { title: "Bakery", orders: { posts: ["p1", "p2", "p3"], pages: ["a"] } })}
     ${doc("bread", "categories", { name: "Bread", postOrder: ["p3", "p1", "p4", 3] })}
-    PRAGMA user_version = ${latestVersion - 2};
+    PRAGMA user_version = ${latestVersion - 3};
   `);
   old.close();
   const now = openDatabase(path);
@@ -254,5 +254,21 @@ it("keeps one order for each kind as each item's place, with a category's own or
   // The category's posts take the places they had, in its order, and the one it adds goes last.
   expect(placed("posts")).toEqual(["p3", "p2", "p1", "p4"]);
   expect(placed("pages")).toEqual(["a"]);
+  now.close();
+});
+
+it("forgets the token for Cloudflare, which no longer keeps copies of pages", () => {
+  const path = file();
+  const old = openDatabase(path);
+  old.exec(`
+    ALTER TABLE settings ADD COLUMN cdn TEXT;
+    INSERT INTO settings (id, records, cdn) VALUES (1, '{"place":"us","years":7}', '{"token":"locked"}');
+    PRAGMA user_version = ${latestVersion - 1};
+  `);
+  old.close();
+  const now = openDatabase(path);
+  const row = now.prepare("SELECT * FROM settings").get() as Record<string, unknown>;
+  expect(row).not.toHaveProperty("cdn");
+  expect(row.records).toBe('{"place":"us","years":7}');
   now.close();
 });

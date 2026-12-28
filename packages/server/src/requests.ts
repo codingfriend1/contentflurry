@@ -17,7 +17,6 @@ import {
 import type { PluginHost } from "@contentflurry/plugins";
 import type { Renderer } from "@contentflurry/render";
 import { type Context, Hono } from "hono";
-import type { Cdn } from "./background/cdn.ts";
 import type { Mailer } from "./background/mail.ts";
 import type { Offsite } from "./background/offsite.ts";
 import type { startUpdates, Updater } from "./background/updates.ts";
@@ -72,7 +71,6 @@ export interface OpenSite {
   letterTo: (notice: MemberMail) => ReturnType<typeof memberLetter>;
   siteName: () => string;
   publicUrl: string | undefined;
-  cdn: Cdn | undefined;
   offsite: Offsite | undefined;
   /** Whether the site makes backups. A copy that doesn't, such as the demo's, isn't warned about them. */
   backups: boolean;
@@ -98,7 +96,7 @@ export interface OpenSite {
  */
 export function answerRequests(site: OpenSite): Hono {
   const { broker, secret, renderer, plugins, pluginVersions, themes, mail, news, letterTo } = site;
-  const { siteName, publicUrl, cdn, offsite, webhooks, updates, log, showErrors } = site;
+  const { siteName, publicUrl, offsite, webhooks, updates, log, showErrors } = site;
   const chosenDesign = () => {
     const design = broker.find(designPrincipal, "design", { limit: 1 })[0];
     return designCss(themeSettingsFor(design?.data, renderer.theme.id), renderer.theme.options);
@@ -114,7 +112,7 @@ export function answerRequests(site: OpenSite): Hono {
   app.use(keepNothingPrivate());
   const isApi = (c: Context) => /^\/(api\/v1\/|mcp$)/.test(new URL(c.req.url).pathname);
   handleErrors(app, log, showErrors, (c, err) => (isApi(c) ? apiProblem(err) : undefined));
-  const answers = new Answers({ broker, secret, who, publicUrl, cdn, showErrors });
+  const answers = new Answers({ broker, secret, who, publicUrl, showErrors });
   const answering = { broker, renderer, secret, who, answers };
   app.route("/", previewPages(answering));
   mountAdmin(app, {
@@ -122,7 +120,6 @@ export function answerRequests(site: OpenSite): Hono {
     secret,
     ...(offsite ? { offsite } : {}),
     ...(site.backups ? {} : { backups: false }),
-    ...(cdn ? { cdn: { clear: cdn.clear, look: cdn.look } } : {}),
     ...(updates
       ? {
           updates: {

@@ -68,11 +68,6 @@ export const personalData = {
     why: "So the site can send its backups. The account's secret is locked, and never shown again. Backups are locked before they leave, and only the owner's recovery key opens them.",
     kept: "Until backups off the server are turned off. Backups in the storage are kept like the site's own: 7 days, then one a week for 4 weeks",
   },
-  cdnToken: {
-    what: "The Cloudflare token your site uses to tell Cloudflare what changed",
-    why: "So visitors see a change right away. The token is locked, and never shown again.",
-    kept: "Until you turn Cloudflare off",
-  },
   members: {
     what: "Members: their email address, when they joined, and whether they're banned. Nothing else about them is asked for",
     why: "To let them sign in to see what's only for members, and tell them when their account changes or someone answers their comment, unless they turned that off.",

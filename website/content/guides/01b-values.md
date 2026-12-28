@@ -14,7 +14,7 @@ Open source, self-hosted, with no account needed with us or anyone. Your content
 
 ## 2. Runs anywhere cheap
 
-The reference setup is one small server with SQLite. A CDN makes it faster but is never required. Or export it as plain files and host it for free.
+The reference setup is one small server with SQLite. A network in front of it, such as Cloudflare, makes it faster but is never required. Or export it as plain files and host it for free.
 
 *We missed it if* installing needs Redis, Kubernetes, a particular cloud, or more than 1 GB of memory.
 

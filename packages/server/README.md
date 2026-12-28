@@ -21,7 +21,7 @@ Everything runs in one Node.js process. There's no database server, queue or cac
 | `members/` | Members' own pages, comments, subscribing, and the letters they get |
 | `web-api/` | The web API, its OpenAPI description, and `/mcp` for AI agents |
 | `extensions/` | Themes and plugins: from npm, from the site's folder, and their forms, hooks and jobs |
-| `background/` | What runs by itself: timers, chores, email, webhooks, backups off the server, the CDN, updates |
+| `background/` | What runs by itself: timers, chores, email, webhooks, backups off the server, updates |
 
 ## Opening a site
 
@@ -40,7 +40,6 @@ createSite(dir, env, log, {
   webhooks: false,
   outside: false, // plugins' requests to other services
   mail: false,
-  cdn: false,
 });
 
 // A test: email goes nowhere, npm is a stand-in.
@@ -100,6 +99,5 @@ A site contacts nobody until its owner asks it to. An address someone typed is o
 | [`mail.ts`](src/background/mail.ts) | The owner's email account |
 | [`webhooks.ts`](src/background/webhooks.ts) | Signed messages to other tools |
 | [`offsite.ts`](src/background/offsite.ts), [storage](../../libraries/storage/README.md) | Backups, locked before they leave |
-| [`cdn.ts`](src/background/cdn.ts) | Telling Cloudflare which pages changed |
 | [`updates.ts`](src/background/updates.ts) | Whether npm has a newer ContentFlurry |
 | [`extensions/`](src/extensions/README.md) | Themes and plugins from npm |

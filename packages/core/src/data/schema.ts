@@ -77,7 +77,6 @@ CREATE INDEX IF NOT EXISTS ability_uses_by_ability_at ON ability_uses (ability, 
       comments TEXT,
       subscribers TEXT,
       mail TEXT,
-      cdn TEXT,
       offsite TEXT,
       PRIMARY KEY (id)
     );`);
@@ -90,7 +89,6 @@ CREATE INDEX IF NOT EXISTS ability_uses_by_ability_at ON ability_uses (ability, 
       comments: "comment_settings",
       subscribers: "subscriber_settings",
       mail: "mail_settings",
-      cdn: "cdn_settings",
       offsite: "offsite_settings",
     };
     const row: Record<string, string | null> = {};
@@ -118,9 +116,10 @@ CREATE INDEX IF NOT EXISTS ability_uses_by_ability_at ON ability_uses (ability, 
       row[part] = JSON.stringify(value);
     }
     db.prepare(
-      "INSERT OR IGNORE INTO settings (id, members, records, comments, subscribers, mail, cdn, offsite) VALUES (1, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO settings (id, members, records, comments, subscribers, mail, offsite) VALUES (1, ?, ?, ?, ?, ?, ?)",
     ).run(...Object.keys(parts).map((part) => row[part] ?? null));
-    for (const table of Object.values(parts)) db.exec(`DROP TABLE IF EXISTS ${table}`);
+    for (const table of [...Object.values(parts), "cdn_settings"])
+      db.exec(`DROP TABLE IF EXISTS ${table}`);
   },
   // 0.35.0: deleting forever is an ability (D-254), so roles that could delete keep being able to.
   (db) => {
@@ -196,6 +195,11 @@ CREATE INDEX IF NOT EXISTS ability_uses_by_ability_at ON ability_uses (ability, 
         id,
       );
     }
+  },
+  // 0.38.0: Cloudflare no longer keeps copies of pages, so its token goes.
+  (db) => {
+    const columns = db.prepare("PRAGMA table_info(settings)").all() as { name: string }[];
+    if (columns.some((c) => c.name === "cdn")) db.exec("ALTER TABLE settings DROP COLUMN cdn");
   },
 ];
 

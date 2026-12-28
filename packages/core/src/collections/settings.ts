@@ -51,8 +51,6 @@ const parts = {
     problem: text().optional(),
     sentAt: time().optional(),
   },
-  /** The content delivery network in front of the site (D-129), its token locked. */
-  cdn: { zone: text(), token: text(), problem: text().optional() },
   /** Backups kept off the server: where they go, and the key that locks them, never the one that opens them. */
   offsite: {
     endpoint: text(),
@@ -91,7 +89,6 @@ export const settings = collection({
     comments: f.json<Parts["comments"]>({ restore: "members" }),
     subscribers: f.json<Parts["subscribers"]>(),
     mail: f.json<Parts["mail"]>({ about: "mailSettings" }),
-    cdn: f.json<Parts["cdn"]>({ about: "cdnToken" }),
     // Its keys are locked with this server's secret, so a new server couldn't open them.
     offsite: f.json<Parts["offsite"]>({ about: "offsite", restore: "never" }),
   },

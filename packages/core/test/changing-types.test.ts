@@ -9,20 +9,8 @@ const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles:
 const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };
 const visitor: Principal = { id: "system:public", kind: "system", name: "Visitor", roles: [] };
 
-const film = type.collection({
-  route: "/films/:slug",
-  titleField: "name",
-  fields: {
-    name: f.text({ required: true }),
-    slug: f.slug({ required: true, unique: true }),
-    story: f.richText(),
-    year: f.number(),
-    mood: f.choice({ happy: "Happy", sad: "Sad" }),
-  },
-});
-
 /** A site with two books, one live and one in the trash, and a post about the first. */
-function site(types = {}) {
+function site() {
   const dir = mkdtempSync(join(tmpdir(), "cf-moving-"));
   const db = openDatabase(":memory:");
   const open = () =>
@@ -31,7 +19,6 @@ function site(types = {}) {
       mediaDir: join(dir, "media"),
       backupDir: join(dir, "backups"),
       confirmChanges: false,
-      types,
     });
   const broker = open();
   broker.kinds.create(owner, "Book");
@@ -108,145 +95,15 @@ describe("renaming a content type", () => {
   });
 });
 
-describe("moving everything to another content type", () => {
-  const places = {
-    title: "name",
-    printed: "year",
-    mood: "mood",
-    part_of: null,
-    publishedAt: null,
-  };
-
-  it("suggests where each field goes", () => {
-    const { broker } = site({ films: film });
-    const asked = broker.moving.fields(owner, "books", "films");
-    expect(asked.map((a) => [a.name, a.suggested])).toEqual([
-      ["title", "name"],
-      ["publishedAt", undefined],
-      ["printed", undefined],
-      ["mood", "mood"],
-      ["part_of", undefined],
-    ]);
-    broker.kinds.create(owner, "Novel");
-    const novel = broker.moving.fields(owner, "books", "novels");
-    expect(novel.map((a) => [a.name, a.suggested])).toEqual([
-      ["title", "title"],
-      ["publishedAt", "publishedAt"],
-      ["printed", { add: true }],
-      ["mood", { add: true }],
-      ["part_of", { add: true }],
-    ]);
-  });
-
-  it("keeps history, links and what's live, and redirects old addresses", () => {
-    const { broker, db, open, one, gone, post, backups } = site();
-    broker.kinds.create(owner, "Novel");
-    const there = broker.createDraft(owner, "novels", { title: "Other", slug: "one" }).id;
-    const asked = broker.moving.fields(owner, "books", "novels");
-    const all = Object.fromEntries(asked.map((a) => [a.name, a.suggested ?? null]));
-    const before = db.versions.find({ documentId: one }).count();
-    expect(broker.moving.move(owner, "books", "novels", all, { remove: true })).toEqual({
-      moved: 2,
-    });
-    expect(backups()).toBe(1);
-    for (const b of [broker, open()]) {
-      expect(Object.keys(b.types)).not.toContain("books");
-      // Another one had its address.
-      expect(b.paths.resolve(visitor, "/books/one")).toMatchObject({ to: "/novels/one-2" });
-      expect(b.paths.resolve(visitor, "/books")).toMatchObject({ to: "/novels" });
-      expect(b.paths.resolve(visitor, "/novels/one-2")).toMatchObject({
-        doc: { id: one, data: { title: "One", printed: "1999", mood: "m1", part_of: gone } },
-      });
-      expect(b.get(owner, one, { drafts: true }).data.title).toBe("One, again");
-      expect(b.types.posts?.fields.about).toMatchObject({ to: "novels" });
-      expect(b.types.novels?.fields.part_of).toMatchObject({ to: "novels" });
-      expect(b.whereUsed(one)).toEqual([post]);
-    }
-    expect(db.versions.find({ documentId: one }).count()).toBe(before);
-    expect(broker.trash.takeOut(owner, gone)).toMatchObject({ type: "novels" });
-    expect(broker.get(owner, there, { drafts: true }).data.slug).toBe("one");
-  });
-
-  it("fits values to the fields they go to, or changes nothing", () => {
-    const { broker, db, one } = site({ films: film });
-    db.documents.find({ id: one }).set({ draftVersionId: null, status: "published" });
-    expect(why(() => broker.moving.move(owner, "books", "films", { title: "name" }))).toContain(
-      "choose where “Published at” goes",
-    );
-    expect(
-      why(() =>
-        broker.moving.move(owner, "books", "films", { ...places, printed: null, title: null }),
-      ),
-    ).toContain("something has to go into “Name”");
-    // Text can't go into a number.
-    expect(why(() => broker.moving.move(owner, "books", "films", places))).toContain(
-      "can't go there",
-    );
-    broker.moving.move(owner, "books", "films", { ...places, printed: null });
-    expect(broker.get(visitor, one)).toMatchObject({
-      type: "films",
-      data: { name: "One", mood: "sad" },
-    });
-    expect(broker.get(visitor, one).data).not.toHaveProperty("printed");
-  });
-
-  it("says when something doesn't fit, and leaves everything as it was", () => {
-    const { broker, db, one } = site({ films: film });
-    broker.updateDraft(
-      owner,
-      one,
-      { mood: "m2" },
-      { baseVersionId: broker.get(owner, one, { drafts: true }).versionId },
-    );
-    const before = JSON.stringify([db.documents.all(), db.versions.all(), db.customFields.all()]);
-    expect(
-      why(() => broker.moving.move(owner, "books", "films", { ...places, printed: null })),
-    ).toContain("what 1 item has in “Mood” doesn't fit");
-    expect(JSON.stringify([db.documents.all(), db.versions.all(), db.customFields.all()])).toBe(
-      before,
-    );
-    expect(broker.get(visitor, one).data.title).toBe("One");
-  });
-
-  it("moves to a type at the same address without sending visitors in circles", () => {
-    const { broker, one } = site();
-    broker.pluginKinds.set({
-      shop_book: type.collection({ ...film, route: "/books/:slug" }),
-    });
-    const { printed: _, ...rest } = places;
-    broker.moving.move(owner, "books", "shop_book", { ...rest, printed: null }, { remove: true });
-    expect(broker.paths.resolve(visitor, "/books/one")).toMatchObject({ doc: { id: one } });
-    expect(broker.paths.resolve(visitor, "/books")).toEqual({ kind: "none" });
-  });
-
-  it("opens nothing to anyone new in the type it goes to, and only owners do it", () => {
-    const { broker } = site();
-    broker.kinds.create(owner, "Novel");
-    const all = Object.fromEntries(
-      broker.moving.fields(owner, "books", "novels").map((a) => [a.name, a.suggested ?? null]),
-    );
-    expect(() => broker.moving.move(editor, "books", "novels", all)).toThrow();
-    broker.moving.move(owner, "books", "novels", all);
-    expect(broker.may(editor, "see", "novels")).toBe(false);
-    expect(broker.types).toHaveProperty("books");
-  });
-
+describe("a content type a plugin links to", () => {
   it("refuses to take away what a plugin's field links to", () => {
     const { broker } = site();
     broker.pluginKinds.set({ shelf: type.collection({ fields: { first: f.reference("books") } }) });
-    expect(broker.moving.to("books")).toEqual([]);
     for (const run of [
       () => broker.kinds.rename(owner, "books", "Novel"),
       () => broker.kinds.remove(owner, "books", { everything: true }),
     ])
       expect(why(run)).toContain("a plugin or your settings file links to books");
-  });
-
-  it("leaves alone what code links to, such as categories and pages", () => {
-    const { broker } = site();
-    expect(broker.moving.to("categories")).toEqual([]);
-    expect(broker.moving.to("pages")).toEqual([]);
-    expect(broker.moving.to("books")).toEqual(["pages", "posts", "categories", "tags"]);
   });
 });
 

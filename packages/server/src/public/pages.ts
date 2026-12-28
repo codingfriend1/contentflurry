@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import type { Broker, Doc, Principal } from "@contentflurry/core";
 import { Hono } from "hono";
 import { html as page } from "hono/html";
-import { cdnSeconds } from "../background/cdn.ts";
 import { plainPage } from "../members/plain-page.ts";
 import { type Answering, publicHeaders } from "../middleware/answers.ts";
 
@@ -52,7 +51,6 @@ export function sitePages({ broker, renderer, who, answers }: Answering): Hono {
     const wpSearch = url.pathname === "/" ? url.searchParams.get("s") : null;
     if (wpSearch !== null) return c.redirect(`/search?q=${encodeURIComponent(wpSearch)}`, 301);
     let forMember = who.groups(c);
-    const changes = renderer.kept.changes;
     const address = url.pathname + url.search;
     let result = await renderer.render(address, undefined, forMember);
     if (result.status === 404) {
@@ -105,23 +103,11 @@ export function sitePages({ broker, renderer, who, answers }: Answering): Hono {
       c.header("Cache-Control", "public, max-age=3600");
       return c.redirect(result.location, result.status as 301);
     }
-    // At an address without a page, someone who works here may find one for the team.
-    const kept =
-      forMember || result.status === 404
-        ? {}
-        : answers.keptByCdn(
-            result.tags,
-            renderer.kept.mayKeep(result, changes, cdnSeconds),
-            // Anything on the site can matter to a part that's drawn again.
-            Boolean(result.fresh),
-          );
     const html = answers.withOrigin(result.html ?? "", c);
     // A page for everyone is the same for whoever asks, signed in or not, so a network in front of
-    // the site may keep it a minute, and a browser asks whether it changed (D-203). Cloudflare, when
-    // it's set up, is told of each change instead.
-    const shared = !forMember && result.status === 200 && !Object.keys(kept).length;
-    if (!shared)
-      return c.body(html, result.status as 200, { ...kept, ...answers.pageHeaders(forMember) });
+    // the site may keep it a minute, and a browser asks whether it changed (D-203).
+    const shared = !forMember && result.status === 200;
+    if (!shared) return c.body(html, result.status as 200, answers.pageHeaders(forMember));
     const tag = `"${createHash("sha256").update(html).digest("base64url").slice(0, 27)}"`;
     const headers = {
       ...publicHeaders,

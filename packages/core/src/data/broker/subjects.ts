@@ -13,8 +13,6 @@ import { ShownImages } from "../images/shown-images.ts";
 import { Fields } from "../kinds/fields.ts";
 import { Kinds, usual } from "../kinds/kinds.ts";
 import type { KindHost } from "../kinds/known.ts";
-import { LinkedChoices } from "../kinds/linked-choices.ts";
-import { Moving } from "../kinds/moving.ts";
 import { PluginKinds } from "../kinds/plugin-kinds.ts";
 import { Offsite } from "../offsite.ts";
 import { Staff } from "../staff/staff.ts";
@@ -256,33 +254,13 @@ export abstract class Subjects extends Documents {
     trashed: (row, path) => this.notifyContent("content.trashed", row, path),
   });
 
-  private readonly kindsHost = { ...this.kindHost, kinds: this.kinds, fields: this.fields };
-
   /** Kinds of content plugins bring. */
   readonly pluginKinds = new PluginKinds({
-    ...this.kindsHost,
+    ...this.kindHost,
+    kinds: this.kinds,
+    fields: this.fields,
     moveTable: (from, to) => this.plain.move(from, to),
     checkNames: (type, def) => this.checkNames(type, def),
-  });
-
-  /** Moving what's in one kind to another. */
-  readonly moving = new Moving({
-    ...this.kindsHost,
-    backups: this.backups,
-    defaultLocale: this.defaultLocale,
-    confirmBefore: (...steps) => this.confirmBefore(...steps),
-    versionData: (id) => this.versionData(id),
-    insertRefs: (...ref) => this.insertRefs(...ref),
-  });
-
-  /** Giving the choices of a field a kind of their own. */
-  readonly linkedChoices = new LinkedChoices({
-    ...this.kindsHost,
-    defaultLocale: this.defaultLocale,
-    confirmBefore: (...steps) => this.confirmBefore(...steps),
-    choices: (p, type) => this.choices(p, type),
-    createDraft: (p, type, data) => this.createDraft(p, type, data),
-    publish: (p, id) => this.publish(p, id),
   });
 
   /** Have the kinds of content and the fields that are saved now. */

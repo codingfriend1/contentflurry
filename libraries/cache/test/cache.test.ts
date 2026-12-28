@@ -44,7 +44,7 @@ it("doesn't keep one that was being made while something changed", async () => {
   const pages = cache<string>();
   let title = "Old";
   const draw = () =>
-    pages.made("/", async (uses) => {
+    pages.get("/", async (uses) => {
       uses("site");
       const t = title;
       await new Promise((r) => setTimeout(r, 5));
@@ -53,9 +53,10 @@ it("doesn't keep one that was being made while something changed", async () => {
   const first = draw();
   title = "New";
   pages.changed("site");
-  expect((await first).current()).toBe(false);
-  const next = await draw();
-  expect([next.value, next.current()]).toEqual(["New", true]);
+  expect(await first).toBe("Old");
+  expect(await draw()).toBe("New");
+  title = "Newer";
+  expect(await draw()).toBe("New");
 });
 it("lets one go after its time, and after a change outside", async () => {
   let now = 0,

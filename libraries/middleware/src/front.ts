@@ -43,10 +43,7 @@ export function keepNothingPrivate(): MiddlewareHandler {
       c.header("Cache-Control", "no-store");
     // Some networks in front of a site keep whatever doesn't say otherwise, even the admin. Only what
     // was made for everyone may be kept.
-    if (
-      !c.res.headers.has("Cloudflare-CDN-Cache-Control") &&
-      !c.res.headers.get("Cache-Control")?.startsWith("public")
-    )
+    if (!c.res.headers.get("Cache-Control")?.startsWith("public"))
       c.header("CDN-Cache-Control", "no-store");
   };
 }

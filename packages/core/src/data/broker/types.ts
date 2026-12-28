@@ -7,12 +7,6 @@ import type { PackageVersion } from "../updates.ts";
 type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
 export type Data = Record<string, unknown>;
 
-/** A Cloudflare zone, and a token that may clear what's kept for it. */
-export interface CdnAccount {
-  zone: string;
-  token: string;
-}
-
 export interface ActivityEntry {
   at: string;
   principalId: string;

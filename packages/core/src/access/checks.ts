@@ -99,7 +99,6 @@ export const siteChecks = {
   "make a content type": { can: "write", table: "settings", person: true },
   "remove a content type": { can: "write", table: "settings", person: true },
   // Moving
-  "move content": { can: "write", table: "settings", person: true },
   // Members
   "set up members": { can: "write", table: "members", person: true, confirm: true },
   "turn members off": { can: "write", table: "members", person: true },

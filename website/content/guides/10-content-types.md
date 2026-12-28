@@ -42,41 +42,19 @@ A field is public once its post is. For something like a phone number, tick **Se
 - visitors, themes, search and feeds never get it
 - Claude, keys and plugins get it only when you allow that field by name
 
-## Give choices a page of their own
-
-When you want to say something about each choice, open the field and use **Make it a list of its own**. Say what one is called, such as "Genre".
-
-Each choice becomes an item under **Content**, with a page such as `/genres/crime` that lists its posts. Your posts keep what was chosen.
-
-> This can't be turned back. If a role or a publishing rule uses the field, take that out first.
-
 ## Call categories something else
 
 Are your categories really books or courses? Choose **Rename** on Categories, and say what one and several are called. Then add fields, such as a cover.
 
 Only the words change. Addresses stay, and themes still call them `categories`. It works for posts, pages and tags too.
 
-## Rename, combine or remove a type
+## Rename or remove a type
 
-Choose **Rename, move or remove** on a type you made. The site is backed up before a move or a removal.
+Choose **Rename or remove** on a type you made. The site is backed up before a removal.
 
 ### Rename it
 
 Its items, links, roles and rules stay. Its address stays too, until you change it under **Settings → Addresses**. A theme or app that uses the old name needs the new one.
-
-### Move everything to another type
-
-Use this when two types should be one, or a plugin brings a better one.
-
-1. Choose the type to move to, then **Choose the fields**.
-2. Say where each field goes. What you leave out is gone for good.
-3. Move them. If something doesn't fit, nothing moves, and you're told what.
-
-Drafts, history, comments and dates come along, and old addresses redirect.
-
-> **Check who can see them.** Private drafts you move into Posts can be read by everyone who edits posts.
-
-You can move posts and a plugin's items too, but not pages, categories or tags.
 
 ### Remove it
 
@@ -84,4 +62,4 @@ This deletes everything in it for good, along with fields that link to it. You s
 
 ## Types from plugins
 
-A plugin's types are listed beside yours. If both have recipes, you have two lists. To have one, [move everything](#move-everything-to-another-type).
+A plugin's types are listed beside yours. If both have recipes, you have two lists.

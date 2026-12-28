@@ -168,10 +168,6 @@ export const errorCodes = {
     message: "People can't sign in to this admin by email.",
     fix: "Use a passkey, or ask the owner to turn it on under Settings → Email.",
   },
-  "CF-CDN001": {
-    message: "Cloudflare can't be set up: {reason}.",
-    fix: "Correct it and try again.",
-  },
   "CF-BAK001": {
     message: "Backups off your server can't be set up: {reason}.",
     fix: "Correct it and try again.",

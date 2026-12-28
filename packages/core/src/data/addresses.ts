@@ -95,7 +95,7 @@ export class Addresses {
 }
 
 /** Move live pages, with a redirect from each old address. */
-export function moveRoutes(
+function moveRoutes(
   db: Database,
   moves: readonly { id: string; locale: string; from: string; to: string }[],
 ): void {

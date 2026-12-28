@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 
 /** What a saved password is for. Each has a key of its own, so one can't be put in another's place. */
-type Purpose = "mail-password" | "offsite-key" | "plugin-key" | "plugin-signing" | "cdn-token";
+type Purpose = "mail-password" | "offsite-key" | "plugin-key" | "plugin-signing";
 
 const keyFor = (siteSecret: string, purpose: Purpose) =>
   Buffer.from(hkdfSync("sha256", siteSecret, "", `contentflurry:${purpose}`, 32));

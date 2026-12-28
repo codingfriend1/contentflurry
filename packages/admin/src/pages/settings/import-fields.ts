@@ -113,12 +113,25 @@ const sentence = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1).replaceAll("-", " ");
 const answerName = ({ plugin, name }: EventName) => `${plugin}/${name}`;
 
+/** Whether an item of this type needs a title and an address, and nothing else. */
+const needsOnlyTitle = (broker: Broker, type: string): boolean => {
+  const def = broker.types[type];
+  return (
+    broker.fields.takes(type) &&
+    (def?.titleField ?? "title") === "title" &&
+    Object.entries(def?.fields ?? {}).every(
+      ([name, f]) => !f.required || name === "title" || name === "slug",
+    )
+  );
+};
+
 /** The types that what's chosen in a field can become: all they need is a title. */
 const linkable = (broker: Broker, from: Going[] = []): string[] =>
   Object.keys(broker.types).filter(
     (type) =>
+      type !== "posts" &&
       type !== "pages" &&
-      broker.linkedChoices.fits("posts").includes(type) &&
+      needsOnlyTitle(broker, type) &&
       from.every(({ name }) => name !== plural(type).toLowerCase()),
   );
 

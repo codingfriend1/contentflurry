@@ -306,15 +306,6 @@ export function adminAreas(admin: Session) {
           href: "/admin/readers",
           blurb: "Count how often each page is read, without knowing who.",
         },
-        ...(options.cdn && manages()
-          ? [
-              {
-                label: "Cloudflare",
-                href: "/admin/cdn",
-                blurb: "Let it keep copies of your pages near your visitors.",
-              },
-            ]
-          : []),
         {
           label: "Import from WordPress",
           href: "/admin/import",

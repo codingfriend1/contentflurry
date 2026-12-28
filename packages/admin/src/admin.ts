@@ -22,7 +22,6 @@ import { privacy } from "./pages/health/privacy.ts";
 import { updates } from "./pages/health/updates.ts";
 import { home } from "./pages/home.ts";
 import { pluginPages } from "./pages/plugins.ts";
-import { cdn } from "./pages/settings/cdn.ts";
 import { emailPages } from "./pages/settings/email.ts";
 import { exportPage } from "./pages/settings/export.ts";
 import { importPages } from "./pages/settings/import.ts";
@@ -77,7 +76,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   pages.route("/admin/updates", updates);
   pages.route("/admin/access", access);
   pages.route("/admin/api", apiPage);
-  pages.route("/admin/cdn", cdn);
   pages.route("/admin/email", emailPages);
   pages.route("/admin/media", mediaPages);
   pages.route("/admin/places", places);

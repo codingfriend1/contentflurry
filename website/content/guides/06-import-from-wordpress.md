@@ -94,7 +94,7 @@ Did you have books, events or recipes? Each is listed with how many there are. C
 
 They look like posts until your theme has [a layout for them](/docs/layouts). What a plugin did with them, such as selling, stays behind.
 
-> **Is there a plugin for one of these?** Turn it on before you import. If you find it later, you can [move everything](/guides/content-types#rename-combine-or-remove-a-type) into it.
+> **Is there a plugin for one of these?** Turn it on before you import. What's imported stays in the type you choose.
 
 ## Custom fields
 
@@ -117,7 +117,7 @@ These are your old site's own kinds of categories. Choose **A new content type**
 - a field on your posts to pick them from
 - a page for each, with its posts, at its old address
 
-Do you only need a short list to choose from? Pick **New: Choice**. You can [give it pages](/guides/content-types#give-choices-a-page-of-their-own) later.
+Do you only need a short list to choose from? Pick **New: Choice**.
 
 ## Hearts and likes
 

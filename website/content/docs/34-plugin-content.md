@@ -115,7 +115,6 @@ export default definePlugin({
 - **Use `excerpt` and `cover`** for a summary and a picture. Search results and link previews pick those up.
 - **What people wrote outlives the plugin.** When it's removed, its content and pages stay.
 - **Give it an address of its own.** If the site has `/recipes/` already, two recipes can't both be at `/recipes/soup`.
-- **The owner can move what they have into it**, such as recipes from WordPress: [Move everything to another type](/guides/content-types#rename-combine-or-remove-a-type).
 
 ## Keep it up to date
 

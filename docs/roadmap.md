@@ -62,7 +62,7 @@ What ContentFlurry does since **0.37.0**, and what comes next.
 - Export to WordPress, with drafts, images, comments, menus, custom fields and a plugin for the site's own content types
 - Daily backups, also sent elsewhere and locked
 - Updates from the admin that go back by themselves when a page, a plugin or the theme stops working, each tried on a site from the version before
-- Email, feeds, sitemap, search, `llms.txt`, Cloudflare in front, and export as plain files
+- Email, feeds, sitemap, search, `llms.txt`, and export as plain files
 - Pages kept in memory until what they show changes, sent compressed, and sent while other pages are still being drawn
 - A list of everything kept about people, with copies and erasing
 - What a plugin collects, such as a form's messages, in a table of its own for each kind, with a trash and no versions (D-255)
@@ -71,7 +71,7 @@ What ContentFlurry does since **0.37.0**, and what comes next.
 ## Next
 
 - **One system for everything the site keeps** (D-253): every table a collection asked through roles, the site's own checks as locked permissions the Roles page shows, and admin forms built from the fields. Passkeys are the first. What isn't data is an ability with limits (D-254): backups, updates, the activity log, imports, exports, erasing someone and npm use them
-- **Try it for real**: Cloudflare with a live account, Mailchimp, and a large WordPress export
+- **Try it for real**: Mailchimp, and a large WordPress export
 - **The admin in other languages**
 - **Docker**
 - **An outside security review** of the sandbox, backup encryption, request signing and the permission checks, before many sites depend on them

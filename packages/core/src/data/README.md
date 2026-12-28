@@ -93,7 +93,7 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 - **`get` gives null** for what isn't there, or what this person can't know about. When you can't go on without it, `existing(broker.images.get(me, id), "image", id)` gives the item or the right error.
 - **`list`** is one page for a screen of the admin, with how many there are in all. `find` is for code.
 - **A part of the site that can be off**, such as `members` or `comments`, has `settings` (null while it's off), `saveSettings` and `turnOff`.
-- **A setting there's one of**, such as `mail` or `cdn`, has `get` (null while it's off), `save` and `remove`.
+- **A setting there's one of**, such as `mail` or `offsite`, has `get` (null while it's off), `save` and `remove`.
 - **A queue**, such as `webhooks` or `pluginJobs`, has `take` for the next thing to do, and `sent` or `finish` to say how it went. Only the server uses these.
 
 | Subject | What it is |
@@ -115,7 +115,6 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`plugins`](extensions/plugins.ts), [`widgets`](extensions/widgets.ts) | What the owner lets each plugin do, how it's set up, and where it shows |
 | [`pluginServices`, `pluginCalls`](extensions/plugin-services.ts) | The outside services plugins contact, and the requests they made |
 | [`kinds`](kinds/kinds.ts), [`fields`](kinds/fields.ts) | Kinds of content and fields the site adds, such as books, and what it calls the others |
-| [`moving`](kinds/moving.ts), [`linkedChoices`](kinds/linked-choices.ts) | Moving what's in one kind to another, and giving the choices of a field a kind of their own |
 | [`pluginKinds`](kinds/plugin-kinds.ts) | Kinds of content plugins bring |
 | [`paths`](page-paths.ts), [`previews`](previews.ts), [`review`](review.ts) | What lives at a path of the site, links that show a draft as a page, and drafts that wait for someone who may publish them |
 | [`history`](history.ts) | Every version of an item, which one is live, and going back to one |
@@ -125,7 +124,6 @@ A subject can have a few verbs of its own, such as `broker.roles.openLike(me, "b
 | [`addresses`](addresses.ts), [`redirects`](redirects.ts), [`imports`](imports.ts) | Where each kind of page lives, where old addresses lead, and what came from another site |
 | [`records`](records.ts) | Records about people, such as orders, and how long the law says to keep them |
 | [`activity`, `errors`](activity.ts) | What everyone did here, and what went wrong on the server |
-| [`cdn`](cdn.ts) | Letting Cloudflare keep copies of pages |
 | [`counts`](counts.ts), [`storage`](plugin-storage.ts), [`remembered`](remembered.ts) | What plugins keep |
 
 Each is a class in a file of its own. It gets a `host` with only what it needs from the broker, so it can be read without knowing the rest.

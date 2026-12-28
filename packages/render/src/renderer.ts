@@ -86,8 +86,6 @@ export class Renderer {
      * (`ctx.static`) to leave out search and forms, and plugin slots stay empty.
      */
     staticSite?: boolean;
-    /** Told which pages are out of date, by their tags. "*" is all of them. */
-    onPurge?: (tags: readonly string[]) => void;
   }) {
     const { broker, log, clock = () => new Date(), staticSite = false } = options;
     this.broker = broker;
@@ -103,7 +101,6 @@ export class Renderer {
       clock,
       on: options.cache ?? true,
       most: options.cacheBytes,
-      onPurge: options.onPurge,
     });
     this.drawing = new Drawing({
       broker,

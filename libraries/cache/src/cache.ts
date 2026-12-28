@@ -17,17 +17,11 @@ export interface CacheOptions<T> {
   clock?: () => number;
 }
 
-/** One that was made, and what's known about it. */
-export interface Made<T> {
+type Uses = (...things: string[]) => void;
+interface Entry<T> {
   value: T;
   /** What it was made from. */
   uses: readonly string[];
-  /** Whether it's still kept, and so up to date. */
-  current(): boolean;
-}
-
-type Uses = (...things: string[]) => void;
-interface Entry<T> extends Made<T> {
   until: number;
   size: number;
 }
@@ -39,9 +33,9 @@ export class Cache<T> {
   private readonly users = new Map<string, Set<string>>();
   private readonly limited = new Set<string>();
   private readonly making = new Map<string, Promise<Entry<T>>>();
-  private readonly listeners = new Set<(things: readonly string[]) => void>();
   private memory = 0;
-  private changes = 0;
+  /** How many times something changed. */
+  private count = 0;
   private seenOutside: number | undefined;
 
   constructor(options: CacheOptions<T> = {}) {
@@ -49,16 +43,11 @@ export class Cache<T> {
   }
 
   /** The one kept under this name. If there's none it's made, and says what it uses. */
-  async get(name: string, make: (uses: Uses) => T | Promise<T>, how?: { seconds?: number }) {
-    return (await this.made(name, make, how)).value;
-  }
-
-  /** The same, with what it uses and whether it's up to date, for whoever keeps a copy of it. */
-  async made(
+  async get(
     name: string,
     make: (uses: Uses) => T | Promise<T>,
     { seconds = Number.POSITIVE_INFINITY }: { seconds?: number } = {},
-  ): Promise<Made<T>> {
+  ): Promise<T> {
     this.lookOutside();
     if (this.options.on !== false) {
       const kept = this.entries.get(name);
@@ -66,21 +55,21 @@ export class Cache<T> {
         // Put back at the end, so the first one is always the one nobody asked for longest.
         this.entries.delete(name);
         this.entries.set(name, kept);
-        return kept;
+        return kept.value;
       }
       const making = this.making.get(name);
-      if (making) return making;
+      if (making) return (await making).value;
     }
     const work = this.make(name, make, seconds).finally(() => {
       if (this.making.get(name) === work) this.making.delete(name);
     });
     this.making.set(name, work);
-    return work;
+    return (await work).value;
   }
 
   private async make(name: string, make: (uses: Uses) => T | Promise<T>, seconds: number) {
     const { on = true, keep = () => true, size = () => 1024 } = this.options;
-    const { changes } = this;
+    const { count } = this;
     const until = this.now() + seconds * 1000;
     const used = new Set<string>();
     const value = await make((...things) => {
@@ -91,18 +80,16 @@ export class Cache<T> {
       uses: [...used],
       until,
       size: size(name, value),
-      current: () => this.entries.get(name) === entry && entry.until > this.now(),
     };
     // Something changed while this was made, so it may show what was just made private.
-    if (on && keep(value) && this.changes === changes) this.store(name, entry);
+    if (on && keep(value) && this.count === count) this.store(name, entry);
     return entry;
   }
 
   /** These changed, so everything made from them goes. */
   changed(...things: string[]): void {
-    for (const listener of this.listeners) listener(things);
     // Nobody who asks from now on may be given one that was started before the change.
-    this.changes++;
+    this.count++;
     this.making.clear();
     if (things.includes(anything)) for (const name of [...this.entries.keys()]) this.drop(name);
     else
@@ -115,13 +102,14 @@ export class Cache<T> {
     this.changed(anything);
   }
 
-  /** Be told what changed, such as to tell another cache. */
-  onChange(listener: (things: readonly string[]) => void): void {
-    this.listeners.add(listener);
+  /** Another number whenever something changed, for whoever keeps something else made from the same. */
+  get changes(): number {
+    this.lookOutside();
+    return this.count;
   }
 
-  /** Another program can't say what it changed, so everything goes. Every `get` looks too. */
-  lookOutside(): void {
+  /** Another program can't say what it changed, so everything goes. */
+  private lookOutside(): void {
     const now = this.options.outside?.();
     if (this.seenOutside !== undefined && this.seenOutside !== now) this.clear();
     this.seenOutside = now;

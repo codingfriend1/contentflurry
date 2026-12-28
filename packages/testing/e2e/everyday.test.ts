@@ -150,24 +150,14 @@ describe("writing", () => {
     await page.goto("/recipes");
     await shot(page, "type-list");
 
-    // Then they're called something else, and after that they're posts.
+    // Then they're called something else.
     await page.goto("/admin/types");
-    await page.getByRole("link", { name: "Rename, move or remove recipes" }).click();
+    await page.getByRole("link", { name: "Rename or remove recipes" }).click();
     await shot(page, "type-change");
     await page.getByLabel("What is one of them called?").fill("Dish");
     await page.getByRole("button", { name: "Rename" }).click();
     await page.getByRole("heading", { name: "They're called dishes now" }).waitFor();
     expect((await visit("/recipes/plum-cake")).status).toBe(200);
-
-    await page.getByRole("link", { name: "Rename, move or remove dishes" }).click();
-    await page.getByLabel("Move them to").selectOption("Posts");
-    await page.getByRole("button", { name: "Choose the fields" }).click();
-    await shot(page, "type-move");
-    await page.getByRole("button", { name: "Move dishes" }).click();
-    await page.getByRole("heading", { name: "1 item moved to posts" }).waitFor();
-    await shot(page, "type-moved");
-    await page.goto("/recipes/plum-cake");
-    expect(new URL(page.url()).pathname).toBe("/blog/plum-cake");
   });
 
   it("makes an address from the title, until someone types another or it's live", async () => {
