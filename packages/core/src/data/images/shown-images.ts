@@ -1,4 +1,4 @@
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 
 const anyId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 

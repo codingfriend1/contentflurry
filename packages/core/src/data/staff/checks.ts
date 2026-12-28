@@ -1,6 +1,6 @@
 import { isOwner, type Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import type { StaffHost } from "./host.ts";
 
 // What several subjects check before they change someone.

@@ -1,6 +1,7 @@
 import { isMailAddress, oneLine } from "@contentflurry/mail";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import type { BrokerHost } from "./host.ts";
 import {
   type Mail,
   type PluginMail,
@@ -8,7 +9,6 @@ import {
   pluginMailPerHour,
   pluginMailWaiting,
 } from "./mail.ts";
-import type { BrokerHost } from "./members.ts";
 
 interface PluginMailHost extends BrokerHost {
   mail: Mail;

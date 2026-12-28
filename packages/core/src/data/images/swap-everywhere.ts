@@ -4,7 +4,7 @@ import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { namesImage, swapImage } from "../../media/swap.ts";
 import type { Data, DocRow, ImageSwap, Media } from "../broker/types.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import type { ShownImages } from "./shown-images.ts";
 
 /** Changing an image in pages takes what changing those pages takes. */

@@ -2,7 +2,7 @@ import { type ContentType, isCollection } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 
 interface SensitiveHost extends BrokerHost {
   types(): Record<string, ContentType>;

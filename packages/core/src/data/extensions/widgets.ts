@@ -1,7 +1,7 @@
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import type { PlacementRow } from "../broker/types.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 
 interface WidgetHost extends BrokerHost {
   confirmBefore(

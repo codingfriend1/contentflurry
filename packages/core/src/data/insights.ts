@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /**
  * Every total in one place (D-239): views and reads, and the events plugins record. An event is one

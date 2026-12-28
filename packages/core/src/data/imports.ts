@@ -1,5 +1,5 @@
 import type { Principal } from "../access/principal.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /** What came from another site, so an import can run again without making anything twice. */
 export class Imports {

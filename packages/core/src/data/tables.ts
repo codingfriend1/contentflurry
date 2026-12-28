@@ -23,7 +23,7 @@ import {
 import type { ExtensionBase } from "./broker/types.ts";
 import type { Totals } from "./insights.ts";
 import { keepMailDays, mailRetries } from "./mail.ts";
-import type { MemberMail } from "./members.ts";
+import type { MemberMail } from "./members/types.ts";
 import { jobRetries, keepJobDays } from "./plugin-jobs.ts";
 import { keepSubscriberMailDays, subscriberRetries } from "./subscribers.ts";
 import type { NpmPackage, PackageVersion } from "./updates.ts";

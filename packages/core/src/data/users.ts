@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { cleanAddress, isMailAddress } from "@contentflurry/mail";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /**
  * Users: everyone who uses the public site and whose address it knows. Members and subscribers have

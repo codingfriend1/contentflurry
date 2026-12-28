@@ -20,7 +20,7 @@ import {
   scrubFields,
 } from "./about-people.ts";
 import type { Data } from "./broker/types.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /** Who removes what's been kept long enough, in the activity log. */
 const keeping: Principal = {

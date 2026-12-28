@@ -1,6 +1,6 @@
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /**
  * Small things a plugin keeps for itself between calls, such as when it last asked a service (D-225).

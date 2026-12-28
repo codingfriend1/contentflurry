@@ -4,7 +4,7 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { Data, DocRow } from "../broker/types.ts";
 import type { Database } from "../database.ts";
 import { renameType } from "../fit-content.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import type { CustomField } from "./fields.ts";
 
 /** What the site knows about its kinds of content while it runs. All the subjects here share one. */

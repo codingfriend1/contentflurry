@@ -2,7 +2,7 @@ import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { uuidv7 } from "../broker/helpers.ts";
 import type { SavedView } from "../broker/types.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 
 interface ViewHost extends BrokerHost {
   typeDef(type: string): unknown;

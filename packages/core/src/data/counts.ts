@@ -1,6 +1,6 @@
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /**
  * Numbers a plugin keeps, such as how many of something are left in stock, seats at an event or

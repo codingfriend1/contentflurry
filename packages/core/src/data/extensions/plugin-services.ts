@@ -1,7 +1,7 @@
 import type { Principal } from "../../access/principal.ts";
 import { openPassword, sealPassword } from "../../security/site-secret.ts";
 import { uuidv7 } from "../broker/helpers.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import { keepCallDays, maxPluginCalls, type PluginCall } from "../plugin-jobs.ts";
 import { serviceHost } from "../webhooks.ts";
 

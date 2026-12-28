@@ -3,7 +3,8 @@ import { type Records, recordsOf } from "@contentflurry/query";
 import type { CheckName } from "../access/checks.ts";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { type BrokerHost, memberPrefix } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
+import { memberPrefix } from "./members/types.ts";
 import type { RowOf } from "./tables.ts";
 
 /**

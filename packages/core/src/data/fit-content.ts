@@ -6,7 +6,7 @@ import { isData, type Permission } from "../access/role.ts";
 import { part } from "../collections/settings.ts";
 import type { Rule } from "../proofreading/rules.ts";
 import type { Database } from "./database.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /**
  * When someone changes a content type in the site's settings file, what's already saved still has

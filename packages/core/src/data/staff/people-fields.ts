@@ -3,7 +3,7 @@ import type { FieldDef } from "@contentflurry/schema";
 import { typeToZod } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 
 interface PeopleFieldsHost extends BrokerHost {
   /** The fields the site describes (`BrokerOptions.peopleFields`). */

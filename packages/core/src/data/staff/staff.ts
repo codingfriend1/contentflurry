@@ -9,7 +9,8 @@ import type {
   PersonWork,
   ReviewedPerson,
 } from "../broker/types.ts";
-import { commentNameLength, plainName } from "../comments.ts";
+import { plainName } from "../comments/text.ts";
+import { commentNameLength } from "../comments/types.ts";
 import { dropViews, endKeys, keysMadeBy, purgeDocuments, scrubPerson } from "../erase.ts";
 import { checkGiven, checkRole, endDate, guardOwner, stopped, worker } from "./checks.ts";
 import type { StaffHost } from "./host.ts";

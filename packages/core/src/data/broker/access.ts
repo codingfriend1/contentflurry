@@ -36,7 +36,7 @@ import { itemFields, KindViews, type Stage } from "../../collections/kinds.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { Decisions } from "../decisions.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import type { PlainItem } from "../plain-kinds.ts";
 import { AbilityUses } from "../staff/ability-uses.ts";
 import { stopped, stoppedPerson } from "../staff/checks.ts";

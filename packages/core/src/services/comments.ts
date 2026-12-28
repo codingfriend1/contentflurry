@@ -3,7 +3,7 @@ import { isTest } from "@contentflurry/query/compare";
 import type { Principal } from "../access/principal.ts";
 import type { Data } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
-import type { AskedComments, CommentItem } from "../data/comments.ts";
+import type { AskedComments, CommentItem } from "../data/comments/types.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { type Ask, adminOptionNames, isRecord, optionNames } from "./ask.ts";
 import type { ContentServiceOptions } from "./content.ts";
