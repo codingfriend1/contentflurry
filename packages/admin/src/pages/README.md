@@ -73,13 +73,13 @@ Only `title` and `body` are needed. Everything else is in `Page`, in [`frame.ts`
 A form changes something, then goes to a page that shows the result:
 
 ```ts
-app.post("/admin/teams/delete", async (c) => {
-  await teams.remove(c.req.query("name") ?? "");
+app.post("/admin/teams/delete", (c) => {
+  broker.teams.remove(me, teamId(c.req.query("name") ?? ""));
   return c.redirect("/admin/teams", 303);
 });
 ```
 
-Use `content`, `people`, `groups` and `teams` from [`services.ts`](../services.ts) for what plugins and themes have too. They're the same words, so what you know from a plugin works here:
+Use `content` and `people` from [`services.ts`](../services.ts) for what plugins and themes have too. They're the same words, so what you know from a plugin works here:
 
 ```ts
 const about = await content.pages.get({ query: { slug: "about" } });

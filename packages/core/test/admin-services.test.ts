@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { adminContentFor, adminPeopleFor, teamsFor } from "@contentflurry/schema/admin";
+import { adminContentFor, adminPeopleFor } from "@contentflurry/schema/admin";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   Broker,
@@ -9,7 +9,6 @@ import {
   openDatabase,
   PeopleService,
   type Principal,
-  TeamService,
 } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
@@ -36,10 +35,6 @@ beforeEach(() => {
 });
 const person = (name: string, roles = ["reviewer"]) =>
   broker.invites.accept(broker.invites.create(owner, { name, roles })).principal;
-const teams = (p: Principal) => {
-  const service = new TeamService(broker, p);
-  return teamsFor((verb, ask) => service.call(verb, ask));
-};
 const people = (p: Principal) => {
   const service = new PeopleService(broker, p);
   return adminPeopleFor((kind, verb, ask) => service.call(kind, verb, ask));
@@ -136,45 +131,6 @@ describe("content", () => {
       "Changed by the shop plugin",
       "Created by the shop plugin",
     ]);
-  });
-});
-
-describe("teams", () => {
-  it("are made, changed and removed by name, and give their roles", async () => {
-    const [ann, ben] = [person("Ann"), person("Ben")];
-    const api = teams(owner);
-    await api.create({ name: "editors", label: "Editors", roles: ["editor"] });
-    await api.get("editors").members.add([{ id: ann.id }, { id: ben.id }]);
-    await api.get("editors").members.remove([{ id: ben.id }]);
-    expect(await api.get("editors").members.find()).toEqual([{ id: ann.id, name: "Ann" }]);
-    expect(await api.get("editors").members.has(ben)).toBe(false);
-    expect(await people(owner).staff.find({ query: { role: "editor" } })).toMatchObject([
-      { name: "Ann" },
-    ]);
-
-    const changed = await api.update("editors", { label: "Copy desk" });
-    expect(changed).toMatchObject({ name: "editors", label: "Copy desk", roles: ["editor"] });
-    expect(await changed.members.find()).toHaveLength(1);
-    await expect(api.create({ name: "editors", label: "Others" })).rejects.toThrow(
-      /already called/,
-    );
-    await expect(api.create({ name: "Not this", label: "Others" })).rejects.toThrow(/lowercase/);
-
-    await api.remove("editors");
-    expect(await api.get("editors")).toBeNull();
-    await expect(api.get("editors").members.add([ann])).rejects.toEqual(code("CF-DOC001"));
-  });
-
-  it("keep working when they were made before they had names", async () => {
-    const id = broker.teams.create(owner, { name: "News", roles: [], members: [] }).id;
-    const [found] = await teams(owner).find();
-    expect(`team:${found?.name}`).toBe(id);
-    expect(await teams(owner).get(found?.name ?? "")).toMatchObject({ label: "News" });
-  });
-
-  it("are only for who may manage people", async () => {
-    await expect(teams(person("Ed", ["editor"])).find()).rejects.toEqual(code("CF-AUTH001"));
-    await expect(teams(plugin).find()).rejects.toThrow(/not for plugins/);
   });
 });
 
