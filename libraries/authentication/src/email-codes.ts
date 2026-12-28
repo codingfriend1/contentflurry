@@ -1,6 +1,7 @@
-import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt } from "node:crypto";
 import { Limit } from "@contentflurry/limits";
 import { increment, type Records } from "@contentflurry/query";
+import { sameText } from "@contentflurry/security";
 
 /** How long a code and its link work, and how many wrong tries a code allows. */
 export const codeMinutes = 10;
@@ -127,7 +128,7 @@ export class EmailCodes {
     const which = { id: this.#hash(handle), purpose, expiresAt: this.#open() };
     const row = this.#codes.get(which);
     if (!row) throw this.#refuse("gone");
-    if (!same(row.code, hashCode(handle, typed.replace(/\D/g, "")))) {
+    if (!sameText(row.code, hashCode(handle, typed.replace(/\D/g, "")))) {
       if (row.tries + 1 >= codeTries) {
         this.#codes.remove(which);
         this.#guessed(ip);
@@ -174,5 +175,3 @@ export class EmailCodes {
 /** Codes are short, so they're hashed with the browser's own secret, which the database doesn't hold. */
 const hashCode = (handle: string, code: string) =>
   createHmac("sha256", handle).update(code).digest("hex");
-const same = (a: string, b: string) =>
-  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));

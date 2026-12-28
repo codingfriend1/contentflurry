@@ -525,6 +525,7 @@
     "@contentflurry/plugins": "workspace:*",
     "@contentflurry/render": "workspace:*",
     "@contentflurry/schema": "workspace:*",
+    "@contentflurry/security": "workspace:*",
     "@contentflurry/server": "workspace:*",
     "@contentflurry/text": "workspace:*",
     "@hono/node-server": "2.1.13"

@@ -1,5 +1,5 @@
 import type { Principal } from "../../access/principal.ts";
-import { openPassword, sealPassword } from "../../security/sealed-password.ts";
+import { openPassword, sealPassword } from "../../security/site-secret.ts";
 import { uuidv7 } from "../broker/helpers.ts";
 import type { BrokerHost } from "../members.ts";
 import { keepCallDays, maxPluginCalls, type PluginCall } from "../plugin-jobs.ts";

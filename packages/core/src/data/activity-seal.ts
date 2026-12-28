@@ -1,4 +1,4 @@
-import { sign } from "../security/signing.ts";
+import { sign } from "@contentflurry/security";
 import type { Database } from "./database.ts";
 
 type Entry = NonNullable<ReturnType<Database["auditLog"]["first"]>>;

@@ -5,9 +5,9 @@ import {
   checkOffsite,
   ensureSecret,
   readEnv,
-  recipientOf,
   recoverSite,
 } from "@contentflurry/core";
+import { recipientOf } from "@contentflurry/security";
 import {
   fetchBackup,
   type S3Options,

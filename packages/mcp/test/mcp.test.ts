@@ -1,10 +1,5 @@
-import {
-  Broker,
-  checkToken,
-  createLogger,
-  openDatabase,
-  type Principal,
-} from "@contentflurry/core";
+import { Broker, createLogger, openDatabase, type Principal } from "@contentflurry/core";
+import { checkToken } from "@contentflurry/security";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";

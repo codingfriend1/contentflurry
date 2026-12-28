@@ -1,7 +1,8 @@
-import { createHmac, createPrivateKey, createSign, timingSafeEqual } from "node:crypto";
+import { createHmac, createPrivateKey, createSign } from "node:crypto";
 import type { Broker, Principal } from "@contentflurry/core";
 import { isRecord, serviceHost } from "@contentflurry/core";
 import { SandboxError } from "@contentflurry/render";
+import { sameText } from "@contentflurry/security";
 import { z } from "zod";
 
 /**
@@ -337,21 +338,19 @@ export class Services {
     if (!secret || (declared.host ?? saved.host) !== saved.host) return false;
     const mac = (text: string, encoding: "hex" | "base64") =>
       createHmac("sha256", secret).update(text).digest(encoding);
-    const same = (a: string, b: string) =>
-      a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
     if (signs.style === "stripe") {
       // t=<seconds>,v1=<hex>[,v1=<hex>]: the time is signed too, so an old message can't be sent again.
       const parts = (header("stripe-signature") ?? "").split(",").map((p) => p.trim().split("="));
       const at = Number(parts.find(([k]) => k === "t")?.[1]);
       if (!Number.isInteger(at) || Math.abs(now / 1000 - at) > 300) return false;
       const wanted = mac(`${at}.${body}`, "hex");
-      return parts.some(([k, v]) => k === "v1" && v !== undefined && same(v, wanted));
+      return parts.some(([k, v]) => k === "v1" && v !== undefined && sameText(v, wanted));
     }
     const sent = header(String(signs.header).toLowerCase()) ?? "";
     const prefix = signs.prefix ?? "";
     if (!sent.startsWith(prefix)) return false;
     const signature = sent.slice(prefix.length).trim();
-    return same(
+    return sameText(
       signs.encoding === "hex" ? signature.toLowerCase() : signature,
       mac(body, signs.encoding),
     );

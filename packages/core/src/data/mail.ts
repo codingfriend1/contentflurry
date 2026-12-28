@@ -3,7 +3,7 @@ import { forADay } from "@contentflurry/query";
 import type { Principal } from "../access/principal.ts";
 import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { openPassword, sealPassword } from "../security/sealed-password.ts";
+import { openPassword, sealPassword } from "../security/site-secret.ts";
 import type { BrokerHost } from "./members.ts";
 
 /**
@@ -172,7 +172,7 @@ export class Mail {
         port: input.port,
         username,
         password: input.password
-          ? sealPassword(siteSecret, input.password)
+          ? sealPassword(siteSecret, input.password, "mail-password")
           : (before?.password ?? ""),
         fromAddress,
         fromName: oneLine(input.fromName ?? "", 100),
@@ -230,7 +230,7 @@ export class Mail {
     const row = part(this.host.db, "mail").get();
     const settings = readMail(this.host.db);
     if (!row || !settings) return null;
-    const password = openPassword(siteSecret, row.password);
+    const password = openPassword(siteSecret, row.password, "mail-password");
     return password === null
       ? {
           problem:

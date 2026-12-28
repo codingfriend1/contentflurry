@@ -1,4 +1,5 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { sameText } from "@contentflurry/security";
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { stoppedPerson } from "./checks.ts";
@@ -70,11 +71,6 @@ interface Code {
 const hashOf = (token: string) => createHash("sha256").update(`cf-oauth:${token}`).digest("hex");
 const token = (prefix: string) => `${prefix}${randomBytes(32).toString("base64url")}`;
 const wrong = (reason: string) => new ContentFlurryError("CF-AUTH016", { reason });
-const sameText = (a: string, b: string) => {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-};
 
 /**
  * Whether an app may be sent back to this address: one on the web with https, or one on the person's

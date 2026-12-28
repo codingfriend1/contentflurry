@@ -1,5 +1,6 @@
-import { checkToken, isContentFlurryError } from "@contentflurry/core";
+import { isContentFlurryError } from "@contentflurry/core";
 import { problemFor } from "@contentflurry/errors";
+import { checkToken } from "@contentflurry/security";
 import { isTimeZone } from "@contentflurry/time-zones";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";

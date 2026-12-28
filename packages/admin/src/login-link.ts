@@ -1,4 +1,5 @@
-import { type Principal, sign, signedToken } from "@contentflurry/core";
+import type { Principal } from "@contentflurry/core";
+import { sign, signedToken } from "@contentflurry/security";
 
 export const ownerPrincipal: Principal = {
   id: "user:owner",

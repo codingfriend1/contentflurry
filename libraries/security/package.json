@@ -1,0 +1,13 @@
+{
+  "name": "@contentflurry/security",
+  "version": "0.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "age-encryption": "0.4.0"
+  }
+}

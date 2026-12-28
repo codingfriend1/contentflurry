@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { AgeError, ageDecrypt, ageEncrypt, recipientOf } from "../src/index.ts";
-import { newAgeKeys } from "../src/security/age.ts";
+import { AgeError, ageDecrypt, ageEncrypt, newAgeKeys, recipientOf } from "../src/index.ts";
 
 const all = async (parts: AsyncIterable<Uint8Array>) => {
   const found: Uint8Array[] = [];
@@ -23,7 +22,7 @@ describe("the age format", () => {
     expect((await all(ageDecrypt(cut(file, 7), key))).toString()).toBe("Hello from age");
   });
 
-  it("opens a backup locked by the code ContentFlurry used before 0.30.0", async () => {
+  it("opens a backup locked by another program that follows the format", async () => {
     // Made with a key used nowhere else.
     const file = Buffer.from(
       "YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSAzMnFKalMwOGc0NnExN3d3QzNEZ2VYK3hHYW9RelZjNnNRMjNNQndac0J3CjIwVmJydVlqYStId1lleng2TVg3akoveGZNZVNwN01QVkNIV2E2cEhpRjgKLS0tIHVuanlBTHM1bk9QQ292d3E1TU1lSU1uS1NTWGZ0TDE4c3YxY0UrUnNJajQK0AETFO0bCx7lYMBu87YWf+OXBok6P4tFlwtVlFN4O+ceS4JjxLTrM93uEQBYWOlT4pw/OMx/3maRKvE=",

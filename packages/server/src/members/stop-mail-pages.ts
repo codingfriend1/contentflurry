@@ -1,4 +1,5 @@
-import { type Broker, sign, verify } from "@contentflurry/core";
+import type { Broker } from "@contentflurry/core";
+import { sign, verify } from "@contentflurry/security";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import { type Html, plainPage } from "./plain-page.ts";

@@ -19,6 +19,7 @@
     "@contentflurry/plugins": "workspace:*",
     "@contentflurry/query": "workspace:*",
     "@contentflurry/schema": "workspace:*",
+    "@contentflurry/security": "workspace:*",
     "@contentflurry/storage": "workspace:*",
     "@contentflurry/text": "workspace:*",
     "@contentflurry/time-zones": "workspace:*",
