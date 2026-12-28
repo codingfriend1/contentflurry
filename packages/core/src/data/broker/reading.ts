@@ -15,7 +15,7 @@ import type { PlainItem } from "../plain-kinds.ts";
 import { PlainKinds } from "../plain-kinds.ts";
 import { Previews } from "../previews.ts";
 import { Review } from "../review.ts";
-import { dateField, originOf, siteOrder } from "./helpers.ts";
+import { dateField, originOf, partOf, siteOrder } from "./helpers.ts";
 import { People } from "./people.ts";
 import type { Data, Doc, FieldAccess, FindOptions, State } from "./types.ts";
 
@@ -182,11 +182,7 @@ export abstract class Reading extends People {
     const asked = this.asked(p, type, options);
     if (!asked) return [];
     const { records, query } = asked;
-    const limit = Math.min(
-      Math.max(Math.trunc(options.limit ?? 50) || 1, 1),
-      p.kind === "user" ? 1000 : 500,
-    );
-    const skip = Math.max(Math.trunc(options.skip ?? 0) || 0, 0);
+    const { limit, skip } = partOf(p, options);
     const which = { id: true, versionId: true, dated: true } as const;
     let rows: Record<string, unknown>[];
     if (options.most) {

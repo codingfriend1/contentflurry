@@ -6,7 +6,7 @@ import type { Principal } from "../access/principal.ts";
 import type { Operation } from "../access/role.ts";
 import { textOf } from "../content/search.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { trashCutoff, trashDays, trashJob } from "./broker/helpers.ts";
+import { goesAt, trashCutoff, trashJob } from "./broker/helpers.ts";
 import type { Data, DocRow, TrashedItem } from "./broker/types.ts";
 import { purgeDocuments } from "./erase.ts";
 import type { BrokerHost } from "./members.ts";
@@ -59,7 +59,7 @@ export class Trash {
             title: textOf(item.data[this.host.titleOf(type)] ?? item.data.name),
             wasLive: false,
             deletedAt: item.deletedAt,
-            goesAt: new Date(Date.parse(item.deletedAt) + trashDays * 86_400_000).toISOString(),
+            goesAt: goesAt(item.deletedAt),
           }));
         const title = this.host.titleOf(type);
         return this.host
@@ -73,7 +73,7 @@ export class Trash {
               title: textOf(item[title] ?? item.name),
               wasLive: item.published === true,
               deletedAt,
-              goesAt: new Date(Date.parse(deletedAt) + trashDays * 86_400_000).toISOString(),
+              goesAt: goesAt(deletedAt),
             };
           });
       })
