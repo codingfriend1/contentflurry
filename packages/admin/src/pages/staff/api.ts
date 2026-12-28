@@ -1,5 +1,5 @@
 import { ContentFlurryError } from "@contentflurry/core";
-import { codeParts } from "@contentflurry/schema/code";
+import { codeParts } from "@contentflurry/text/code";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import {

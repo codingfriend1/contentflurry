@@ -1,12 +1,12 @@
-import { type FieldDef, type SettingName, settings } from "./f.ts";
-import type { ContentType } from "./types.ts";
+import type { FieldDef, SettingName } from "./define.ts";
+import type { ContentType } from "./kinds.ts";
 
-/** A field that's erased when the person it's about asks, and how long it's kept (D-211, D-213). */
+/** A field that's erased when the person it's about asks, and how long it's kept. */
 export interface ErasableField {
   name: string;
   /** The most: it's erased this many days after the item last changed. */
   autoEraseAfterDays: number;
-  /** The least, even when they ask: days after the item last changed, or as long as tax law says. */
+  /** The least, even when they ask: days after the item last changed, or what a setting says. */
   requiredPreservationDays: number | SettingName;
 }
 
@@ -40,8 +40,14 @@ const mostDays = 3650;
 const someDays = (value: unknown) =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= mostDays;
 
-/** What's wrong with how the fields of a type say when they're erased, and the field it's about. */
-export function erasableProblem(fields: Fields): { field: string; message: string } | null {
+/**
+ * What's wrong with how the fields of a type say when they're erased, and the field it's about.
+ * `settings` are the app's own that can say how long a field is preserved, instead of a number.
+ */
+export function erasableProblem(
+  fields: Fields,
+  settings: readonly SettingName[] = [],
+): { field: string; message: string } | null {
   const marked: [string, FieldDef][] = [];
   for (const [field, def] of Object.entries(fields)) {
     const { eraseOnRequest, requiredPreservationDays: least, autoEraseAfterDays: most } = def;
@@ -53,12 +59,12 @@ export function erasableProblem(fields: Fields): { field: string; message: strin
       };
     if (
       least !== undefined &&
-      least !== settings.taxRecordPreservationDays &&
+      !(settings as readonly unknown[]).includes(least) &&
       !(least === 0 || someDays(least))
     )
       return {
         field,
-        message: `\`requiredPreservationDays\` is up to ${mostDays} days, or \`settings.taxRecordPreservationDays\`. Leave it out to erase the field as soon as they ask`,
+        message: `\`requiredPreservationDays\` is up to ${mostDays} days${settings.map((name) => `, or \`${name}\``).join("")}. Leave it out to erase the field as soon as they ask`,
       };
     if (!someDays(most))
       return {

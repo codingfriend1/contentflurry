@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { erasableFields, erasableProblem, f, settings, type TaxRecordDays } from "../src/index.ts";
+import { erasableFields, erasableProblem as problemWith } from "../src/index.ts";
+import { type FieldDef, f } from "../src/schema/define.ts";
+
+const settings = { taxRecordPreservationDays: "settings.taxRecordPreservationDays" } as const;
+type TaxRecordDays = typeof settings.taxRecordPreservationDays;
+const erasableProblem = (fields: Record<string, FieldDef>) =>
+  problemWith(fields, Object.values(settings));
 
 const days = (
   autoEraseAfterDays: number,

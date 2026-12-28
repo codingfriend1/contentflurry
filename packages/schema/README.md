@@ -65,4 +65,6 @@ intro: f.text({ renamedFrom: "excerpt" }),
 
 It knows how to describe a kind, and nothing about which kinds a site has. Pages, posts, categories, tags, menus, design and the site's settings are in core, in [`built-in-types.ts`](../core/src/content/built-in-types.ts).
 
-[`f.ts`](src/f.ts) imports nothing, because plugins load it inside their sandbox.
+## Where things are
+
+Describing content is general, so the fields, the kinds of content and the rules for erasing are in the [collections library](../../libraries/collections/README.md), and this package passes them on. What's here is ContentFlurry's own: the words code uses to ask for [content](src/content.ts), [people](src/people.ts) and [insights](src/insights.ts), what the [admin](src/admin.ts) has beside them, and what a [plugin's content](src/plugin-content.ts) can say. Plugins and themes load most of these inside their sandbox, so they import only what the sandbox has.

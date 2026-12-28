@@ -37,4 +37,16 @@ export {
   type TableField,
   toRow,
 } from "./schema/columns.ts";
+export { type ErasableField, erasableFields, erasableProblem } from "./schema/erasable.ts";
+export {
+  type ContentType,
+  explicitProblem,
+  isCollection,
+  type RateLimit,
+  rateLimitProblem,
+  routeParams,
+  startingData,
+  type,
+  typeToZod,
+} from "./schema/kinds.ts";
 export { emptySlugOut, freeSlug, slugify, withSlug } from "./schema/slug.ts";
