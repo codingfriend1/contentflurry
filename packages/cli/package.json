@@ -1,7 +1,15 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.38.1",
+  "version": "0.39.0",
   "releases": [
+    {
+      "version": "0.39.0",
+      "changes": [
+        "Your library takes PDFs. Add one under Content → Media, which was called Images, then link to it with the PDF button above a post's text. Like a picture, it's private until a live page links to it. A PDF is kept exactly as you made it, so check it for details such as its author's name.",
+        "Claude in the desktop app can add a PDF from your computer when you ask for it.",
+        "For developers: `POST /media` in the web API takes a PDF too, and its `alt` is the PDF's title. `GET /media` lists PDFs along with images, so check `type`. `content.media` in themes and plugins still gives images only."
+      ]
+    },
     {
       "version": "0.38.1",
       "changes": [
