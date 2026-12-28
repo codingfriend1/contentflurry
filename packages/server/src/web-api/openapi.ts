@@ -94,7 +94,10 @@ export function describeApi(
       bytes: { type: "integer" },
       width: { type: ["integer", "null"] },
       height: { type: ["integer", "null"] },
-      alt: { type: "string", description: "What the image shows, for people who can't see it." },
+      alt: {
+        type: "string",
+        description: "What the image shows, for people who can't see it. For a PDF, its title.",
+      },
       caption: { type: "string" },
       focus: ref("Focus"),
       url: { type: "string", description: "Its address on the site, starting with a slash." },
@@ -373,13 +376,13 @@ export function describeApi(
   if (broker.may(key, "create", "images"))
     add("/media", "post", {
       operationId: "add_image",
-      summary: "Add an image",
+      summary: "Add an image or a PDF",
       description:
         "The file is the whole body. Adding one the site already has answers with that one.",
       tags: images,
       parameters: [
         inQuery("filename", "What the file is called."),
-        inQuery("alt", "What the image shows, for people who can't see it.", {
+        inQuery("alt", "What the image shows, for people who can't see it, or a PDF's title.", {
           type: "string",
           maxLength: 500,
         }),
@@ -387,7 +390,10 @@ export function describeApi(
       requestBody: {
         required: true,
         content: Object.fromEntries(
-          ["jpeg", "png", "gif", "webp", "avif"].map((kind) => [`image/${kind}`, {}]),
+          [
+            ...["jpeg", "png", "gif", "webp", "avif"].map((kind) => `image/${kind}`),
+            "application/pdf",
+          ].map((type) => [type, {}]),
         ),
       },
       responses: { "201": answer("The new image.", ref("Image")), ...image },
@@ -427,10 +433,12 @@ export function describeApi(
   if (broker.may(key, "read", "images"))
     add("/media/{id}/file", "get", {
       operationId: "get_image_file",
-      summary: "The image file itself",
+      summary: "The file itself",
       tags: images,
       parameters: [idInPath],
-      responses: { "200": { description: "The file.", content: { "image/*": {} } } },
+      responses: {
+        "200": { description: "The file.", content: { "image/*": {}, "application/pdf": {} } },
+      },
     });
 
   return {

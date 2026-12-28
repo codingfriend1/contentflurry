@@ -523,7 +523,7 @@ describe("pictures", () => {
     const page = await (await s.signedIn()).newPage();
     await page.goto("/admin/media");
     await page
-      .getByLabel("Add images")
+      .getByLabel("Add files")
       .setInputFiles([
         asFile("autumn-valley"),
         asFile("garden-rows"),
@@ -532,7 +532,7 @@ describe("pictures", () => {
       ]);
     // The one that isn't a picture says why, and the others still arrive.
     await page.getByRole("listitem").filter({ hasText: "notes.png" }).getByText(/PNG/).waitFor();
-    const details = page.getByRole("complementary", { name: "Image details" });
+    const details = page.getByRole("complementary", { name: "Details" });
     await details.getByLabel("Description").waitFor();
     await shot(page, "library-after-upload");
     await page.getByRole("button", { name: "Dismiss notes.png" }).click();
@@ -544,7 +544,7 @@ describe("pictures", () => {
     await other.goto("/admin/media");
     for (const name of ["rainy-forest.webp", "autumn-valley.webp"])
       await other.getByRole("checkbox", { name: `Choose ${name}` }).check();
-    await other.getByText("2 images chosen").waitFor();
+    await other.getByText("2 files chosen").waitFor();
     await shot(other, "library-picked");
     await other.getByPlaceholder("Folder or tag, such as Food").fill("Landscapes");
     await other.keyboard.press("Enter");
@@ -562,14 +562,14 @@ describe("pictures", () => {
     await other.getByRole("button", { name: "Add tag" }).click();
     await other.getByText("Tag added").waitFor();
     await other.getByRole("link", { name: "Wet" }).click();
-    await other.getByText("1 image", { exact: true }).waitFor();
+    await other.getByText("1 file", { exact: true }).waitFor();
     await shot(other, "library-tag-chosen");
     await other.getByRole("link", { name: "Wet" }).click();
-    await other.getByText("2 images", { exact: true }).waitFor();
+    await other.getByText("2 files", { exact: true }).waitFor();
     for (const box of await other.getByRole("checkbox", { name: /^Choose / }).all())
       await box.check();
     await other.getByRole("button", { name: "Delete" }).click();
-    await other.getByRole("heading", { name: "1 image stayed" }).waitFor();
+    await other.getByRole("heading", { name: "1 file stayed" }).waitFor();
     await shot(other, "library-stayed");
     await other.close();
 
@@ -599,7 +599,7 @@ describe("pictures", () => {
     const second = await details.getByRole("heading").first().textContent();
     await details.getByLabel("Description").fill("A field in rows");
     await details.getByRole("button", { name: "Save", exact: true }).click();
-    await details.getByRole("button", { name: "Previous image" }).click();
+    await details.getByRole("button", { name: "Previous" }).click();
     await expect
       .poll(() => details.getByRole("heading").first().textContent(), { timeout: 5000 })
       .not.toBe(second);
@@ -643,7 +643,7 @@ describe("pictures", () => {
     // With the keyboard: open one, arrow to the next, and Escape back to the wall.
     await page.locator("a.tile").first().focus();
     await page.keyboard.press("Enter");
-    await details.getByRole("button", { name: "Previous image" }).waitFor();
+    await details.getByRole("button", { name: "Previous" }).waitFor();
     const one = await details.getByRole("heading").first().textContent();
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => details.getByRole("heading").first().textContent()).not.toBe(one);
@@ -683,6 +683,39 @@ describe("pictures", () => {
         { timeout: 10_000 },
       )
       .toBe(true);
+  });
+
+  it("links words to a PDF from the same library, and shows it as a file", async () => {
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/new/posts");
+    await page.getByLabel("Title", { exact: true }).fill("Notes to print");
+    await page.getByRole("textbox", { name: "Body" }).click();
+    await page.getByRole("button", { name: "PDF", exact: true }).click();
+    const pdf = { name: "Harvest Notes.pdf", mimeType: "application/pdf" };
+    await page
+      .getByRole("dialog", { name: "Choose a PDF" })
+      .getByLabel("Add PDFs")
+      .setInputFiles({ ...pdf, buffer: Buffer.from("%PDF-1.4\n%%EOF") });
+    const link = page.locator(".rt-content a", { hasText: "harvest-notes.pdf" });
+    expect(await link.getAttribute("href")).toMatch(/^\/media\/[^/]+\/harvest-notes\.pdf$/);
+    await shot(page, "pdf-link");
+
+    // A picture field offers no PDF, and the library shows one without a picture.
+    await section(page, "Details");
+    await page.getByRole("button", { name: "Choose image" }).first().click();
+    const chooser = page.getByRole("dialog", { name: "Choose an image" });
+    await chooser.locator(".chooser-body h2").first().waitFor();
+    expect(await chooser.getByText("harvest-notes.pdf").count()).toBe(0);
+    await page.goto("/admin/media");
+    await page.locator("a.tile .sheet", { hasText: "harvest-notes.pdf" }).click();
+    const details = page.getByRole("complementary", { name: "Details" });
+    await details.getByLabel("Title").fill("Harvest notes");
+    await details.getByRole("button", { name: "Save", exact: true }).click();
+    await page.locator("a.tile .sheet", { hasText: "Harvest notes" }).waitFor();
+    await shot(page, "library-pdf");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/admin/media");
+    await shot(page, "library-pdf-phone");
   });
 
   it("puts a picture beside the text, smaller, and keeps it when it's cut and pasted", async () => {
@@ -1059,7 +1092,7 @@ describe("replacing and deleting a picture", () => {
       .getByRole("dialog")
       .getByRole("button", { name: /Remove/ })
       .click();
-    await page.getByText("Your pictures go here").waitFor();
+    await page.getByText("Your pictures and PDFs go here").waitFor();
     expect((await visit("/blog/planting-garlic")).text).not.toContain(second?.id);
 
     await page.goto("/admin/trash");
@@ -1082,7 +1115,7 @@ describe("looking after the site", () => {
     await page.goto("/admin/media");
     // Choosing a file uploads it straight away, with no second button.
     await page
-      .getByLabel("Add images")
+      .getByLabel("Add files")
       .setInputFiles(
         fileURLToPath(new URL("../../../examples/demo/images/bread-dawn.webp", import.meta.url)),
       );

@@ -3,6 +3,7 @@ import {
   existing,
   type ImageSwap,
   isContentFlurryError,
+  isPicture,
   type Media,
   makeMediaSizes,
   trashDays,
@@ -18,14 +19,22 @@ import { formData, json, shownOf } from "../../session.ts";
 import { size } from "../../size.ts";
 import { imageKind } from "./trash.ts";
 
-const imageTypes = "image/png,image/jpeg,image/gif,image/webp,image/avif";
+const fileTypes = "image/png,image/jpeg,image/gif,image/webp,image/avif,application/pdf";
 
-/** A picture on the wall. The browser picks a small copy, and its size keeps the place free. */
+/** A PDF drawn as a sheet of paper, since it has no picture of itself. */
+const sheet = (m: Media) =>
+  html`<span class="sheet">${icon("PDF")}<strong>${m.alt.trim() || m.filename}</strong><span>PDF · ${size(m.size)}</span></span>`;
+
+/** A picture or PDF on the wall. The browser picks a small copy, and its size keeps the place free. */
 const tile = (m: Media, i: number, picks: boolean) =>
   html`<li id="m${i + 1}"><a class="tile" href="/admin/media/${m.id}" data-image="${JSON.stringify(imageJson(m))}">
-    <img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="18rem"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="" loading="lazy" decoding="async" />
+    ${
+      isPicture(m)
+        ? html`<img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="18rem"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="" loading="lazy" decoding="async" />
     <span class="tile-name">${m.alt.trim() || m.filename}</span>
-    ${m.alt.trim() ? "" : html`<span class="tile-flag">No description</span>`}
+    ${m.alt.trim() ? "" : html`<span class="tile-flag">No description</span>`}`
+        : sheet(m)
+    }
   </a>${picks ? html`<label class="tile-pick"><input type="checkbox" name="ids" value="${m.id}" /><span class="visually-hidden">Choose ${m.alt.trim() || m.filename}</span></label>` : ""}</li>`;
 
 /** More than this, and they'd push the pictures off the screen. */
@@ -51,17 +60,17 @@ const imageJson = (m: Media) => ({
 /** The library, with the same search and folder. Only known settings are passed on. */
 const imagesAddress = (view: Record<string, string>) => {
   const query = new URLSearchParams(
-    ["q", "missing", "unused", "folder", "loose", "tag", "shown", "done"].flatMap((key) =>
+    ["q", "kind", "missing", "unused", "folder", "loose", "tag", "shown", "done"].flatMap((key) =>
       view[key] ? [[key, view[key]]] : [],
     ),
   ).toString();
   return `/admin/media${query ? `?${query}` : ""}`;
 };
 
-/** Images: adding, describing, sorting, replacing and deleting them. */
+/** Images and PDFs: adding, describing, sorting, replacing and deleting them. */
 export const mediaPages = new Hono<AdminEnv>();
 
-// The image library. Works as plain links and forms; the page script (client/library.ts) turns
+// The media library. Works as plain links and forms; the page script (client/library.ts) turns
 // it into a photo wall with details beside it, uploads by dropping, and a chooser for the editor.
 const mayAddImages = (c: Context<AdminEnv>) => {
   const { broker, me } = c.var;
@@ -76,6 +85,8 @@ const imageAt = (c: Context<AdminEnv>, id: string) => {
 mediaPages.get("/", (c) => {
   const { me, broker, page, hidden } = c.var;
   const q = c.req.query("q") ?? "";
+  const asked = c.req.query("kind");
+  const kind = asked === "pdf" || asked === "image" ? asked : "";
   const missing = c.req.query("missing") === "alt";
   const unused = c.req.query("unused") === "1";
   const picks = mayAddImages(c);
@@ -89,6 +100,7 @@ mediaPages.get("/", (c) => {
   const shown = shownOf(c, step, 1000);
   const ask = {
     query: {
+      ...(kind ? { kind } : {}),
       missingAlt: missing,
       unused,
       ...(folder || loose ? { folder } : {}),
@@ -100,10 +112,12 @@ mediaPages.get("/", (c) => {
   const total = broker.images.count(me, ask);
   const all = broker.images.count(me);
   const noAlt = broker.images.count(me, { query: { missingAlt: true } });
-  const filtered = Boolean(q || missing || unused);
+  const pdfs = broker.images.count(me, { query: { kind: "pdf" } });
+  const filtered = Boolean(q || kind || missing || unused);
   const address = (with_: Record<string, string>) =>
     imagesAddress({
       q,
+      kind,
       missing: missing ? "alt" : "",
       unused: unused ? "1" : "",
       folder,
@@ -140,17 +154,18 @@ mediaPages.get("/", (c) => {
     months.at(-1)?.items.push({ m, i });
   }
   return page(c, {
-    title: "Images",
+    title: "Media",
     actions: mayAddImages(c)
       ? html`<form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="upload" data-upload>
           ${hidden(c)}${folder ? html`<input type="hidden" name="folder" value="${folder}" />` : ""}
-          <label class="button primary upload-pick">${icon("Add")}<span>Add images</span><input type="file" name="files" accept="${imageTypes}" multiple required /></label>
+          <label class="button primary upload-pick">${icon("Add")}<span>Add files</span><input type="file" name="files" accept="${fileTypes}" multiple required /></label>
           <button class="upload-send">Upload</button>
         </form>`
       : "",
     body: html`<div class="library" data-library>
-      <div class="library-bar"><form method="get" action="/admin/media" class="toolbar" role="search" data-instant aria-label="Find images">
+      <div class="library-bar"><form method="get" action="/admin/media" class="toolbar" role="search" data-instant aria-label="Find files">
         <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search by name, description or tag" /></label>
+        ${pdfs || kind ? html`<label class="toggle"><input type="checkbox" name="kind" value="pdf" ${kind === "pdf" ? "checked" : ""} /> PDFs <span class="muted">${pdfs}</span></label>` : ""}
         <label class="toggle"><input type="checkbox" name="missing" value="alt" ${missing ? "checked" : ""} /> No description${noAlt ? html` <span class="muted">${noAlt}</span>` : ""}</label>
         <label class="toggle"><input type="checkbox" name="unused" value="1" ${unused ? "checked" : ""} /> Not on any page</label>
         <input type="hidden" name="folder" value="${folder}" /><input type="hidden" name="loose" value="${loose ? "1" : ""}" /><input type="hidden" name="tag" value="${tag}" />
@@ -187,7 +202,7 @@ mediaPages.get("/", (c) => {
               ? html`<form method="post" action="/admin/media/bulk">${hidden(c)}<input type="hidden" name="view" value="${address({ shown: shown > step ? String(shown) : "" }).split("?")[1] ?? ""}" />
                 ${
                   picks
-                    ? html`<div class="pick-bar" role="group" aria-label="With the chosen images"><strong data-picked role="status">Chosen images</strong>
+                    ? html`<div class="pick-bar" role="group" aria-label="With the chosen files"><strong data-picked role="status">Chosen files</strong>
                         <label><span class="visually-hidden">Folder or tag</span><input name="to" list="image-names" maxlength="60" placeholder="Folder or tag, such as Food" autocomplete="off" required /></label><datalist id="image-names">${[...new Set([...named, ...tags].map((x) => x.name))].map((n) => html`<option value="${n}"></option>`)}</datalist>
                         <button name="action" value="move">Move to folder</button>
                         <button name="action" value="tag">Add tag</button>
@@ -197,7 +212,7 @@ mediaPages.get("/", (c) => {
                         <button type="button" class="quiet" data-pick-none hidden>Choose none</button></div>`
                     : ""
                 }
-                <p class="muted" role="status">${total === 1 ? "1 image" : `${total} images`}${items.length < total ? `, showing ${items.length}` : ""}</p>
+                <p class="muted" role="status">${total === 1 ? "1 file" : `${total} files`}${items.length < total ? `, showing ${items.length}` : ""}</p>
                 ${months.map(
                   (g) => html`<section class="month">
                   <h2>${g.name}</h2>
@@ -207,15 +222,17 @@ mediaPages.get("/", (c) => {
                 ${loadMore(`${address({ shown: String(shown + step) })}#m${items.length + 1}`, step, total - items.length)}</form>`
               : html`<div class="library-empty">${
                   all
-                    ? missing && !q && !unused && !folder && !loose && !tag
+                    ? missing && !q && !kind && !unused && !folder && !loose && !tag
                       ? html`<h2>Every image has a description</h2><p>That helps people who can't see them.</p>`
-                      : html`<h2>No images match</h2><p>Try fewer words, or <a href="/admin/media">see all ${all}</a>.</p>`
-                    : html`<h2>Your pictures go here</h2>
-                      <p>${mayAddImages(c) ? "Drop some anywhere on this page, or choose Add images. Up to 25 MB each." : "Nobody has added any yet."}</p>`
+                      : kind && !q && !missing && !unused && !folder && !loose && !tag
+                        ? html`<h2>${kind === "pdf" ? "No PDFs yet" : "No images yet"}</h2><p>${mayAddImages(c) ? "Drop one here to add it. Up to 25 MB." : "Nobody has added any yet."}</p>`
+                        : html`<h2>Nothing matches</h2><p>Try fewer words, or <a href="/admin/media">see all ${all}</a>.</p>`
+                    : html`<h2>Your pictures and PDFs go here</h2>
+                      <p>${mayAddImages(c) ? "Drop some anywhere on this page, or choose Add files. Up to 25 MB each." : "Nobody has added any yet."}</p>`
                 }</div>`
           }
         </div>
-        <aside class="library-details" data-panel tabindex="-1" aria-label="Image details" hidden></aside>
+        <aside class="library-details" data-panel tabindex="-1" aria-label="Details" hidden></aside>
       </div>
     </div>`,
   });
@@ -236,6 +253,7 @@ mediaPages.post("/upload", (c) => {
         const m = broker.images.create(me, {
           bytes: new Uint8Array(await file.arrayBuffer()),
           filename: file.name,
+          pdfs: true,
         });
         // The same picture twice is one image in the library, so say it was there.
         added.push({ ...imageJson(m), already: m.createdAt < started || before.has(m.id) });
@@ -261,10 +279,10 @@ mediaPages.post("/upload", (c) => {
         303,
       );
     return page(c, {
-      title: "Some images weren't added",
+      title: "Some files weren't added",
       status: 400,
       body: html`<section class="card"><ul>${failed.map((f) => html`<li>${f.name}: ${f.why}</li>`)}</ul>
-        <p>${added.length ? `${added.length} other ${added.length === 1 ? "image was" : "images were"} added. ` : ""}<a href="/admin/media">Back to images</a></p>
+        <p>${added.length ? `${added.length} other ${added.length === 1 ? "file was" : "files were"} added. ` : ""}<a href="/admin/media">Back to your media</a></p>
           </section>`,
     });
   })();
@@ -329,14 +347,14 @@ mediaPages.post("/bulk", (c) => {
   }
   if (!left.length) return back({ done: "imagesTrashed" });
   const gone = ids.length - left.length;
-  const count = (n: number) => (n === 1 ? "1 image" : `${n} images`);
+  const count = (n: number) => (n === 1 ? "1 file" : `${n} files`);
   return page(c, {
-    title: "Some images stayed",
+    title: "Some files stayed",
     heading: html`${count(left.length)} stayed`,
     body: html`<section class="card">
       <p>${gone ? `${count(gone)} moved to the trash, where you can bring ${gone === 1 ? "it" : "them"} back for ${trashDays} days.` : "Nothing was deleted."}</p>
         <ul>${left.map(({ m, why }) => html`<li><a href="/admin/media/${m.id}/change">${m.alt.trim() || m.filename}</a>: ${why}</li>`)}</ul>
-        <p><a href="${imagesAddress(view)}">Back to images</a></p></section>`,
+        <p><a href="${imagesAddress(view)}">Back to your media</a></p></section>`,
   });
 });
 
@@ -353,24 +371,31 @@ mediaPages.get("/:id", (c) => {
       ? "For members. A page only they can open uses it."
       : "Private. Only people who work on the site can open it.";
   const edits = mayAddImages(c);
+  const pdf = !isPicture(m);
   return page(c, {
     title: m.filename,
     heading: false,
-    back: ["Images", "/admin/media"],
-    body: html`${c.req.query("added") ? html`<p class="notice">Added. Describe it below so readers who can't see it know what it shows.</p>` : ""}
+    back: ["Media", "/admin/media"],
+    body: html`${c.req.query("added") ? html`<p class="notice">Added. ${pdf ? "Give it a title below, then link to it from a page." : "Describe it below so readers who can't see it know what it shows."}</p>` : ""}
         <div class="image-page" data-details>
-          <a class="image-stage" href="${m.url}" target="_blank" rel="noopener" aria-label="Open ${m.filename} in full size"><img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="(min-width: 62rem) 44rem, 100vw"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="${m.alt}" /></a>
+          <a class="image-stage" href="${m.url}" target="_blank" rel="noopener" aria-label="Open ${m.filename}${pdf ? "" : " in full size"}">${pdf ? sheet(m) : html`<img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="(min-width: 62rem) 44rem, 100vw"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="${m.alt}" />`}</a>
           <div class="image-info">
             <h1>${m.filename}</h1>
             <p class="muted">${[m.width && m.height ? `${m.width} × ${m.height}` : "", size(m.size), (m.mime.split("/")[1] ?? "").toUpperCase(), `added ${shortDate(m.createdAt).replace(/^Today/, "today")}`].filter(Boolean).join(" · ")}</p>
             <form method="post" action="/admin/media/${m.id}" data-image-form>
               ${hidden(c)}
-              <div class="field"><label for="alt">Description</label>
+              ${
+                pdf
+                  ? html`<div class="field"><label for="alt">Title</label>
+                <input id="alt" name="alt" value="${m.alt}" maxlength="500" ${edits ? "" : "readonly"} />
+                <small class="muted">What a link to it says, unless you select your own words first. Without a title, that's the file's name.</small></div>`
+                  : html`<div class="field"><label for="alt">Description</label>
                 <textarea id="alt" name="alt" rows="3" maxlength="500" ${edits ? "" : "readonly"}>${m.alt}</textarea>
                 <small class="muted">What it shows, in a sentence, for people who can't see it. Leave it empty only if it's decoration.</small></div>
               <div class="field"><label for="caption">Caption</label>
                 <input id="caption" name="caption" value="${m.caption}" maxlength="1000" ${edits ? "" : "readonly"} />
-                <small class="muted">Shown under it when it's added to a post. Posts that already have it keep their own words.</small></div>
+                <small class="muted">Shown under it when it's added to a post. Posts that already have it keep their own words.</small></div>`
+              }
               <div class="field"><label for="folder">Folder</label>
                 <input id="folder" name="folder" value="${m.folder}" maxlength="60" list="folders" autocomplete="off" ${edits ? "" : "readonly"} />
                 <datalist id="folders">${broker.images.folders(me).map((f) => (f.name ? html`<option value="${f.name}"></option>` : ""))}</datalist>
@@ -379,7 +404,7 @@ mediaPages.get("/:id", (c) => {
                 <input id="tags" name="tags" value="${m.tags.join(", ")}" autocomplete="off" ${edits ? "" : "readonly"} />
                 <small class="muted">Also to find it again, with commas between them, such as Winter, Team. Visitors never see them.</small></div>
               ${
-                edits
+                edits && !pdf
                   ? html`<fieldset class="focus" data-focus><legend>What stays in view</legend>
                 <small class="muted">Designs often crop pictures, such as
                   in a list of posts. <span data-focus-how hidden>Click the part that matters most, such as a face.</span></small>
@@ -404,7 +429,7 @@ mediaPages.get("/:id", (c) => {
             </form>
             ${
               m.deletedAt
-                ? html`<p class="notice">This image is in the trash. <a href="/admin/trash?type=${imageKind}">Bring it back from there</a>.</p>`
+                ? html`<p class="notice">This file is in the trash. <a href="/admin/trash?type=${imageKind}">Bring it back from there</a>.</p>`
                 : edits
                   ? html`<p class="image-do"><a class="button" href="/admin/media/${m.id}/change">${broker.images.mayTrash(me, m.id) ? "Replace or delete" : "Replace"}</a></p>`
                   : ""
@@ -413,10 +438,10 @@ mediaPages.get("/:id", (c) => {
             ${
               used.length
                 ? html`<ul>${used.map((u) => html`<li>${u.opens ? html`<a href="/admin/edit/${u.id}">${u.title}</a>` : u.title} <span class="muted">${typeWords(broker).singular(u.type).toLowerCase()}${u.live ? ", live" : ", draft"}</span></li>`)}</ul>`
-                : html`<p class="muted">Nothing yet. In the editor, choose Image to add it to a post.</p>`
+                : html`<p class="muted">Nothing yet. In the editor, choose ${pdf ? "PDF to link to it" : "Image to add it to a post"}.</p>`
             }
             <h2>Address</h2>
-            <div class="copy-row"><input readonly value="${m.url}" aria-label="Address of the image" /><button type="button" data-copy hidden>Copy</button></div>
+            <div class="copy-row"><input readonly value="${m.url}" aria-label="Its address" /><button type="button" data-copy hidden>Copy</button></div>
           </div>
         </div>`,
   });
@@ -432,14 +457,15 @@ mediaPages.get("/:id/change", (c) => {
   const live = used.filter((u) => u.live).length;
   const places = used.length === 1 ? "1 place" : `${used.length} places`;
   const deletes = broker.images.mayTrash(me, m.id);
+  const pdf = !isPicture(m);
   const linked = m.open
-    ? html`<p class="muted">Anyone with its address can open this image, so an email or another site may link to it.</p>`
+    ? html`<p class="muted">Anyone with its address can open this file, so an email or another site may link to it.</p>`
     : "";
   return page(c, {
     title: deletes ? "Replace or delete" : "Replace",
     heading: false,
     back: [m.filename, `/admin/media/${m.id}`],
-    body: html`<div class="change-head"><img src="${m.url}" alt="${m.alt}" /><div><h1>${deletes ? "Replace or delete" : "Replace"} ${m.filename}</h1>
+    body: html`<div class="change-head">${pdf ? "" : html`<img src="${m.url}" alt="${m.alt}" />`}<div><h1>${deletes ? "Replace or delete" : "Replace"} ${m.filename}</h1>
           <p class="lede">${used.length ? `It's used in ${places}${!live ? ", none of them live" : live === used.length ? (live === 1 ? ", which is live" : ", all live") : `, ${live} of them live`}.` : "Nothing uses it."}</p>
             </div>
             </div>
@@ -451,8 +477,8 @@ mediaPages.get("/:id/change", (c) => {
               </details>
               <form method="post" action="/admin/media/${m.id}/replace" class="card">${hidden(c)}
                 <h2>Replace it everywhere</h2>
-                <p>Pick another image, or add a new one. It takes this one's place in ${places}.${live ? " Live pages change straight away." : ""}</p>
-                ${mediaInput("to", "to", { kind: "media", label: "New image", accept: ["image/*"], required: true } as FieldDef & { kind: "media" }, null, "")}
+                <p>Pick another ${pdf ? "PDF" : "image"}, or add a new one. It takes this one's place in ${places}.${live ? " Live pages change straight away." : ""}</p>
+                ${mediaInput("to", "to", { kind: "media", label: pdf ? "New PDF" : "New image", accept: [pdf ? m.mime : "image/*"], required: true } as FieldDef & { kind: "media" }, null, "")}
                 ${
                   m.open
                     ? html`${linked}<p class="muted">Those links keep showing this one, so it
@@ -468,10 +494,10 @@ mediaPages.get("/:id/change", (c) => {
           deletes
             ? html`<form method="post" action="/admin/media/${m.id}/delete" class="card">${hidden(c)}
                 <h2>${used.length ? "Remove it everywhere and delete it" : "Delete it"}</h2>
-                <p>${used.length ? `It's taken out of ${places}, then goes to the trash.${live ? " Live pages change straight away." : ""}` : "It goes to the trash."} You can bring the image back for ${trashDays} days.${used.length ? " To put it back on a page, open that page's history and restore the version from before." : ""}</p>
+                <p>${used.length ? `It's taken out of ${places}, then goes to the trash.${live ? " Live pages change straight away." : ""}` : "It goes to the trash."} You can bring it back for ${trashDays} days.${used.length ? " To put it back on a page, open that page's history and restore the version from before." : ""}</p>
                 ${linked}
                 <input type="hidden" name="everywhere" value="${used.length ? "1" : ""}" />
-                <div class="actions"><button class="danger" ${used.length ? html`data-confirm="Remove this image from ${places} and delete it?${live ? " Live pages change straight away." : ""}" data-danger` : ""}>${used.length ? "Remove everywhere and delete" : "Move to trash"}</button></div>
+                <div class="actions"><button class="danger" ${used.length ? html`data-confirm="Remove this ${pdf ? "PDF" : "image"} from ${places} and delete it?${live ? " Live pages change straight away." : ""}" data-danger` : ""}>${used.length ? "Remove everywhere and delete" : "Move to trash"}</button></div>
                   </form>`
             : ""
         }`,
@@ -486,7 +512,7 @@ const stillUsed = (c: Context<AdminEnv>, m: Media, done: ImageSwap, what: string
     heading: html`Still used in ${done.left.length === 1 ? "1 place" : `${done.left.length} places`}`,
     back: [m.filename, `/admin/media/${m.id}`],
     body: html`<section class="card">
-      <p>${done.changed ? `${what} in ${done.changed === 1 ? "1 place" : `${done.changed} places`}. ` : "Nothing was changed. "}These are left, so the image is still in your library:</p>
+      <p>${done.changed ? `${what} in ${done.changed === 1 ? "1 place" : `${done.changed} places`}. ` : "Nothing was changed. "}These are left, so it's still in your library:</p>
         <ul>${done.left.map((l) => html`<li>${l.id ? html`<a href="/admin/edit/${l.id}">${l.title}</a>` : l.title}: ${l.why}</li>`)}</ul></section>`,
   });
 };

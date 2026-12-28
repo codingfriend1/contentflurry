@@ -3,8 +3,10 @@ import {
   contrastRatio,
   type Doc,
   isContentFlurryError,
+  isPicture,
   typeName as label,
   type Media,
+  pdfType,
   resolveThemeOptions,
   type ThemeOption,
 } from "@contentflurry/core";
@@ -14,7 +16,7 @@ import { docToMarkdown } from "@contentflurry/text";
 import { isTimeZone, timeZones, toZoned, zoneOffset } from "@contentflurry/time-zones";
 import { html } from "hono/html";
 import { shortDate, siteZone, when } from "./dates.ts";
-import { type Html, typeWords } from "./html.ts";
+import { type Html, icon, typeWords } from "./html.ts";
 import { flattenMenu } from "./read-form.ts";
 import type { Areas, Frame, RoleWords, Session, SiteWords } from "./tools.ts";
 
@@ -247,41 +249,44 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
   ): Html {
     const current = typeof value === "string" && value ? value : null;
     const chosen = current ? broker.images.get(me(), current) : null;
-    const images = (m: Media) =>
-      !field.accept ||
-      field.accept.some(
-        (a) => a === m.mime || (a.endsWith("/*") && m.mime.startsWith(a.slice(0, -1))),
-      );
-    const recent = broker.images.find(me(), { limit: 48 }).filter(images);
+    // Fields hold pictures, unless one says it takes something else.
+    const accept = field.accept?.length ? field.accept : ["image/*"];
+    const pdf = accept.includes(pdfType);
+    const what = pdf ? "PDF" : "image";
+    const fits = (m: Media) =>
+      accept.some((a) => a === m.mime || (a.endsWith("/*") && m.mime.startsWith(a.slice(0, -1))));
+    const recent = broker.images
+      .find(me(), { limit: 48, query: { kind: pdf ? "pdf" : "image" } })
+      .filter(fits);
     const options =
       chosen && !recent.some((m) => m.id === chosen.id) ? [chosen, ...recent] : recent;
     const nameOf = field.label ?? label(name);
-    return html`<fieldset class="field media-field" id="${id}" data-name="${name}" data-accept="${(field.accept ?? []).join(",")}" ${field.required ? "data-required" : ""}>
+    return html`<fieldset class="field media-field" id="${id}" data-name="${name}" data-accept="${accept.join(",")}" ${field.required ? "data-required" : ""}>
       <legend>${nameOf}${field.required ? " *" : ""}</legend>
       <div class="media-current">
         ${
           chosen
-            ? html`<img src="${chosen.url}" alt="" />
-              <div><strong>${chosen.filename}</strong><span class="muted">${chosen.alt ? `Description: ${chosen.alt}` : "No description yet"}</span><a href="/admin/media/${chosen.id}">Edit image details</a></div>`
+            ? html`${isPicture(chosen) ? html`<img src="${chosen.url}" alt="" />` : icon("PDF")}
+              <div><strong>${chosen.filename}</strong><span class="muted">${chosen.alt || "No description yet"}</span><a href="/admin/media/${chosen.id}">Edit its details</a></div>`
             : current
-              ? html`<p class="muted">The chosen image is missing. Choose another.</p>`
-              : html`<p class="muted">No image chosen.</p>`
+              ? html`<p class="muted">The chosen ${what} is missing. Choose another.</p>`
+              : html`<p class="muted">No ${what} chosen.</p>`
         }
       </div>
       <details class="media-choose">
-        <summary class="button small">${chosen ? "Change image" : "Choose image"}</summary>
+        <summary class="button small">${chosen ? "Change" : "Choose"} ${what}</summary>
         ${
           options.length
             ? html`<div class="media-options">
-                ${field.required ? "" : html`<label class="media-option none"><input type="radio" name="${name}" value="" ${current ? "" : "checked"} /><span>No image</span></label>`}
+                ${field.required ? "" : html`<label class="media-option none"><input type="radio" name="${name}" value="" ${current ? "" : "checked"} /><span>None</span></label>`}
                 ${options.map(
                   (m) =>
-                    html`<label class="media-option"><input type="radio" name="${name}" value="${m.id}" ${m.id === current ? "checked" : ""} /><img src="${m.url}" alt="" loading="lazy" /><span>${m.filename}</span></label>`,
+                    html`<label class="media-option"><input type="radio" name="${name}" value="${m.id}" ${m.id === current ? "checked" : ""} />${pdf ? icon("PDF") : html`<img src="${m.url}" alt="" loading="lazy" />`}<span>${m.filename}</span></label>`,
                 )}
               </div>`
-            : html`<p class="muted">There are no images yet.</p>`
+            : html`<p class="muted">There's no ${what} yet.</p>`
         }
-        <p class="muted">${options.length >= 48 ? "Showing the newest images. " : ""}<a href="/admin/media" target="_blank" rel="noopener">Upload or find images in the library</a>, then reload this page to see them.</p>
+        <p class="muted">${options.length >= 48 ? "Showing the newest. " : ""}<a href="/admin/media" target="_blank" rel="noopener">Upload or find one in the library</a>, then reload this page to see it.</p>
       </details>
       ${current && !options.some((m) => m.id === current) ? html`<input type="hidden" name="${name}" value="${current}" />` : ""}
       ${help}

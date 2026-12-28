@@ -404,10 +404,16 @@ describe("images", () => {
     expect(await (await call(reader, "/media")).json()).toMatchObject({ total: 1 });
   });
 
-  it("are refused when they aren't images", async () => {
+  it("can be PDFs too", async () => {
+    const res = await add(key(), "?filename=notes.pdf", new TextEncoder().encode("%PDF-1.7"));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ type: "application/pdf", filename: "notes.pdf" });
+  });
+
+  it("are refused when they're neither images nor PDFs", async () => {
     const res = await add(key(), "?filename=x.webp", new TextEncoder().encode("<svg onload=x>"));
     expect(res.status).toBe(415);
-    expect(await res.json()).toMatchObject({ code: "CF-MED001" });
+    expect(await res.json()).toMatchObject({ code: "CF-MED012" });
   });
 });
 

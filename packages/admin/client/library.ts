@@ -1,4 +1,4 @@
-// The Images page: details open beside the wall instead of on another page, and pictures can be
+// The Media page: details open beside the wall instead of on another page, and files can be
 // dropped or pasted anywhere. Without this script each picture is a link to its own page and the
 // upload button is a plain form. Phones keep the links, since there's no room for two columns.
 import { setupCopy } from "./access.ts";
@@ -23,7 +23,7 @@ const iconButton = (name: keyof typeof arrows, label: string, run: () => void) =
   button.addEventListener("click", run);
   return button;
 };
-const count = (n: number) => (n === 1 ? "1 image" : `${n} images`);
+const count = (n: number) => (n === 1 ? "1 file" : `${n} files`);
 
 export const setupLibrary = () => {
   const library = document.querySelector<HTMLElement>("[data-library]");
@@ -89,8 +89,8 @@ export const setupLibrary = () => {
       }
       if (sorting) void refresh();
       const tile = tiles().find((t) => t.pathname === new URL(f.action).pathname);
-      const name = tile?.querySelector(".tile-name");
-      if (name) name.textContent = answer.alt || answer.filename;
+      const name = tile?.querySelector(".tile-name, .sheet strong");
+      if (name) name.textContent = answer.alt.trim() || answer.filename;
       if (answer.alt) tile?.querySelector(".tile-flag")?.remove();
       toast("Saved");
       return true;
@@ -110,7 +110,7 @@ export const setupLibrary = () => {
     await saving;
     const f = form();
     if (!f || !changed(f)) return true;
-    const answer = await ask("Save your changes to this image?", "Save", false, "Don't save");
+    const answer = await ask("Save your changes to this file?", "Save", false, "Don't save");
     return answer === "other" || (answer && save(f));
   };
 
@@ -149,8 +149,8 @@ export const setupLibrary = () => {
       open = address;
       const bar = Object.assign(document.createElement("div"), { className: "panel-bar" });
       bar.append(
-        iconButton("previous", "Previous image", () => step(-1)),
-        iconButton("next", "Next image", () => step(1)),
+        iconButton("previous", "Previous", () => step(-1)),
+        iconButton("next", "Next", () => step(1)),
         iconButton("close", "Close details", () => void close()),
       );
       // The page already has its own main heading.

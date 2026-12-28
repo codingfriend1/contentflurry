@@ -213,11 +213,23 @@ describe("admin", () => {
     expect(refused).toMatchObject({ added: [], failed: [{ name: "notes.txt" }] });
     expect(refused.failed[0]?.why).toMatch(/PNG/i);
 
+    // A PDF is a file with a title: no picture, and nothing to describe or crop.
+    const pdf = await sendFile(new TextEncoder().encode("%PDF-1.7 notes"), "Notes.pdf");
+    const pdfId = pdf.added[0]?.id ?? "";
+    expect((await get("/admin/media?kind=pdf")).text).toContain("notes.pdf");
+    expect((await get("/admin/media?kind=pdf")).text).not.toContain("field-trip.png");
+    expect((await get("/admin/media?missing=alt")).text).not.toContain("notes.pdf");
+    const pdfPage = (await get(`/admin/media/${pdfId}`)).text;
+    expect(pdfPage).toContain('<label for="alt">Title</label>');
+    expect(pdfPage).not.toContain("What stays in view");
+    expect(pdfPage).not.toContain('<img src="/media/');
+
     const editPage = (await get("/admin/new/posts")).text;
 
     // A cover image is chosen from the library, not typed as JSON, and can be removed again.
     expect(editPage).toContain('class="field media-field"');
     expect(editPage).toContain(`<input type="radio" name="cover" value="${id}"`);
+    expect(editPage).not.toContain(pdfId);
     await post("/admin/save/posts", {
       _id: "",
       _version: "",
@@ -232,7 +244,7 @@ describe("admin", () => {
     expect(trip?.data.cover).toBe(id);
     const tripPage = (await get(`/admin/edit/${trip?.id}`)).text;
     expect(tripPage).toContain("field-trip.png");
-    expect(tripPage).toContain("Description: Children by a lake");
+    expect(tripPage).toContain("Children by a lake");
     expect(tripPage).toMatch(new RegExp(`value="${id}" checked`));
     await post("/admin/save/posts", {
       _id: trip?.id ?? "",

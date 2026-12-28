@@ -86,6 +86,11 @@ const tools: Tool[] = [
     run: (e) => pickImage(e),
   },
   {
+    label: "PDF",
+    title: "Link to a PDF from your library",
+    run: (e) => pickPdf(e),
+  },
+  {
     label: "+ Block",
     title: "Add a block, such as a callout, a button or a table",
     run: (e) => addBlock(e),
@@ -159,7 +164,30 @@ function pickImage(editor: Editor): void {
     editor.commands.focus();
   };
   document.dispatchEvent(
-    new CustomEvent("cf:choose-image", { detail: { accept: ["image/*"], done } }),
+    new CustomEvent("cf:choose-file", { detail: { accept: ["image/*"], done } }),
+  );
+}
+
+/** Links the chosen words to a PDF or, when none are, adds its title as the link. */
+function pickPdf(editor: Editor): void {
+  const done = (pdf: { url: string; alt: string; filename: string }) => {
+    if (!safeUrl(pdf.url)) return;
+    const link = { type: "link", attrs: { href: pdf.url } };
+    const { empty } = editor.state.selection;
+    if (!empty || editor.isActive("link"))
+      editor.chain().focus().extendMarkRange("link").setLink({ href: pdf.url }).run();
+    else
+      editor
+        .chain()
+        .focus()
+        .insertContent([
+          { type: "text", text: pdf.alt.trim() || pdf.filename, marks: [link] },
+          { type: "text", text: " " },
+        ])
+        .run();
+  };
+  document.dispatchEvent(
+    new CustomEvent("cf:choose-file", { detail: { accept: ["application/pdf"], done } }),
   );
 }
 
@@ -222,7 +250,7 @@ function mount(box: HTMLTextAreaElement): void {
   const bar = sectionBar(editor);
   editor.on("transaction", sync);
   sync();
-  attachSlashMenu(editor, surface, slashItems(pickImage));
+  attachSlashMenu(editor, surface, slashItems(pickImage, pickPdf));
 
   // The Markdown box stays in the page but no longer submits; the editor's JSON does.
   box.removeAttribute("name");

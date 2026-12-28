@@ -77,7 +77,7 @@ function wordsFor(check: ContentCheck, def: ContentType): string {
     case "picture":
       return `Describe the picture ${short(check.src)} in “${fieldLabel(def, check.field)}”.`;
     case "chosen-picture":
-      return `Describe the picture chosen under “${fieldLabel(def, check.field)}”. You can do that under Images.`;
+      return `Describe the picture chosen under “${fieldLabel(def, check.field)}”. You can do that under Media.`;
     case "link":
       return `The link to ${short(check.href)} doesn't open a page. Correct it, or publish that page first.`;
     case "heading":

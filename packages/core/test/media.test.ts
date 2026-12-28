@@ -71,6 +71,27 @@ describe("media", () => {
     expect(existsSync(join(mediaDir, m.id, "a.png"))).toBe(true);
   });
 
+  it("keeps a PDF as it is, only where one is asked for, and never as a picture", () => {
+    const pdf = new TextEncoder().encode("%PDF-1.7 notes");
+    const add = (bytes: Uint8Array, filename: string) =>
+      broker.images.create(owner, { bytes, filename, pdfs: true });
+    expect(() => broker.images.create(owner, { bytes: pdf, filename: "a.pdf" })).toThrow(
+      /not a supported image/,
+    );
+    const fake = new TextEncoder().encode("<html>%PDF-1.7");
+    expect(() => add(fake, "fake.pdf")).toThrow(/isn't an image or a PDF/);
+    const m = add(pdf, "My Notes.html");
+    expect(m).toMatchObject({ mime: "application/pdf", filename: "my-notes.pdf" });
+    expect(readFileSync(broker.images.file(owner, m.id).path)).toEqual(Buffer.from(pdf));
+
+    const picture = broker.images.create(owner, { bytes: png, filename: "a.png" });
+    const ids = (query: object) => broker.images.find(owner, { query }).map((one) => one.id);
+    expect(ids({ kind: "pdf" })).toEqual([m.id]);
+    expect(ids({ kind: "image" })).toEqual([picture.id]);
+    expect(ids({ missingAlt: true })).toEqual([picture.id]);
+    expect(() => broker.images.swap(owner, picture.id, m.id)).toThrow(/can't take this one's/);
+  });
+
   it("identifies image types by their bytes", () => {
     expect(sniffImage(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]))).toBe("image/gif");
     expect(sniffImage(new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 "))).toBe("image/webp");

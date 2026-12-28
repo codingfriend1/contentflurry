@@ -1,4 +1,4 @@
-import { isContentFlurryError, trashDays } from "@contentflurry/core";
+import { isContentFlurryError, isPicture, trashDays } from "@contentflurry/core";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime } from "../../dates.ts";
@@ -13,8 +13,8 @@ export const imageKind = "~image";
 const kinds = (c: Context<AdminEnv>) => {
   const { plural, singular } = typeWords(c.var.broker);
   return {
-    kindOf: (type: string) => (type === imageKind ? "image" : singular(type)),
-    kindsOf: (type: string) => (type === imageKind ? "Images" : plural(type)),
+    kindOf: (type: string) => (type === imageKind ? "file" : singular(type)),
+    kindsOf: (type: string) => (type === imageKind ? "Media" : plural(type)),
   };
 };
 
@@ -41,7 +41,9 @@ trash.get("/", (c) => {
   const { broker, me, page, hidden } = c.var;
   const { kindOf, kindsOf } = kinds(c);
   const all = inTrash(c);
-  const pictures = new Map(broker.images.trashed(me).map((m) => [m.id, m]));
+  const pictures = new Map(
+    broker.images.trashed(me).flatMap((m) => (isPicture(m) ? [[m.id, m] as const] : [])),
+  );
   const types = [...new Set(all.map((item) => item.type))].sort((a, b) =>
     kindsOf(a).localeCompare(kindsOf(b)),
   );
@@ -57,7 +59,7 @@ trash.get("/", (c) => {
   return page(c, {
     title: "Trash",
     lede: html`What you delete stays here for ${trashDays} days, then it's deleted forever.
-        Bringing a page or post back makes it a draft, so you choose when it goes live again. An image comes back to your library.`,
+        Bringing a page or post back makes it a draft, so you choose when it goes live again. An image or PDF comes back to your library.`,
     body: html`${
       types.length > 1
         ? html`<nav class="chips" aria-label="Show"><a href="/admin/trash" ${type ? "" : html`aria-current="true"`}>All <b>${all.length}</b></a>${types.map(
@@ -167,7 +169,7 @@ trash.post("/", (c) => {
       body: html`<section class="card">
           <ul>${items.map((item) => html`<li>${item.title || "(untitled)"} <span class="muted">${kindOf(item.type)}</span></li>`)}</ul>
               <p>Every version goes too, and
-                this can't be undone.${items.some((item) => item.type === imageKind) ? " Earlier versions of pages that showed a deleted image have a gap there." : " Images stay in your library."} Backups made before now still have ${items.length === 1 ? "it" : "them"} until they're cleared out.</p>
+                this can't be undone.${items.some((item) => item.type === imageKind) ? " Earlier versions of pages that showed a deleted image have a gap there, and links to a deleted PDF stop working." : " Images and PDFs stay in your library."} Backups made before now still have ${items.length === 1 ? "it" : "them"} until they're cleared out.</p>
               <form method="post" action="/admin/trash">${hidden(c)}<input type="hidden" name="confirm" value="yes" /><input type="hidden" name="forever" value="selected" />
                 ${items.map((item) => html`<input type="hidden" name="ids" value="${item.id}" />`)}
                 <div class="actions"><button class="danger">Delete forever</button><a class="button quiet" href="/admin/trash">Cancel</a></div>

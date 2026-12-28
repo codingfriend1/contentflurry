@@ -55,6 +55,6 @@ Callouts, buttons, banners, videos and what your plugins show are blocks. Press 
 ## More about writing
 
 - [Find and order your posts](/guides/find-and-order), and bring back something you deleted
-- [Images](/guides/images): folders, cropping and replacing
+- [Images and PDFs](/guides/images): folders, cropping, replacing and linking to a PDF
 - [Check before you publish](/guides/check-before-publishing), with rules of your own
 - [Who can find your pages](/guides/who-can-find-it): private pages, search engines and feeds

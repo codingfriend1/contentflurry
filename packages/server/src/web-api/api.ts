@@ -458,7 +458,8 @@ export function siteApi(options: {
     const started = new Date().toISOString();
     const added = broker.images.create(c.var.key, {
       bytes,
-      filename: c.req.query("filename") || "image",
+      pdfs: true,
+      filename: c.req.query("filename") || "file",
       alt: (c.req.query("alt") ?? "").trim().slice(0, 500),
     });
     const m = added.widths.length ? added : await makeMediaSizes(broker, added);

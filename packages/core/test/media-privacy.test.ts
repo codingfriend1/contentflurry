@@ -6,6 +6,26 @@ import { Broker, openDatabase } from "../src/index.ts";
 
 const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
 
+it("opens a PDF only while a live page links to it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cf-media-"));
+  const broker = new Broker({ db: openDatabase(":memory:"), mediaDir: join(dir, "media") });
+  const pdf = broker.images.create(owner, {
+    bytes: new TextEncoder().encode("%PDF-1.7"),
+    filename: "notes.pdf",
+    pdfs: true,
+  });
+  const link = { type: "link", attrs: { href: pdf.url } };
+  const text = { type: "text", text: "The notes", marks: [link] };
+  const body = { type: "doc", content: [{ type: "paragraph", content: [text] }] };
+  const { id } = broker.createDraft(owner, "posts", { title: "Notes", slug: "notes", body });
+  expect(broker.images.isPublic(pdf.id)).toBe(false);
+  broker.publish(owner, id);
+  expect(broker.images.isPublic(pdf.id)).toBe(true);
+  expect(broker.images.uses(owner, pdf.id)).toMatchObject([{ id, live: true }]);
+  broker.unpublish(owner, id);
+  expect(broker.images.isPublic(pdf.id)).toBe(false);
+});
+
 it("opens an image only once a live page shows it, and follows another program's changes", () => {
   const dir = mkdtempSync(join(tmpdir(), "cf-media-"));
   const open = () =>

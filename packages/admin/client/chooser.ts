@@ -1,24 +1,30 @@
-// Choosing a picture without leaving the page you're writing: the same wall as Content → Images, in
-// a window, with search and uploading. Opened by the editor's Image button (through the
-// `cf:choose-image` event, since the editor is its own script) and by image fields.
+// Choosing a picture or a PDF without leaving the page you're writing: the same wall as Content →
+// Media, in a window, with search and uploading. Opened by the editor's Image and PDF buttons (through
+// the `cf:choose-file` event, since the editor is its own script) and by image fields.
 import { type LibraryImage, takeDrops, uploadAll } from "./upload.ts";
 
-interface ChooseImage {
+interface ChooseFile {
   accept?: string[] | undefined;
-  done: (image: LibraryImage) => void;
+  done: (file: LibraryImage) => void;
 }
 
 const fits = (mime: string, accept?: string[]) =>
   !accept?.length ||
   accept.some((a) => a === mime || (a.endsWith("/*") && mime.startsWith(a.slice(0, -1))));
 
-const choose = ({ accept, done }: ChooseImage) => {
+const pdfType = "application/pdf";
+const imageTypes = "image/png,image/jpeg,image/gif,image/webp,image/avif";
+const isPdf = (accept?: string[]) => Boolean(accept?.includes(pdfType));
+
+const choose = ({ accept, done }: ChooseFile) => {
+  const pdf = isPdf(accept);
+  const [one, several] = pdf ? ["a PDF", "PDFs"] : ["an image", "images"];
   const dialog = document.createElement("dialog");
   dialog.className = "chooser";
-  dialog.setAttribute("aria-label", "Choose an image");
-  dialog.innerHTML = `<div class="chooser-head"><strong>Choose an image</strong>
-      <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span class="visually-hidden">Search images</span><input type="search" placeholder="Search your images" /></label>
-      <label class="button upload-pick" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add images</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" multiple /></label>
+  dialog.setAttribute("aria-label", `Choose ${one}`);
+  dialog.innerHTML = `<div class="chooser-head"><strong>Choose ${one}</strong>
+      <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span class="visually-hidden">Search ${several}</span><input type="search" placeholder="Search your ${several}" /></label>
+      <label class="button upload-pick" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add ${several}</span><input type="file" accept="${pdf ? pdfType : imageTypes}" multiple /></label>
       <button type="button" class="icon-button" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <ul class="uploads" hidden></ul><div class="chooser-body" tabindex="-1"></div>`;
   const get = <T extends Element>(selector: string) => dialog.querySelector(selector) as T;
@@ -56,13 +62,13 @@ const choose = ({ accept, done }: ChooseImage) => {
     } catch (err) {
       if ((err as Error).name === "AbortError") return;
       body.textContent =
-        "Your images couldn't be opened. Check your connection, or reload the page to see if you're signed out.";
+        "Your media couldn't be opened. Check your connection, or reload the page to see if you're signed out.";
     }
     body.removeAttribute("aria-busy");
   };
   const found = () =>
     load(
-      `/admin/media?${new URLSearchParams(search.value.trim() ? { q: search.value.trim() } : {})}`,
+      `/admin/media?${new URLSearchParams({ kind: pdf ? "pdf" : "image", ...(search.value.trim() ? { q: search.value.trim() } : {}) })}`,
     );
   const pick = (image: LibraryImage) => {
     dialog.close();
@@ -76,7 +82,7 @@ const choose = ({ accept, done }: ChooseImage) => {
       const why = document.createElement("li");
       why.className = "uploading failed";
       why.setAttribute("role", "alert");
-      why.textContent = "It wasn't added. Your role can't add images, or your images didn't load.";
+      why.textContent = "It wasn't added. Your role can't add files, or your media didn't load.";
       list.replaceChildren(why);
       list.hidden = false;
       return;
@@ -125,12 +131,15 @@ const choose = ({ accept, done }: ChooseImage) => {
   loaded = found();
 };
 
-/** An image field: a button that opens the chooser, in place of the list of recent pictures. */
+/** An image or PDF field: a button that opens the chooser, in place of the list of recent pictures. */
 const enhance = (field: HTMLElement) => {
   const details = field.querySelector<HTMLDetailsElement>("details.media-choose");
   const current = field.querySelector<HTMLElement>(".media-current");
   const name = field.dataset.name;
   if (!details || !current || !name) return;
+  const accept = field.dataset.accept?.split(",").filter(Boolean);
+  const pdf = isPdf(accept);
+  const what = pdf ? "PDF" : "image";
   const value = document.createElement("input");
   value.type = "hidden";
   value.name = name;
@@ -156,35 +165,37 @@ const enhance = (field: HTMLElement) => {
   const put = (image: LibraryImage | null) => {
     value.value = image?.id ?? "";
     if (image) {
-      const picture = Object.assign(document.createElement("img"), { src: image.url, alt: "" });
       const words = document.createElement("div");
       const link = Object.assign(document.createElement("a"), {
         href: `/admin/media/${image.id}`,
-        textContent: "Edit image details",
+        textContent: "Edit its details",
       });
       words.append(
         Object.assign(document.createElement("strong"), { textContent: image.filename }),
         Object.assign(document.createElement("span"), {
           className: "muted",
-          textContent: image.alt ? `Description: ${image.alt}` : "No description yet",
+          textContent: image.alt || "No description yet",
         }),
         link,
       );
-      current.replaceChildren(picture, words);
+      current.replaceChildren(
+        ...(pdf ? [] : [Object.assign(document.createElement("img"), { src: image.url, alt: "" })]),
+        words,
+      );
     } else {
       current.replaceChildren(
         Object.assign(document.createElement("p"), {
           className: "muted",
-          textContent: "No image chosen.",
+          textContent: `No ${what} chosen.`,
         }),
       );
     }
-    pickButton.textContent = image ? "Change image" : "Choose image";
+    pickButton.textContent = `${image ? "Change" : "Choose"} ${what}`;
     remove.hidden = !image || "required" in field.dataset;
     changed();
   };
-  const pickButton = button(value.value ? "Change image" : "Choose image", () =>
-    choose({ accept: field.dataset.accept?.split(",").filter(Boolean), done: put }),
+  const pickButton = button(`${value.value ? "Change" : "Choose"} ${what}`, () =>
+    choose({ accept, done: put }),
   );
   const remove = button("Remove", () => {
     put(null);
@@ -199,7 +210,5 @@ const enhance = (field: HTMLElement) => {
 
 export const setupChooser = () => {
   for (const field of document.querySelectorAll<HTMLElement>(".media-field")) enhance(field);
-  document.addEventListener("cf:choose-image", (e) =>
-    choose((e as CustomEvent<ChooseImage>).detail),
-  );
+  document.addEventListener("cf:choose-file", (e) => choose((e as CustomEvent<ChooseFile>).detail));
 };

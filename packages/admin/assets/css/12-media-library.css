@@ -791,3 +791,41 @@ html:not(.js) .tile-pick {
 .code-tag {
   color: light-dark(#23599a, #9cc3f0);
 }
+/* A PDF has no picture of itself, so it's drawn as a sheet with its title. */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  box-sizing: border-box;
+  height: 100%;
+  width: calc(var(--row, 11rem) * 0.95);
+  max-width: 100%;
+  padding: 0.8rem;
+  text-align: center;
+  color: var(--text);
+}
+.sheet .icon {
+  width: 2.2rem;
+  height: 2.2rem;
+  color: var(--muted);
+}
+.sheet strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
+  line-height: 1.3;
+}
+.sheet span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.image-stage .sheet {
+  height: auto;
+  width: auto;
+  padding: 2.5rem 1.5rem;
+}

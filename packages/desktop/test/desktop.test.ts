@@ -55,7 +55,7 @@ describe("desktop extension start-up", () => {
       const photo = new URL("../../../examples/demo/images/garden-rows.webp", import.meta.url);
       const added = JSON.parse(await add(fileURLToPath(photo))) as { url: string };
       expect((await fetch(`${app.siteUrl}${added.url}`)).status).toBe(404);
-      expect(await add(join(siteDir, "contentflurry.config.ts"))).toContain("CF-MED001");
+      expect(await add(join(siteDir, "contentflurry.config.ts"))).toContain("CF-MED012");
       expect(await add("/nowhere/cat.jpg")).toContain("CF-MED007");
       expect(await add("//elsewhere/cat.jpg")).toContain("CF-MED007");
 

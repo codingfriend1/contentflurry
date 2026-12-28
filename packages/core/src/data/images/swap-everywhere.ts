@@ -5,6 +5,7 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { namesImage, swapImage } from "../../media/swap.ts";
 import type { Data, DocRow, ImageSwap, Media } from "../broker/types.ts";
 import type { BrokerHost } from "../host.ts";
+import { isPicture } from "./file-kinds.ts";
 import type { ShownImages } from "./shown-images.ts";
 
 /** Changing an image in pages takes what changing those pages takes. */
@@ -55,7 +56,8 @@ export function swapEverywhere(
   host.allow(p, action);
   const from = byId(id);
   const next = to ? byId(to) : null;
-  if (next && (next.id === from.id || next.deletedAt)) throw new ContentFlurryError("CF-MED004");
+  if (next && (next.id === from.id || next.deletedAt || isPicture(next) !== isPicture(from)))
+    throw new ContentFlurryError("CF-MED004");
   const items = host.shown.showing(id).map((item) => host.row(item));
   const live = items.filter(
     (row) => row.publishedVersionId && namesImage(host.versionData(row.publishedVersionId), id),
@@ -69,9 +71,7 @@ export function swapEverywhere(
   );
 
   const result: ImageSwap = { changed: 0, live: 0, left: [] };
-  const message = next
-    ? `Replaced the image ${from.filename}`
-    : `Removed the image ${from.filename}`;
+  const message = next ? `Replaced ${from.filename}` : `Removed ${from.filename}`;
   for (const row of items) {
     const seen = host.holds(p, "see", row.type, row);
     const head = host.versionData((row.draftVersionId ?? row.publishedVersionId) as string);

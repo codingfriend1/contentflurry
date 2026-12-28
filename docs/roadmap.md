@@ -14,11 +14,12 @@ What ContentFlurry does since **0.38.1**, and what comes next.
 - Filters, saved views, bulk changes, quick edits in the list and a trash
 - All posts, which categories and tags follow, or all of any other type, in an order of your own, by dragging, or with `content.posts.reorder()` in a plugin
 
-**Images**
+**Images and PDFs**
 - Beside the text or in the middle, in three sizes or the full width
 - A library with folders and tags, replacing and deleting everywhere at once
 - Smaller copies for phones, and the part that matters kept in view
 - Private until a live page uses them, with the place a photo was taken removed
+- PDFs to link to, in the same library
 
 **Design**
 - Two themes, Editorial and Starter, with settings and a live preview

@@ -1,4 +1,4 @@
-import type { Broker } from "@contentflurry/core";
+import { type Broker, isPicture } from "@contentflurry/core";
 import { sizedName } from "@contentflurry/images";
 import { renderPrincipal } from "./viewers.ts";
 
@@ -34,7 +34,7 @@ export class SiteAbout {
   picture(id: unknown): { url: string; alt: string } | null {
     if (typeof id !== "string") return null;
     const m = this.broker.images.get(renderPrincipal, id);
-    if (!m) return null;
+    if (!m || !isPicture(m)) return null;
     const width = m.widths.find((w) => w >= 900);
     return { url: width ? `/media/${m.id}/${sizedName(width)}` : m.url, alt: m.alt };
   }

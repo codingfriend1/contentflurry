@@ -38,9 +38,9 @@ const commentsPage = {
   blurb: "What readers write under your pages.",
 };
 const imagesPage = {
-  label: "Images",
+  label: "Media",
   href: "/admin/media",
-  blurb: "Upload images and describe them for readers who can't see them.",
+  blurb: "Upload images and PDFs, and describe images for readers who can't see them.",
 };
 const menusPage = {
   label: "Menus",

@@ -25,7 +25,7 @@ This page says how it's designed to work. No software is free of mistakes, so it
 - **Sensitive changes** [ask for your passkey again](/guides/people-and-sign-in#when-you-re-asked-to-confirm-it-s-you), so a stolen session alone isn't enough.
 - **Only hashes** of session tokens and invite links are stored.
 - **Preview links** stop after a day, or a week when Claude made them, and when their maker can no longer open the draft.
-- **Images** are private until a live page uses them.
+- **Images and PDFs** are private until a live page uses them. What a file is comes from its contents, not its name.
 
 ## Permissions
 

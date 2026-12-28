@@ -10,6 +10,7 @@ import {
   fieldsOf,
   fromPlainFields,
   isContentFlurryError,
+  isPicture,
   type Logger,
   type Media,
   makeMediaSizes,
@@ -485,6 +486,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
   const picture = (m: Media) => ({
     id: m.id,
     filename: m.filename,
+    ...(isPicture(m) ? {} : { pdf: true }),
     url: m.url,
     alt: m.alt || null,
     ...(m.caption ? { caption: m.caption } : {}),
@@ -496,7 +498,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
 
   tool(
     "media_find",
-    "Find images on the site, newest first: by words in their file name, description, caption or tags, only those without a description (`missingAlt`), or only those in a folder or with a tag. `next` is there when there are more: pass it as `after`.",
+    "Find images and PDFs on the site, newest first: by words in their file name, description, caption or tags, only those without a description (`missingAlt`), or only those in a folder or with a tag. `next` is there when there are more: pass it as `after`.",
     {
       search: z.string().max(200).optional(),
       missingAlt: z.boolean().optional(),
@@ -547,6 +549,10 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     { id: z.string() },
     async ({ id }) => {
       const m = existing(broker.images.get(agent(), id), "image", id);
+      if (!isPicture(m))
+        return untrusted(
+          `${JSON.stringify(picture(m), null, 2)}\nThis is a PDF, so there's no picture to look at. To link to it, use its url.`,
+        );
       // The smallest copy that still shows what's in it.
       const width = m.widths.find((w) => w >= 700) ?? m.widths.at(-1);
       const small = width ? broker.images.sizeFile(agent(), id, width) : null;
@@ -564,7 +570,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
 
   tool(
     "media_update",
-    "Set an image's description (`alt`), its caption, or which part stays in view where the design crops it. Only what you give changes. The description is for people who can't see it: " +
+    "Set an image's description (`alt`), which is the title of a PDF, its caption, or which part stays in view where the design crops it. Only what you give changes. The description is for people who can't see it: " +
       "say what it shows in a sentence, without starting with “image of”. Look at it first with media_get, and never guess who someone is. " +
       "If it's on a live page, this shows there at once, so it only works if the owner lets you publish that kind of content.",
     {
@@ -622,11 +628,12 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     const read = ctx.readPicture;
     tool(
       "media_create",
-      "Add an image file from this computer to the site, when the person asks for that one. Give its full path. It stays private until a live page shows it. JPEG, PNG, GIF, WebP or AVIF, up to 25 MB.",
+      "Add an image or a PDF from this computer to the site, when the person asks for that one. Give its full path. It stays private until a live page shows it or links to it. JPEG, PNG, GIF, WebP, AVIF or PDF, up to 25 MB. Link to a PDF with its url.",
       { path: z.string().min(1).max(1000), alt: z.string().max(500).optional() },
       async ({ path, alt }) => {
         const added = broker.images.create(agent(), {
           ...(await read(path)),
+          pdfs: true,
           ...(alt ? { alt } : {}),
         });
         return picture(added.widths.length ? added : await makeMediaSizes(broker, added));

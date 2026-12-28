@@ -401,15 +401,15 @@ export const errorCodes = {
   "CF-MED002": {
     status: 413,
     message: "{filename} is {size} MB, over the {max} MB limit.",
-    fix: "Resize or compress the image, then add it again.",
+    fix: "Make the file smaller, then add it again.",
   },
   "CF-MED003": {
     message: "{filename} is still used in {count} place(s), so it can't be deleted.",
-    fix: "Replace it with another image, or remove it from those places. The image's own page does both.",
+    fix: "Replace it with another, or remove it from those places. Its own page under Media does both.",
   },
   "CF-MED004": {
-    message: "That image can't take this one's place.",
-    fix: "Choose a different image, one that isn't in the trash.",
+    message: "That file can't take this one's place.",
+    fix: "Choose another of the same kind, an image for an image or a PDF for a PDF, that isn't in the trash.",
   },
   "CF-MED005": {
     message: "It's used inside old HTML in a way that can't be changed safely.",
@@ -418,12 +418,12 @@ export const errorCodes = {
   "CF-MED006": {
     status: 403,
     message: "{filename} is on a live page, so changes to it would show there straight away.",
-    fix: "Give the person what you suggest. They can change it under Images, or let you publish that kind of content.",
+    fix: "Give the person what you suggest. They can change it under Media, or let you publish that kind of content.",
   },
   "CF-MED007": {
     status: 404,
     message: "There's no file {filename} at that address on this computer.",
-    fix: "Give the full path, starting with / or ~/, or a drive letter on Windows. The person can also add it under Images.",
+    fix: "Give the full path, starting with / or ~/, or a drive letter on Windows. The person can also add it under Media.",
   },
   "CF-MED008": {
     message: "The part of the image that stays in view can't be there.",
@@ -440,6 +440,11 @@ export const errorCodes = {
   "CF-MED011": {
     message: "An image can have up to {most} tags.",
     fix: "Take some off first, or use a folder for what they have in common.",
+  },
+  "CF-MED012": {
+    status: 415,
+    message: "{filename} isn't an image or a PDF.",
+    fix: "Use a PDF, JPEG, PNG, GIF, WebP or AVIF file. SVG isn't accepted because it can carry scripts.",
   },
   "CF-VIEW001": {
     message: "The view needs a name.",
