@@ -1,6 +1,5 @@
 import {
   type Group,
-  GroupService,
   isContentFlurryError,
   isRecord,
   PeopleService,
@@ -9,6 +8,7 @@ import {
 } from "@contentflurry/core";
 import { erasableFields } from "@contentflurry/schema";
 import { asWritten } from "../permissions.ts";
+import { askGroups, groupReads } from "./groups.ts";
 import {
   type Asking,
   given,
@@ -56,13 +56,13 @@ export class PeopleAsks {
     const { verb, ask } = given(args);
     const does = String(verb);
     notInWidget(by, "groups", "someone joins");
-    if (!GroupService.reads.has(does)) notWhileWaiting(by, `groups.${does}`);
+    if (!groupReads.has(does)) notWhileWaiting(by, `groups.${does}`);
     if (makesGroups.has(does) && !info.permissions.includes("groups:create"))
       throw mistake(
         `${needing(`groups.${does}`, "create", "groups")} Groups you always have go in \`groups\` in the definition.`,
       );
     try {
-      return new GroupService(this.host.broker, p).call(does, isRecord(ask) ? ask : {}) ?? null;
+      return askGroups(this.host.broker, p, does, isRecord(ask) ? ask : {}) ?? null;
     } catch (err) {
       if (isContentFlurryError(err)) throw mistake(`groups: ${err.message}`);
       throw err;

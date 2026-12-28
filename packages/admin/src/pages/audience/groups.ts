@@ -122,31 +122,34 @@ groupPages.get("/", (c) => {
   });
 });
 
-groupPages.post("/save", async (c) => {
-  const { broker } = c.var;
+groupPages.post("/save", (c) => {
+  const { broker, me } = c.var;
   const { groups } = broker;
   const body = formData(c);
   const label = String(body.label ?? "");
   const words = { label, what: String(body.what ?? ""), join: String(body.join ?? "") };
-  if (body.name) await c.var.groups.update(String(body.name), words);
+  if (body.name) groups.update(me, String(body.name), words);
   else
-    await c.var.groups.create({
-      name: freeName(label, "group", (name) => groups.get(name)),
-      ...words,
-    });
+    groups.create(
+      me,
+      freeName(label, "group", (name) => groups.get(name)),
+      words,
+    );
   return c.redirect("/admin/groups?done=updated", 303);
 });
 
-groupPages.post("/delete", async (c) => {
-  await c.var.groups.remove(c.req.query("name") ?? "");
+groupPages.post("/delete", (c) => {
+  const { broker, me } = c.var;
+  broker.groups.remove(me, c.req.query("name") ?? "");
   return c.redirect("/admin/groups?done=removed", 303);
 });
 
-groupPages.post("/:what{join|leave}", async (c) => {
+groupPages.post("/:what{join|leave}", (c) => {
+  const { broker, me } = c.var;
   const name = c.req.query("name") ?? "";
   const { email, until } = formData(c);
   const person = { email: String(email ?? "") };
-  if (c.req.param("what") === "leave") await c.var.groups.get(name).members.remove([person]);
-  else await c.var.groups.get(name).members.add([{ ...person, until: endOf(until) }]);
+  if (c.req.param("what") === "leave") broker.groups.removeMembers(me, name, [person]);
+  else broker.groups.addMembers(me, name, [{ ...person, until: endOf(until) }]);
   return c.redirect(`${addressOf(name)}&done=updated`, 303);
 });

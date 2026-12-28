@@ -13,7 +13,7 @@ import { clockZone, localDay, shortDate } from "../../dates.ts";
 import type { AdminEnv } from "../../env.ts";
 import { initials } from "../../html.ts";
 import { sessionCookie } from "../../login-link.ts";
-import { codeName, freeName } from "../../names.ts";
+import { codeName, freeName, teamId } from "../../names.ts";
 import { addressOf, andList, countOf, listOf } from "../../role-words.ts";
 import { formData } from "../../session.ts";
 
@@ -197,26 +197,26 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
   });
 });
 peoplePages.post("/teams/save", async (c) => {
-  const { teams } = c.var;
+  const { broker, me } = c.var;
   const body = formData(c);
-  const label = String(body.label ?? "");
+  const name = String(body.label ?? "");
   const said = {
-    label,
+    name,
     ...(body.kind ? { kind: String(body.kind) } : {}),
-    what: String(body.what ?? ""),
+    description: String(body.what ?? ""),
     roles: listOf(body.role),
-    members: listOf(body.member).map((id) => ({ id })),
+    members: listOf(body.member),
   };
-  if (body.name) await teams.update(String(body.name), said);
+  if (body.name) broker.teams.update(me, teamId(String(body.name)), said);
   else {
-    const taken = new Set((await teams.find()).map((t) => t.name));
-    await teams.create({ ...said, name: freeName(label, "team", (name) => taken.has(name)) });
+    const taken = new Set(broker.teams.find(me).map(codeName));
+    broker.teams.create(me, { ...said, named: freeName(name, "team", (one) => taken.has(one)) });
   }
   return c.redirect("/admin/teams?done=updated");
 });
 peoplePages.post("/teams/delete", async (c) => {
-  const { teams } = c.var;
-  await teams.remove(c.req.query("name") ?? "");
+  const { broker, me } = c.var;
+  broker.teams.remove(me, teamId(c.req.query("name") ?? ""));
   return c.redirect("/admin/teams?done=removed");
 });
 

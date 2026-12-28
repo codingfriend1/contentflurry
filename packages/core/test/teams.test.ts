@@ -47,8 +47,26 @@ describe("teams", () => {
     const editor = now(person("Eve", ["editor"]));
     expect(() => broker.teams.find(editor)).toThrow(refused);
     expect(() => broker.teams.remove(editor, id)).toThrow(refused);
+    const plugin: Principal = { id: "plugin:shop", kind: "plugin", name: "shop", roles: [] };
+    expect(() => broker.teams.find(plugin)).toThrow(refused);
     broker.teams.remove(owner, id);
     expect(broker.teams.find(owner)).toEqual([]);
+  });
+
+  it("has a name in code that stays when what it's called changes, and is only used once", () => {
+    const make = (named: string) => broker.teams.create(owner, { name: "Editors", named });
+    const { id } = make("editors");
+    expect(id).toBe("team:editors");
+    expect(broker.teams.update(owner, id, { name: "Copy desk" })).toMatchObject({
+      id,
+      name: "Copy desk",
+    });
+    expect(() => make("editors")).toThrow(/already called/);
+    expect(() => make("Not this")).toThrow(/lowercase/);
+    broker.teams.remove(owner, id);
+    expect(() => broker.teams.update(owner, id, { name: "Gone" })).toThrow(
+      expect.objectContaining({ code: "CF-DOC001" }),
+    );
   });
 });
 

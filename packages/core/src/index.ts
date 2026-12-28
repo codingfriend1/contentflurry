@@ -128,7 +128,7 @@ export {
 } from "./data/comments.ts";
 export { openDatabase } from "./data/database.ts";
 export { siteTheme } from "./data/extensions/versions.ts";
-export type { Group } from "./data/groups.ts";
+export type { Group, GroupWords } from "./data/groups.ts";
 export { maxMediaBytes, sniffImage } from "./data/images/images.ts";
 export {
   type CountedEvent,
@@ -263,9 +263,7 @@ export {
   type Unmet,
 } from "./proofreading/rules.ts";
 export { ensureSecret, previewPath } from "./security/site-secret.ts";
-export { isRecord } from "./services/ask.ts";
+export { type Ask, isRecord, whole } from "./services/ask.ts";
 export { ContentService, fieldsOf, siteContent } from "./services/content.ts";
-export { GroupService } from "./services/groups.ts";
 export { InsightsService } from "./services/insights.ts";
 export { PeopleService } from "./services/people.ts";
-export { TeamService } from "./services/teams.ts";

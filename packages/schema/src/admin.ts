@@ -1,4 +1,4 @@
-// What the admin's own code has beside `people` and `groups`: teams, and helping members sign in. It's
+// What the admin's own code has beside `people`: passkeys, and helping members sign in. It's
 // never in the sandbox, so a plugin has no word for any of it. The broker still checks who's asking.
 import {
   type AnyKind,
@@ -183,70 +183,4 @@ export function adminContentFor(call: ContentCall): AdminContent {
         : of(type);
     },
   });
-}
-
-// Teams ----------------------------------------------------------------------------------------------
-
-export interface TeamWords {
-  /** What the admin calls it, such as "News team". */
-  label: string;
-  /** What it stands for: a short word, such as `team` or `region`. */
-  kind?: string;
-  what?: string;
-  /** Everyone in it has these, on top of their own. */
-  roles?: string[];
-}
-
-/** What you can do with the staff in one team. */
-export interface TeamMembers {
-  /** By id, since staff don't need to give an address. */
-  add(people: { id: string }[]): Promise<void>;
-  remove(people: { id: string }[]): Promise<void>;
-  has(person: { id: string }): Promise<boolean>;
-  find(): Promise<{ id: string; name: string }[]>;
-}
-
-export interface Team extends Required<TeamWords> {
-  /** For code and links. It stays when the label changes. */
-  name: string;
-  members: TeamMembers;
-}
-
-/** Staff who share roles. Members, customers and other users are in groups instead. */
-export interface TeamsApi {
-  get(name: string): PromiseLike<Team | null> & { members: TeamMembers };
-  find(): Promise<Team[]>;
-  create(team: TeamWords & { name: string; members?: { id: string }[] }): Promise<Team>;
-  /** With `members`, exactly those are in it afterward. */
-  update(name: string, changes: Partial<TeamWords> & { members?: { id: string }[] }): Promise<Team>;
-  /** Who's in it loses the roles it gave them, and keeps their own. */
-  remove(name: string): Promise<void>;
-}
-
-export function teamsFor(call: (verb: string, ask: Record<string, unknown>) => unknown): TeamsApi {
-  // biome-ignore lint/suspicious/noExplicitAny: what comes back is the site's own JSON
-  const ask = async (verb: string, about: Record<string, unknown> = {}): Promise<any> =>
-    call(verb, about);
-  const membersOf = (name: string): TeamMembers => ({
-    add: (people) => ask("members.add", { name, people }),
-    remove: (people) => ask("members.remove", { name, people }),
-    has: async ({ id }) =>
-      (await ask("members.find", { name })).some((one: { id: string }) => one.id === id),
-    find: () => ask("members.find", { name }),
-  });
-  const team = (found: Team) => ({ ...found, members: membersOf(found.name) });
-  return {
-    get: (name) => ({
-      members: membersOf(name),
-      // biome-ignore lint/suspicious/noThenProperty: awaiting it is how the team is fetched
-      then: (done, failed) =>
-        ask("get", { name })
-          .then((found) => found && team(found))
-          .then(done, failed),
-    }),
-    find: () => ask("find").then((all) => all.map(team)),
-    create: (said) => ask("create", { ...said }).then(team),
-    update: (name, changes) => ask("update", { name, changes }).then(team),
-    remove: (name) => ask("remove", { name }),
-  };
 }

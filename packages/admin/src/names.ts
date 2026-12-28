@@ -14,3 +14,4 @@ export function freeName(label: string, usual: string, taken: (name: string) => 
 
 /** What a team is called in code and links (D-226). */
 export const codeName = (team: { id: string }) => team.id.replace(/^team:/, "");
+export const teamId = (name: string) => `team:${name}`;
