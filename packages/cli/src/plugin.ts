@@ -6,9 +6,9 @@ import {
   ContentFlurryError,
   isContentFlurryError,
   loadConfig,
-  nearest,
   pluginKind,
 } from "@contentflurry/core";
+import { nearest } from "@contentflurry/errors";
 import {
   describePermission,
   loadPlugin,

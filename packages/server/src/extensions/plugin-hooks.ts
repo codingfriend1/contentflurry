@@ -1,4 +1,4 @@
-import { problemFor } from "@contentflurry/core";
+import { problemFor } from "@contentflurry/errors";
 import { Limit } from "@contentflurry/limits";
 import type { PluginHost } from "@contentflurry/plugins";
 import { Hono } from "hono";

@@ -1,18 +1,19 @@
 import { randomBytes } from "node:crypto";
+import { oneLine } from "@contentflurry/mail";
+import type { TypedStorage } from "@contentflurry/storage";
+import {
+  checkStorage,
+  type StorageField,
+  storageProviderOf,
+  storageProviders,
+} from "@contentflurry/storage";
 import type { Principal } from "../access/principal.ts";
 import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { type AgeKeys, newAgeKeys, recipientOf } from "../security/age.ts";
 import { openPassword, sealPassword } from "../security/sealed-password.ts";
 import { backupPath, listBackups } from "./backups/files.ts";
-import { oneLine } from "./mail.ts";
 import type { BrokerHost } from "./members.ts";
-import {
-  checkStorage,
-  type StorageField,
-  storageProviderOf,
-  storageProviders,
-} from "./storage-providers.ts";
 
 /**
  * Backups kept off the server (D-093), in S3-compatible storage the owner has an account with. The
@@ -35,15 +36,8 @@ interface OffsiteSettings {
   problem: string | null;
 }
 
-export interface NewOffsiteSettings {
-  endpoint: string;
-  bucket: string;
-  accessKey: string;
-  /** Empty keeps the saved one, if the storage's address and the key's id haven't changed. */
-  secretKey?: string;
-  /** Empty works it out from the address. */
-  region?: string;
-}
+/** An empty `secretKey` keeps the saved one, if the storage's address and the key's id haven't changed. */
+export type NewOffsiteSettings = TypedStorage;
 
 /** What's needed to send and fetch: never shown in the admin. */
 export interface OffsiteAccount extends OffsiteSettings {

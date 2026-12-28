@@ -1,8 +1,8 @@
+import { cleanAddress, isMailAddress } from "@contentflurry/mail";
 import { type Records, recordsOf } from "@contentflurry/query";
 import type { CheckName } from "../access/checks.ts";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { cleanAddress, isMailAddress } from "./mail.ts";
 import { type BrokerHost, memberPrefix } from "./members.ts";
 import type { RowOf } from "./tables.ts";
 

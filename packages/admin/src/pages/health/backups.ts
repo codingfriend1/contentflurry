@@ -1,11 +1,11 @@
+import { isContentFlurryError } from "@contentflurry/core";
 import {
   checkStorage,
   explainTrouble,
-  isContentFlurryError,
   type StorageProviderId,
   storageProviderOf,
   storageProviders,
-} from "@contentflurry/core";
+} from "@contentflurry/storage";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, when } from "../../dates.ts";

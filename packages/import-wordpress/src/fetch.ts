@@ -3,7 +3,8 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { createGunzip } from "node:zlib";
-import { ContentFlurryError, isPublicAddress } from "@contentflurry/core";
+import { ContentFlurryError } from "@contentflurry/core";
+import { isPublicAddress } from "@contentflurry/outbound";
 
 export interface FetchResult {
   url: string;

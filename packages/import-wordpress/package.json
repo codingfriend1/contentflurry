@@ -8,8 +8,11 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@contentflurry/collections": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/outbound": "workspace:*",
     "@contentflurry/schema": "workspace:*",
+    "@contentflurry/time-zones": "workspace:*",
     "domhandler": "6.0.1",
     "htmlparser2": "12.0.0"
   }

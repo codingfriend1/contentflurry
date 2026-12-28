@@ -11,7 +11,9 @@
   "dependencies": {
     "@contentflurry/admin": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/errors": "workspace:*",
     "@contentflurry/limits": "workspace:*",
+    "@contentflurry/middleware": "workspace:*",
     "@contentflurry/server": "workspace:*",
     "@contentflurry/theme-editorial": "workspace:*",
     "@hono/node-server": "2.1.13"

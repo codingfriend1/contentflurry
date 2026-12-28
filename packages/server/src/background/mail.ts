@@ -4,11 +4,10 @@ import {
   type Logger,
   type MemberMail,
   type OwnerMail,
-  oneLine,
   type PluginMail,
   type SubscriberMail,
 } from "@contentflurry/core";
-import { type Letter, type SendMail, smtpSender } from "@contentflurry/mail";
+import { type Letter, oneLine, type SendMail, smtpSender } from "@contentflurry/mail";
 import { stopMailLink } from "../members/stop-mail-pages.ts";
 import { minutes, seconds, type Timers } from "./timers.ts";
 

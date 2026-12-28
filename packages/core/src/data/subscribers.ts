@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { addressOf, oneLine } from "@contentflurry/mail";
 import { increment } from "@contentflurry/query";
 import type { CheckName } from "../access/checks.ts";
 import type { Principal } from "../access/principal.ts";
@@ -6,10 +7,8 @@ import { part } from "../collections/settings.ts";
 import { typeName } from "../content/type-names.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { Database } from "./database.ts";
-import { oneLine } from "./mail.ts";
 import type { BrokerHost } from "./members.ts";
 import { nextRun } from "./plugin-jobs.ts";
-import { addressOf } from "./subscriber-file.ts";
 import type { RowOf } from "./tables.ts";
 
 /**

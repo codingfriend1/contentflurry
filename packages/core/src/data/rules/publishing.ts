@@ -1,10 +1,10 @@
+import { oneLine } from "@contentflurry/mail";
 import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { textOf } from "../../content/search.ts";
 import { scheduler } from "../broker/helpers.ts";
 import type { Data, DocRow } from "../broker/types.ts";
-import { oneLine } from "../mail.ts";
 import type { BrokerHost } from "../members.ts";
 import type { OwnerMailQueue } from "../owner-mail.ts";
 import type { PluginJobs, PublishItem, PublishVerdict } from "../plugin-jobs.ts";

@@ -1,4 +1,4 @@
-import { isMailAddress } from "./mail.ts";
+import { isMailAddress } from "./address.ts";
 
 /** What a file with a list of people has in it. */
 interface AddressFile {

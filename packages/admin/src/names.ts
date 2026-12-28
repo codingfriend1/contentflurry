@@ -1,4 +1,4 @@
-import { slugify } from "@contentflurry/core";
+import { slugify } from "@contentflurry/collections";
 
 /** A name for code from what it's called: "Our Friends" is `our-friends`, or `our-friends-2` when that's taken. */
 export function freeName(label: string, usual: string, taken: (name: string) => unknown): string {

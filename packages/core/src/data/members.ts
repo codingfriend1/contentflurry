@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type { Device, EmailCodes, PasskeyToCheck, SignIns } from "@contentflurry/authentication";
+import type {
+  Device,
+  EmailCodes,
+  NewPasskey,
+  PasskeyInfo,
+  PasskeyToCheck,
+  SignIns,
+} from "@contentflurry/authentication";
+import { cleanAddress, isMailAddress } from "@contentflurry/mail";
 import type { AbilityName } from "../access/abilities.ts";
 import type { Action } from "../access/action.ts";
 import type { CheckName } from "../access/checks.ts";
@@ -10,12 +18,10 @@ import { askedEachTime, type Content, type SiteRole } from "../collections/askin
 import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { KeptAbout } from "./about-people.ts";
-import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
 import type { Database } from "./database.ts";
 import type { Groups, InGroup } from "./groups.ts";
 import type { Insights } from "./insights.ts";
-import { cleanAddress, isMailAddress } from "./mail.ts";
 import type { Users } from "./users.ts";
 
 /**

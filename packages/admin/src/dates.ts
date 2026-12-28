@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { toZoned } from "@contentflurry/core";
+import { toZoned } from "@contentflurry/time-zones";
 
 // The site's time zone for the request being answered; none until the owner chooses one.
 export const siteZone = new AsyncLocalStorage<string | undefined>();

@@ -1,10 +1,10 @@
+import { fieldLabel } from "@contentflurry/proofreading";
 import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import { all } from "../access/role.ts";
 import type { Reading } from "../data/broker/reading.ts";
 import type { Doc } from "../data/broker/types.ts";
 import { type ContentCheck, checkContent, summaryFields } from "./advice.ts";
-import { fieldLabel } from "./fields.ts";
 
 // The advice a rule can ask for by name, because no comparison of a field could say it.
 

@@ -1,13 +1,7 @@
-import {
-  type Broker,
-  isRobot,
-  type LeftOut,
-  readReport,
-  visitDevice,
-  visitFrom,
-} from "@contentflurry/core";
+import type { Broker, LeftOut } from "@contentflurry/core";
 import { Limit } from "@contentflurry/limits";
 import type { Renderer } from "@contentflurry/render";
+import { isRobot, readReport, visitDevice, visitFrom } from "@contentflurry/visits";
 import { type Context, Hono } from "hono";
 import { visitorOf } from "../middleware/visitors.ts";
 

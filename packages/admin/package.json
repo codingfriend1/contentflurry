@@ -11,10 +11,16 @@
     "@contentflurry/authentication": "workspace:*",
     "@contentflurry/collections": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/errors": "workspace:*",
     "@contentflurry/import-wordpress": "workspace:*",
     "@contentflurry/limits": "workspace:*",
+    "@contentflurry/mail": "workspace:*",
+    "@contentflurry/middleware": "workspace:*",
     "@contentflurry/plugins": "workspace:*",
+    "@contentflurry/query": "workspace:*",
     "@contentflurry/schema": "workspace:*",
+    "@contentflurry/storage": "workspace:*",
+    "@contentflurry/time-zones": "workspace:*",
     "hono": "5.0.5"
   },
   "devDependencies": {

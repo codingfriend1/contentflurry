@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { problemFor } from "@contentflurry/core";
+import { problemFor } from "@contentflurry/errors";
 import { Limit } from "@contentflurry/limits";
 import type { PluginHost, Visitor, Voter } from "@contentflurry/plugins";
 import { type Context, Hono } from "hono";

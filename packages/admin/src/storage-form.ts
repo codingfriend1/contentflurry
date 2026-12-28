@@ -3,7 +3,7 @@ import {
   type StorageProviderId,
   storageProviderOf,
   storageProviders,
-} from "@contentflurry/core";
+} from "@contentflurry/storage";
 import { html, raw } from "hono/html";
 
 /**

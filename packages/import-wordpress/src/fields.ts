@@ -1,12 +1,7 @@
-import {
-  type Data,
-  type EventName,
-  fromZoned,
-  htmlToText,
-  slugify,
-  typeName,
-} from "@contentflurry/core";
+import { slugify } from "@contentflurry/collections";
+import { type Data, type EventName, htmlToText, typeName } from "@contentflurry/core";
 import { type FieldDef, f, linksTo } from "@contentflurry/schema";
+import { fromZoned } from "@contentflurry/time-zones";
 import { readPhp } from "./php.ts";
 import { plainText } from "./plain-text.ts";
 import type { KindChoice, OldField, WordPressSite, WpItem } from "./wordpress.ts";

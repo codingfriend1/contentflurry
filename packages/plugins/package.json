@@ -10,6 +10,7 @@
   "dependencies": {
     "@contentflurry/collections": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/errors": "workspace:*",
     "@contentflurry/plugin-sdk": "workspace:*",
     "@contentflurry/render": "workspace:*",
     "@contentflurry/schema": "workspace:*",

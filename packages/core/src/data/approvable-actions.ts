@@ -1,7 +1,7 @@
 import { check } from "@contentflurry/collections/validation";
+import { checkStorage } from "@contentflurry/storage";
 import type { Approvable } from "./approvals.ts";
 import type { NewOffsiteSettings, Offsite } from "./offsite.ts";
-import { checkStorage } from "./storage-providers.ts";
 import { type NewWebhook, type Webhooks, webhook, webhookEvents } from "./webhooks.ts";
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");

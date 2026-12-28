@@ -1,5 +1,5 @@
+import { oneLine } from "@contentflurry/mail";
 import { type Called, severalOf } from "../../content/type-names.ts";
-import { oneLine } from "../mail.ts";
 
 /** “In short” becomes `in_short`. */
 export const nameFrom = (label: string) =>

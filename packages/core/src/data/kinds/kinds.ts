@@ -1,3 +1,4 @@
+import { oneLine } from "@contentflurry/mail";
 import type { Principal } from "../../access/principal.ts";
 import { kindNameProblem } from "../../access/role.ts";
 import { pageType } from "../../content/built-in-types.ts";
@@ -7,7 +8,6 @@ import type { Backups } from "../backups/backups.ts";
 import type { DocRow } from "../broker/types.ts";
 import { purgeDocuments } from "../erase.ts";
 import { renameType } from "../fit-content.ts";
-import { oneLine } from "../mail.ts";
 import { prefixProblem } from "../prefix.ts";
 import type { Fields } from "./fields.ts";
 import {

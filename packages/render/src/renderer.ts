@@ -7,10 +7,10 @@ import {
   isContentFlurryError,
   type Logger,
   moreScript,
-  newReference,
   pageScript,
   playScript,
 } from "@contentflurry/core";
+import { newReference } from "@contentflurry/errors";
 import { pageAddress } from "./address.ts";
 import { Drawing, type ToDraw } from "./drawing.ts";
 import { Emails } from "./emails.ts";

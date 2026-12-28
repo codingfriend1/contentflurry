@@ -2,12 +2,10 @@ import {
   errorFields,
   isContentFlurryError,
   type Logger,
-  newReference,
-  type Problem,
-  problemFor,
   redactText,
   toProblem,
 } from "@contentflurry/core";
+import { newReference, type Problem, problemFor } from "@contentflurry/errors";
 import type { Context, Hono } from "hono";
 import { loggedPath } from "./access-log.ts";
 

@@ -1,4 +1,5 @@
-import { checkToken, problemFor } from "@contentflurry/core";
+import { checkToken } from "@contentflurry/core";
+import { problemFor } from "@contentflurry/errors";
 import { Hono } from "hono";
 import { type Answering, publicHeaders } from "../middleware/answers.ts";
 import { sendProblem } from "../middleware/errors.ts";

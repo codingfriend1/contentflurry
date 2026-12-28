@@ -1,4 +1,5 @@
-import { codeMinutes, isContentFlurryError } from "@contentflurry/core";
+import { codeMinutes } from "@contentflurry/authentication";
+import { isContentFlurryError } from "@contentflurry/core";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import type { AdminEnv } from "../../env.ts";

@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import {
-  type AdminItem,
   type Broker,
   type ContentCheck,
   ContentFlurryError,
@@ -10,7 +9,6 @@ import {
   existing,
   fieldsOf,
   fromPlainFields,
-  holdsTest,
   isContentFlurryError,
   type Logger,
   type Media,
@@ -19,7 +17,6 @@ import {
   matchStart,
   needSchema,
   type Principal,
-  plainIssue,
   previewPath,
   publicMessage,
   type Rule,
@@ -29,6 +26,9 @@ import {
   toPlainFields,
   type Unmet,
 } from "@contentflurry/core";
+import { plainIssue } from "@contentflurry/errors";
+import { holdsTest } from "@contentflurry/query/compare";
+import type { AdminItem } from "@contentflurry/schema/admin";
 import { z } from "zod";
 
 export const adminPages = ["home", "import", "compare", "theme", "plugins", "rules"] as const;

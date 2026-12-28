@@ -1,8 +1,8 @@
+import { oneLine } from "@contentflurry/mail";
+import { fromZoned, toZoned } from "@contentflurry/time-zones";
 import type { Principal } from "../access/principal.ts";
-import { fromZoned, toZoned } from "../content/time-zones.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { Unmet } from "../proofreading/rules.ts";
-import { oneLine } from "./mail.ts";
 import type { BrokerHost } from "./members.ts";
 import type { OwnerMailQueue } from "./owner-mail.ts";
 

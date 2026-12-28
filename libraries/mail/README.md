@@ -23,6 +23,7 @@ if (problem) console.log(problem); // "The mail server didn't accept the user na
 - **Never to this computer.** The server's name is looked up and checked first, then that address is used, so a name can't lead to this computer or its network.
 - **Plain problems.** What went wrong comes back as a sentence, such as a refused password or a server that wants a different port. Only the server's codes are logged, never its words, which can repeat addresses.
 - **One recipient.** `isMailAddress` takes one plain address and refuses lists, names and line breaks, and `oneLine` keeps a subject to one line.
+- **Lists of addresses.** `readAddresses(text)` reads the file another newsletter service exports, whatever it calls its columns, and leaves out everyone who unsubscribed or bounced.
 - A one-press unsubscribe header is added when the letter has an `https` `stop` link.
 
 nodemailer loads with the first message sent, since many sites send none.

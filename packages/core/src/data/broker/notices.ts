@@ -1,7 +1,8 @@
+import { oneLine } from "@contentflurry/mail";
+import { isTimeZone } from "@contentflurry/time-zones";
 import type { Principal } from "../../access/principal.ts";
-import { isTimeZone } from "../../content/time-zones.ts";
 import { typeName } from "../../content/type-names.ts";
-import { Mail, oneLine } from "../mail.ts";
+import { Mail } from "../mail.ts";
 import { OwnerMailQueue } from "../owner-mail.ts";
 import { PluginJobs } from "../plugin-jobs.ts";
 import { mailEach, PluginMailQueue } from "../plugin-mail.ts";
