@@ -3,7 +3,7 @@ import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import { sameData, uuidv7 } from "./broker/helpers.ts";
 import type { Data, Doc, DocRow, FieldAccess, VersionInfo } from "./broker/types.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /** What the history needs from the broker. */
 interface HistoryHost extends BrokerHost {

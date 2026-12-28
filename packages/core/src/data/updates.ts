@@ -1,7 +1,7 @@
 import type { Principal } from "../access/principal.ts";
 import { olderVersion, releasesIn, type ThemeRelease } from "../content/design.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /** A version of ContentFlurry on npm, as its package describes itself. */
 export interface NewRelease {

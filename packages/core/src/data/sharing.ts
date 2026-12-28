@@ -4,7 +4,7 @@ import type { Operation, Permission } from "../access/role.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { Audience, Doc, DocRow, Origin } from "./broker/types.ts";
 import { isGroupName } from "./groups.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /** An item, as far as sharing it goes. */
 type Item = Origin & { type: string };

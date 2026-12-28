@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import type { BrokerHost } from "./host.ts";
 import type { VoterKey } from "./insights.ts";
-import type { BrokerHost } from "./members.ts";
 
 /**
  * What a plugin keeps for one visitor who hasn't signed in, such as their cart (D-208). It's found by

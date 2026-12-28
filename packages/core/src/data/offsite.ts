@@ -13,7 +13,7 @@ import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { openPassword, sealPassword } from "../security/site-secret.ts";
 import { backupPath, listBackups } from "./backups/files.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /**
  * Backups kept off the server (D-093), in S3-compatible storage the owner has an account with. The

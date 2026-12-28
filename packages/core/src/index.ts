@@ -125,7 +125,7 @@ export {
   heldCommentMinutes,
   type ImportedComment,
   removedCommentDays,
-} from "./data/comments.ts";
+} from "./data/comments/types.ts";
 export { openDatabase } from "./data/database.ts";
 export { siteTheme } from "./data/extensions/versions.ts";
 export type { Group, GroupWords } from "./data/groups.ts";
@@ -157,7 +157,7 @@ export {
   memberConfirmMinutes,
   memberPrefix,
   unjoinedDays,
-} from "./data/members.ts";
+} from "./data/members/types.ts";
 export {
   checkOffsite,
   type NewOffsiteSettings,

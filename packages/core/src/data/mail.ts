@@ -4,7 +4,7 @@ import type { Principal } from "../access/principal.ts";
 import { part } from "../collections/settings.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { openPassword, sealPassword } from "../security/site-secret.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /**
  * Email (D-085). The site sends through a mail account the owner already has. It's off until they set

@@ -4,7 +4,7 @@ import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { PluginState } from "../broker/types.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import type { OwnerMailQueue } from "../owner-mail.ts";
 import type { RowOf } from "../tables.ts";
 import type { ExtensionVersions } from "./versions.ts";

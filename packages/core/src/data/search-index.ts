@@ -4,7 +4,7 @@ import type { Principal } from "../access/principal.ts";
 import type { Fields, Operation } from "../access/role.ts";
 import { forgiven, ftsQuery, matchEnd, matchStart, textOf, wordsOf } from "../content/search.ts";
 import type { Doc, DocRow } from "./broker/types.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /** What search needs from the broker: who may read what, and the pages as they're published. */
 interface SearchHost extends BrokerHost {

@@ -2,7 +2,7 @@ import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ExtensionKind } from "../broker/types.ts";
 import type { Database } from "../database.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import type { RowOf } from "../tables.ts";
 import type { NpmPackage, PackageVersion } from "../updates.ts";
 import type { ExtensionVersions } from "./versions.ts";

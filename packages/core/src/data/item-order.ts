@@ -3,7 +3,7 @@ import type { DataPermission, Operation } from "../access/role.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { siteOrder } from "./broker/helpers.ts";
 import type { Doc, FindOptions } from "./broker/types.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /** What the order of items needs from the broker. */
 interface OrderHost extends BrokerHost {

@@ -1,7 +1,7 @@
 import type { VisitDevice, VisitSource } from "@contentflurry/visits";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 /**
  * How often pages are read (D-176), once the owner turns that on. Each view is one row: the day, the

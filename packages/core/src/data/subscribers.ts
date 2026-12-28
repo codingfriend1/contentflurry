@@ -7,7 +7,7 @@ import { part } from "../collections/settings.ts";
 import { typeName } from "../content/type-names.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { Database } from "./database.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 import { nextRun } from "./plugin-jobs.ts";
 import type { RowOf } from "./tables.ts";
 

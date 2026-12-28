@@ -21,7 +21,7 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { uuidv7 } from "../broker/helpers.ts";
 import type { SavedRole, Team } from "../broker/types.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 
 /** What a role is called, what it's for and what it opens. */
 export interface RoleWords {

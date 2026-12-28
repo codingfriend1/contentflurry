@@ -6,7 +6,7 @@ import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { ErrorEntry, ErrorLog } from "../log/error-log.ts";
 import type { ActivitySeal, SealCheck } from "./activity-seal.ts";
 import type { ActivityEntry } from "./broker/types.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 
 interface OwnerHost extends BrokerHost {
   /** Note that someone was refused. */

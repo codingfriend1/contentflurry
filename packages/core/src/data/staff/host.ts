@@ -1,6 +1,6 @@
 import type { SignIns } from "@contentflurry/authentication";
 import type { Principal } from "../../access/principal.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import type { RoleAssignments } from "./role-assignments.ts";
 import type { Roles } from "./roles.ts";
 

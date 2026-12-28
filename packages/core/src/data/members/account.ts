@@ -8,21 +8,28 @@ import type {
   SignIns,
 } from "@contentflurry/authentication";
 import { cleanAddress, isMailAddress } from "@contentflurry/mail";
-import type { AbilityName } from "../access/abilities.ts";
-import type { Action } from "../access/action.ts";
-import type { CheckName } from "../access/checks.ts";
-import type { Principal } from "../access/principal.ts";
-import type { Told, Use } from "../access/role.ts";
-import { emailCodesFor, signInsFor } from "../accounts/accounts.ts";
-import { askedEachTime, type Content, type SiteRole } from "../collections/asking.ts";
-import { part } from "../collections/settings.ts";
-import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { KeptAbout } from "./about-people.ts";
-import type { Comments } from "./comments.ts";
-import type { Database } from "./database.ts";
-import type { Groups, InGroup } from "./groups.ts";
-import type { Insights } from "./insights.ts";
-import type { Users } from "./users.ts";
+import type { CheckName } from "../../access/checks.ts";
+import type { Principal } from "../../access/principal.ts";
+import { emailCodesFor, signInsFor } from "../../accounts/accounts.ts";
+import { askedEachTime } from "../../collections/asking.ts";
+import { part } from "../../collections/settings.ts";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import type { Database } from "../database.ts";
+import {
+  helpWaitChoices,
+  type Member,
+  type MemberExport,
+  type MemberHost,
+  type MemberMail,
+  type MemberMailKind,
+  type MemberSession,
+  type MemberSettings,
+  maxPasskeys,
+  memberConfirmMinutes,
+  memberPrefix,
+  refused,
+  type SignedIn,
+} from "./types.ts";
 
 /**
  * Members (D-087): visitors with an account on the public site. They're kept apart from the people
@@ -37,177 +44,7 @@ import type { Users } from "./users.ts";
  * Every notice is saved in the same step as the change it's about, so none can be lost in between.
  */
 
-/** How recently a member must have proved who they are before changing how they sign in. */
-export const memberConfirmMinutes = 10;
-/** Someone who was added but never signed in is forgotten after this long. */
-export const unjoinedDays = 30;
-export const helpWaitChoices = [1, 3, 7, 14] as const;
-const maxPasskeys = 20;
-
-export interface MemberSettings {
-  /** Who can become a member: anyone with an email address, or only people who are added. */
-  join: "anyone" | "added";
-  /** Where replies to members' emails go. Empty: the address the site sends from. */
-  helpAddress: string;
-  /** How long a request for help with a lost passkey waits before it can be accepted. */
-  waitDays: number;
-}
-
-export interface Member {
-  id: string;
-  email: string;
-  /** Whether an email to their address can sign them in. */
-  byEmail: boolean;
-  /** Whether they hear by email when someone answers their comment. */
-  answers: boolean;
-  addedAt: string;
-  /** Null until they first sign in. */
-  joinedAt: string | null;
-  bannedAt: string | null;
-  passkeys: number;
-  /** An open request for help with a lost passkey. */
-  help: { askedAt: string; readyAt: string; byMember: boolean } | null;
-  /** The last time they were here, as far as their open sign-ins show. */
-  lastSeenAt: string | null;
-}
-
-export interface MemberSession {
-  member: Member;
-  /** The groups they are in now, for the pages kept for them. */
-  groups: string[];
-  /** Whether they proved who they are in the last few minutes. */
-  fresh: boolean;
-  /** Names the session without giving away its token, for checking forms. */
-  name: string;
-}
-
-/** What an email to a member says. The words are written when it's sent. */
-export type MemberMailKind =
-  | "code"
-  | "signIn"
-  | "confirm"
-  | "newAddress"
-  | "addressTaken"
-  | "noAccount"
-  | "banned"
-  | "help"
-  | "added"
-  | "passkeyAdded"
-  | "passkeyRemoved"
-  | "passkeysRemovedByStaff"
-  | "addressChanged"
-  | "emailOff"
-  | "emailOn"
-  | "helpAsked"
-  | "helpCancelled"
-  | "helpAccepted"
-  | "helpRefused"
-  | "signedOutByStaff"
-  | "bannedNow"
-  | "unbanned"
-  | "deleted"
-  | "deletedByStaff"
-  | "answered";
-
-export interface MemberMail {
-  to: string;
-  kind: MemberMailKind;
-  data: {
-    code?: string;
-    /** The secret in the link that signs them in, and the page to go on to. */
-    link?: string;
-    next?: string;
-    memberId?: string;
-    newAddress?: string;
-    readyAt?: string;
-    byStaff?: boolean;
-    /** Who answered their comment, if they gave a name, and on which page. */
-    name?: string;
-    title?: string;
-    path?: string;
-  };
-}
-
-/** A notice waiting to go out. */
-interface WaitingMemberMail extends MemberMail {
-  id: string;
-}
-
-interface MemberExport {
-  exportedAt: string;
-  account: {
-    id: string;
-    email: string;
-    signInByEmail: boolean;
-    addedAt: string;
-    joinedAt: string | null;
-    bannedAt: string | null;
-  };
-  passkeys: { name: string; createdAt: string; lastUsedAt: string | null }[];
-  signIns: { device: string; createdAt: string; lastSeenAt: string; expiresAt: string }[];
-  helpRequest: { askedAt: string; readyAt: string } | null;
-  comments: { at: string; name: string; text: string; status: string; page: string }[];
-  /** What they pressed, such as a heart, where only members can. */
-  events: ReturnType<Insights["ofMember"]>;
-  /** What plugins and the site keep about them, such as orders, with what each says. */
-  kept: KeptAbout[];
-  groups: InGroup[];
-  kinds: ReturnType<Users["of"]>;
-  activity: { at: string; summary: string }[];
-}
-
-interface SignedIn {
-  session: string;
-  member: Member;
-  isNew: boolean;
-}
-
-/** What the broker lends: its database, clock, permission checks and activity log. */
-export interface BrokerHost {
-  db: Database;
-  now(): string;
-  /** One of the site's checks by its words, or content's own (`siteChecks`). */
-  allow(p: Principal, action: Action | CheckName): void;
-  /** Whether a role of theirs opens this ability, within its limits (D-254). */
-  able(p: Principal, ability: AbilityName, use?: Omit<Use, "at">): { tell: readonly Told[] };
-  change<T>(run: () => T): T;
-  tx<T>(fn: () => T): T;
-  /** `logged` is what the server log says when the summary names a person (see `Store.audit`). */
-  audit(p: Principal, action: string, target: string, summary: string, logged?: string): void;
-  /** The site's collections, asked as this person, checked by their roles (D-253). */
-  asPerson(p: Principal): { content: Content };
-  /** The site's collections, asked as one of its own jobs. */
-  asRole(role: SiteRole): { content: Content };
-}
-
-/** What members need from the broker besides. */
-export interface MemberHost extends BrokerHost {
-  record(event: {
-    action: string;
-    summary: string;
-    principalId?: string;
-    target?: string;
-    ip?: string;
-  }): void;
-  tellOwner(message: { subject: string; text: string; path: string }): void;
-  mailIsOn(): boolean;
-  /** What members wrote under pages. */
-  comments(): Comments;
-  groups(): Groups;
-  insights(): Insights;
-  users(): Users;
-  /** Items about whoever has this address, such as their orders (D-211). */
-  keptAbout(email: string): KeptAbout[];
-  /** Remove them. */
-  forgetAbout(email: string): void;
-  /** Members were turned on or off, so pages that offer signing in have to be drawn again. */
-  changed(): void;
-}
-
-/** How members are named in the activity log. Never by their address, which the log would outlive. */
-export const memberPrefix = "member:";
-
-interface MemberRow {
+export interface MemberRow {
   id: string;
   email: string;
   byEmail: number;
@@ -222,12 +59,12 @@ interface MemberRow {
   lastSeenAt: string | null;
 }
 
-const select = `SELECT m.id, m.email, m.by_email, m.answers, m.added_at, m.joined_at, m.banned_at, h.asked_at, h.ready_at, h.by_member,
+export const select = `SELECT m.id, m.email, m.by_email, m.answers, m.added_at, m.joined_at, m.banned_at, h.asked_at, h.ready_at, h.by_member,
   (SELECT count(*) FROM member_passkeys k WHERE k.person_id = m.id) AS passkeys,
   (SELECT max(s.last_seen_at) FROM member_sessions s WHERE s.person_id = m.id) AS last_seen_at
   FROM members m LEFT JOIN member_help h ON h.member_id = m.id`;
 
-const toMember = (r: MemberRow): Member => ({
+export const toMember = (r: MemberRow): Member => ({
   id: r.id,
   email: r.email,
   byEmail: r.byEmail === 1,
@@ -243,11 +80,13 @@ const toMember = (r: MemberRow): Member => ({
   lastSeenAt: r.lastSeenAt,
 });
 
-export class Members {
-  private readonly host: MemberHost;
+/** What a member does with their own account: signing in, passkeys, their address, and leaving. */
+export class MemberAccounts {
+  protected readonly host: MemberHost;
 
-  private readonly signIns: SignIns;
-  private readonly codes: EmailCodes;
+  protected readonly signIns: SignIns;
+
+  protected readonly codes: EmailCodes;
 
   constructor(host: MemberHost) {
     this.host = host;
@@ -269,7 +108,7 @@ export class Members {
     });
   }
 
-  private get db(): Database {
+  protected get db(): Database {
     return this.host.db;
   }
 
@@ -613,279 +452,20 @@ export class Members {
     );
   }
 
-  // ---------- managing members ----------
-
-  /** A page of them for the admin, with how many there are. `people.members.find` is for code. */
-  list(
-    p: Principal,
-    options: { q?: string; show?: "all" | "help" | "banned"; limit?: number; skip?: number } = {},
-  ): { members: Member[]; total: number } {
-    this.manage(p, "see members");
-    const where = ["1 = 1"];
-    const params: string[] = [];
-    const q = cleanAddress(options.q ?? "");
-    if (q) {
-      where.push("instr(m.email, ?) > 0");
-      params.push(q);
-    }
-    if (options.show === "help") where.push("h.member_id IS NOT NULL");
-    if (options.show === "banned") where.push("m.banned_at IS NOT NULL");
-    const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
-    const rows = this.db.ask<MemberRow>(
-      `${select} WHERE ${where.join(" AND ")} ORDER BY h.asked_at IS NULL, m.added_at DESC, m.id LIMIT ? OFFSET ?`,
-      ...params,
-      limit,
-      Math.max(options.skip ?? 0, 0),
-    );
-    const [count] = this.db.ask<{ n: number }>(
-      `SELECT count(*) AS n FROM members m LEFT JOIN member_help h ON h.member_id = m.id WHERE ${where.join(" AND ")}`,
-      ...params,
-    );
-    return { members: rows.map(toMember), total: count?.n ?? 0 };
-  }
-
-  /** A member, with how they sign in, or null. */
-  get(p: Principal, id: string): (Member & { keys: PasskeyInfo[]; devices: Device[] }) | null {
-    this.manage(p, "see members");
-    const member = this.find(id);
-    return member && { ...member, keys: this.passkeys(member), devices: this.signIns.devices(id) };
-  }
-
-  /** How many wait for an answer, for the menu. Zero for anyone who can't see members. */
-  waitingForHelp(): number {
-    return this.db.memberHelp.count();
-  }
-
-  /** Let someone in by their address. They're told by email, and forgotten if they never sign in. */
-  create(p: Principal, address: string): Member {
-    this.manage(p, "add a member");
-    this.mustBeOn();
-    const email = this.address(address);
-    if (this.byEmail(email)) throw refused("there's already a member with that address");
-    const id = randomUUID();
-    this.host.change(() => {
-      this.db.members.add({ id, email, byEmail: true, addedAt: this.host.now() });
-      this.tell(email, "added");
-      this.host.audit(p, "member.add", memberPrefix + id, "Added a member");
-    });
-    return this.byId(id);
-  }
-
-  /** For a member who replied to the email instead of using its link. The same wait applies. */
-  startHelp(p: Principal, id: string): void {
-    this.manage(p, "start helping a member back in");
-    const member = this.byId(id);
-    if (member.byEmail) throw refused("this member can already sign in by email");
-    if (member.bannedAt) throw refused("this member is banned. Lift the ban first");
-    if (!member.help)
-      this.openHelp(member, false, () =>
-        this.host.audit(
-          p,
-          "member.help",
-          memberPrefix + id,
-          "Started helping a member who lost their passkey",
-        ),
-      );
-  }
-
-  /**
-   * Turn signing in by email back on for someone who lost their passkeys. Never before the wait is over, whoever
-   * asks: that time is the real owner's only chance to notice and stop it.
-   */
-  acceptHelp(p: Principal, id: string): void {
-    this.manage(p, "let a member sign in by email again");
-    const member = this.byId(id);
-    if (!member.help) throw new ContentFlurryError("CF-MEM005", {});
-    if (member.help.readyAt > this.host.now())
-      throw refused(
-        "the waiting time isn't over yet. It gives the member time to stop a request that isn't theirs",
-      );
-    if (member.bannedAt) throw refused("this member is banned. Lift the ban first");
-    this.host.change(() => {
-      this.db.members.find({ id }).set({ byEmail: true });
-      this.db.memberHelp.find({ memberId: id }).remove();
-      this.signIns.endAll(id);
-      this.tell(member.email, "helpAccepted");
-      this.host.audit(
-        p,
-        "member.help.accept",
-        memberPrefix + id,
-        "Let a member sign in by email again",
-      );
-    });
-  }
-
-  /**
-   * Email someone a link that signs them in, when they can't find the way themselves. The link is made
-   * as the email goes out (`takeMail`), so it's never kept where staff or a backup could have it.
-   */
-  sendSignIn(p: Principal, id: string): void {
-    this.manage(p, "email a member a way to sign in");
-    this.mustBeOn();
-    const member = this.byId(id);
-    if (member.bannedAt) throw refused("this member is banned. Lift the ban first");
-    if (!member.byEmail)
-      throw refused("this member turned off signing in by email, so only a passkey lets them in");
-    this.codes.limit(member.email, "local");
-    this.host.change(() => {
-      this.tell(member.email, "signIn");
-      this.host.audit(
-        p,
-        "member.sendSignIn",
-        memberPrefix + id,
-        "Emailed a member a way to sign in",
-      );
-    });
-  }
-
-  refuseHelp(p: Principal, id: string): void {
-    this.manage(p, "refuse a request for help");
-    const member = this.byId(id);
-    if (!member.help) return;
-    this.host.change(() => {
-      this.db.memberHelp.find({ memberId: id }).remove();
-      this.tell(member.email, "helpRefused");
-      this.host.audit(
-        p,
-        "member.help.refuse",
-        memberPrefix + id,
-        "Refused a member's request for help",
-      );
-    });
-  }
-
-  /** Remove one passkey, or all of them, such as from a stolen phone. Signs them out everywhere too. */
-  removePasskeys(p: Principal, id: string, passkeyId?: string): void {
-    this.manage(p, "remove a member's passkeys");
-    const member = this.byId(id);
-    this.host.change(() => {
-      this.signIns.removePasskeys(id, passkeyId);
-      this.signIns.endAll(id);
-      this.tell(member.email, "passkeysRemovedByStaff");
-      this.host.audit(
-        p,
-        "member.passkey.remove",
-        memberPrefix + id,
-        `Removed ${passkeyId ? "a member's passkey" : "all of a member's passkeys"}`,
-      );
-    });
-  }
-
-  signOutMember(p: Principal, id: string): void {
-    this.manage(p, "sign a member out");
-    const member = this.byId(id);
-    this.host.change(() => {
-      this.signIns.endAll(id);
-      this.tell(member.email, "signedOutByStaff");
-      this.host.audit(p, "member.signOut", memberPrefix + id, "Signed a member out everywhere");
-    });
-  }
-
-  ban(p: Principal, id: string, banned: boolean): void {
-    if (p.kind === "plugin") this.host.users().may(p, "ban", "members");
-    else this.manage(p, banned ? "ban a member" : "lift a member's ban");
-    const member = this.byId(id);
-    if (Boolean(member.bannedAt) === banned) return;
-    this.host.change(() => {
-      this.db.members.find({ id }).set({ bannedAt: banned ? this.host.now() : null });
-      this.signIns.endAll(id);
-      this.codes.forget(member.email);
-      this.db.memberHelp.find({ memberId: id }).remove();
-      if (banned) this.host.comments().banned(id);
-      this.tell(member.email, banned ? "bannedNow" : "unbanned");
-      this.host.audit(
-        p,
-        banned ? "member.ban" : "member.unban",
-        memberPrefix + id,
-        banned ? "Banned a member" : "Lifted a member's ban",
-      );
-    });
-  }
-
-  remove(p: Principal, id: string): void {
-    if (p.kind === "plugin") this.host.users().may(p, "remove", "members");
-    else this.manage(p, "delete a member's account");
-    const member = this.byId(id);
-    this.host.change(() => {
-      this.forget(id);
-      this.tell(member.email, "deletedByStaff");
-      this.host.audit(p, "member.delete", memberPrefix + id, "Deleted a member's account");
-    });
-  }
-
-  exportFor(p: Principal, id: string): MemberExport {
-    this.manage(p, "download a member's data");
-    const data = this.exported(this.byId(id));
-    this.host.audit(p, "member.export", memberPrefix + id, "Downloaded a member's data");
-    return data;
-  }
-
-  // ---------- notices ----------
-
-  /** Someone answered their comment. Nothing of what it says, so one that's deleted is really gone. */
-  tellAnswered(id: string, about: { name: string; title: string; path: string }): void {
-    const member = this.find(id);
-    if (!member?.answers || member.bannedAt) return;
-    this.tell(member.email, "answered", { ...about, memberId: id });
-  }
-
-  /** Whether someone hears about answers. From their account, or from the link in such an email. */
-  hearAnswers(id: string, on: boolean): void {
-    this.host.tx(() => this.db.members.find({ id }).set({ answers: on }));
-  }
-
-  /** The member with this address who has signed in with it, so it's known to be theirs. */
-  ownerOfAddress(address: string): string | null {
-    const member = this.byEmail(cleanAddress(address));
-    return member?.joinedAt ? member.id : null;
-  }
-
-  /** The next notice that's due, if any. Say how it went with `recordMail`. */
-  takeMail(): WaitingMemberMail | null {
-    const mail = this.db.memberMail.take(this.host.now());
-    if (!mail) return null;
-    const kind = mail.kind as MemberMailKind;
-    const data =
-      kind === "signIn" ? { link: this.codes.make("signin", mail.email).link } : mail.data;
-    return { id: mail.id, to: mail.email, kind, data };
-  }
-
-  /** `problem` is null when it was sent. */
-  recordMail(id: string, problem: string | null): void {
-    const now = this.host.now();
-    if (problem) this.db.memberMail.failed(now, id, problem);
-    else this.db.memberMail.done(now, id);
-  }
-
-  /** Forget what has run out: codes, sign-ins, and people who never came. */
-  prune(): number {
-    return (
-      this.codes.prune() +
-      this.signIns.prune() +
-      this.db.members
-        .find({
-          joinedAt: { $exists: false },
-          bannedAt: { $exists: false },
-          addedAt: { $lt: this.at(-unjoinedDays * 86_400_000) },
-        })
-        .remove()
-    );
-  }
-
   // ---------- inside ----------
 
   /** People only. A plugin goes through `users.may`, with the owner's approval for each thing it does. */
-  private manage(p: Principal, action: CheckName): void {
+  protected manage(p: Principal, action: CheckName): void {
     this.host.allow(p, action);
   }
 
-  private mustBeOn(): MemberSettings {
+  protected mustBeOn(): MemberSettings {
     const settings = this.settings();
     if (!settings) throw new ContentFlurryError("CF-MEM006", {});
     return settings;
   }
 
-  private address(text: string): string {
+  protected address(text: string): string {
     const email = cleanAddress(text);
     if (!isMailAddress(email))
       throw refused("that doesn't look like an email address. It should be like name@example.com");
@@ -905,7 +485,7 @@ export class Members {
     return session.member;
   }
 
-  private openHelp(member: Member, byMember: boolean, log: () => void): void {
+  protected openHelp(member: Member, byMember: boolean, log: () => void): void {
     const days = this.settings()?.waitDays ?? 3;
     const readyAt = this.at(days * 86_400_000);
     this.host.tx(() => {
@@ -928,7 +508,7 @@ export class Members {
     this.did(member.id, "member.help.cancel", summary);
   }
 
-  private exported(member: Member): MemberExport {
+  protected exported(member: Member): MemberExport {
     const key = memberPrefix + member.id;
     return {
       exportedAt: this.host.now(),
@@ -968,7 +548,7 @@ export class Members {
   }
 
   /** Remove everything about a member. The activity log only ever had a random id for them. */
-  private forget(id: string): void {
+  protected forget(id: string): void {
     const { email } = this.byId(id);
     const { memberCodes } = this.host.asRole("members").content;
     memberCodes.remove({ email });
@@ -986,7 +566,7 @@ export class Members {
     this.db.members.find({ id }).remove();
   }
 
-  private tell(email: string, kind: MemberMailKind, data: MemberMail["data"] = {}): void {
+  protected tell(email: string, kind: MemberMailKind, data: MemberMail["data"] = {}): void {
     this.db.memberMail.wait(this.host.now(), { email, kind, data });
   }
 
@@ -1005,18 +585,18 @@ export class Members {
     return this.byId(key.personId);
   }
 
-  private find(id: string): Member | null {
+  protected find(id: string): Member | null {
     const row = this.db.ask<MemberRow>(`${select} WHERE m.id = ?`, id)[0];
     return row ? toMember(row) : null;
   }
 
-  private byId(id: string): Member {
+  protected byId(id: string): Member {
     const member = this.find(id);
     if (!member) throw new ContentFlurryError("CF-DOC001", { what: "member", id });
     return member;
   }
 
-  private byEmail(email: string): Member | null {
+  protected byEmail(email: string): Member | null {
     const row = this.db.ask<MemberRow>(`${select} WHERE m.email = ?`, email)[0];
     return row ? toMember(row) : null;
   }
@@ -1025,9 +605,7 @@ export class Members {
     return Date.parse(this.host.now());
   }
 
-  private at(ms: number): string {
+  protected at(ms: number): string {
     return new Date(this.ms() + ms).toISOString();
   }
 }
-
-const refused = (reason: string) => new ContentFlurryError("CF-MEM009", { reason });

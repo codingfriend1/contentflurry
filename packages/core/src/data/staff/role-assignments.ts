@@ -1,5 +1,5 @@
 import { fixedFirst } from "../broker/helpers.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import type { Roles } from "./roles.ts";
 
 interface RoleAssignmentsHost extends BrokerHost {

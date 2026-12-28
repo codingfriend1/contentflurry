@@ -3,7 +3,7 @@ import type { Operation } from "../access/role.ts";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
 import { scheduler } from "./broker/helpers.ts";
 import type { Doc, DocRow, Schedule } from "./broker/types.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 import { PublishStopped } from "./plugin-jobs.ts";
 import { stoppedPerson } from "./staff/checks.ts";
 import type { WebhookEvent } from "./webhooks.ts";

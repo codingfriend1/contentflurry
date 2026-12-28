@@ -1,3 +1,4 @@
+import type { BrokerHost } from "./host.ts";
 import {
   type Mail,
   type MailTopic,
@@ -7,7 +8,6 @@ import {
   type OwnerMail,
   readMail,
 } from "./mail.ts";
-import type { BrokerHost } from "./members.ts";
 
 /** What the owner is told by email. Messages that come close together go out as one. */
 export class OwnerMailQueue {

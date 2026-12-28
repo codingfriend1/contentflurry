@@ -8,7 +8,7 @@ import type {
   NewVersion,
   VersionListener,
 } from "../broker/types.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import type { RowOf } from "../tables.ts";
 import type { PackageVersion } from "../updates.ts";
 import { listTheme } from "./npm.ts";

@@ -9,7 +9,7 @@ import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { goesAt, trashCutoff, trashJob } from "./broker/helpers.ts";
 import type { Data, DocRow, TrashedItem } from "./broker/types.ts";
 import { purgeDocuments } from "./erase.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 import { slugTaken } from "./paths.ts";
 import type { PlainKinds } from "./plain-kinds.ts";
 

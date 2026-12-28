@@ -19,7 +19,7 @@ import {
 import { uuidv7 } from "../broker/helpers.ts";
 import type { Reading } from "../broker/reading.ts";
 import type { Data, DocRow } from "../broker/types.ts";
-import type { BrokerHost } from "../members.ts";
+import type { BrokerHost } from "../host.ts";
 import type { Roles } from "../staff/roles.ts";
 
 /** The rule a site starts with for each ready-made check, off until someone sets it. */

@@ -6,7 +6,7 @@ import { f, type HoldsAll } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { uuidv7 } from "./broker/helpers.ts";
-import type { BrokerHost } from "./members.ts";
+import type { BrokerHost } from "./host.ts";
 import type { OwnerMailQueue } from "./owner-mail.ts";
 
 /**
