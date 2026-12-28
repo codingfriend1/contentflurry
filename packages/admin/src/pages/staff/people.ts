@@ -1,11 +1,11 @@
 import {
   ContentFlurryError,
   type EraseChoice,
-  fromZoned,
-  isMailAddress,
   isOwner,
   typeName as label,
 } from "@contentflurry/core";
+import { isMailAddress } from "@contentflurry/mail";
+import { fromZoned } from "@contentflurry/time-zones";
 import { type Context, Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import { html } from "hono/html";

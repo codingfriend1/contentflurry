@@ -1,4 +1,5 @@
 import { emptySlugOut, withSlug } from "@contentflurry/collections";
+import { oneLine } from "@contentflurry/mail";
 import { type ContentType, startingData } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
@@ -6,7 +7,6 @@ import { wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { History } from "../history.ts";
 import { ItemOrder } from "../item-order.ts";
-import { oneLine } from "../mail.ts";
 import { buildPath, slugTaken } from "../paths.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
 import { Publishing } from "../rules/publishing.ts";

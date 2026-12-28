@@ -1,6 +1,3 @@
-// Dates are stored in UTC. The site's time zone decides which day a post was published on, and what
-// the owner means by 9 o'clock.
-
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatter(zone: string): Intl.DateTimeFormat {
@@ -73,7 +70,7 @@ const changes = new Map<string, [number, number][]>();
 
 /**
  * When a zone's offset changed, from 1990 to two years from now, as `[moment, minutes ahead of UTC]`,
- * oldest first. Themes run where there is no time zone data, so they get this instead.
+ * oldest first. For code that runs where there is no time zone data.
  */
 export function zoneChanges(zone: string, now = Date.now()): [number, number][] {
   const key = `${zone} ${new Date(now).getUTCFullYear()}`;

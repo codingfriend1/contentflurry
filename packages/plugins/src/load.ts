@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
-import { ContentFlurryError, pathSteps, plainIssue } from "@contentflurry/core";
+import { ContentFlurryError, pathSteps } from "@contentflurry/core";
+import { plainIssue } from "@contentflurry/errors";
 import {
   compileModule,
   type InteractiveParts,

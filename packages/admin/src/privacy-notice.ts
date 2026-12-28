@@ -1,9 +1,5 @@
-import {
-  codeMinutes,
-  heldCommentMinutes,
-  removedCommentDays,
-  unconfirmedDays,
-} from "@contentflurry/core";
+import { codeMinutes } from "@contentflurry/authentication";
+import { heldCommentMinutes, removedCommentDays, unconfirmedDays } from "@contentflurry/core";
 
 /**
  * A first draft of a privacy notice for the public site, in Markdown. It says only what the site

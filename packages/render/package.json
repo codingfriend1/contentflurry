@@ -11,9 +11,12 @@
     "@contentflurry/cache": "workspace:*",
     "@contentflurry/collections": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/errors": "workspace:*",
+    "@contentflurry/images": "workspace:*",
     "@contentflurry/sandbox": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/theme-sdk": "workspace:*",
+    "@contentflurry/time-zones": "workspace:*",
     "preact": "11.3.0",
     "preact-render-to-string": "6.8.4",
     "sucrase": "3.35.1"

@@ -12,6 +12,7 @@
     "@contentflurry/admin": "workspace:*",
     "@contentflurry/cli": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/errors": "workspace:*",
     "@contentflurry/server": "workspace:*",
     "@contentflurry/theme-sdk": "workspace:*"
   }

@@ -1,6 +1,6 @@
+import type { VisitDevice, VisitSource } from "@contentflurry/visits";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { VisitDevice, VisitSource } from "../net/visit.ts";
 import type { BrokerHost } from "./members.ts";
 
 /**

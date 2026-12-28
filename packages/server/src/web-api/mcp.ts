@@ -1,4 +1,5 @@
-import { type Broker, type Logger, problemFor } from "@contentflurry/core";
+import type { Broker, Logger } from "@contentflurry/core";
+import { problemFor } from "@contentflurry/errors";
 import { answerMcp, mcpVersions, siteTools } from "@contentflurry/mcp";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";

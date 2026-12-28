@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
-import { isPublicAddress } from "@contentflurry/core";
+import { isPublicAddress } from "@contentflurry/outbound";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ask, readCapped } from "../src/fetch.ts";
 import { checkPublicUrl, createFetcher } from "../src/index.ts";

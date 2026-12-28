@@ -2,12 +2,11 @@ import {
   type Broker,
   type Doc,
   errorFields,
-  isTimeZone,
   type Logger,
   resolveThemeOptions,
   themeSettingsFor,
-  zoneChanges,
 } from "@contentflurry/core";
+import { isTimeZone, zoneChanges } from "@contentflurry/time-zones";
 import { pageAddress } from "./address.ts";
 import { FreshParts, freshSeconds, mostFresh } from "./fresh.ts";
 import { focusImages } from "./image-focus.ts";

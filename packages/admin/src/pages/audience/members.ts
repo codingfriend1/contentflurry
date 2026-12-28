@@ -1,6 +1,6 @@
+import { codeMinutes } from "@contentflurry/authentication";
 import {
   type ContentFlurryError,
-  codeMinutes,
   existing,
   helpWaitChoices,
   isContentFlurryError,

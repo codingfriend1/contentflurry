@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isMailAddress } from "@contentflurry/mail";
 import type { Plain, Test } from "@contentflurry/query/compare";
 import type { CheckName } from "../access/checks.ts";
 import type { Principal } from "../access/principal.ts";
@@ -8,7 +9,6 @@ import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { testsOf } from "../query/asked.ts";
 import { type CommentRow, type CommentStatus, CommentStore, commentType } from "./comment-store.ts";
 import type { Database } from "./database.ts";
-import { isMailAddress } from "./mail.ts";
 import type { BrokerHost, Member, Members } from "./members.ts";
 import type { RowOf } from "./tables.ts";
 

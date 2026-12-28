@@ -221,9 +221,15 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@contentflurry/errors':
+        specifier: workspace:*
+        version: link:../../libraries/errors
       '@contentflurry/limits':
         specifier: workspace:*
         version: link:../../libraries/limits
+      '@contentflurry/middleware':
+        specifier: workspace:*
+        version: link:../../libraries/middleware
       '@contentflurry/server':
         specifier: workspace:*
         version: link:../../packages/server
@@ -354,6 +360,14 @@ importers:
         specifier: 1.0.20
         version: 1.0.20
 
+  libraries/time-zones: {}
+
+  libraries/visits:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/admin:
     dependencies:
       '@contentflurry/authentication':
@@ -365,18 +379,36 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/errors':
+        specifier: workspace:*
+        version: link:../../libraries/errors
       '@contentflurry/import-wordpress':
         specifier: workspace:*
         version: link:../import-wordpress
       '@contentflurry/limits':
         specifier: workspace:*
         version: link:../../libraries/limits
+      '@contentflurry/mail':
+        specifier: workspace:*
+        version: link:../../libraries/mail
+      '@contentflurry/middleware':
+        specifier: workspace:*
+        version: link:../../libraries/middleware
       '@contentflurry/plugins':
         specifier: workspace:*
         version: link:../plugins
+      '@contentflurry/query':
+        specifier: workspace:*
+        version: link:../../libraries/query
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
+      '@contentflurry/storage':
+        specifier: workspace:*
+        version: link:../../libraries/storage
+      '@contentflurry/time-zones':
+        specifier: workspace:*
+        version: link:../../libraries/time-zones
       hono:
         specifier: 5.0.5
         version: 5.0.5
@@ -402,6 +434,9 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/errors':
+        specifier: workspace:*
+        version: link:../../libraries/errors
       '@contentflurry/import-wordpress':
         specifier: workspace:*
         version: link:../import-wordpress
@@ -465,6 +500,12 @@ importers:
       '@contentflurry/storage':
         specifier: workspace:*
         version: link:../../libraries/storage
+      '@contentflurry/time-zones':
+        specifier: workspace:*
+        version: link:../../libraries/time-zones
+      '@contentflurry/visits':
+        specifier: workspace:*
+        version: link:../../libraries/visits
       age-encryption:
         specifier: 0.4.0
         version: 0.4.0
@@ -522,12 +563,21 @@ importers:
 
   packages/import-wordpress:
     dependencies:
+      '@contentflurry/collections':
+        specifier: workspace:*
+        version: link:../../libraries/collections
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/outbound':
+        specifier: workspace:*
+        version: link:../../libraries/outbound
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
+      '@contentflurry/time-zones':
+        specifier: workspace:*
+        version: link:../../libraries/time-zones
       domhandler:
         specifier: 6.0.1
         version: 6.0.1
@@ -540,6 +590,15 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/errors':
+        specifier: workspace:*
+        version: link:../../libraries/errors
+      '@contentflurry/query':
+        specifier: workspace:*
+        version: link:../../libraries/query
+      '@contentflurry/schema':
+        specifier: workspace:*
+        version: link:../schema
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -566,6 +625,9 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/errors':
+        specifier: workspace:*
+        version: link:../../libraries/errors
       '@contentflurry/plugin-sdk':
         specifier: workspace:*
         version: link:../plugin-sdk
@@ -593,6 +655,12 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/errors':
+        specifier: workspace:*
+        version: link:../../libraries/errors
+      '@contentflurry/images':
+        specifier: workspace:*
+        version: link:../../libraries/images
       '@contentflurry/sandbox':
         specifier: workspace:*
         version: link:../../libraries/sandbox
@@ -602,6 +670,9 @@ importers:
       '@contentflurry/theme-sdk':
         specifier: workspace:*
         version: link:../theme-sdk
+      '@contentflurry/time-zones':
+        specifier: workspace:*
+        version: link:../../libraries/time-zones
       preact:
         specifier: 11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -626,12 +697,18 @@ importers:
       '@contentflurry/admin':
         specifier: workspace:*
         version: link:../admin
+      '@contentflurry/authentication':
+        specifier: workspace:*
+        version: link:../../libraries/authentication
       '@contentflurry/collections':
         specifier: workspace:*
         version: link:../../libraries/collections
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/errors':
+        specifier: workspace:*
+        version: link:../../libraries/errors
       '@contentflurry/jobs':
         specifier: workspace:*
         version: link:../../libraries/jobs
@@ -668,6 +745,9 @@ importers:
       '@contentflurry/plugins':
         specifier: workspace:*
         version: link:../plugins
+      '@contentflurry/query':
+        specifier: workspace:*
+        version: link:../../libraries/query
       '@contentflurry/render':
         specifier: workspace:*
         version: link:../render
@@ -683,6 +763,9 @@ importers:
       '@contentflurry/theme-starter':
         specifier: workspace:*
         version: link:../../themes/starter
+      '@contentflurry/visits':
+        specifier: workspace:*
+        version: link:../../libraries/visits
       hono:
         specifier: 5.0.5
         version: 5.0.5
@@ -802,6 +885,9 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../packages/core
+      '@contentflurry/errors':
+        specifier: workspace:*
+        version: link:../libraries/errors
       '@contentflurry/server':
         specifier: workspace:*
         version: link:../packages/server

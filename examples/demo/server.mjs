@@ -11,13 +11,13 @@ import {
   createLogger,
   errorFields,
   logCrashes,
-  newReference,
   logFormatFor,
   fillMediaSizes,
   markdownToDoc,
   readEnv,
-  visitorAddress,
 } from "@contentflurry/core";
+import { newReference } from "@contentflurry/errors";
+import { visitorAddress } from "@contentflurry/middleware";
 import { createSite } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
 import { barCss, limits, page, pageCss, Sandboxes } from "./sandbox.mjs";

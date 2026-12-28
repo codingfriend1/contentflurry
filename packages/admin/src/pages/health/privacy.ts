@@ -1,5 +1,5 @@
+import { codeMinutes, sessionDays } from "@contentflurry/authentication";
 import {
-  codeMinutes,
   endedKeyDays,
   isContentFlurryError,
   keepJobDays,
@@ -10,7 +10,6 @@ import {
   type RecordPlace,
   recordPlaces,
   removedCommentDays,
-  sessionDays,
   unconfirmedDays,
   unjoinedDays,
   viewDays,

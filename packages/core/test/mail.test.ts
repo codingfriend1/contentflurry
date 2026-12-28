@@ -1,15 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isMailAddress } from "@contentflurry/mail";
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  Broker,
-  isMailAddress,
-  keepMailDays,
-  mailTopics,
-  openDatabase,
-  type Principal,
-} from "../src/index.ts";
+import { Broker, keepMailDays, mailTopics, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const claude: Principal = {

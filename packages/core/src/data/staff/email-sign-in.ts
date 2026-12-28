@@ -1,10 +1,10 @@
 import type { EmailCodes } from "@contentflurry/authentication";
+import { isMailAddress } from "@contentflurry/mail";
 import type { Principal } from "../../access/principal.ts";
 import { emailCodesFor } from "../../accounts/accounts.ts";
 import { askedEachTime } from "../../collections/asking.ts";
 import { part } from "../../collections/settings.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { isMailAddress } from "../mail.ts";
 import { stopped } from "./checks.ts";
 import type { StaffHost } from "./host.ts";
 import { type Sessions, signIn } from "./sessions.ts";

@@ -267,8 +267,6 @@ export interface TrashedItem {
   goesAt: string;
 }
 
-export type { NewPasskey, PasskeyInfo } from "@contentflurry/authentication";
-
 export interface Person {
   id: string;
   name: string;

@@ -1,11 +1,10 @@
 import { isIP } from "node:net";
 import { isPublicAddress } from "@contentflurry/outbound";
-import type { StorageProblem } from "@contentflurry/storage";
-import type { NewOffsiteSettings } from "./offsite.ts";
+import type { StorageProblem } from "./s3.ts";
 
 /**
  * What each storage provider calls the things we ask for, what those look like, and what to do when
- * the storage refuses (D-095). Each one has its own words for the same four values, and shows others
+ * the storage refuses. Each one has its own words for the same four values, and shows others
  * that look alike, so one form for all of them left people guessing.
  */
 export type StorageProviderId = "r2" | "b2" | "s3" | "other";
@@ -92,8 +91,19 @@ function regionOf(host: string): string {
   return /(?:^|\.)s3[.-]([a-z]{2}-[a-z0-9-]+)\./.exec(host)?.[1] ?? "us-east-1";
 }
 
+/** What someone types to say where their storage is. */
+export interface TypedStorage {
+  endpoint: string;
+  bucket: string;
+  accessKey: string;
+  /** Left out or empty where a saved one is kept. */
+  secretKey?: string;
+  /** Empty works it out from the address. */
+  region?: string;
+}
+
 interface CheckedStorage {
-  settings: Required<NewOffsiteSettings>;
+  settings: Required<TypedStorage>;
   /** What's wrong with each value, as whole sentences that say what to do. Empty when all is well. */
   problems: Partial<Record<StorageField, string>>;
 }
@@ -103,10 +113,7 @@ interface CheckedStorage {
  * instead: spaces around a value, an address without https, an address with the bucket in it.
  * `secretKey` may be empty here; whether a saved one can be used is for the caller to say.
  */
-export function checkStorage(
-  typed: NewOffsiteSettings,
-  provider?: StorageProviderId,
-): CheckedStorage {
+export function checkStorage(typed: TypedStorage, provider?: StorageProviderId): CheckedStorage {
   const clean = (value: string | undefined) => (value ?? "").trim();
   let endpoint = clean(typed.endpoint);
   let region = clean(typed.region).toLowerCase();

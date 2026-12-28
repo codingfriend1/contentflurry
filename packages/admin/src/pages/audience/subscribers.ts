@@ -4,10 +4,10 @@ import {
   type Mailing,
   mailingWaitMinutes,
   perDayLimits,
-  readAddresses,
   type SubscriberSettings,
   unconfirmedDays,
 } from "@contentflurry/core";
+import { readAddresses } from "@contentflurry/mail";
 import { type Context, Hono } from "hono";
 import { html } from "hono/html";
 import { clockZone, localTime, shortDate } from "../../dates.ts";

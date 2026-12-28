@@ -1,9 +1,8 @@
+import { isMailAddress, oneLine } from "@contentflurry/mail";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import {
-  isMailAddress,
   type Mail,
-  oneLine,
   type PluginMail,
   pluginMailPerAddress,
   pluginMailPerHour,

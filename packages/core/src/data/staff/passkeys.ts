@@ -1,7 +1,11 @@
-import { type PasskeyToCheck, passkeyName } from "@contentflurry/authentication";
+import {
+  type NewPasskey,
+  type PasskeyInfo,
+  type PasskeyToCheck,
+  passkeyName,
+} from "@contentflurry/authentication";
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import type { NewPasskey, PasskeyInfo } from "../broker/types.ts";
 import { guardOwner, worker } from "./checks.ts";
 import type { StaffHost } from "./host.ts";
 import { signIn } from "./sessions.ts";

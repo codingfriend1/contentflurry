@@ -7,13 +7,13 @@ import type {
   NpmPackage,
   PackageVersion,
   Principal,
-  StorageTrouble,
   ThemeBlock,
   ThemeOption,
   ThemePlace,
   ThemeRecommendations,
 } from "@contentflurry/core";
 import type { PluginAsk, PluginHost } from "@contentflurry/plugins";
+import type { StorageTrouble } from "@contentflurry/storage";
 import type { ApiDescription } from "./api-words.ts";
 
 /** A built-in plugin, as the admin shows it. */

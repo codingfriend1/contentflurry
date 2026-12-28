@@ -1,4 +1,5 @@
-import { Broker, openDatabase, type Principal, shortIp } from "@contentflurry/core";
+import { Broker, openDatabase, type Principal } from "@contentflurry/core";
+import { shortIp } from "@contentflurry/middleware";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createLoginLink, mountAdmin, ownerPrincipal } from "../src/index.ts";

@@ -61,7 +61,9 @@ Everything that reads or changes the site goes through one door, the broker, whi
 | [Proofreading](../libraries/proofreading/README.md) | Rules of what has to be right in a record, said as sentences and checked against it |
 | [Query](../libraries/query/README.md) | Describing tables and asking them questions, in the words permissions use |
 | [Sandbox](../libraries/sandbox/README.md) | Runs code you didn't write, with only what you hand it and limits on time and memory |
-| [Storage](../libraries/storage/README.md) | Put, get, list and remove in S3 and storage like it, never on this computer |
+| [Storage](../libraries/storage/README.md) | Put, get, list and remove in S3 and storage like it, and help with each provider's form |
+| [Time zones](../libraries/time-zones/README.md) | Between a moment and what the clock on the wall shows somewhere |
+| [Visits](../libraries/visits/README.md) | Where a visit came from and on what device, without keeping who it was |
 
 A library could be used in another app without saying “post”, “theme” or “ContentFlurry”, and a test checks that it never imports from `packages/`. Each is private, so nothing new is published on npm. ContentFlurry's packages put them together and give them what's ours, such as the list of error codes in `packages/core/src/errors/codes.ts`.
 

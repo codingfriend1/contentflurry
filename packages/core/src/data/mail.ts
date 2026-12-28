@@ -108,8 +108,6 @@ export const maxWaitingMail = 200;
 export const mailEverySeconds = 5 * 60;
 export const mailsAtOnce = 20;
 
-export { cleanAddress, isMailAddress, oneLine } from "@contentflurry/mail";
-
 interface MailHost extends BrokerHost {
   /** Why it can't be turned off now, or null. */
   neededBy(): string | null;

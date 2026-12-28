@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 /**
- * What a visit can be told from, in a few words that fit many people (D-176). The browser's name and the
+ * What a visit can be told from, in a few words that fit many people. The browser's name and the
  * address someone came from go in, and only these words come out.
  */
 
@@ -177,6 +177,6 @@ const report = z.object({
   robot: z.boolean().default(false),
 });
 
-/** What our own script said about one opening of a page (see `countScript`), or null if it's something else. */
+/** What a script on the page said about one opening of it, or null if it's something else. */
 export const readReport = (sent: unknown): z.infer<typeof report> | null =>
   report.safeParse(sent).data ?? null;

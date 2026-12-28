@@ -1,3 +1,4 @@
+import { oneLine } from "@contentflurry/mail";
 import type { ContentType } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import type { Operation } from "../../access/role.ts";
@@ -18,7 +19,6 @@ import {
 import { uuidv7 } from "../broker/helpers.ts";
 import type { Reading } from "../broker/reading.ts";
 import type { Data, DocRow } from "../broker/types.ts";
-import { oneLine } from "../mail.ts";
 import type { BrokerHost } from "../members.ts";
 import type { Roles } from "../staff/roles.ts";
 

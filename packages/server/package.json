@@ -9,8 +9,10 @@
   },
   "dependencies": {
     "@contentflurry/admin": "workspace:*",
+    "@contentflurry/authentication": "workspace:*",
     "@contentflurry/collections": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/errors": "workspace:*",
     "@contentflurry/jobs": "workspace:*",
     "@contentflurry/limits": "workspace:*",
     "@contentflurry/mail": "workspace:*",
@@ -23,11 +25,13 @@
     "@contentflurry/plugin-reactions": "workspace:*",
     "@contentflurry/plugin-related-posts": "workspace:*",
     "@contentflurry/plugins": "workspace:*",
+    "@contentflurry/query": "workspace:*",
     "@contentflurry/render": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/storage": "workspace:*",
     "@contentflurry/theme-editorial": "workspace:*",
     "@contentflurry/theme-starter": "workspace:*",
+    "@contentflurry/visits": "workspace:*",
     "hono": "5.0.5"
   },
   "devDependencies": {

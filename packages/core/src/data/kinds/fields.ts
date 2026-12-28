@@ -1,4 +1,5 @@
 import { currencyProblem } from "@contentflurry/collections/formats";
+import { oneLine } from "@contentflurry/mail";
 import type { FieldDef } from "@contentflurry/schema";
 import { isCollection } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
@@ -6,7 +7,6 @@ import { fieldNameProblem } from "../../access/role.ts";
 import type { Called } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { Database } from "../database.ts";
-import { oneLine } from "../mail.ts";
 import { type KindHost, type KnownKinds, nextFieldPosition, savedFields } from "./known.ts";
 import { nameFrom } from "./names.ts";
 

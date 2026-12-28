@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { cleanAddress, isMailAddress } from "@contentflurry/mail";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { cleanAddress, isMailAddress } from "./mail.ts";
 import type { BrokerHost } from "./members.ts";
 
 /**

@@ -1,4 +1,4 @@
-import { zoneOffset } from "@contentflurry/core";
+import { zoneOffset } from "@contentflurry/time-zones";
 
 // An export file doesn't say which time zone the site used, but each post has its time twice: as the
 // site's clock showed it, and in UTC. The difference, summer and winter, gives the zone away.

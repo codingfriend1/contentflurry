@@ -9,6 +9,9 @@
   },
   "dependencies": {
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/errors": "workspace:*",
+    "@contentflurry/query": "workspace:*",
+    "@contentflurry/schema": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

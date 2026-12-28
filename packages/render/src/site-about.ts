@@ -1,4 +1,5 @@
-import { type Broker, sizedName } from "@contentflurry/core";
+import type { Broker } from "@contentflurry/core";
+import { sizedName } from "@contentflurry/images";
 import { renderPrincipal } from "./viewers.ts";
 
 /** What the site says about itself, outside its pages. */

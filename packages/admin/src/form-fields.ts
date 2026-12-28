@@ -4,17 +4,14 @@ import {
   type Doc,
   docToMarkdown,
   isContentFlurryError,
-  isTimeZone,
   typeName as label,
   type Media,
   resolveThemeOptions,
   type ThemeOption,
-  timeZones,
-  toZoned,
-  zoneOffset,
 } from "@contentflurry/core";
 import { textWidgetName } from "@contentflurry/plugins";
 import type { FieldDef } from "@contentflurry/schema";
+import { isTimeZone, timeZones, toZoned, zoneOffset } from "@contentflurry/time-zones";
 import { html } from "hono/html";
 import { shortDate, siteZone, when } from "./dates.ts";
 import { type Html, typeWords } from "./html.ts";

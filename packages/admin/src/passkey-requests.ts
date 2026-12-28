@@ -1,6 +1,7 @@
-import { type PasskeyStore, Passkeys } from "@contentflurry/authentication";
-import { type NewPasskey, onlyValues, problemFor } from "@contentflurry/core";
+import { type NewPasskey, type PasskeyStore, Passkeys } from "@contentflurry/authentication";
+import { problemFor } from "@contentflurry/errors";
 import { Limit } from "@contentflurry/limits";
+import { onlyValues } from "@contentflurry/query/compare";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { from, json, problem } from "./session.ts";

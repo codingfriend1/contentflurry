@@ -1,11 +1,11 @@
 import { forADay } from "@contentflurry/query";
 import type { FieldDef } from "@contentflurry/schema";
+import { visitDevices, visitSources } from "@contentflurry/visits";
 import { tableOf } from "../collections/collection.ts";
 import * as people from "../collections/people.ts";
 import * as siteSettings from "../collections/settings.ts";
 import * as signIns from "../collections/sign-ins.ts";
 import * as site from "../collections/site.ts";
-import { visitDevices, visitSources } from "../net/visit.ts";
 import { type Rule, ruleLevels } from "../proofreading/rules.ts";
 import {
   boolean,
