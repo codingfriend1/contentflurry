@@ -34,7 +34,7 @@ export interface Totals {
  * one day. A list means the first that applies.
  */
 export const eventPeople = ["browser", "member", "day"] as const;
-export type EventPerson = (typeof eventPeople)[number];
+type EventPerson = (typeof eventPeople)[number];
 
 /** What a plugin says about one of its events. */
 export interface CountedEvent {
@@ -70,7 +70,7 @@ export interface Happened {
 }
 
 /** An item everyone can open, and what was recorded on it. The whole site has no id. */
-export interface EventPage {
+interface EventPage {
   id: string;
   title: string;
   url: string | null;
@@ -82,7 +82,7 @@ export interface EventPage {
 /** The secret in a visitor's own browser. It's never stored here, only what's made from it. */
 export type VoterKey = string;
 /** Whoever an event is about, as far as the site can tell. */
-export interface EventWho {
+interface EventWho {
   browser?: VoterKey | undefined;
   member?: string | undefined;
   /** Their internet address and browser. It's never stored, and what's made from it goes the next day. */

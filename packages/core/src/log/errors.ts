@@ -1,6 +1,6 @@
+import { newReference } from "@contentflurry/errors";
 import { errorFields, type Logger, logCrashes as stopOnCrash } from "@contentflurry/log";
 import { isContentFlurryError } from "../errors/content-flurry-error.ts";
-import { newReference } from "../errors/problem.ts";
 
 export { errorFields };
 export const logCrashes = (log: Logger): void => stopOnCrash(log, "ContentFlurry");

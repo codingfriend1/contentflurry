@@ -19,7 +19,7 @@ import {
  * server holds only the key that locks them; the recovery key that opens them is shown once. This is
  * the part that remembers things. Sending and fetching are in the server package.
  */
-export interface OffsiteSettings {
+interface OffsiteSettings {
   endpoint: string;
   region: string;
   bucket: string;

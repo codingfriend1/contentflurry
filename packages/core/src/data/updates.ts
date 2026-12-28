@@ -53,7 +53,7 @@ export interface ExtensionUpdate {
 }
 
 /** What the site knows about newer versions. */
-export interface UpdateCheck {
+interface UpdateCheck {
   /** Whether to look once a day. Null until someone has chosen. */
   wanted: boolean | null;
   checkedAt: string | null;

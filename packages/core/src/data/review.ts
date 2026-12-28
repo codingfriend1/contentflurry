@@ -7,7 +7,7 @@ import type { Doc } from "./broker/types.ts";
 import type { Database } from "./database.ts";
 
 /** What reviewing needs from the broker. */
-export interface ReviewHost {
+interface ReviewHost {
   db: Database;
   types: Readonly<Record<string, ContentType>>;
   /** The types plugins collect in, such as messages from a form. */

@@ -38,7 +38,7 @@ import type { Database } from "./database.ts";
 import type { PlainItem } from "./plain-kinds.ts";
 
 /** What deciding needs to look up. */
-export interface DecisionHost {
+interface DecisionHost {
   db: Database;
   types: Readonly<Record<string, ContentType>>;
   peopleFields: Readonly<Record<string, FieldDef>>;

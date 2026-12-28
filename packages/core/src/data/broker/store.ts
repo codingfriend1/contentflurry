@@ -1,4 +1,5 @@
 import { check } from "@contentflurry/collections/validation";
+import { plainIssue } from "@contentflurry/errors";
 import { shortIp } from "@contentflurry/middleware";
 import {
   type ContentType,
@@ -19,7 +20,6 @@ import {
 import { builtInTypes } from "../../content/built-in-types.ts";
 import { isPluginKind, wordsFor } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { plainIssue } from "../../errors/did-you-mean.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
 import { ActivitySeal } from "../activity-seal.ts";
 import type { Database } from "../database.ts";

@@ -1,7 +1,7 @@
 import { isMailAddress } from "./mail.ts";
 
 /** What a file with a list of people has in it. */
-export interface AddressFile {
+interface AddressFile {
   /** Who to add: in lowercase, each once. */
   emails: string[];
   /** Who doesn't want or get emails any more, by what the file says about them, such as `unsubscribed`. */

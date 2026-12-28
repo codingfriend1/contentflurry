@@ -46,10 +46,10 @@ export interface CommentSettings {
 export type { CommentStatus };
 
 /** `team` is for everyone else who runs the site: that an account is the owner's is nobody's business. */
-export type StaffRole = "author" | "editor" | "team";
+type StaffRole = "author" | "editor" | "team";
 
 /** A comment as visitors see it. */
-export interface ShownComment {
+interface ShownComment {
   id: string;
   /** What its writer chose to be called, or "" when they didn't say. */
   name: string;
@@ -100,7 +100,7 @@ const columnOf = {
   publishedAt: "at",
 } as const;
 
-export interface PageComments {
+interface PageComments {
   /** How many can be read. */
   count: number;
   /** Whether new ones can be written. */
@@ -130,7 +130,7 @@ export interface CommentForReview {
 }
 
 /** One of a member's own comments, on their account page. */
-export interface OwnComment {
+interface OwnComment {
   id: string;
   name: string;
   text: string;

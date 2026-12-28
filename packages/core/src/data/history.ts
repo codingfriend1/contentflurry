@@ -6,7 +6,7 @@ import type { Data, Doc, DocRow, FieldAccess, VersionInfo } from "./broker/types
 import type { BrokerHost } from "./members.ts";
 
 /** What the history needs from the broker. */
-export interface HistoryHost extends BrokerHost {
+interface HistoryHost extends BrokerHost {
   types: Readonly<Record<string, ContentType>>;
   /** How many versions of each item are kept. */
   keepVersions: number;

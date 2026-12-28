@@ -48,7 +48,7 @@ export type Find<R> = { [K in keyof R]?: NonNullable<R[K]> | Test<NonNullable<R[
 /** Searching for 50% means the characters, not "50 and anything". */
 const likeEscaped = (text: unknown): string => String(text).replace(/[\\%_]/g, (c) => `\\${c}`);
 
-export class Increment {
+class Increment {
   readonly amount: number;
   constructor(amount: number) {
     this.amount = amount;

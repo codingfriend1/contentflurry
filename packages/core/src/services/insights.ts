@@ -17,7 +17,7 @@ import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { type Ask, isRecord } from "./ask.ts";
 import { ContentService } from "./content.ts";
 
-export interface InsightsServiceOptions {
+interface InsightsServiceOptions {
   /** Told what was looked at, as cache tags, so a page that shows it is drawn again when it changes. */
   onRead?: (tag: string) => void;
   /**

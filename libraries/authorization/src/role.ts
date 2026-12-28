@@ -57,7 +57,7 @@ export type Can = (typeof cans)[number];
  * team, by what kind of team it is: `{ team: "Team A" }`. Several must all be so.
  */
 export type Whose = "own" | "shared" | "any" | InTeams;
-export type InTeams = Readonly<Record<string, string | { $in: readonly string[] }>>;
+type InTeams = Readonly<Record<string, string | { $in: readonly string[] }>>;
 
 /** What has to be so about the record, before and after a change. `true` is always. */
 export type If = true | Conditions;

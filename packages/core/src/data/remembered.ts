@@ -12,7 +12,7 @@ import type { BrokerHost } from "./members.ts";
  */
 
 /** For one name. A cart with more is more likely a mistake. */
-export const mostRemembered = 10_000;
+const mostRemembered = 10_000;
 /** The longest a plugin may keep something. */
 export const mostRememberedDays = 90;
 

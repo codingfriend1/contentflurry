@@ -1,6 +1,6 @@
+import { plainIssue } from "@contentflurry/errors";
 import { z } from "zod";
 import type { Data } from "../data/broker/types.ts";
-import { plainIssue } from "../errors/did-you-mean.ts";
 import { placeLabel } from "./places.ts";
 import {
   type SettingField,
@@ -27,7 +27,7 @@ export function designCss(saved: unknown, declared: Record<string, ThemeOption>)
 }
 
 /** `#abc` → `#aabbcc`, lower case: the form `<input type="color">` needs. */
-export function normalizeHex(hex: string): string {
+function normalizeHex(hex: string): string {
   const h = hex.trim().toLowerCase();
   return h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h;
 }

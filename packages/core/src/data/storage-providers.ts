@@ -11,7 +11,7 @@ import type { NewOffsiteSettings } from "./offsite.ts";
 export type StorageProviderId = "r2" | "b2" | "s3" | "other";
 export type StorageField = "endpoint" | "region" | "bucket" | "accessKey" | "secretKey";
 
-export interface StorageProvider {
+interface StorageProvider {
   id: StorageProviderId;
   name: string;
   /** Its own name for each value. */
@@ -87,7 +87,7 @@ export function storageProviderOf(endpoint: string): StorageProviderId {
 }
 
 /** Most providers put the region in the address. */
-export function regionOf(host: string): string {
+function regionOf(host: string): string {
   if (host.endsWith(".r2.cloudflarestorage.com")) return "auto";
   return /(?:^|\.)s3[.-]([a-z]{2}-[a-z0-9-]+)\./.exec(host)?.[1] ?? "us-east-1";
 }

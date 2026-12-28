@@ -40,7 +40,7 @@ const itemColumns = {
   deletedAt: time().optional(),
 };
 type ItemRow = RowOfColumns<typeof itemColumns>;
-export const plainItemWords = Object.keys(itemColumns);
+const plainItemWords = Object.keys(itemColumns);
 
 const always = table({ columns: itemColumns, index: ["createdAt", "createdBy"] });
 
@@ -48,7 +48,7 @@ const always = table({ columns: itemColumns, index: ["createdAt", "createdBy"] }
 const notTrashed = { deletedAt: { $exists: false } } as const;
 
 /** What `PlainKinds` needs from the broker: who may do what, and how a change is saved and told. */
-export interface PlainHost {
+interface PlainHost {
   db: Database;
   defaultLocale: string;
   now(): string;
@@ -578,7 +578,7 @@ const itemOf = (type: string, row: Row): PlainItem & { locale: string } => ({
 });
 
 /** What waits to go somewhere about an item that's gone, such as to a webhook. */
-export function forgetItem(db: Database, id: string): void {
+function forgetItem(db: Database, id: string): void {
   for (const sql of [
     "DELETE FROM webhook_deliveries WHERE json_extract(data, '$.id') = ?",
     "DELETE FROM plugin_jobs WHERE json_extract(data, '$.id') = ?",

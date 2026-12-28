@@ -136,7 +136,7 @@ export function problem(
 }
 
 /** Why conditions on a table's records can't be used, in words that finish “it can't be saved, because”, or null. */
-export function conditionsProblem(
+function conditionsProblem(
   conditions: Conditions,
   table: string,
   types: World["types"],
@@ -226,7 +226,7 @@ const isMoney = (v: unknown): v is { amount: number; currency: string } =>
  * Why a permission for abilities can't be saved, in words that finish “it can't be saved, because”, or
  * null. Abilities that take different limits go in permissions of their own.
  */
-export function abilityProblem(
+function abilityProblem(
   p: AbilityPermission,
   described: Abilities,
   types: World["types"] = {},

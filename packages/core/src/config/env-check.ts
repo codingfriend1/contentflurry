@@ -1,7 +1,8 @@
 import { isAbsolute } from "node:path";
+import { slips } from "@contentflurry/errors";
 
 /** One problem with the environment settings, with what to do about it. */
-export interface EnvProblem {
+interface EnvProblem {
   /** "error" stops `contentflurry start`; "warn" is shown but the site still starts. */
   level: "error" | "warn";
   name: string;
@@ -9,7 +10,7 @@ export interface EnvProblem {
   fix: string;
 }
 
-export const knownEnv = [
+const knownEnv = [
   "CONTENTFLURRY_DISK_ENCRYPTED",
   "CONTENTFLURRY_SECRET",
   "CONTENTFLURRY_PUBLIC_URL",
@@ -25,24 +26,6 @@ export const knownEnv = [
 const generate = "Generate one with `contentflurry secret`, or run `contentflurry deploy`.";
 const weakSecrets =
   /^(changeme|change-me|secret|password|test|example|contentflurry|your[-_ ]?secret.*|x+|0+)$/i;
-
-function distance(a: string, b: string): number {
-  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let prev = row[0] as number;
-    row[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const cur = row[j] as number;
-      row[j] = Math.min(
-        cur + 1,
-        (row[j - 1] as number) + 1,
-        prev + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-      prev = cur;
-    }
-  }
-  return row[b.length] as number;
-}
 
 /**
  * The checks that stop a live site from starting in a state that's unsafe or quietly broken:
@@ -119,7 +102,7 @@ export function checkEnv(
 
   for (const key of Object.keys(source)) {
     if ((knownEnv as readonly string[]).includes(key)) continue;
-    const near = knownEnv.find((k) => distance(key.toUpperCase(), k) <= 3);
+    const near = knownEnv.find((k) => slips(key.toUpperCase(), k, 3) <= 3);
     if (key.startsWith("CONTENTFLURRY_") || near) {
       problems.push({
         level: "warn",

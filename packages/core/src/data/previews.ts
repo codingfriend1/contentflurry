@@ -4,7 +4,7 @@ import type { FieldAccess } from "./broker/types.ts";
 import type { Database } from "./database.ts";
 
 /** What previews need from the broker. */
-export interface PreviewHost {
+interface PreviewHost {
   db: Database;
   /** Someone with the roles they have now. */
   principal(p: Principal): Principal;

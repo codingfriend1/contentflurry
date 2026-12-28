@@ -33,7 +33,7 @@ export const mailTopics = {
 
 export type MailTopic = keyof typeof mailTopics;
 
-export interface MailSettings {
+interface MailSettings {
   host: string;
   port: number;
   username: string;
@@ -49,7 +49,7 @@ export interface MailSettings {
   sentAt: string | null;
 }
 
-export interface NewMailSettings {
+interface NewMailSettings {
   host: string;
   port: number;
   username?: string;

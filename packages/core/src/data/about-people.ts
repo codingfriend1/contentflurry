@@ -130,7 +130,7 @@ export function scrubFields(
 }
 
 /** When an item is from and last changed, which is what its fields' days count from. */
-export type Ages = { createdAt: string; updatedAt: string };
+type Ages = { createdAt: string; updatedAt: string };
 const daysBefore = (now: string, days: number) =>
   new Date(Date.parse(now) - days * 86_400_000).toISOString();
 
@@ -262,5 +262,5 @@ export type RecordPlace = keyof typeof recordPlaces | "other";
 export const defaultRecordPlace: RecordPlace = "us";
 
 /** The end of the year a record no longer has to be kept: years after the end of the year it's from. */
-export const keptUntil = (createdAt: string, years: number): string =>
+const keptUntil = (createdAt: string, years: number): string =>
   new Date(Date.UTC(new Date(createdAt).getUTCFullYear() + years + 1, 0, 1)).toISOString();

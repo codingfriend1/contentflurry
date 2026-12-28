@@ -10,6 +10,7 @@ import {
   type Verb,
 } from "@contentflurry/collections";
 import { f } from "@contentflurry/collections/schema";
+import { nearest } from "@contentflurry/errors";
 import { type AdminContent, adminContentFor, type Saved } from "@contentflurry/schema/admin";
 import { type Content, contentFor, type Query, type With } from "@contentflurry/schema/content";
 import type { Principal } from "../access/principal.ts";
@@ -19,7 +20,6 @@ import type { Data, Doc, FindOptions, State } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
 import { buildPath } from "../data/paths.ts";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
-import { nearest } from "../errors/did-you-mean.ts";
 import { type Ask, adminOptionNames, isRecord, optionNames } from "./ask.ts";
 import { CommentContent, mostAtOnce, mostComments } from "./comments.ts";
 import { InsightsService } from "./insights.ts";

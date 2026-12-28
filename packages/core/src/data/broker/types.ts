@@ -4,7 +4,7 @@ import type { Fields, Operation, Permission } from "../../access/role.ts";
 import type { RowOf } from "../tables.ts";
 import type { PackageVersion } from "../updates.ts";
 
-export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
+type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
 export type Data = Record<string, unknown>;
 
 /** A Cloudflare zone, and a token that may clear what's kept for it. */
@@ -101,7 +101,7 @@ export interface SavedRole {
 }
 
 /** A permission, and the role it's in. */
-export interface HeldPermission {
+interface HeldPermission {
   role: string;
   permission: Permission;
 }

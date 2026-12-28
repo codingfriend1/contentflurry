@@ -128,7 +128,7 @@ export const configSchema = z.strictObject({
     .default({ fields: {} }),
 });
 
-export type ContentFlurryConfigInput = z.input<typeof configSchema>;
+type ContentFlurryConfigInput = z.input<typeof configSchema>;
 export type ContentFlurryConfig = z.output<typeof configSchema>;
 
 export function defineConfig(config: ContentFlurryConfigInput): ContentFlurryConfigInput {
