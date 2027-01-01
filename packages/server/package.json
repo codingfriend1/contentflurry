@@ -34,7 +34,7 @@
     "@contentflurry/theme-editorial": "workspace:*",
     "@contentflurry/theme-starter": "workspace:*",
     "@contentflurry/visits": "workspace:*",
-    "hono": "5.0.5"
+    "hono": "5.0.6"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.3"

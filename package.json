@@ -24,11 +24,11 @@
     "website:release": "pnpm build:extension && pnpm website:build"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@types/node": "24.19.5",
     "axe-core": "4.14.1",
     "playwright-core": "1.66.1",
-    "rolldown": "1.5.1",
+    "rolldown": "1.6.0",
     "sucrase": "3.35.1",
     "typescript": "7.1.2",
     "vitest": "5.1.2"

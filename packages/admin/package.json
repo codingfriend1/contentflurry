@@ -23,7 +23,7 @@
     "@contentflurry/storage": "workspace:*",
     "@contentflurry/text": "workspace:*",
     "@contentflurry/time-zones": "workspace:*",
-    "hono": "5.0.5"
+    "hono": "5.0.6"
   },
   "devDependencies": {
     "@tiptap/core": "3.35.3",

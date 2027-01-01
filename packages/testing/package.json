@@ -11,7 +11,7 @@
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/server": "workspace:*",
     "@contentflurry/text": "workspace:*",
-    "@hono/node-server": "2.1.13"
+    "@hono/node-server": "2.2.0"
   },
   "devDependencies": {
     "preact": "11.3.0"
